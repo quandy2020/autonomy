@@ -20,6 +20,9 @@
 #include <vector>
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace integration {
 
 /**
@@ -127,11 +130,14 @@ struct TopologyGraph {
  * @brief Builds a channel/node/service graph from Autolink topology discovery.
  *
  * @param options Include flags and text / prefix filters.
+ * @param remote Remote graph source on the Qt thread, or nullptr for local discovery.
  * @return Populated @ref TopologyGraph (may be empty if topology is unavailable).
  *
  * @see ListChannelPrefixGroups
  */
-TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options);
+TopologyGraph BuildTopologyGraph(
+    const TopologyGraphBuildOptions& options,
+    const bridge::RemoteBridgeClient* remote = nullptr);
 
 /**
  * @brief Lists first-path-segment prefixes for channel grouping filters.

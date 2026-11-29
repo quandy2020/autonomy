@@ -6,12 +6,12 @@ Autonomy 原生 3D 机器人可视化工具，**零 ROS 依赖**，直接接入 
 
 ## 定位
 
-| 维度 | Autoviz | Foxglove Bridge | RViz2 |
+| 维度 | Autoviz | Autolink Bridge | RViz2 |
 |------|------|-----------------|-------|
 | 形态 | 原生桌面（Qt + OpenGL） | WebSocket 转发 | ROS 2 桌面 |
 | 通信 | Autolink 直连 | Autolink → WebSocket | rclcpp |
 | 部署 | 单可执行文件 + lib | 服务进程 | 完整 ROS 2 栈 |
-| 平台 | Linux · macOS · Windows | 浏览器/服务 | 主要为 Linux |
+| 平台 | Linux · macOS · Windows | 服务端 | 主要为 Linux |
 
 ## 目录结构
 
@@ -56,7 +56,7 @@ colcon build --packages-select autonomy --cmake-args -DBUILD_AUTOVIZ=ON
 
 | 平台 | 依赖安装 | 构建要点 |
 |------|----------|----------|
-| **Linux** | `qt6-base-dev` `libqt6svg6-dev` … | `cmake -B build && cmake --build build --target autoviz_app` |
+| **Linux** | `qt6-base-dev` `qt6-websockets-dev` `libqt6svg6-dev` … | `cmake -B build && cmake --build build --target autoviz_app` |
 | **macOS** | `brew install qt@6 cmake ninja …` | `-DCMAKE_PREFIX_PATH="$(brew --prefix qt@6)"`，详见 [deploy/macos](deploy/macos/README.md) |
 | **Windows** | MSVC + Qt6 安装器 | `-DCMAKE_PREFIX_PATH=C:\Qt\6.x\msvc2019_64`，见 [deploy/windows](deploy/windows/README.md) |
 
@@ -83,14 +83,56 @@ python3 tools/configure.py && python3 tools/build.py
 
 仍可作为 Autonomy 超项目子目录构建：`cmake -B build -DBUILD_AUTOVIZ=ON`（自 `src/autonomy` 目录）。
 
-## 验证（配合 fakedata）
+### 连接远程 Autolink Bridge
+
+Autolink 主机运行独立的 `autolink_bridge`。Autoviz 可通过以下方式连接，并从远端发现和订阅话题。
 
 ```bash
-# 终端 1
-./bin/autonomy_foxglove_fakedata
+autoviz --bridge-url wss://robot.example:8765/ --bridge-token-file /path/to/token
+```
 
-# 终端 2（可选加载 config/default.autoviz）
-./build/bin/autoviz --config config/default.autoviz
+服务端默认使用 `protobuf` 出站编码。服务端使用 JSON 模式并声明 `subscriptionProtobuf` 时，Autoviz 会为带 Protobuf 描述符的频道请求原生编码。调试本机时可使用 `ws://127.0.0.1:8765/`。WSS 使用系统信任链验证证书。此模式将频道选择器、显示和 TF 订阅接到远端，断线后会恢复订阅。服务面板可调用远端服务，服务端须配置 `--call-service-whitelist`。断线时未完成的调用返回失败。
+
+可重复传入 `--bridge-latest-topic /camera/image`、`--bridge-latest-topic /lidar/points`，为指定话题请求最新样本模式。仅在服务端声明 `subscriptionLatestOnly` 时启用。对每个选中的话题，服务端最多保留一个待发送样本。
+
+服务端声明 `subscriptionMaxPayload` 时，Autoviz 会协商单条话题消息的上限，含订阅头共 32 MiB。超限样本在服务端跳过，可在诊断窗口查看计数。
+
+通过 **Bridge → Diagnostics** 可手动刷新服务端诊断。窗口显示当前连接的发送与丢帧计数、限频和样本合并计数，以及服务端报告的控制和资源请求积压。服务端拒绝订阅时，窗口会显示最近一次拒绝涉及的话题和原因。
+
+服务端启用 `--publish-time` 后，**Time** 面板中的 **Bridge Time** 显示最新收到的远端时间。断线或连续两秒未收到时钟时清空该读数。本地时间、回放和 TF 继续使用已有时钟逻辑。
+
+打开 **Channel Graph** 可查看服务端报告的节点、话题发布与订阅、服务提供方与调用方。支持原有筛选项和节点详情。服务端支持图增量和重新同步时，客户端在收到首个完整快照后应用后续增量。版本断档时自动请求完整快照。其他服务端继续发送完整图快照。多个可见面板共用一个订阅，关闭最后一个面板时退订，断线重连后恢复订阅。
+
+发布面板支持手动单次发布，服务端须配置 `--client-topic-whitelist`。界面收到服务端确认后才显示成功。支持 `clientPublishAck` 时使用带确认的二进制请求，帧头与载荷合计最多 16 MiB。连接旧服务端时使用 Base64 文本请求，上限 256 KiB。循环发布和遥控尚未接入此模式。
+
+发布面板刷新话题后会列出已发现的自定义 Protobuf 类型。向目录中尚未公告的话题发布时，若服务端声明 `clientPublishSchema`，客户端可随消息公告提供对应的描述符及其依赖。服务端仍会核对发布白名单和已知类型定义。
+
+通过 **Bridge → Remote parameters** 可查看服务端白名单允许访问的参数。服务端开启 `--allow-parameter-write` 后，可选中一行、输入 JSON 值并应用。若服务端声明 `parameterUnset`，可通过 **Delete…** 确认删除所选参数。服务端确认写入或删除成功后，界面会重新读取远端值。服务端支持参数订阅时，勾选 **Watch selected** 可持续监听当前参数，重连后会恢复订阅。收到更新时，表格会显示远端值，编辑框保留尚未提交的输入。
+
+通过 **Bridge → Download resource** 可下载服务端允许访问的 `asset://` 或 `package://` 文件。服务端需要配置 `--asset-root`。支持 `assetRanges` 和 `assetVersions` 时，客户端下载前读取文件大小和版本，随后每段最多读取 8 MiB，并校验同一版本。完整下载成功后才替换目标文件。连接旧服务端时使用单次下载，单文件最多 8 MiB。
+
+在 **Robot Model** 的 File 来源中，可填写 `asset://models/robot.urdf` 或 `package://robot_description/urdf/robot.urdf`。Description Topic 也可提供同样的 URDF URI。客户端会经 Bridge 下载 URDF 和其中直接引用的网格、纹理，再交给现有加载器。相对路径以 URDF 所在目录为基准。每个模型最多暂存 256 个依赖和 256 MiB 的依赖数据。网格格式内引用的额外材质文件仍需单独提供。
+
+Description Topic 直接发送 URDF XML 时，若服务端提供资源访问，模型也可使用 `asset://` 和 `package://` 引用。内联 XML 没有源文件目录，远端资源应写完整 URI。配置中的远端 URDF 会等到连接握手完成再加载，失败的加载会在下次重连后重试一次。
+
+## 远程连接验证
+
+| 路径 | 接入方式 | 验证入口 |
+|---|---|---|
+| 话题、描述符、时钟、连接图 | 频道选择器、Time、Channel Graph | 客户端协议测试与服务端冒烟脚本 |
+| 服务、参数、发布 | Service、Remote parameters、Publish | 客户端协议测试与原生节点回显 |
+| 文件资源 | Bridge → Download resource | 客户端完整性测试与服务端白名单用例 |
+| 运行诊断 | Bridge → Diagnostics | 客户端关联响应测试与服务端慢连接用例 |
+
+远程循环发布和遥控仍待接入。
+
+```bash
+# 在 Autolink 产物目录中的两个终端分别启动
+./bin/examples/autolink_example_bridge_fixture bridge_demo
+./bin/autolink_bridge --host 127.0.0.1 --port 8765
+
+# 在 Autoviz 产物目录中连接
+./bin/autoviz --bridge-url ws://127.0.0.1:8765/
 ```
 
 ## 相关文档
@@ -99,4 +141,4 @@ python3 tools/configure.py && python3 tools/build.py
 - [架构总览](docs/architecture/overview.md)
 - [构建与部署](docs/guide/build.md) · [docs/guide/deployment.md](docs/guide/deployment.md)
 - [RViz2 对齐](docs/parity/README.md)
-- [Foxglove Bridge](../autonomy/visualization/README.md)
+- [Autolink Bridge](../autolink/docs/source/tools/bridge.md)

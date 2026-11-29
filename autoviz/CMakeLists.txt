@@ -24,8 +24,8 @@ autoviz_setup()
 autoviz_embed_siblings()
 
 autocmake_project()
-autocmake_find(Qt6 REQUIRED PRIVATE
-  COMPONENTS Core Gui Widgets OpenGLWidgets OpenGL Xml Svg Network)
+autocmake_find(Qt6 REQUIRED PRIVATE VERSION 6.4
+  COMPONENTS Core Gui Widgets OpenGLWidgets OpenGL Xml Svg Network WebSockets)
 autocmake_build(QUIT)
 
 autoviz_collect_sources()

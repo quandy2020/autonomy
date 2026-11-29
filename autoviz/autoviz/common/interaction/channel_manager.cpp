@@ -6,6 +6,8 @@
 
 #include <utility>
 
+#include "autoviz/bridge/remote_bridge_client.hpp"
+
 namespace autoviz {
 namespace integration {
 
@@ -13,8 +15,17 @@ ChannelManager::ChannelManager(
     ::autolink::service_discovery::ChannelManagerPtr channel_manager)
     : channel_manager_(std::move(channel_manager)) {}
 
+ChannelManager::ChannelManager(std::shared_ptr<bridge::RemoteBridgeClient> remote)
+    : remote_(std::move(remote)) {}
+
 std::vector<ChannelInfo> ChannelManager::listChannels() const {
   std::vector<ChannelInfo> channels;
+  if (remote_) {
+    for (const auto& channel : remote_->channels()) {
+      channels.push_back({channel.topic, channel.type, true});
+    }
+    return channels;
+  }
   if (channel_manager_ == nullptr) {
     return channels;
   }

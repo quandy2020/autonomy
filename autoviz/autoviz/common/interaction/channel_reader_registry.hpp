@@ -30,6 +30,9 @@
 #include "autolink/node/reader.hpp"
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace integration {
 
 /**
@@ -71,6 +74,8 @@ class ChannelReaderRegistry {
    *        it releases existing readers and subscriptions.
    */
   void setNode(const std::shared_ptr<::autolink::Node>& node);
+  void setRemoteClient(const std::shared_ptr<bridge::RemoteBridgeClient>& client);
+  void dispatchRemote(const std::string& channel, const std::string& payload);
 
   /**
    * @brief Registers @p callback on @p channel, creating a reader if needed.
@@ -133,6 +138,7 @@ class ChannelReaderRegistry {
 
   /** Weak Autolink node used to create readers. */
   std::weak_ptr<::autolink::Node> node_;
+  std::weak_ptr<bridge::RemoteBridgeClient> remote_;
 
   /** Per-channel reader + subscription list. */
   std::unordered_map<std::string, ChannelEntry> channels_;

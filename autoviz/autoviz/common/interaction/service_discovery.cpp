@@ -10,6 +10,8 @@
 #include "autolink/message/raw_message.hpp"
 #include "autolink/proto/role_attributes.pb.h"
 #include "autolink/service_discovery/topology_manager.hpp"
+#include "autoviz/bridge/remote_bridge_client.hpp"
+#include "autoviz/common/interaction/service_client_registry.hpp"
 
 namespace autoviz {
 namespace integration {
@@ -95,6 +97,14 @@ bool ResolveFromServiceServer(const std::string& service_name,
 }  // namespace
 
 std::vector<std::string> ListServices() {
+  if (const auto remote = ServiceClientRegistry::instance().remoteClient()) {
+    std::vector<std::string> names;
+    for (const auto& service : remote->services()) {
+      names.push_back(service.name);
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+  }
   auto* topology = autolink::service_discovery::TopologyManager::Instance();
   if (topology == nullptr || topology->service_manager() == nullptr) {
     return {};
@@ -118,6 +128,17 @@ std::vector<std::string> ListServices() {
 bool ResolveServiceMessageType(const std::string& service_name, bool request,
                                std::string* message_type) {
   if (service_name.empty() || message_type == nullptr) {
+    return false;
+  }
+
+  if (const auto remote = ServiceClientRegistry::instance().remoteClient()) {
+    message_type->clear();
+    for (const auto& service : remote->services()) {
+      if (service.name == service_name) {
+        *message_type = request ? service.request_type : service.response_type;
+        return true;
+      }
+    }
     return false;
   }
 

@@ -8,11 +8,22 @@
 #include "autoviz/plugins/displays/robot_model/robot_model_display.hpp"
 
 #include <cmath>
+#include <utility>
 
+#include <QDir>
+#include <QDomDocument>
+#include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QList>
+#include <QPointer>
+#include <QSaveFile>
+#include <QTemporaryDir>
+#include <QTextStream>
 
 #include "autolink/common/log.hpp"
 #include <automsgs/msgs/std_msgs/string.pb.h>
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/plugins/robot/tf_link_updater.hpp"
 #include "autoviz/common/interaction/channel_payload.hpp"
 
@@ -27,14 +38,203 @@ DescriptionSource ParseDescriptionSource(const std::string& value) {
                            : DescriptionSource::kTopic;
 }
 
+bool IsBridgeResource(const QString& uri) {
+  return uri.startsWith("asset://") || uri.startsWith("package://");
+}
+
+QString ResolveBridgeReference(const QString& base, const QString& reference) {
+  if (IsBridgeResource(reference)) return reference;
+  if (!IsBridgeResource(base) || reference.isEmpty() ||
+      reference.startsWith('/') || reference.contains('\\') ||
+      reference.contains(':'))
+    return {};
+  const auto path_begin = base.indexOf("://") + 3;
+  auto root = path_begin;
+  if (base.startsWith("package://")) {
+    const auto package_end = base.indexOf('/', path_begin);
+    if (package_end < 0) return {};
+    root = package_end + 1;
+  }
+  const auto directory = base.left(base.lastIndexOf('/') + 1).mid(root);
+  const auto relative = QDir::cleanPath(directory + reference);
+  if (relative == "." || relative == ".." || relative.startsWith("../")) {
+    return {};
+  }
+  return base.left(root) + relative;
+}
+
 }  // namespace
+
+struct RobotModelDisplay::RemoteLoad
+    : std::enable_shared_from_this<RobotModelDisplay::RemoteLoad> {
+  std::string source;
+  QString uri;
+  QPointer<bridge::RemoteBridgeClient> bridge;
+  QTemporaryDir directory;
+  QDomDocument document;
+  QList<std::pair<QString, QString>> dependencies;
+  QHash<QString, QString> paths;
+  qsizetype next = 0;
+  qint64 remaining_bytes = 256 * 1024 * 1024;
+  QString error;
+  uint64_t session = 0;
+  bool started = false;
+  bool done = false;
+  bool applied = false;
+
+  void fail(QString details) {
+    error = std::move(details);
+    done = true;
+    directory.remove();
+  }
+
+  QString addDependency(const QString& base, const QString& reference) {
+    const auto remote = ResolveBridgeReference(base, reference);
+    if (remote.isEmpty()) {
+      fail(QStringLiteral("Unsupported remote model resource: %1").arg(reference));
+      return {};
+    }
+    auto path = paths.value(remote);
+    if (!path.isEmpty()) return path;
+    if (dependencies.size() >= 256) {
+      fail(QStringLiteral("Remote URDF contains too many resources"));
+      return {};
+    }
+    path = directory.filePath(QString::number(dependencies.size()) + "." +
+                              QFileInfo(remote).suffix());
+    paths.insert(remote, path);
+    dependencies.append({remote, path});
+    return path;
+  }
+
+  void start() {
+    started = true;
+    session = bridge->sessionGeneration();
+    if (!bridge->canFetchAssets()) {
+      fail(QStringLiteral("Bridge resource access is unavailable"));
+      return;
+    }
+    if (uri.isEmpty()) {
+      if (source.size() > 8 * 1024 * 1024) {
+        fail(QStringLiteral("Remote URDF exceeds 8 MiB"));
+      } else {
+        stage(QByteArray::fromStdString(source), {});
+      }
+      return;
+    }
+    bridge->fetchAsset(
+        uri, [weak = weak_from_this()](QByteArray bytes, QString error) {
+          if (const auto load = weak.lock()) {
+            load->stage(std::move(bytes), std::move(error));
+          }
+        });
+  }
+
+  void stage(QByteArray data, QString error) {
+    if (!error.isEmpty()) {
+      fail(std::move(error));
+      return;
+    }
+    if (data.contains("<!DOCTYPE") ||
+        !document.setContent(QString::fromUtf8(data)) ||
+        document.documentElement().tagName() != "robot") {
+      fail(QStringLiteral("Invalid remote URDF document"));
+      return;
+    }
+    for (const auto* tag : {"mesh", "texture"}) {
+      const auto elements =
+          document.elementsByTagName(QString::fromLatin1(tag));
+      for (int i = 0; i < elements.size(); ++i) {
+        auto element = elements.item(i).toElement();
+        const auto reference = element.attribute("filename");
+        if (reference.isEmpty()) continue;
+        const auto path = addDependency(uri, reference);
+        if (path.isEmpty()) return;
+        element.setAttribute("filename", path);
+      }
+    }
+    fetchNext();
+  }
+
+  bool stageMaterialReferences(const QString& resource, const QString& path) {
+    const auto suffix = QFileInfo(path).suffix().toLower();
+    const bool obj = suffix == "obj";
+    if (!obj && suffix != "mtl") return true;
+
+    QFile original(path);
+    QSaveFile rewritten(path);
+    if (!original.open(QIODevice::ReadOnly | QIODevice::Text) ||
+        !rewritten.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      fail(QStringLiteral("Cannot open staged material resource: %1").arg(resource));
+      return false;
+    }
+    QTextStream input(&original);
+    QTextStream output(&rewritten);
+    bool material_library = false;
+    while (!input.atEnd()) {
+      auto line = input.readLine();
+      const auto directive = line.trimmed();
+      if (obj && !material_library && directive.startsWith("mtllib")) {
+        const auto reference = directive.mid(6).trimmed();
+        if (!reference.isEmpty()) {
+          const auto target = addDependency(resource, reference);
+          if (target.isEmpty()) return false;
+          line = QStringLiteral("mtllib ") + QFileInfo(target).fileName();
+        }
+        material_library = true;
+      } else if (!obj && directive.startsWith("map_Kd")) {
+        const auto arguments = directive.mid(6).simplified();
+        if (!arguments.isEmpty()) {
+          const auto target = addDependency(resource, arguments.section(' ', -1));
+          if (target.isEmpty()) return false;
+          line = QStringLiteral("map_Kd ") + QFileInfo(target).fileName();
+        }
+      }
+      output << line << '\n';
+    }
+    output.flush();
+    original.close();
+    if (input.status() != QTextStream::Ok ||
+        output.status() != QTextStream::Ok || !rewritten.commit()) {
+      fail(QStringLiteral("Cannot stage material resource: %1").arg(resource));
+      return false;
+    }
+    return true;
+  }
+
+  void fetchNext() {
+    if (next == dependencies.size()) {
+      done = true;
+      return;
+    }
+    if (!bridge) {
+      fail(QStringLiteral("Bridge disconnected while loading the model"));
+      return;
+    }
+    const auto& [resource, path] = dependencies.at(next);
+    bridge->downloadAsset(
+        resource, path,
+        [weak = weak_from_this(), resource, path](QString error) {
+          if (const auto state = weak.lock()) {
+            if (!error.isEmpty()) {
+              state->fail(QStringLiteral("%1: %2").arg(resource, error));
+              return;
+            }
+            state->remaining_bytes -= QFileInfo(path).size();
+            if (!state->stageMaterialReferences(resource, path)) return;
+            ++state->next;
+            state->fetchNext();
+          }
+        },
+        remaining_bytes);
+  }
+};
 
 RobotModelDisplay::RobotModelDisplay(std::string joint_channel)
     : joint_channel_(std::move(joint_channel)),
       robot_(std::make_unique<robot::Robot>()),
-      transformer_guard_(
-          std::make_unique<transformation::TransformerGuard<
-              transformation::TFFrameTransformer>>(this, "TF")) {
+      transformer_guard_(std::make_unique<transformation::TransformerGuard<
+                             transformation::TFFrameTransformer>>(this, "TF")) {
   setProperties({});
   description_channel_ =
       propertyValue("description_channel", "/robot_description");
@@ -177,6 +377,7 @@ void RobotModelDisplay::clear() {
     robot_->clear();
   }
   robot_description_.clear();
+  remote_load_.reset();
 }
 
 void RobotModelDisplay::load_urdf() {
@@ -203,17 +404,34 @@ void RobotModelDisplay::load_urdf_from_file(const std::string& filepath) {
   if (robot_ == nullptr) {
     return;
   }
+  if (IsBridgeResource(QString::fromStdString(filepath))) {
+    loadRemoteUrdf(filepath);
+    return;
+  }
   if (!robot_->loadFromFile(filepath)) {
     clear();
     setStatusError("URDF is empty or failed to parse");
     return;
   }
+  remote_load_.reset();
   robot_description_ = filepath;
   display_urdf_content();
 }
 
 void RobotModelDisplay::load_urdf_from_string(
     const std::string& robot_description) {
+  const auto uri = QString::fromStdString(robot_description).trimmed();
+  if (IsBridgeResource(uri)) {
+    loadRemoteUrdf(uri.toStdString());
+    return;
+  }
+  if (context_ && context_->remote_bridge &&
+      context_->remote_bridge->canFetchAssets() &&
+      (robot_description.find("package://") != std::string::npos ||
+       robot_description.find("asset://") != std::string::npos)) {
+    loadRemoteUrdf(robot_description, true);
+    return;
+  }
   if (robot_description.empty()) {
     clear();
     setStatusError("URDF is empty");
@@ -227,7 +445,60 @@ void RobotModelDisplay::load_urdf_from_string(
     setStatusError("URDF failed Model parse");
     return;
   }
+  remote_load_.reset();
   robot_description_ = robot_description;
+  display_urdf_content();
+}
+
+void RobotModelDisplay::loadRemoteUrdf(const std::string& source,
+                                       bool inline_document) {
+  if (remote_load_ && remote_load_->source == source) return;
+  clear();
+  auto* bridge = context_ ? context_->remote_bridge : nullptr;
+  if (!bridge) {
+    setStatusError("Remote URDF requires an Autolink Bridge connection");
+    return;
+  }
+  auto load = std::make_shared<RemoteLoad>();
+  if (!load->directory.isValid()) {
+    setStatusError("Cannot create a local model cache");
+    return;
+  }
+  load->source = source;
+  if (!inline_document) load->uri = QString::fromStdString(source);
+  load->bridge = bridge;
+  remote_load_ = load;
+  setStatusWarn("Waiting for remote model resources");
+}
+
+void RobotModelDisplay::applyRemoteUrdf() {
+  if (!remote_load_) return;
+  auto* bridge = remote_load_->bridge.data();
+  if (bridge && bridge->sessionReady()) {
+    if (remote_load_->done && !remote_load_->error.isEmpty() &&
+        remote_load_->session != bridge->sessionGeneration()) {
+      const auto source = remote_load_->source;
+      const bool inline_document = remote_load_->uri.isEmpty();
+      remote_load_.reset();
+      loadRemoteUrdf(source, inline_document);
+    }
+    if (remote_load_ && !remote_load_->started) {
+      setStatusWarn("Loading remote model resources");
+      remote_load_->start();
+    }
+  }
+  if (!remote_load_ || !remote_load_->done || remote_load_->applied) return;
+  remote_load_->applied = true;
+  if (!remote_load_->error.isEmpty()) {
+    setStatusError(remote_load_->error.toStdString());
+    return;
+  }
+  if (!robot_ || !robot_->loadFromString(
+                     remote_load_->document.toString().toStdString())) {
+    setStatusError("Remote URDF failed Model parse");
+    return;
+  }
+  robot_description_ = remote_load_->source;
   display_urdf_content();
 }
 
@@ -412,6 +683,7 @@ void RobotModelDisplay::onUpdate() {
       setStatusWarn("Failed to parse robot description");
     }
   }
+  applyRemoteUrdf();
   while (auto payload = joint_queue_.pop()) {
     const std::string decoded = integration::DecodeChannelPayload(*payload);
     proto_wire::ParsedJointState parsed;

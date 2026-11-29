@@ -10,6 +10,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
+#include <QCoreApplication>
 #include <QFont>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -20,6 +21,7 @@
 #include <QMenu>
 #include <QMetaObject>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSplitter>
 #include <QTimer>
@@ -597,7 +599,9 @@ void ServiceEditorWidget::onCallClicked() {
   updateCallButtonState();
 
   const std::chrono::seconds timeout(std::max(1, snapshot.timeout_sec));
-  std::thread([this, snapshot, encoded, timeout]() {
+  auto* dispatcher = QCoreApplication::instance();
+  const QPointer<ServiceEditorWidget> widget(this);
+  std::thread([dispatcher, widget, snapshot, encoded, timeout]() {
     const integration::ServiceCallResult result =
         integration::ServiceClientRegistry::instance().call(
             snapshot.service_name.toStdString(), encoded.payload, timeout);
@@ -623,9 +627,11 @@ void ServiceEditorWidget::onCallClicked() {
     }
 
     QMetaObject::invokeMethod(
-        this,
-        [this, snapshot, call_ok, response_text, error_text]() {
-          finishCall(snapshot, call_ok, response_text, error_text);
+        dispatcher,
+        [widget, snapshot, call_ok, response_text, error_text]() {
+          if (widget) {
+            widget->finishCall(snapshot, call_ok, response_text, error_text);
+          }
         },
         Qt::QueuedConnection);
   }).detach();

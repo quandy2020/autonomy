@@ -17,11 +17,15 @@
 #pragma once
 
 #include <string>
+#include <memory>
 #include <vector>
 
 #include "autolink/service_discovery/topology_manager.hpp"
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace integration {
 
 /**
@@ -56,6 +60,7 @@ class ChannelManager {
    */
   explicit ChannelManager(
       ::autolink::service_discovery::ChannelManagerPtr channel_manager);
+  explicit ChannelManager(std::shared_ptr<bridge::RemoteBridgeClient> remote);
 
   /**
    * @brief Lists all channels currently known to topology.
@@ -72,6 +77,7 @@ class ChannelManager {
  private:
   /** Non-owning Autolink topology channel manager. */
   ::autolink::service_discovery::ChannelManagerPtr channel_manager_;
+  std::shared_ptr<bridge::RemoteBridgeClient> remote_;
 };
 
 }  // namespace integration

@@ -54,6 +54,7 @@ class StatusBadge;
 namespace publish_panel {
 
 class PublishFieldTreeWidget;
+struct CodecResult;
 
 /**
  * @class PublishEditorWidget
@@ -287,6 +288,7 @@ class PublishEditorWidget : public QWidget {
    * @return @c true on successful encode + write.
    */
   bool publishEntry(int index, bool from_loop);
+  void publishRemotely(const PublishEntry& entry, const CodecResult& message);
 
   /** @brief Loads the field tree from the JSON editor contents. */
   void syncFieldsFromJson();

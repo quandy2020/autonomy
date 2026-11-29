@@ -5,6 +5,7 @@
 #include "autoviz/ui/frame_chrome.hpp"
 #include <QActionGroup>
 #include <QMenuBar>
+#include "autoviz/ui/service/remote_parameters_dialog.hpp"
 #include <QStatusBar>
 #include <QToolBar>
 #include "autoviz/ui/frame.hpp"
@@ -35,6 +36,8 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -43,6 +46,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPointer>
+#include <QPushButton>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QSettings>
@@ -56,10 +60,12 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QGridLayout>
 #include <QQuaternion>
 #include <QVBoxLayout>
 #include "autoviz/common/display_property.hpp"
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/common/tool_manager.hpp"
 #include "autoviz/common/interaction/message_queue.hpp"
 #include "autoviz/rendering/ogre_render_window.hpp"
@@ -202,6 +208,78 @@ int PanelMenuPreferredOrder(const QString& type_id) {
 }  // namespace
 
 namespace {
+
+void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) {
+  const auto name = QStringLiteral("BridgeDiagnosticsDialog");
+  if (auto* existing = parent->findChild<QDialog*>(name)) {
+    existing->raise();
+    existing->activateWindow();
+    return;
+  }
+  auto* dialog = new QDialog(parent);
+  dialog->setObjectName(name);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(QObject::tr("Bridge diagnostics"));
+  dialog->resize(460, 510);
+  auto* layout = new QVBoxLayout(dialog);
+  auto* table = new QTreeWidget(dialog);
+  table->setRootIsDecorated(false);
+  table->setAlternatingRowColors(true);
+  table->setHeaderLabels({QObject::tr("Counter"), QObject::tr("Value")});
+  table->setColumnWidth(0, 285);
+  layout->addWidget(table);
+  auto* status = new QLabel(dialog);
+  status->setTextFormat(Qt::PlainText);
+  status->setWordWrap(true);
+  status->hide();
+  layout->addWidget(status);
+  auto* refresh = new QPushButton(QObject::tr("Refresh"), dialog);
+  layout->addWidget(refresh, 0, Qt::AlignRight);
+  const QPointer<QDialog> live_dialog(dialog);
+  const QPointer<bridge::RemoteBridgeClient> remote(client);
+  const auto read = [live_dialog, remote, table, status, refresh] {
+    table->clear();
+    status->setText(QObject::tr("Reading diagnostics…"));
+    status->show();
+    if (!remote) {
+      status->setText(QObject::tr("Bridge connection is unavailable."));
+      return;
+    }
+    refresh->setEnabled(false);
+    remote->readDiagnostics([live_dialog, remote, table, status, refresh](
+                                QJsonObject values, QString error) {
+      if (!live_dialog) return;
+      refresh->setEnabled(true);
+      const auto subscription_error =
+          remote ? remote->latestSubscriptionError() : QString{};
+      status->setText(error.isEmpty() ? subscription_error : error);
+      status->setVisible(!status->text().isEmpty());
+      if (!error.isEmpty()) return;
+      for (const auto* key : {"activeClients", "failedFrameWrites",
+                              "topicFramesSent", "topicBytesSent",
+                              "dataDropped", "dataDroppedBytes",
+                              "topicFramesRateLimited", "topicFramesOversized",
+                              "jsonEncodesSkippedByRateLimit",
+                              "topicFramesCoalesced", "clockFramesCoalesced",
+                              "graphFramesCoalesced", "queuedDataFrames",
+                              "queuedDataBytes", "inFlightDataBytes",
+                              "queuedControlFrames", "queuedControlBytes",
+                              "controlRequestsRejected", "controlRequestsExpired",
+                              "pendingControlRequests", "pendingControlBytes",
+                              "pendingAssetRequests", "pendingAssetBytes"}) {
+        const auto field = QString::fromLatin1(key);
+        const auto number = values.value(field).toInteger(-1);
+        if (number < 0) continue;
+        auto* row =
+            new QTreeWidgetItem(table, {field, QString::number(number)});
+        row->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+      }
+    });
+  };
+  QObject::connect(refresh, &QPushButton::clicked, dialog, read);
+  dialog->show();
+  read();
+}
 
 QString PanelsMenuDescription(const QString& type_id, const QString& title) {
   for (const PanelCatalogEntry& entry : PanelCatalog()) {
@@ -402,6 +480,47 @@ void FrameChrome::setupMenu() {
 
   frame_->session_->syncRenderBackendMenu(QStringLiteral("Ogre"));
 
+  if (frame_->manager_ && frame_->manager_->remoteBridge()) {
+    auto* bridge_menu = frame_->menuBar()->addMenu(frame_->tr("&Bridge"));
+    PrepareAppMenu(bridge_menu);
+    bridge_menu->addAction(frame_->tr("Diagnostics..."), frame_, [this] {
+      if (auto* client = frame_->manager_->remoteBridge()) {
+        ShowBridgeDiagnostics(frame_, client);
+      }
+    });
+    bridge_menu->addAction(frame_->tr("Remote parameters..."), frame_, [this] {
+      if (auto* client = frame_->manager_->remoteBridge()) {
+        ShowRemoteParameters(frame_, client);
+      }
+    });
+    bridge_menu->addAction(frame_->tr("Download resource..."), frame_, [this] {
+      const QPointer<VisualizationFrame> frame(frame_);
+      bool accepted = false;
+      const auto uri = QInputDialog::getText(
+          frame, frame->tr("Download resource"),
+          frame->tr("Resource URI (asset:// or package://)"), QLineEdit::Normal,
+          {}, &accepted).trimmed();
+      if (!frame || !accepted || uri.isEmpty()) {
+        return;
+      }
+      const auto path = QFileDialog::getSaveFileName(
+          frame, frame->tr("Save resource"), QFileInfo(uri).fileName());
+      if (!frame || path.isEmpty() || !frame->manager_) {
+        return;
+      }
+      auto* client = frame->manager_->remoteBridge();
+      if (!client) return;
+      frame->statusBar()->showMessage(frame->tr("Downloading resource..."));
+      client->downloadAsset(uri, path, [frame](QString error) {
+        if (!frame) return;
+        if (!error.isEmpty()) {
+          frame->statusBar()->showMessage(error, 8000);
+          return;
+        }
+        frame->statusBar()->showMessage(frame->tr("Resource saved"), 5000);
+      });
+    });
+  }
   auto* help_menu = frame_->menuBar()->addMenu(frame_->tr("&Help"));
   PrepareAppMenu(help_menu);
   help_menu->addAction(IconLoader::menuIcon(QStringLiteral("help.about")),

@@ -1005,7 +1005,9 @@ class GraphVertexItem : public QGraphicsObject {
       tip += QStringLiteral("\n") + FormatChannelHz(activity_hz_);
     }
     tip += QStringLiteral("\n(") + KindBadge(kind_) + QLatin1Char(')');
-    setToolTip(tip);
+    setToolTip(QStringLiteral("<span>%1</span>")
+                   .arg(tip.toHtmlEscaped().replace(QLatin1Char('\n'),
+                                                    QStringLiteral("<br>"))));
   }
 
   QString id_;

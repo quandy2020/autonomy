@@ -44,6 +44,8 @@ struct CodecResult {
   QString error;        /**< Human-readable error when @c ok is @c false. */
   QString text;         /**< JSON text (decode path / diagnostics). */
   std::string payload;  /**< Serialized protobuf bytes (encode path). */
+  std::string descriptor_set;
+  std::string schema_name;
 };
 
 /**
@@ -104,7 +106,8 @@ class PublishMessageCodec {
    * @return @ref CodecResult with @c payload set on success.
    */
   CodecResult encodeJson(const std::string& message_type,
-                         const QString& message_json) const;
+                         const QString& message_json,
+                         bool include_descriptor = false) const;
 
   /**
    * @brief Decodes a binary payload into pretty JSON for the editor.

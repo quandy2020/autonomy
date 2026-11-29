@@ -27,6 +27,9 @@
 #include "autoviz/common/interaction/autolink_context.hpp"
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace rendering {
 class OgreSceneHost;
 class ViewController;
@@ -61,6 +64,7 @@ class DisplayContext {
  public:
   /** Autolink runtime (node, clocks). */
   integration::AutolinkContext* autolink = nullptr;
+  bridge::RemoteBridgeClient* remote_bridge = nullptr;
 
   /** Shared TF buffer. */
   transform::Buffer* tf_buffer = nullptr;

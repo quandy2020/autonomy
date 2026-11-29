@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <unordered_set>
 #include <unistd.h>
 
 #include <QAccessible>
@@ -17,6 +18,7 @@
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QPropertyAnimation>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QtGlobal>
 
@@ -25,6 +27,7 @@
 #include "autoviz/ui/app/translation.hpp"
 #include <glog/logging.h>
 
+#include "autolink/common/global_data.hpp"
 #include "autoviz/bridge/ws_options.hpp"
 #include "autoviz/common/visualization_manager.hpp"
 #include "autoviz/common/widget/foundation/motion_policy.hpp"
@@ -137,7 +140,69 @@ int main(int argc, char** argv) {
       QStringLiteral("WebSocket port (0 disables)"),
       QStringLiteral("port"), QStringLiteral("8765"));
   parser.addOption(ws_port_option);
+  QCommandLineOption bridge_url_option(
+      QStringLiteral("bridge-url"), QStringLiteral("Use a remote Autolink Bridge"),
+      QStringLiteral("ws-or-wss-url"));
+  parser.addOption(bridge_url_option);
+  QCommandLineOption bridge_token_option(
+      QStringLiteral("bridge-token-file"), QStringLiteral("Read the Bridge bearer token from a file"),
+      QStringLiteral("file"));
+  parser.addOption(bridge_token_option);
+  const QCommandLineOption bridge_latest_option(
+      QStringLiteral("bridge-latest-topic"),
+      QStringLiteral(
+          "Keep only the latest queued sample for this remote topic (repeatable)"),
+      QStringLiteral("topic"));
+  parser.addOption(bridge_latest_option);
   parser.process(app);
+
+  QUrl bridge_url;
+  QByteArray bridge_token;
+  std::unordered_set<std::string> bridge_latest_topics;
+  if (parser.isSet(bridge_url_option)) {
+    bridge_url = QUrl(parser.value(bridge_url_option), QUrl::StrictMode);
+    const auto scheme = bridge_url.scheme();
+    if (!bridge_url.isValid() || bridge_url.host().isEmpty() ||
+        (scheme != "ws" && scheme != "wss") || !bridge_url.userInfo().isEmpty() ||
+        bridge_url.hasQuery() || bridge_url.hasFragment() ||
+        (!bridge_url.path().isEmpty() && bridge_url.path() != "/")) {
+      LOG(ERROR) << "--bridge-url must be a ws:// or wss:// endpoint at /";
+      return 2;
+    }
+  }
+  if (parser.isSet(bridge_token_option)) {
+    const auto host = bridge_url.host();
+    if (bridge_url.isEmpty() || (bridge_url.scheme() != "wss" &&
+        host != "127.0.0.1" && host != "::1" && host != "localhost")) {
+      LOG(ERROR) << "--bridge-token-file requires a WSS or loopback Bridge URL";
+      return 2;
+    }
+    QFile token_file(parser.value(bridge_token_option));
+    if (token_file.open(QIODevice::ReadOnly)) {
+      bridge_token = token_file.readLine(515);
+      if (bridge_token.endsWith('\n')) bridge_token.chop(1);
+      if (bridge_token.endsWith('\r')) bridge_token.chop(1);
+    }
+    const QRegularExpression format(QStringLiteral("\\A[A-Za-z0-9_.~+/=\\-]{16,512}\\z"));
+    if (!format.match(QString::fromLatin1(bridge_token)).hasMatch()) {
+      LOG(ERROR) << "Cannot read a valid Bridge token";
+      return 2;
+    }
+  }
+  if (parser.isSet(bridge_latest_option)) {
+    if (bridge_url.isEmpty()) {
+      LOG(ERROR) << "--bridge-latest-topic requires --bridge-url";
+      return 2;
+    }
+    for (const auto& topic : parser.values(bridge_latest_option)) {
+      if (topic.trimmed().isEmpty()) {
+        LOG(ERROR) << "--bridge-latest-topic requires a non-empty topic name";
+        return 2;
+      }
+      bridge_latest_topics.insert(
+          autolink::common::GlobalData::CanonicalChannelName(topic.toStdString()));
+    }
+  }
 
   QString splash_path;
   bool show_splash = true;
@@ -203,6 +268,8 @@ int main(int argc, char** argv) {
     ws_options.enabled = false;
   }
   manager->setWsServerOptions(std::move(ws_options));
+  manager->setRemoteBridge(std::move(bridge_url), std::move(bridge_token),
+                           std::move(bridge_latest_topics));
   if (splash != nullptr) {
     splash->showStatusFor(QStringLiteral("Initializing"));
   }

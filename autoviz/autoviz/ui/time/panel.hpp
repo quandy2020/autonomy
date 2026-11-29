@@ -251,6 +251,7 @@ class TimePanel : public QWidget {
 
   /** Wall time elapsed readout. */
   QLineEdit* wall_elapsed_label_ = nullptr;
+  QLineEdit* bridge_time_label_ = nullptr;
 
   /** FPS text label updated via @ref setFpsText(). */
   QLabel* fps_label_ = nullptr;

@@ -24,6 +24,7 @@ RUNTIME=(
   libqt6opengl6
   libqt6openglwidgets6
   libqt6network6
+  libqt6websockets6
   libqt6svg6
   libqt6xml6
   libqt6dbus6

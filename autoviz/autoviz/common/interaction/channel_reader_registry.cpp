@@ -12,6 +12,7 @@
 #include "autolink/common/global_data.hpp"
 #include "autolink/message/raw_message.hpp"
 
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/common/interaction/channel_stats_registry.hpp"
 
 namespace autoviz {
@@ -29,17 +30,31 @@ void ChannelReaderRegistry::setNode(
   {
     std::lock_guard<std::mutex> lock(mutex_);
     old_node = node_.lock();
-    if (old_node == node) {
+    if (old_node == node && remote_.expired()) {
       return;
     }
     old_channels.swap(channels_);
     node_ = node;
+    remote_.reset();
   }
   for (const auto& entry : old_channels) {
     if (old_node != nullptr) {
       old_node->DeleteReader(entry.first);
     }
   }
+}
+
+void ChannelReaderRegistry::setRemoteClient(
+    const std::shared_ptr<bridge::RemoteBridgeClient>& client) {
+  setNode(nullptr);
+  std::lock_guard<std::mutex> lifecycle_lock(reader_mutex_);
+  std::lock_guard<std::mutex> lock(mutex_);
+  remote_ = client;
+}
+
+void ChannelReaderRegistry::dispatchRemote(const std::string& channel,
+                                           const std::string& payload) {
+  fanOut(channel, payload);
 }
 
 ChannelReaderRegistry::SubscriptionId ChannelReaderRegistry::subscribe(
@@ -52,11 +67,13 @@ ChannelReaderRegistry::SubscriptionId ChannelReaderRegistry::subscribe(
   const std::string canonical =
       autolink::common::GlobalData::CanonicalChannelName(channel);
   std::shared_ptr<::autolink::Node> node;
+  std::shared_ptr<bridge::RemoteBridgeClient> remote;
   SubscriptionId id;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     node = node_.lock();
-    if (node == nullptr) {
+    remote = remote_.lock();
+    if (node == nullptr && remote == nullptr) {
       return 0;
     }
     auto& entry = channels_[canonical];
@@ -65,6 +82,13 @@ ChannelReaderRegistry::SubscriptionId ChannelReaderRegistry::subscribe(
     if (entry.reader != nullptr) {
       return id;
     }
+    if (remote != nullptr && entry.subscriptions.size() > 1) {
+      return id;
+    }
+  }
+  if (remote != nullptr) {
+    remote->setWanted(canonical, true);
+    return id;
   }
   auto reader = node->CreateReader<::autolink::message::RawMessage>(
       canonical, [this, canonical](const auto& message) {
@@ -88,6 +112,7 @@ void ChannelReaderRegistry::unsubscribe(SubscriptionId subscription_id) {
   }
   std::lock_guard<std::mutex> lifecycle_lock(reader_mutex_);
   std::shared_ptr<::autolink::Node> node;
+  std::shared_ptr<bridge::RemoteBridgeClient> remote;
   std::shared_ptr<::autolink::Reader<::autolink::message::RawMessage>> reader;
   std::string channel;
   {
@@ -104,6 +129,7 @@ void ChannelReaderRegistry::unsubscribe(SubscriptionId subscription_id) {
         reader = std::move(it->second.reader);
         channel = it->first;
         node = node_.lock();
+        remote = remote_.lock();
         channels_.erase(it);
       }
       break;
@@ -112,6 +138,9 @@ void ChannelReaderRegistry::unsubscribe(SubscriptionId subscription_id) {
   // The node also owns the reader; release both owners before another subscribe.
   if (node != nullptr && !channel.empty()) {
     node->DeleteReader(channel);
+  }
+  if (remote != nullptr) {
+    remote->setWanted(channel, false);
   }
   reader.reset();
 }

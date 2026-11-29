@@ -14,6 +14,9 @@
 #include "autolink/common/types.hpp"
 #include "autolink/proto/role_attributes.pb.h"
 #include "autolink/service_discovery/topology_manager.hpp"
+#include "autoviz/bridge/remote_bridge_client.hpp"
+
+#include <QJsonArray>
 
 namespace autoviz {
 namespace integration {
@@ -169,12 +172,35 @@ void AppendHash(std::ostringstream* stream, const std::string& value) {
   (*stream) << value << '\n';
 }
 
+void AppendRemoteRoles(const QJsonObject& snapshot, const char* field,
+                       const char* endpoints, bool service,
+                       std::vector<autolink::proto::RoleAttributes>* roles) {
+  for (const auto value : snapshot.value(field).toArray()) {
+    const auto row = value.toObject();
+    const auto name = row.value("name").toString().toStdString();
+    if (name.empty()) continue;
+    for (const auto endpoint : row.value(endpoints).toArray()) {
+      const auto node = endpoint.toString().toStdString();
+      if (node.empty()) continue;
+      auto& role = roles->emplace_back();
+      role.set_node_name(node);
+      if (service) {
+        role.set_service_name(name);
+      } else {
+        role.set_channel_name(name);
+      }
+    }
+  }
+}
+
 }  // namespace
 
-TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
+TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options,
+                                 const bridge::RemoteBridgeClient* remote) {
   TopologyGraph graph;
-  auto* topology = autolink::service_discovery::TopologyManager::Instance();
-  if (topology == nullptr) {
+  auto* topology = remote ? nullptr
+                          : autolink::service_discovery::TopologyManager::Instance();
+  if (!remote && !topology) {
     return graph;
   }
 
@@ -269,16 +295,26 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
     return true;
   };
 
-  if (topology->channel_manager() != nullptr) {
-    const auto channel_manager = topology->channel_manager();
+  if (remote || topology->channel_manager() != nullptr) {
     std::vector<std::string> channel_names;
-    channel_manager->GetChannelNames(&channel_names);
-    std::sort(channel_names.begin(), channel_names.end());
-
     std::vector<autolink::proto::RoleAttributes> writers;
     std::vector<autolink::proto::RoleAttributes> readers;
-    channel_manager->GetWriters(&writers);
-    channel_manager->GetReaders(&readers);
+    std::unordered_map<std::string, std::string> channel_types;
+    if (remote) {
+      const auto& snapshot = remote->connectionGraph();
+      AppendRemoteRoles(snapshot, "publishedTopics", "publisherIds", false,
+                        &writers);
+      AppendRemoteRoles(snapshot, "subscribedTopics", "subscriberIds", false,
+                        &readers);
+      for (const auto& channel : remote->channels()) {
+        channel_types.emplace(channel.topic, channel.type);
+      }
+    } else {
+      const auto channel_manager = topology->channel_manager();
+      channel_manager->GetChannelNames(&channel_names);
+      channel_manager->GetWriters(&writers);
+      channel_manager->GetReaders(&readers);
+    }
 
     struct ChannelEndpoints {
       std::vector<std::string> writer_nodes;
@@ -308,6 +344,14 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
       }
     }
 
+    if (remote) {
+      for (auto& [name, entry] : endpoints) {
+        channel_names.push_back(name);
+        const auto type = channel_types.find(name);
+        if (type != channel_types.end()) entry.message_type = type->second;
+      }
+    }
+    std::sort(channel_names.begin(), channel_names.end());
     for (const std::string& channel_name : channel_names) {
       if (!channel_visible(channel_name)) {
         continue;
@@ -384,16 +428,41 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
     }
   }
 
-  if (options.show_services && topology->service_manager() != nullptr) {
-    const auto service_manager = topology->service_manager();
+  if (options.show_services && (remote || topology->service_manager() != nullptr)) {
     std::vector<autolink::proto::RoleAttributes> servers;
-    service_manager->GetServers(&servers);
+    std::unordered_map<std::string, std::vector<autolink::proto::RoleAttributes>>
+        remote_clients;
+    std::unordered_map<std::string, std::string> service_types;
+    if (remote) {
+      const auto& snapshot = remote->connectionGraph();
+      AppendRemoteRoles(snapshot, "advertisedServices", "providerIds", true,
+                        &servers);
+      std::vector<autolink::proto::RoleAttributes> clients;
+      AppendRemoteRoles(snapshot, "calledServices", "callerIds", true, &clients);
+      std::unordered_set<std::string> service_names;
+      for (const auto& server : servers) {
+        service_names.insert(server.service_name());
+      }
+      for (auto& client : clients) {
+        const auto name = client.service_name();
+        if (service_names.insert(name).second) {
+          servers.emplace_back().set_service_name(name);
+        }
+        remote_clients[name].push_back(std::move(client));
+      }
+      for (const auto& service : remote->services()) {
+        service_types.emplace(service.name, service.request_type);
+      }
+    } else {
+      topology->service_manager()->GetServers(&servers);
+    }
     std::sort(servers.begin(), servers.end(),
               [](const autolink::proto::RoleAttributes& lhs,
                  const autolink::proto::RoleAttributes& rhs) {
                 return lhs.service_name() < rhs.service_name();
               });
 
+    std::unordered_set<std::string> service_client_edges;
     for (const autolink::proto::RoleAttributes& server : servers) {
       const std::string& service_name = server.service_name();
       if (service_name.empty()) {
@@ -404,12 +473,18 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
       }
 
       std::vector<autolink::proto::RoleAttributes> clients;
-      service_manager->GetClients(service_name, &clients);
+      const auto* endpoints = &clients;
+      if (remote) {
+        const auto it = remote_clients.find(service_name);
+        if (it != remote_clients.end()) endpoints = &it->second;
+      } else {
+        topology->service_manager()->GetClients(service_name, &clients);
+      }
 
       bool endpoint_matches =
           name_included(service_name) || name_included(server.node_name());
       if (!endpoint_matches) {
-        for (const autolink::proto::RoleAttributes& client : clients) {
+        for (const autolink::proto::RoleAttributes& client : *endpoints) {
           if (name_included(client.node_name())) {
             endpoint_matches = true;
             break;
@@ -420,8 +495,10 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
         continue;
       }
 
-      const std::string& service_id =
-          ensure_service(service_name, server.message_type());
+      const auto type = service_types.find(service_name);
+      const std::string& service_id = ensure_service(
+          service_name,
+          type == service_types.end() ? server.message_type() : type->second);
       AppendHash(&hash_stream, service_id);
 
       if (!server.node_name().empty()) {
@@ -430,8 +507,9 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
         AppendHash(&hash_stream, node_id + "srv>" + service_id);
       }
 
+      if (remote && !service_client_edges.insert(service_name).second) continue;
       std::unordered_set<std::string> client_nodes;
-      for (const autolink::proto::RoleAttributes& client : clients) {
+      for (const autolink::proto::RoleAttributes& client : *endpoints) {
         if (client.node_name().empty()) {
           continue;
         }
@@ -445,7 +523,14 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
     }
   }
 
-  if (topology->node_manager() != nullptr) {
+  if (remote) {
+    for (const auto value : remote->connectionGraph().value("nodes").toArray()) {
+      const auto name = value.toString().toStdString();
+      if (!name.empty() && !name_excluded(name) && name_included(name)) {
+        ensure_node(name);
+      }
+    }
+  } else if (topology->node_manager() != nullptr) {
     std::vector<autolink::proto::RoleAttributes> nodes;
     topology->node_manager()->GetNodes(&nodes);
     for (const autolink::proto::RoleAttributes& node : nodes) {
@@ -471,6 +556,12 @@ TopologyGraph BuildTopologyGraph(const TopologyGraphBuildOptions& options) {
               return lhs.label < rhs.label;
             });
   graph.edges = std::move(edges);
+  if (remote) {
+    for (const auto& vertex : graph.vertices) {
+      AppendHash(&hash_stream, vertex.id);
+      AppendHash(&hash_stream, vertex.detail);
+    }
+  }
   graph.topology_hash = hash_stream.str();
   return graph;
 }

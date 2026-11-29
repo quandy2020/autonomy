@@ -7,11 +7,14 @@
 #include <automsgs/msgs/DynamicFactory.hh>
 
 #include <google/protobuf/descriptor.h>
+#include <google/protobuf/descriptor.pb.h>
 #include <google/protobuf/message.h>
 #include <google/protobuf/util/json_util.h>
 
 #include <algorithm>
+#include <unordered_set>
 
+#include "autolink/message/protobuf_factory.hpp"
 #include "autoviz/common/protobuf_json_compat.hpp"
 #include "autoviz/commsgs/message_type_utils.hpp"
 
@@ -51,6 +54,18 @@ std::unique_ptr<google::protobuf::Message> CreateFromGeneratedPool(
   return std::unique_ptr<google::protobuf::Message>(prototype->New());
 }
 
+bool AppendDescriptor(const google::protobuf::FileDescriptor& file,
+                      std::unordered_set<std::string>& visited,
+                      google::protobuf::FileDescriptorSet& descriptors) {
+  if (!visited.insert(file.name()).second) return true;
+  if (visited.size() > 64) return false;
+  for (int i = 0; i < file.dependency_count(); ++i) {
+    if (!AppendDescriptor(*file.dependency(i), visited, descriptors)) return false;
+  }
+  file.CopyTo(descriptors.add_file());
+  return descriptors.ByteSizeLong() <= 64 * 1024;
+}
+
 }  // namespace
 
 std::unique_ptr<google::protobuf::Message> CreatePublishMessage(
@@ -74,7 +89,13 @@ std::unique_ptr<google::protobuf::Message> CreatePublishMessage(
   if (message == nullptr && !normalized.empty()) {
     message = factory.New(StripPackagePrefix(normalized));
   }
-  return message;
+  if (message) return message;
+  auto* dynamic = ::autolink::message::ProtobufFactory::Instance();
+  auto* prototype = dynamic->GenerateMessageByType(normalized);
+  if (!prototype && normalized != message_type) {
+    prototype = dynamic->GenerateMessageByType(message_type);
+  }
+  return std::unique_ptr<google::protobuf::Message>(prototype);
 }
 
 namespace {
@@ -122,7 +143,8 @@ std::optional<QString> PublishMessageCodec::defaultJsonTemplate(
 }
 
 CodecResult PublishMessageCodec::encodeJson(const std::string& message_type,
-                                            const QString& message_json) const {
+                                            const QString& message_json,
+                                            bool include_descriptor) const {
   CodecResult result;
   if (message_type.empty()) {
     result.error = QStringLiteral("Message type is required");
@@ -152,6 +174,18 @@ CodecResult PublishMessageCodec::encodeJson(const std::string& message_type,
   if (!message->SerializeToString(&result.payload)) {
     result.error = QStringLiteral("Failed to serialize message");
     return result;
+  }
+  if (include_descriptor) {
+    google::protobuf::FileDescriptorSet descriptors;
+    std::unordered_set<std::string> visited;
+    const auto* descriptor = message->GetDescriptor();
+    if (descriptor &&
+        AppendDescriptor(*descriptor->file(), visited, descriptors) &&
+        descriptors.SerializeToString(&result.descriptor_set)) {
+      result.schema_name = descriptor->full_name();
+    } else {
+      result.descriptor_set.clear();
+    }
   }
   result.ok = true;
   return result;

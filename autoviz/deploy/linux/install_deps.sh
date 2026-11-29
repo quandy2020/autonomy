@@ -57,6 +57,7 @@ BASE=(
   qt6-base-dev
   qt6-base-dev-tools
   libqt6svg6-dev
+  qt6-websockets-dev
   libqt6opengl6-dev
 )
 

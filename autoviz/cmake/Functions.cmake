@@ -493,7 +493,7 @@ function(autoviz_finalize_library _target)
 
   target_link_libraries(${_target} PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets
-    Qt6::Xml Qt6::Svg Qt6::Network
+    Qt6::Xml Qt6::Svg Qt6::Network Qt6::WebSockets
     glog::glog protobuf::libprotobuf)
 
   find_package(PkgConfig QUIET)

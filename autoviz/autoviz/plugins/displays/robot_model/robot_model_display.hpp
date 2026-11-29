@@ -89,6 +89,11 @@ class RobotModelDisplay : public Display {
   void updateInertiaVisible();
   void processJointState(const proto_wire::ParsedJointState& message);
   void processDescription(const std::string& urdf_text);
+  void loadRemoteUrdf(const std::string& source, bool inline_document = false);
+  void applyRemoteUrdf();
+
+  struct RemoteLoad;
+  std::shared_ptr<RemoteLoad> remote_load_;
 
   std::string joint_channel_;
   std::string description_channel_;

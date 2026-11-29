@@ -21,6 +21,7 @@ cc_library(
         "include/QtXml",
         "include/QtSvg",
         "include/QtNetwork",
+        "include/QtWebSockets",
     ],
     defines = [
         "QT_CORE_LIB",
@@ -31,6 +32,7 @@ cc_library(
         "QT_XML_LIB",
         "QT_SVG_LIB",
         "QT_NETWORK_LIB",
+        "QT_WEBSOCKETS_LIB",
     ],
     linkopts = [
         "-lQt6Core",
@@ -41,6 +43,7 @@ cc_library(
         "-lQt6Xml",
         "-lQt6Svg",
         "-lQt6Network",
+        "-lQt6WebSockets",
         "-lGL",
         "-Wl,-rpath,/usr/lib/x86_64-linux-gnu",
     ],

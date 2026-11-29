@@ -15,6 +15,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/common/visualization_manager.hpp"
 #include "autoviz/ui/theme/panel.hpp"
 #include "autoviz/ui/theme/style.hpp"
@@ -123,6 +124,15 @@ TimePanel::TimePanel(common::VisualizationManager* manager, QWidget* parent)
                                    PanelChromeLayout::kToolbarMarginH, 6);
   strip_layout->setSpacing(10);
   strip_layout->addWidget(time_chip, 1);
+  if (manager_ && manager_->remoteBridge()) {
+    bridge_time_label_ = makeTimeLabel();
+    bridge_time_label_->setMaximumWidth(190);
+    bridge_time_label_->setPlaceholderText(QStringLiteral("—"));
+    bridge_time_label_->setToolTip(tr("Latest Autolink Bridge time in seconds. "
+                                     "Requires --publish-time on the server."));
+    strip_layout->addWidget(
+        MakeMetricChip(tr("Bridge Time"), bridge_time_label_, this), 1);
+  }
   strip_layout->addWidget(old_widget_, 3);
   strip_layout->addWidget(experimental_widget_, 0);
   strip_layout->addStretch(1);
@@ -254,6 +264,19 @@ void TimePanel::refreshTimes() {
   fillTimeLabel(sim_elapsed_label_, manager_->simTimeElapsedSec());
   fillTimeLabel(wall_time_label_, manager_->wallClockSec());
   fillTimeLabel(wall_elapsed_label_, manager_->wallClockElapsedSec());
+  if (bridge_time_label_) {
+    const auto* bridge = manager_->remoteBridge();
+    const auto clock = bridge ? bridge->serverTimeNanoseconds() : std::nullopt;
+    if (!clock) {
+      bridge_time_label_->clear();
+    } else {
+      constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
+      const auto seconds = *clock / kNanosecondsPerSecond;
+      const auto nanos = *clock % kNanosecondsPerSecond;
+      bridge_time_label_->setText(
+          QStringLiteral("%1.%2").arg(seconds).arg(nanos, 9, 10, QLatin1Char('0')));
+    }
+  }
 }
 
 void TimePanel::syncAfterReset() {

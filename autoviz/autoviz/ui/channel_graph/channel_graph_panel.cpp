@@ -18,6 +18,7 @@
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -34,6 +35,7 @@
 
 #include "autolink/proto/role_attributes.pb.h"
 #include "autolink/service_discovery/topology_manager.hpp"
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/common/visualization_manager.hpp"
 #include "autoviz/common/widget/input/search_box.hpp"
 #include "autoviz/common/interaction/channel_reader_registry.hpp"
@@ -218,6 +220,48 @@ struct PropertyPage {
   QVector<QPair<QString, QString>> metrics;
   QVector<PropertySectionData> sections;
 };
+
+PropertyPage BuildRemotePage(const QJsonObject& snapshot,
+                             integration::GraphVertexKind kind,
+                             const QString& name, const QString& detail) {
+  PropertyPage page;
+  page.kind = kind;
+  page.name = name;
+  page.subtitle = detail;
+  const bool node = kind == integration::GraphVertexKind::kNode;
+  const auto add_section = [&](const char* field, const char* endpoint_field,
+                               const QString& title) {
+    PropertySectionData section;
+    section.title = title;
+    for (const auto value : snapshot.value(field).toArray()) {
+      const auto row = value.toObject();
+      const auto subject = row.value("name").toString();
+      const auto endpoints = row.value(endpoint_field).toArray();
+      if (node && endpoints.contains(name)) {
+        section.entries.push_back({subject, {}});
+      } else if (!node && subject == name) {
+        for (const auto endpoint : endpoints) {
+          section.entries.push_back({endpoint.toString(), {}});
+        }
+      }
+    }
+    page.metrics.push_back({title, QString::number(section.entries.size())});
+    page.sections.push_back(std::move(section));
+  };
+  if (kind != integration::GraphVertexKind::kService) {
+    add_section("publishedTopics", "publisherIds",
+                node ? QObject::tr("Publishes") : QObject::tr("Publishers"));
+    add_section("subscribedTopics", "subscriberIds",
+                node ? QObject::tr("Subscribes") : QObject::tr("Subscribers"));
+  }
+  if (kind != integration::GraphVertexKind::kChannel) {
+    add_section("advertisedServices", "providerIds",
+                node ? QObject::tr("Provides") : QObject::tr("Providers"));
+    add_section("calledServices", "callerIds",
+                node ? QObject::tr("Calls") : QObject::tr("Callers"));
+  }
+  return page;
+}
 
 QString RoleHostPid(const autolink::proto::RoleAttributes& attr) {
   QStringList parts;
@@ -519,6 +563,7 @@ QWidget* MakeSectionCard(const PropertySectionData& section, QWidget* parent) {
     row_layout->setSpacing(3);
 
     auto* name = new QLabel(entry.title, row);
+    name->setTextFormat(Qt::PlainText);
     name->setWordWrap(true);
     name->setTextInteractionFlags(Qt::TextSelectableByMouse);
     name->setStyleSheet(
@@ -528,6 +573,7 @@ QWidget* MakeSectionCard(const PropertySectionData& section, QWidget* parent) {
 
     if (!entry.subtitle.isEmpty()) {
       auto* meta = new QLabel(entry.subtitle, row);
+      meta->setTextFormat(Qt::PlainText);
       meta->setWordWrap(true);
       meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
       meta->setStyleSheet(
@@ -595,6 +641,7 @@ QDialog* CreatePropertyDialog(QWidget* parent, const PropertyPage& page) {
   header_layout->addLayout(top_row);
 
   auto* name = new QLabel(page.name, header);
+  name->setTextFormat(Qt::PlainText);
   name->setWordWrap(true);
   name->setTextInteractionFlags(Qt::TextSelectableByMouse);
   QFont name_font = name->font();
@@ -608,6 +655,7 @@ QDialog* CreatePropertyDialog(QWidget* parent, const PropertyPage& page) {
 
   if (!page.subtitle.isEmpty()) {
     auto* subtitle = new QLabel(page.subtitle, header);
+    subtitle->setTextFormat(Qt::PlainText);
     subtitle->setWordWrap(true);
     subtitle->setTextInteractionFlags(Qt::TextSelectableByMouse);
     subtitle->setStyleSheet(style::type(style::Role::Muted, 12));
@@ -671,8 +719,9 @@ ChannelGraphPanelConfig DefaultChannelGraphPanelConfig() {
 
 ChannelGraphPanel::ChannelGraphPanel(common::VisualizationManager* manager,
                                      QWidget* parent)
-    : manager_(manager), config_(DefaultChannelGraphPanelConfig()), QWidget(parent) {
-  Q_UNUSED(manager_);
+    : QWidget(parent),
+      remote_bridge_(manager ? manager->remoteBridge() : nullptr),
+      config_(DefaultChannelGraphPanelConfig()) {
   setFocusPolicy(Qt::StrongFocus);
   setupUi();
   applyConfigToUi();
@@ -680,7 +729,10 @@ ChannelGraphPanel::ChannelGraphPanel(common::VisualizationManager* manager,
   refreshGraph();
 }
 
-ChannelGraphPanel::~ChannelGraphPanel() { clearStatsProbes(); }
+ChannelGraphPanel::~ChannelGraphPanel() {
+  if (graph_viewing_ && remote_bridge_) remote_bridge_->removeGraphViewer();
+  clearStatsProbes();
+}
 
 void ChannelGraphPanel::setupUi() {
   ApplyPanelShell(this);
@@ -743,6 +795,7 @@ void ChannelGraphPanel::setupUi() {
                                     PanelChromeLayout::kFooterMarginH,
                                     PanelChromeLayout::kFooterMarginV);
   status_label_ = new QLabel(status_bar);
+  status_label_->setTextFormat(Qt::PlainText);
   StylePanelStatusLabel(status_label_);
   status_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   status_layout->addWidget(status_label_, 1);
@@ -846,7 +899,8 @@ void ChannelGraphPanel::refreshGraph() {
 
   applyViewOptions();
 
-  const integration::TopologyGraph graph = integration::BuildTopologyGraph(options);
+  const integration::TopologyGraph graph =
+      integration::BuildTopologyGraph(options, remote_bridge_.data());
   const bool topology_unchanged =
       !graph.topology_hash.empty() &&
       QString::fromStdString(graph.topology_hash) == last_topology_hash_;
@@ -856,7 +910,13 @@ void ChannelGraphPanel::refreshGraph() {
   graph_view_->setGraph(graph, topology_unchanged);
   syncStatsProbes();
   if (graph.vertices.empty()) {
-    updateStatusText(tr("No matching topology"));
+    if (remote_bridge_ && !remote_bridge_->canViewGraph()) {
+      updateStatusText(tr("Remote connection graph unavailable"));
+    } else if (remote_bridge_ && remote_bridge_->connectionGraph().isEmpty()) {
+      updateStatusText(tr("Waiting for remote topology"));
+    } else {
+      updateStatusText(tr("No matching topology"));
+    }
   } else if (!selected_vertex_id_.isEmpty()) {
     updateStatusText(formatSelectionSummary(selected_vertex_kind_,
                                             selected_vertex_label_,
@@ -871,6 +931,10 @@ void ChannelGraphPanel::focusInEvent(QFocusEvent* event) {
 
 void ChannelGraphPanel::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
+  if (remote_bridge_ && !graph_viewing_) {
+    graph_viewing_ = true;
+    remote_bridge_->addGraphViewer();
+  }
   if (config_.auto_refresh) {
     refresh_timer_->start();
   }
@@ -878,6 +942,10 @@ void ChannelGraphPanel::showEvent(QShowEvent* event) {
 }
 
 void ChannelGraphPanel::hideEvent(QHideEvent* event) {
+  if (remote_bridge_ && graph_viewing_) {
+    graph_viewing_ = false;
+    remote_bridge_->removeGraphViewer();
+  }
   refresh_timer_->stop();
   QWidget::hideEvent(event);
 }
@@ -1096,16 +1164,20 @@ void ChannelGraphPanel::showVertexProperties(integration::GraphVertexKind kind,
                                              const QString& label,
                                              const QString& detail) {
   PropertyPage page;
-  switch (kind) {
-    case integration::GraphVertexKind::kNode:
-      page = BuildNodePage(label);
-      break;
-    case integration::GraphVertexKind::kChannel:
-      page = BuildChannelPage(label, detail);
-      break;
-    case integration::GraphVertexKind::kService:
-      page = BuildServicePage(label, detail);
-      break;
+  if (remote_bridge_) {
+    page = BuildRemotePage(remote_bridge_->connectionGraph(), kind, label, detail);
+  } else {
+    switch (kind) {
+      case integration::GraphVertexKind::kNode:
+        page = BuildNodePage(label);
+        break;
+      case integration::GraphVertexKind::kChannel:
+        page = BuildChannelPage(label, detail);
+        break;
+      case integration::GraphVertexKind::kService:
+        page = BuildServicePage(label, detail);
+        break;
+    }
   }
 
   QDialog* dialog = CreatePropertyDialog(this, page);
@@ -1117,6 +1189,9 @@ void ChannelGraphPanel::showVertexProperties(integration::GraphVertexKind kind,
 QString ChannelGraphPanel::formatSelectionSummary(
     integration::GraphVertexKind kind, const QString& label,
     const QString& detail) const {
+  if (remote_bridge_) {
+    return detail.isEmpty() ? label : tr("%1 · %2").arg(label, detail);
+  }
   auto* topology = autolink::service_discovery::TopologyManager::Instance();
   switch (kind) {
     case integration::GraphVertexKind::kChannel: {

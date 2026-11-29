@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <QPointer>
 #include <QWidget>
 
 #include <string>
@@ -34,6 +35,9 @@ class QToolButton;
 namespace autoviz {
 
 class PanelDockWidget;
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace common {
 class VisualizationManager;
 }
@@ -418,8 +422,8 @@ class ChannelGraphPanel : public QWidget {
    */
   void clearStatsProbes();
 
-  /** Non-owning; topology / channel data source. */
-  common::VisualizationManager* manager_ = nullptr;
+  QPointer<bridge::RemoteBridgeClient> remote_bridge_;
+  bool graph_viewing_ = false;
 
   /** Current UI / view options. */
   ChannelGraphPanelConfig config_;

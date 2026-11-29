@@ -145,6 +145,14 @@ if(AUTOVIZ_BUILD_CORE_TESTS)
   target_link_libraries(autoviz_ws_server_test PRIVATE autoviz nlohmann_json::nlohmann_json)
   add_test(NAME autoviz_ws_server_test COMMAND autoviz_ws_server_test)
   set_tests_properties(autoviz_ws_server_test PROPERTIES TIMEOUT 30)
+
+  add_executable(autoviz_remote_bridge_client_test core/remote_bridge_client_test.cpp)
+  target_include_directories(autoviz_remote_bridge_client_test
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+  target_compile_features(autoviz_remote_bridge_client_test PRIVATE cxx_std_17)
+  target_link_libraries(autoviz_remote_bridge_client_test PRIVATE autoviz Qt6::WebSockets)
+  add_test(NAME autoviz_remote_bridge_client_test COMMAND autoviz_remote_bridge_client_test)
+  set_tests_properties(autoviz_remote_bridge_client_test PROPERTIES TIMEOUT 15)
 endif()
 
 

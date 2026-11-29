@@ -28,6 +28,9 @@
 #include "autolink/service/client.hpp"
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace integration {
 
 /**
@@ -70,6 +73,8 @@ class ServiceClientRegistry {
    *        Existing cached clients are invalidated when the weak node expires.
    */
   void setNode(const std::shared_ptr<::autolink::Node>& node);
+  void setRemoteClient(const std::shared_ptr<bridge::RemoteBridgeClient>& client);
+  std::shared_ptr<bridge::RemoteBridgeClient> remoteClient() const;
 
   /**
    * @brief Synchronously invokes @p service_name with @p request_bytes.
@@ -117,6 +122,7 @@ class ServiceClientRegistry {
 
   /** Weak Autolink node; expired when context shuts down. */
   std::weak_ptr<::autolink::Node> node_;
+  std::weak_ptr<bridge::RemoteBridgeClient> remote_;
 
   /** Cached clients keyed by service name. */
   std::unordered_map<std::string, RawClientPtr> clients_;

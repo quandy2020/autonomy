@@ -3,6 +3,7 @@
  *****************************************************************************/
 
 #include "autoviz/common/visualization_manager.hpp"
+#include "autoviz/bridge/remote_bridge_client.hpp"
 
 #include "autoviz/bridge/ws_bridge.hpp"
 #include "autolink/time/time.hpp"
@@ -25,6 +26,7 @@
 #include "autoviz/rendering/ogre_scene_host.hpp"
 
 #include <glog/logging.h>
+#include <QThread>
 
 #include <algorithm>
 #include <functional>
@@ -50,9 +52,36 @@ bool VisualizationManager::initialize(const char* binary_name) {
   transformation_manager_.initialize(tf_buffer_);
   transformation_manager_.setFrameManager(&frame_manager_);
   display_context_.autolink = &autolink_;
-  integration::ChannelReaderRegistry::instance().setNode(autolink_.node());
-  integration::ChannelWriterRegistry::instance().setNode(autolink_.node());
-  integration::ServiceClientRegistry::instance().setNode(autolink_.node());
+  auto& readers = integration::ChannelReaderRegistry::instance();
+  if (!remote_bridge_url_.isEmpty()) {
+    remote_bridge_ = std::shared_ptr<bridge::RemoteBridgeClient>(
+        new bridge::RemoteBridgeClient(
+            [](const auto& topic, const auto& payload) {
+              integration::ChannelReaderRegistry::instance().dispatchRemote(
+                  topic, payload);
+            },
+            remote_bridge_latest_topics_),
+        [](auto* client) {
+          if (QThread::currentThread() == client->thread()) {
+            delete client;
+          } else {
+            client->deleteLater();
+          }
+        });
+    readers.setRemoteClient(remote_bridge_);
+    integration::ServiceClientRegistry::instance().setRemoteClient(remote_bridge_);
+    channel_manager_ = std::make_unique<integration::ChannelManager>(remote_bridge_);
+    display_context_.remote_bridge = remote_bridge_.get();
+    remote_bridge_->start(remote_bridge_url_, remote_bridge_token_);
+  } else {
+    readers.setNode(autolink_.node());
+    integration::ChannelWriterRegistry::instance().setNode(autolink_.node());
+    integration::ServiceClientRegistry::instance().setNode(autolink_.node());
+    playback_.setNode(autolink_.node());
+    auto topology = ::autolink::service_discovery::TopologyManager::Instance();
+    channel_manager_ = std::make_unique<integration::ChannelManager>(
+        topology->channel_manager());
+  }
   display_context_.tf_buffer = tf_buffer_;
   tf_listener_.start(tf_buffer_);
   display_context_.frame_manager = &frame_manager_;
@@ -62,13 +91,7 @@ bool VisualizationManager::initialize(const char* binary_name) {
   display_context_.selection_manager = &selection_manager_;
   display_context_.tool_manager = &tool_manager_;
   display_context_.view_manager = &view_manager_;
-  playback_.setNode(autolink_.node());
-
-  auto topology = ::autolink::service_discovery::TopologyManager::Instance();
-  channel_manager_ = std::make_unique<integration::ChannelManager>(
-      topology->channel_manager());
-
-  if (ws_options_.enabled && ws_options_.port != 0) {
+  if (!remote_bridge_ && ws_options_.enabled && ws_options_.port != 0) {
     ws_bridge_ = std::make_shared<bridge::WsBridge>(ws_options_);
     if (!ws_bridge_->Start()) {
       LOG(WARNING) << "WebSocket server failed to bind " << ws_options_.host
@@ -124,6 +147,13 @@ void VisualizationManager::setWsServerOptions(bridge::WsServerOptions options) {
   ws_options_ = std::move(options);
 }
 
+void VisualizationManager::setRemoteBridge(
+    QUrl url, QByteArray token, std::unordered_set<std::string> latest_topics) {
+  remote_bridge_url_ = std::move(url);
+  remote_bridge_token_ = std::move(token);
+  remote_bridge_latest_topics_ = std::move(latest_topics);
+}
+
 bool VisualizationManager::wsServerRunning() const {
   return ws_bridge_ != nullptr && ws_bridge_->IsRunning();
 }
@@ -150,8 +180,13 @@ void VisualizationManager::shutdown() {
   }
   tf_listener_.stop();
   integration::ChannelReaderRegistry::instance().setNode(nullptr);
-  integration::ChannelWriterRegistry::instance().setNode(nullptr);
   integration::ServiceClientRegistry::instance().setNode(nullptr);
+  if (remote_bridge_) {
+    display_context_.remote_bridge = nullptr;
+    remote_bridge_->stop();
+    remote_bridge_.reset();
+  }
+  integration::ChannelWriterRegistry::instance().setNode(nullptr);
   autolink_.shutdown();
   cached_channels_.clear();
   initialized_ = false;

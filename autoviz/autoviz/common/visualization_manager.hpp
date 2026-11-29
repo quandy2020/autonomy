@@ -28,7 +28,9 @@
 #include <vector>
 
 #include <QImage>
+#include <QByteArray>
 #include <QString>
+#include <QUrl>
 #include <QVector3D>
 
 #include "autolink/node/node.hpp"
@@ -57,6 +59,7 @@ class OgreSceneHost;
 }
 namespace bridge {
 class WsBridge;
+class RemoteBridgeClient;
 }
 namespace common {
 
@@ -118,6 +121,9 @@ class VisualizationManager {
    * Bind failure is non-fatal (Autoviz still runs).
    */
   void setWsServerOptions(bridge::WsServerOptions options);
+  void setRemoteBridge(QUrl url, QByteArray token,
+                       std::unordered_set<std::string> latest_topics = {});
+  bridge::RemoteBridgeClient* remoteBridge() const { return remote_bridge_.get(); }
 
   /**
    * @brief Whether the embedded WebSocket server is listening.
@@ -1018,6 +1024,10 @@ class VisualizationManager {
   integration::AutolinkContext autolink_;
   bridge::WsServerOptions ws_options_;
   std::shared_ptr<bridge::WsBridge> ws_bridge_;
+  QUrl remote_bridge_url_;
+  QByteArray remote_bridge_token_;
+  std::unordered_set<std::string> remote_bridge_latest_topics_;
+  std::shared_ptr<bridge::RemoteBridgeClient> remote_bridge_;
   std::unique_ptr<integration::ChannelManager> channel_manager_;
   autoviz::transform::Buffer* tf_buffer_ = nullptr;
   autoviz::transform::Listener tf_listener_;

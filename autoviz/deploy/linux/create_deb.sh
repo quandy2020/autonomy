@@ -76,6 +76,7 @@ libqt6widgets6t64 | libqt6widgets6, \
 libqt6opengl6t64 | libqt6opengl6, \
 libqt6openglwidgets6t64 | libqt6openglwidgets6, \
 libqt6network6t64 | libqt6network6, \
+libqt6websockets6, \
 libqt6svg6, \
 libqt6xml6t64 | libqt6xml6, \
 libgl1, \
