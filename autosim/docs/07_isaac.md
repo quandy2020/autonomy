@@ -22,7 +22,7 @@ Isaac Sim + USD：逼真 RGB-D、PhysX 碰撞、InteriorAgent 真值地图。演
 
 ```bash
 ISAACLAB_PATH=/workspace/isaaclab \
-CONFIG=src/autonomy/autosim/config/isaac.yaml \
+BACKEND=isaac \
   src/autonomy/autosim/scripts/run.sh sim
 ```
 
@@ -176,7 +176,7 @@ habitat:
 
 出生点 / 航点若落在占据格上，绑定 floorplan 后会自动 `relocate` 到自由空间。
 
-地面导航联调请用 [`config/isaac_nav.yaml`](../config/isaac_nav.yaml)（turtlebot + wheeled PhysX，关 ONNX）。
+地面导航联调请用 [`BACKEND=isaac MODE=nav`](../BACKEND=isaac MODE=nav)（turtlebot + wheeled PhysX，关 ONNX）。
 
 录制：`habitat.dataset.include_people: true` 时写入 `observation.people` 与 `episode_*_people.jsonl`。
 

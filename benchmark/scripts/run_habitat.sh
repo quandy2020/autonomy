@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUTOSIM="$(cd "${ROOT}/../autosim" && pwd)"
 export AUTONOMY_ROOT="${AUTONOMY_ROOT:-$(cd "${ROOT}/../../.." && pwd)}"
-export CONFIG="${CONFIG:-${AUTOSIM}/config/default.yaml}"
+export CONFIG="${CONFIG:-${AUTOSIM}/config/habitat.yaml}"
 
 cd "${ROOT}"
 benchmark eval \

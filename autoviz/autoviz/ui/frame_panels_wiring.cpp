@@ -292,6 +292,10 @@ void FramePanels::wireTeleopPanel(PanelDockWidget* dock,
           });
   QObject::connect(panel, &teleop::TeleopPanel::panelRemoveRequested, dock,
           &QDockWidget::close);
+  QObject::connect(panel, &teleop::TeleopPanel::panelFloatRequested, frame_,
+                   [this, dock]() {
+                     frame_->layout_->toggleFloatSidebarPanel(dock);
+                   });
   QObject::connect(panel, &teleop::TeleopPanel::panelChangeRequested, frame_, [this, dock](const QString& object_name) {
             frame_->layout_->changePanelInDock(dock, object_name);
           });

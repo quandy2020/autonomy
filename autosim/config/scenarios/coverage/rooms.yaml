@@ -1,4 +1,8 @@
-extends: fake.yaml
+# Coverage random-room world (fake backend).
+#   CONFIG=src/autonomy/autosim/config/scenarios/coverage/rooms.yaml \
+#     src/autonomy/autosim/scripts/run.sh sim
+
+extends: ../../fake.yaml
 
 habitat:
   scenario:

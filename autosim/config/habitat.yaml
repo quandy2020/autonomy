@@ -1,29 +1,20 @@
 # Copyright 2026 The Openbot Authors (duyongquan)
 #
-# Habitat backend default: Habitat-Sim + MP3D/GLB scene resources.
-# Explicit nav profile (same stack): config/nav.yaml
-# Procedural / no-Habitat world → config/fake.yaml
-#
-#   src/autonomy/autosim/scripts/run.sh sim
+# Habitat backend base (Habitat-Sim + MP3D/GLB).
+# Defaults: habitat + slam + kEZ7cmS4wCh + turtlebot3.
+# Sensors: edit habitat.sensors below (or config/robots/<profile>.yaml).
+#   python3 scripts/run.py
+#   python3 scripts/run.py --mode nav --scene 17DRP5sb8fy
+# Fake / Isaac bases: config/fake.yaml, config/isaac.yaml.
 
-extends: scenes/17DRP5sb8fy.yaml
+extends: scenes/kEZ7cmS4wCh.yaml
 
 habitat:
   backend: habitat
-  # task.launch + Autoviz 导航：nav + map.publish（见 autosim/README.md）。
-  # Cartographer SLAM：改 mode: slam，并单独起 localization。
-  mode: nav
+  # MODE=nav|slam overrides this. Runner forces publish_map_odom from mode.
+  mode: slam
 
-  # --- Habitat scene resource (two modes, mirrors autonomy_ros habitat/sim.py) ---
-  #
-  # Mode 1: dataset config beside scene folders (glob */*.glb is relative to it).
-  #   dataset_config: /workspace/autonomy/src/mp3d.scene_dataset_config.json
-  #   scene_id: 8WUmhLawc2A/8WUmhLawc2A.glb
-  #
-  # Mode 2 (default): direct .glb — auto-installs dataset config in the scene parent.
-  # Procedural mockamap (no GLB): use config/fake.yaml instead.
-  # Dynamic pedestrians (CPU SFM) + optional SMPL-X visuals: see habitat_people.yaml
-  # and docs/14_habitat_humanoids.md. Off by default so plain GLB demos stay light.
+  # Pedestrians / SMPL-X: PEOPLE=1 (see docs/14_habitat_humanoids.md).
   scenario:
     enabled: false
     pedestrian:
@@ -35,21 +26,29 @@ habitat:
       height: 1.7
       speed: 0.85
       seed: 11
-  # TrackVLA-layout kinematic humanoids (RGB-D). Requires assets under
-  # data/humanoids/humanoid_data or AUTOSIM_HUMANOID_ROOT.
+      wander: true
+      wander_min_dist: 2.5
+      spread_spawn: true
+      spread_min_dist: 1.8
+      stuck_steps: 12
+      goal_tolerance: 0.40
+      social_force_factor: 1.2
+      social_margin: 0.10
+      A: 2.4
+      B: 0.35
   humanoids:
     enabled: false
     root: data/humanoids/humanoid_data
     visual: humanoid          # humanoid | none
     names: []                 # empty = all under root; non-empty = allowlist
-    # skin_map: {1: male_46, 2: female_2}
     sync_hz: 30
     snap_navmesh: true
   # MP3D origin (0,0) often yields a flat semantic field; autosim may auto-relocate.
-  spawn: [-4.0, 1.0, 0.0]  # x, y, yaw — valid semantic mesh pose for this scene
+  spawn: [0.0, 0.0, 0.0]  # x, y, yaw — ensure_semantic_spawn may relocate
   gpu: 0
 
   robot:
+    profile: turtlebot3_burger
     urdf: robot/turtlebot3_burger/turtlebot3_burger.urdf   # empty = no URDF; path relative to autosim/
     description_channel: /robot_description               # Autoviz RobotModel (when urdf set)
     max_linear: 0.5
@@ -60,7 +59,7 @@ habitat:
     max_linear_accel: 0.8
     max_linear_decel: 1.2
     max_angular_accel: 2.0
-    wheel_separation: 0.55  # m; used for odom yaw-noise scale
+    wheel_separation: 0.160  # m; TurtleBot3 Burger
     map_frame: map
     base_link_height: 0.01   # base_footprint→base_link z / GT base height
     watchdog_sec: 0.5
@@ -74,7 +73,7 @@ habitat:
       channel: /tf
       static_channel: /tf_static
       # Forced true in nav (drift-corrected map→odom so LaserScan matches GT map).
-      # Forced false in slam (Cartographer owns map→odom).
+      # Forced false in slam (localization owns map→odom).
       publish_map_odom: false
     clock:
       enabled: true
@@ -91,7 +90,7 @@ habitat:
       # Sensor frame: LaserScan is planar (z=0) in this frame; Autoviz height
       # comes from TF base_link→laser_link (~0.17 m on turtlebot3).
       frame: laser_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       angle_min: -3.14159
       angle_max: 3.14159
       range_min: 0.1
@@ -102,16 +101,18 @@ habitat:
     lidar_3d:
       enabled: false
       channel: /points
-      frame: lidar_link
-      rate_hz: 10.0
+      # TurtleBot3 URDF: laser_link. enables this block.
+      frame: laser_link
+      rate_hz: 15.0
       horizontal:
         angle_min: -3.14159
         angle_max: 3.14159
         num_beams: 360
       vertical:
-        angle_min: -0.26
-        angle_max: 0.26
-        num_rings: 16
+        # HDL-32E-like FOV (−30.67° … +10.67°), 32 rings.
+        angle_min: -0.5353
+        angle_max: 0.1863
+        num_rings: 32
       range_min: 0.1
       range_max: 30.0
       noise: 0.015         # Gaussian σ on radial range (m)
@@ -162,7 +163,7 @@ habitat:
 
   map:
     enabled: true           # GT occupancy from Habitat navmesh / panoramic sample
-    publish: true
+    publish: false          # slam default: localization owns /map; MODE=nav flips true
     frame: map
     rate_hz: 1.0            # OccupancyGrid republish for late subscribers
     ply:

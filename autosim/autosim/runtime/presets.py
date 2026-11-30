@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Compose a run from a base config, scene, robot, and sensor selection."""
+"""Compose a run from a base config, scene, robot, and mode."""
 
 from __future__ import annotations
 
@@ -25,6 +25,8 @@ from autosim.runtime.settings import Config
 
 
 EMPTY_SCENES = frozenset({"empty", "none", "studio"})
+BACKENDS = ("habitat", "fake", "isaac")
+MODES = ("nav", "slam")
 
 SENSOR_KEYS = (
     "camera",
@@ -54,19 +56,19 @@ SENSOR_ALIASES = {
     "pano": "panorama",
 }
 
-# ``all`` and ``none`` are handled explicitly because they change strictness.
+# Kept for tests / programmatic compose_config(sensors=...); not exposed on CLI.
 SENSOR_PRESETS = {
     "basic": ("camera", "lidar_2d", "imu", "odom"),
     "rgbd": ("camera", "imu", "odom"),
     "lidar": ("lidar_2d", "imu", "odom"),
+    "lidar3d": ("lidar_3d", "imu", "odom", "camera"),
+    "atlas": ("camera", "imu", "odom", "chase"),
+    "surround": ("cameras", "panorama", "odom"),
+    "bev": ("cameras", "panorama", "odom"),
     "all": None,
     "none": (),
 }
 
-# These fields describe one robot model.  When --robot switches models, the
-# base config's values must not leak into the selected profile (for example,
-# default.yaml's TurtleBot URDF and wheel separation).  Robot YAML values are
-# merged back afterwards; apply_profile() fills anything the YAML omits.
 PROFILE_SPECIFIC_ROBOT_KEYS = (
     "urdf",
     "usd_robot",
@@ -89,6 +91,17 @@ def _config_root() -> Path:
     return project_root() / "config"
 
 
+def backend_config_path(backend: str) -> Path:
+    """Resolve ``config/{backend}.yaml`` for a known platform name."""
+    name = str(backend).strip().lower()
+    if name not in BACKENDS:
+        raise ValueError(f"unknown backend {backend!r}; known: {', '.join(BACKENDS)}")
+    path = _config_root() / f"{name}.yaml"
+    if not path.is_file():
+        raise ValueError(f"backend config missing: {path}")
+    return path
+
+
 def _yaml_names(folder: Path) -> list[str]:
     """Return public YAML stems, excluding partials such as ``_base``."""
     if not folder.is_dir():
@@ -109,16 +122,17 @@ def robot_names() -> list[str]:
 
 
 def sensor_names() -> list[str]:
-    """Canonical sensor blocks accepted by ``--sensors``."""
+    """Canonical sensor block names (YAML ``habitat.sensors`` keys)."""
     return list(SENSOR_KEYS)
 
 
 def catalog() -> Dict[str, list[str]]:
-    """Return the user-facing scene, robot, and sensor catalog."""
+    """Return the user-facing backend / mode / scene / robot catalog."""
     return {
+        "backends": list(BACKENDS),
+        "modes": list(MODES),
         "scenes": [*scene_names(), "empty"],
         "robots": robot_names(),
-        "sensors": sensor_names(),
     }
 
 
@@ -126,10 +140,11 @@ def format_catalog() -> str:
     """Format the catalog for ``autosim --list``."""
     entries = catalog()
     lines = [
+        "backends: " + ", ".join(entries["backends"]),
+        "modes: " + ", ".join(entries["modes"]),
         "scenes: " + ", ".join(entries["scenes"]),
         "robots: " + ", ".join(entries["robots"]),
-        "sensors: " + ", ".join(entries["sensors"]),
-        "presets: basic, rgbd, lidar, all, none",
+        "sensors: edit config/{backend}.yaml or config/robots/<profile>.yaml",
     ]
     return "\n".join(lines)
 
@@ -195,12 +210,7 @@ def _resolve_robot(value: str | Path) -> Dict[str, Any]:
 def _normalize_sensors(
     values: str | Sequence[str],
 ) -> Tuple[Set[str], bool]:
-    """Expand comma/space-separated names and presets.
-
-    Returns:
-        ``(selected, strict)``.  ``strict`` is false for ``all`` so sensors
-        absent from the chosen base config are simply skipped.
-    """
+    """Expand comma/space-separated names and presets (programmatic use)."""
     if isinstance(values, str):
         values = [values]
     tokens: list[str] = []
@@ -209,12 +219,12 @@ def _normalize_sensors(
             part for part in re.split(r"[\s,]+", str(value).strip()) if part
         )
     if not tokens:
-        raise ValueError("--sensors requires at least one sensor name")
+        raise ValueError("sensors requires at least one sensor name")
 
     lowered = [token.lower() for token in tokens]
     if "none" in lowered:
         if len(lowered) != 1:
-            raise ValueError("--sensors none cannot be combined with other sensors")
+            raise ValueError("sensors none cannot be combined with other sensors")
         return set(), True
     if "all" in lowered:
         return set(SENSOR_KEYS), False
@@ -228,7 +238,7 @@ def _normalize_sensors(
         elif token in SENSOR_KEYS:
             selected.add(token)
         else:
-            known = ", ".join(SENSOR_KEYS)
+            known = ", ".join([*SENSOR_KEYS, *SENSOR_PRESETS])
             raise ValueError(f"unknown sensor {token!r}; known: {known}")
     return selected, True
 
@@ -245,15 +255,7 @@ def _set_enabled(sensors: Dict[str, Any], key: str, enabled: bool) -> bool:
 
 
 def _sensor_support(habitat: Mapping[str, Any]) -> dict[str, Any]:
-    """Build the capability matrix for the robot currently in ``habitat``.
-
-    Args:
-        habitat: ``habitat`` mapping after the robot overlay was merged.
-
-    Returns:
-        ``sensor key -> SensorSupport``; empty when the robot is unusable, so
-        the later validation pass reports the real problem.
-    """
+    """Build the capability matrix for the robot currently in ``habitat``."""
     from autosim.robot.profiles import apply_profile
     from autosim.robot.urdf import UrdfModel
     from autosim.runtime.capabilities import support_matrix
@@ -280,42 +282,26 @@ def _apply_sensor_selection(
     support: Mapping[str, Any] | None = None,
     defined: Set[str] | None = None,
 ) -> None:
-    """Enable exactly the selected sensor blocks.
-
-    Args:
-        sensors: ``habitat.sensors`` mapping, mutated in place.
-        selected: Canonical sensor keys to turn on.
-        strict: When true, an unavailable sensor is an error; ``--sensors all``
-            passes false so a robot simply gets the sensors it can provide.
-        support: Optional capability matrix from
-            :func:`autosim.runtime.capabilities.support_matrix`.
-        defined: Keys the config/robot actually declared, before stubs were
-            filled.  ``--sensors all`` only turns on stub blocks that work
-            without robot-specific calibration.
-
-    Raises:
-        ValueError: A requested sensor is unsupported or undefined.
-    """
+    """Enable exactly the selected sensor blocks (programmatic)."""
     missing: list[str] = []
     unsupported: list[str] = []
     declared = set(defined or ())
-    # A stub carries generic defaults; these sensors still work from them.
     stub_safe = {"camera", "lidar_2d", "lidar_3d", "imu", "odom", "chase", "topdown"}
     for key in SENSOR_KEYS:
         if key == "cameras":
             continue
         wanted = key in selected
         if wanted and not strict and key not in declared and key not in stub_safe:
-            # ``all`` on a robot that never declared this block: skip it rather
-            # than inventing frames that are not in the URDF.
             wanted = False
-        if key == "panorama" and wanted and not ({"cameras", "surround"} & declared):
-            wanted = False
+        if key == "panorama" and wanted and not (
+            {"cameras", "surround", "panorama"} & declared or "cameras" in selected
+        ):
+            if "cameras" not in selected:
+                wanted = False
         verdict = (support or {}).get(key)
         if wanted and verdict is not None and not verdict.supported:
             if strict:
                 unsupported.append(f"{key} ({verdict.reason})")
-            # ``--sensors all`` keeps the block off instead of failing.
             wanted = False
         if _set_enabled(sensors, key, wanted):
             continue
@@ -332,8 +318,6 @@ def _apply_sensor_selection(
             sensors.pop("cameras", None)
             sensors.pop("surround", None)
         elif isinstance(cameras, Mapping) and cameras:
-            # A bare camera table is enabled by presence.  A legacy wrapper
-            # may carry an explicit enabled flag.
             if "enabled" in cameras:
                 updated = dict(cameras)
                 updated["enabled"] = True
@@ -355,8 +339,82 @@ def _apply_sensor_selection(
         names = ", ".join(missing)
         raise ValueError(
             f"sensor(s) not defined in this config: {names}; "
-            "choose a robot/config that provides them or use --sensors all"
+            "choose a robot/config that provides them"
         )
+
+
+def _apply_mode_patch(data: Dict[str, Any], mode: str) -> None:
+    """Set ``habitat.mode`` and default ``map.publish`` for nav/slam."""
+    name = str(mode).strip().lower()
+    if name not in MODES:
+        raise ValueError(f"--mode must be one of {', '.join(MODES)}")
+    habitat = data.setdefault("habitat", {})
+    if not isinstance(habitat, dict):
+        raise ValueError("habitat must be a mapping")
+    habitat["mode"] = name
+    map_block = habitat.get("map")
+    if not isinstance(map_block, dict):
+        map_block = {}
+        habitat["map"] = map_block
+    map_block["publish"] = name == "nav"
+    robot = habitat.get("robot")
+    if isinstance(robot, dict):
+        tf = robot.get("tf")
+        if isinstance(tf, dict):
+            tf["publish_map_odom"] = name == "nav"
+
+
+def _apply_people_patch(data: Dict[str, Any], people: bool) -> None:
+    """Enable Habitat pedestrians/humanoids or Isaac HuNav."""
+    habitat = data.setdefault("habitat", {})
+    if not isinstance(habitat, dict):
+        raise ValueError("habitat must be a mapping")
+    backend = str(habitat.get("backend", "habitat")).strip().lower()
+    if backend == "isaac":
+        hunav = habitat.get("hunav")
+        if not isinstance(hunav, dict):
+            hunav = {}
+            habitat["hunav"] = hunav
+        hunav["service"] = people
+        hunav["publish_agents"] = people
+        return
+
+    scenario = habitat.get("scenario")
+    if not isinstance(scenario, dict):
+        scenario = {}
+        habitat["scenario"] = scenario
+    ped = scenario.get("pedestrian")
+    if not isinstance(ped, dict):
+        ped = {}
+        scenario["pedestrian"] = ped
+    ped["enabled"] = people
+    if people:
+        scenario["enabled"] = True
+        ped.setdefault("agents", "config/scenarios/agents_habitat.yaml")
+        ped.setdefault("count", 6)
+        ped.setdefault("wander", True)
+        ped.setdefault("social", True)
+
+    humanoids = habitat.get("humanoids")
+    if not isinstance(humanoids, dict):
+        humanoids = {}
+        habitat["humanoids"] = humanoids
+    humanoids["enabled"] = people
+    if people:
+        humanoids.setdefault("root", "data/humanoids/humanoid_data")
+        humanoids.setdefault("visual", "humanoid")
+
+
+def _parse_people(value: Any) -> bool:
+    """Parse ``--people`` / PEOPLE env as bool."""
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off", ""):
+        return False
+    raise ValueError("--people must be 0/1 (or true/false)")
 
 
 def compose_config(
@@ -365,25 +423,15 @@ def compose_config(
     scene: str | Path | None = None,
     robot: str | Path | None = None,
     sensors: str | Sequence[str] | None = None,
+    mode: str | None = None,
+    people: Any = None,
 ) -> Config:
     """Compose and validate a run configuration.
 
-    The base YAML remains the source of backend, map, dataset, and policy
-    settings.  ``scene`` overlays a scene fragment or asset path, ``robot``
-    overlays the robot and sensor blocks from a profile, and ``sensors``
-    enables exactly the requested sensor blocks.
+    Merge order: ``extends → scene → robot → mode → sensors → people → validate``.
 
-    Args:
-        base: Base YAML path or mapping.
-        scene: Scene name, scene YAML, GLB/USD path, or ``empty``.
-        robot: Robot profile name or robot YAML path.
-        sensors: Comma/space-separated sensor names or a preset.
-
-    Returns:
-        Validated configuration.
-
-    Raises:
-        ValueError: Unknown selector, missing sensor block, or validation error.
+    Sensors normally come from the platform / robot YAML. The ``sensors``
+    argument remains for tests and programmatic overrides only (not CLI).
     """
     data = Config.read(base)
     empty_scene = False
@@ -427,6 +475,9 @@ def compose_config(
         }
         data = Config._deep_merge(data, {"habitat": patch})
 
+    if mode is not None:
+        _apply_mode_patch(data, mode)
+
     declared: Set[str] = set()
     habitat_block = data.get("habitat")
     if isinstance(habitat_block, Mapping):
@@ -434,8 +485,6 @@ def compose_config(
         if isinstance(sensor_table, Mapping):
             declared = {str(key) for key in sensor_table}
 
-    # Stub every sensor block before the selection runs so ``--sensors all``
-    # can turn on a block the base config never mentioned.
     Config.fill_omitted_sensors(data)
 
     if sensors is not None:
@@ -453,6 +502,9 @@ def compose_config(
             support=_sensor_support(habitat),
             defined=declared,
         )
+
+    if people is not None:
+        _apply_people_patch(data, _parse_people(people))
 
     Config.validate(data)
     return Config(data)

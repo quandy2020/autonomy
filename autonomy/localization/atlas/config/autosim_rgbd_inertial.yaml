@@ -1,7 +1,6 @@
 %YAML:1.0
 
-# Atlas calibration and mapping profile for autosim/config/atlas.yaml.
-# RGB and depth are registered 640x480 pinhole images. Depth is float32 metres.
+# Atlas calibration and mapping profile for BACKEND=habitat MODE=slam # RGB and depth are registered 640x480 pinhole images. Depth is float32 metres.
 File.version: "1.0"
 
 Camera.type: "PinHole"

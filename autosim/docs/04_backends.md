@@ -13,7 +13,7 @@
 
 | | Habitat | Fake | Isaac |
 |--|---------|------|-------|
-| 配置 | `config/default.yaml` 等 | `config/fake.yaml` | `config/isaac.yaml` |
+| 配置 | `config/habitat.yaml` 等 | `config/fake.yaml` | `config/isaac.yaml` |
 | 场景 | GLB / MP3D / scenario OBJ | scenario 体素 | USD（`usd/`） |
 | 步进 | Habitat 物理 / 渲染 | 逻辑步进 | Kit + 可选 PhysX |
 | RGB-D | Habitat 传感器 | 针孔 raycast | Replicator Camera |
@@ -36,8 +36,8 @@
 - 可选相机：`sensors.topdown`（全局正交俯视）、`sensors.chase`（身后跟随）；
   见 [08](08_map_and_viz.md)。
 - 真值点云：优先 `map.ply.source`（MP3D `*_semantic.ply`），否则环视 ray-cast。
-- 动态行人：CPU `Traffic` + 可选 TrackVLA 式 SMPL-X（`humanoids/`）；见 [14](14_habitat_humanoids.md)。配置：`config/habitat_people.yaml`。
-- Atlas 验证配置：`config/atlas.yaml`；步骤见 [13](13_atlas_validation.md)。
+- 动态行人：CPU `Traffic` + 可选 TrackVLA 式 SMPL-X（`humanoids/`）；见 [14](14_habitat_humanoids.md)。配置：`BACKEND=habitat PEOPLE=1`。
+- Atlas 验证配置：`habitat + MODE=slam [13](13_atlas_validation.md)。
 
 | 文件 | 作用 |
 |------|------|

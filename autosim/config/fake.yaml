@@ -1,9 +1,10 @@
 # Copyright 2026 The Openbot Authors (duyongquan)
 #
-# Fake backend: no Habitat. Differential-drive robot, RGBD pinhole raycast cloud,
-# and scenario global map (/overall/map, /map) + TF/clock/odom.
+# Fake backend: no Habitat. Differential-drive + scenario map (/overall/map, /map).
+# Coverage worlds: config/scenarios/coverage/open.yaml | rooms.yaml
 #
-#   CONFIG=src/autonomy/autosim/config/fake.yaml src/autonomy/autosim/scripts/run.sh sim
+#   BACKEND=fake MODE=nav \
+#     src/autonomy/autosim/scripts/run.py sim
 
 habitat:
   backend: fake
@@ -116,7 +117,7 @@ habitat:
       enabled: false
       channel: /scan
       frame: laser_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       angle_min: -3.14159
       angle_max: 3.14159
       range_min: 0.1
@@ -128,7 +129,7 @@ habitat:
       enabled: false
       channel: /points
       frame: lidar_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       horizontal:
         angle_min: -3.14159
         angle_max: 3.14159
@@ -162,7 +163,7 @@ habitat:
       semantic_channel: /camera/semantic/image_raw
       semantic_ids_channel: /camera/semantic/instance_ids
       frame: camera_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       range_min: 0.1
       range_max: 30.0
       noise:

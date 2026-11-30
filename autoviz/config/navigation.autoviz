@@ -634,7 +634,7 @@ TeleopPanels:
     MaxAngularSpeed: 0.5
     MaxLinearSpeed: 0.5
     ObjectName: TeleopDock
-    PublishRateHz: 20
+    PublishRateHz: 50
     Right:
       Field: 5
       Value: -0.5

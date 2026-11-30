@@ -144,6 +144,33 @@ PanelTitleBarTools CreatePanelTitleBarTools(
                      options.on_settings_toggled);
   }
 
+  if (options.show_hud) {
+    result.hud_button = CreateTitleToolButton(
+        tools, IconLoader::toolbarGlyph(QStringLiteral(":/autoviz/icons/panel/hud")),
+        QObject::tr("Gamepad overlay — float above all panels"), true);
+    result.hud_button->setChecked(options.hud_checked);
+    layout->addWidget(result.hud_button);
+    if (options.on_hud_toggled) {
+      QObject::connect(result.hud_button, &QToolButton::clicked, tools,
+                       options.on_hud_toggled);
+    }
+  }
+
+  if (options.show_float) {
+    result.float_button = CreateTitleToolButton(
+        tools,
+        IconLoader::toolbarGlyph(QStringLiteral(":/autoviz/icons/panel/float")),
+        options.float_checked ? QObject::tr("Dock panel")
+                              : QObject::tr("Float panel"),
+        true);
+    result.float_button->setChecked(options.float_checked);
+    layout->addWidget(result.float_button);
+    if (options.on_float) {
+      QObject::connect(result.float_button, &QToolButton::clicked, tools,
+                       options.on_float);
+    }
+  }
+
   if (options.show_split) {
     auto* split_right = CreateTitleToolButton(
         tools, IconLoader::panelTitleIcon(QStringLiteral("panel.split_right")),

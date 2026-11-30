@@ -4,6 +4,8 @@
 
 #include "frontend/lidar/imu/imu_ekf.hpp"
 
+#include <cmath>
+
 #include "common/math/so3.hpp"
 #include "glog/logging.h"
 
@@ -65,6 +67,9 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
       cur_time = last_pcl_end_time;
     }
     const double dt = tail.time - cur_time;
+    if (!(dt > 0.0) || dt > 0.05) {
+      continue;
+    }
     const double offt = cur_time - pcl_beg_time;
     imu_poses.emplace_back(offt, R_imu, pos_imu, vel_imu, angvel_avr, acc_imu);
 
@@ -91,11 +96,20 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
 
   const double imu_end_time = imus->back().time;
   const double note = pcl_end_time > imu_end_time ? 1.0 : -1.0;
-  const double dt = note * (pcl_end_time - imu_end_time);
+  double dt = note * (pcl_end_time - imu_end_time);
+  if (std::abs(dt) > 0.05) {
+    dt = 0.0;
+  }
   xc->v = vel_imu + note * acc_imu * dt;
   xc->R = R_imu * math::Exp(note * angvel_avr, dt);
   xc->p = pos_imu + note * vel_imu * dt + note * 0.5 * acc_imu * dt * dt;
   xc->t = pcl_end_time;
+  const Eigen::Vector3d gyro = imus->back().angular_velocity;
+  const Eigen::Vector3d acc = imus->back().linear_acceleration;
+  if (xc->v.norm() < 0.25 && gyro.norm() < 0.08 &&
+      std::abs(acc.norm() - kGravityMs2) < 0.5) {
+    xc->v.setZero();
+  }
 
   sensor::ImuData imu1 = imus->front();
   sensor::ImuData imu2 = imus->back();
@@ -147,12 +161,13 @@ int ImuEkf::Process(ImuState* x_curr, sensor::PointCloudXYZI* pcl_in,
     if (mean_acc.norm() < 2.0 && livox_imu_scale) {
       scale_gravity = kGravityMs2;
     }
-    LOG(INFO) << "vxslam scale_gravity=" << scale_gravity
-              << " mean_acc_norm=" << mean_acc.norm()
-              << " init_num=" << init_num;
     x_curr->g = -mean_acc * scale_gravity;
+    x_curr->t = pcl_end_time;
     if (init_num > min_init_num) {
       init_flag = true;
+      LOG(INFO) << "vxslam scale_gravity=" << scale_gravity
+                << " mean_acc_norm=" << mean_acc.norm()
+                << " init_num=" << init_num;
     }
     last_pcl_end_time = pcl_end_time;
     return 0;

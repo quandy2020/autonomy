@@ -51,13 +51,13 @@ def resolve_autosim_config(config: dict[str, Any], *, backend: str = "") -> Path
     root = resolve_autosim_root() / "config"
     mapping = {
         "isaac": "isaac.yaml",
-        "habitat": "default.yaml",
-        "unity": "default.yaml",
+        "habitat": "habitat.yaml",
+        "unity": "habitat.yaml",
         "gazebo": "fake.yaml",
         "fake": "fake.yaml",
         "flatland": "fake.yaml",
     }
-    fname = mapping.get(key, "default.yaml")
+    fname = mapping.get(key, "habitat.yaml")
     cand = root / fname
     return cand if cand.is_file() else None
 

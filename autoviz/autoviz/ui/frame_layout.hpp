@@ -307,6 +307,17 @@ class FrameLayout {
   void toggleFloatMainPanel(PanelDockWidget* dock);
 
   /**
+   * @brief Toggles a sidebar panel (Teleop / Navigation) between a free window
+   *        and its docked sidebar slot.
+   *
+   * Uses the same Tool-window shell as main-panel float so the pad stays above
+   * Autoviz without mosaic snap, and Autoviz-minimize still lowers it.
+   *
+   * @param dock Sidebar dock (not a center mosaic panel).
+   */
+  void toggleFloatSidebarPanel(PanelDockWidget* dock);
+
+  /**
    * @brief Applies or clears free-float window chrome (resize grip, min size).
    *
    * @param dock Main panel dock.

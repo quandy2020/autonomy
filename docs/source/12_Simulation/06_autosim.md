@@ -13,8 +13,8 @@
 ### 启动
 
 ```bash
-CONFIG=src/autonomy/autosim/config/lightning.yaml \
-  src/autonomy/autosim/scripts/run.sh sim
+BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
+  src/autonomy/autosim/scripts/run.py sim
 ```
 
 （路径随仓库布局调整。）Isaac 常用 NVIDIA 容器；**勿**用被 Kit alias 的 `python`，系统脚本用 `/usr/bin/python3`。
@@ -24,9 +24,8 @@ CONFIG=src/autonomy/autosim/config/lightning.yaml \
 | 后端 | 配置提示 |
 |------|----------|
 | Atlas 视觉/VIO | 使用匹配仿真相机内参、分辨率、帧率和外参的自定义 YAML |
-| Argus | `localization_argus.launch`；话题对齐 `lio.yaml` |
-
-`lightning.yaml` 是 **AutoSim 场景名**，不是定位后端名称。
+| Argus | 仓库根：`BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
+  src/autonomy/autosim/scripts/run.py sim`，再 `localization_argus_autosim.launch`；Oxford 回放用 `localization_argus.launch` |
 
 典型话题：`/imu`、`/points`、`/camera/rgb/image_raw`、`/tf`。
 

@@ -1,5 +1,8 @@
-# AutoSim complete-coverage integration world: static open field, seeded geometry.
-extends: fake.yaml
+# Coverage open-field world (fake backend).
+#   CONFIG=src/autonomy/autosim/config/scenarios/coverage/open.yaml \
+#     src/autonomy/autosim/scripts/run.sh sim
+
+extends: ../../fake.yaml
 
 habitat:
   scenario:

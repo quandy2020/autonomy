@@ -89,6 +89,16 @@ Displays:
       line_style: Billboards
       line_width: "0.18"
     Type: Path
+  - Channel: /gt
+    Enabled: true
+    Name: GroundTruthPose
+    Properties:
+      alpha: 1.0
+      axis_length: 0.35
+      axis_radius: 0.03
+      color: 255;200;0
+      shape: Axes
+    Type: Pose
   - Channel: /gt/path
     Enabled: true
     Name: GroundTruthPath

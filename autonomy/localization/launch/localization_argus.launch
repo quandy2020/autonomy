@@ -5,7 +5,7 @@
 
   Backend: autonomy.localization --localization_mode=argus
 
-  Aligned with autosim/config/lio.yaml (no remap):
+  Aligned with BACKEND=habitat MODE=slam (no remap):
     /imu                     Imu
     /points                  PointCloud2
     /camera/rgb/image_raw    Image  (when config enables camera)
@@ -18,6 +18,35 @@
     /argus/cloud_registered  PointCloud2
     /argus/occupancy         OccupancyGrid  2D
     /tf                      map→odom, and odom→base_link when no wheel TF
+
+  AutoSim Habitat LIO: start Habitat (habitat + MODE=slam separately, then
+  localization_argus_autosim.launch (/points frame is laser_link).
+
+  Oxford Spires (from /workspace/autonomy/src/autonomy). LIO-only: skip cameras.
+
+    export PATH=/workspace/autonomy/build/autonomy/bin:$PATH
+    export LD_LIBRARY_PATH="/workspace/autonomy/build/autonomy/lib:/workspace/autonomy/install/autonomy/lib:${LD_LIBRARY_PATH:-}"
+    export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
+    autolink launch start localization_argus.launch
+
+    # Preferred: converted sibling record (lidar /points + IMU /imu + /gt PoseStamped)
+    autolink recorder play -a -r 1.0 -f \
+      /data/Oxford/sequences/2024-03-12-keble-college-02/2024-03-12-keble-college-02.record
+
+    # If /data is not the Oxford disk, play:
+    #   data/records/oxford/2024-03-12-keble-college-02.record
+
+    # Raw fallback (no record):
+    /usr/bin/python3 -m autonomy.tools.datasets publish \
+      --dataset spires \
+      --path /data/Oxford/sequences/2024-03-12-keble-college-02 \
+      --rate 1.0 --no-image
+
+    cd /workspace/autonomy
+    ./build/autonomy/bin/autoviz --config src/autonomy/autoviz/config/argus.autoviz
+
+  Stop:
+    autolink launch stop localization_argus.launch
 -->
 <autolink>
   <module>

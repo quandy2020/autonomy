@@ -6,12 +6,10 @@ Atlas 是仓库内的 ORB 视觉 / 视觉惯性 SLAM。只消费相机和可选 
 
 ## AutoSim 快速验证
 
-仿真配置：`autosim/config/atlas.yaml`。终端一：
-
-```bash
+仿真配置：`BACKEND=habitat MODE=slam ```bash
 cd /workspace/autonomy
-CONFIG=src/autonomy/autosim/config/atlas.yaml \
-  src/autonomy/autosim/scripts/run.sh sim
+BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
+  src/autonomy/autosim/scripts/run.py
 ```
 
 终端二（必须在源码根，见 [02_setup.md](02_setup.md)）：
@@ -24,8 +22,8 @@ autolink launch start localization_atlas_autosim.launch
 
 ```bash
 cd /workspace/autonomy
-CONFIG=src/autonomy/autosim/config/atlas.yaml \
-  src/autonomy/autosim/scripts/run.sh teleop
+BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
+  src/autonomy/autosim/scripts/teleop.py
 ```
 
 终端四录轨迹并评测：

@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import os
 import random
 import time
 import warnings
@@ -91,6 +92,10 @@ ROBOT_DESCRIPTION_REPUBLISH_SEC = 1.0
 # These publishers hand work to ``SensorWorker``; the worker records the
 # completion and latency after the encode/publish actually finishes.
 ASYNC_STREAMS = frozenset({"points", "depth_points"})
+# After a Habitat GL/ray-cast sample, keep this many plant-only ticks so
+# ``cmd_vel`` is applied near ``control_hz`` instead of hitching into the
+# next camera/lidar frame on the same thread.
+HEAVY_SENSOR_COOLDOWN_TICKS = 3
 
 
 def cmd_vel_message_type(robot_cfg: Dict[str, Any]) -> Any:
@@ -186,6 +191,43 @@ class Runner:
         self.grounding_cfg = dict(self.robot_cfg.get("grounding") or {})
         self.grounding_elapsed = 0.0
         self.ground_height_m: Optional[float] = None
+        self.heavy_sensor_cooldown = 0
+        self.heavy_sensor_cooldown_ticks = HEAVY_SENSOR_COOLDOWN_TICKS
+        self._set_pose_infer_supported: Optional[bool] = None
+        self.log_session()
+
+    def log_session(self) -> None:
+        """Log backend / mode / scene / robot / enabled sensors once at startup."""
+        habitat = self.settings["habitat"]
+        mode = self.mode if self.mode in ("nav", "slam") else "nav"
+        mode_label = "nav (导航)" if mode == "nav" else "slam (建图/定位)"
+        scene_path = str(habitat.get("path") or "").strip()
+        if scene_path:
+            scene = FilePath(scene_path).stem or scene_path
+        else:
+            scenario = habitat.get("scenario") or {}
+            scene = "empty" if scenario.get("enabled") else "(none)"
+        robot = str(
+            self.robot_cfg.get("profile")
+            or FilePath(str(self.robot_cfg.get("urdf") or "")).stem
+            or "(none)"
+        )
+        enabled: list[str] = []
+        for name, block in (self.sensors_block or {}).items():
+            if not isinstance(block, dict):
+                continue
+            if "enabled" in block and bool(block.get("enabled")):
+                enabled.append(str(name))
+        sensors = ", ".join(enabled) if enabled else "(none)"
+        # Mode first and alone so it cannot be missed in the startup scroll.
+        logger.info("mode=%s", mode_label)
+        logger.info(
+            "session backend=%s scene=%s robot=%s sensors=[%s]",
+            self.backend,
+            scene,
+            robot,
+            sensors,
+        )
 
     @staticmethod
     def resolve_link(link: Any) -> Any:
@@ -299,7 +341,10 @@ class Runner:
         ensure = getattr(self.simulator, "ensure_semantic_spawn", None)
         if callable(ensure):
             ensure()
-        # Re-ground after semantic relocate so any scene keeps the agent on floor.
+        lidar_spawn = getattr(self.simulator, "ensure_lidar_spawn", None)
+        if callable(lidar_spawn):
+            lidar_spawn()
+        # Re-ground after semantic/lidar relocate so any scene keeps the agent on floor.
         if callable(snap):
             snap()
         self.robot.teleport(*self.simulator.pose())
@@ -666,10 +711,16 @@ class Runner:
         # Scene / backend init can take seconds after Clock was constructed.
         # Re-anchor so /odom Header.stamp tracks wall time like Teleop cmd_vel.
         self.clock.resync(time.time())
+        mode = self.mode if self.mode in ("nav", "slam") else "nav"
+        logger.info(
+            "running mode=%s",
+            "nav (导航)" if mode == "nav" else "slam (建图/定位)",
+        )
         period = 1.0 / float(self.robot_cfg["control_hz"])
         last = time.perf_counter() - period
         steps = 0
         self.sensor_worker.start()
+        interrupted = False
         try:
             while not self.link.is_shutdown():
                 now = time.perf_counter()
@@ -695,6 +746,9 @@ class Runner:
                 remaining = period - (time.perf_counter() - now)
                 if remaining > 0.0:
                     time.sleep(remaining)
+        except KeyboardInterrupt:
+            interrupted = True
+            logger.info("interrupted")
         finally:
             self.sensor_worker.stop()
             host = getattr(self, "hunav_host", None)
@@ -704,18 +758,41 @@ class Runner:
                 except Exception:
                     pass
             if self.dataset is not None:
-                self.dataset.close()
+                try:
+                    self.dataset.close()
+                except Exception:
+                    pass
             if self.simulator is not None:
-                self.simulator.close()
-            self.link.shutdown()
+                try:
+                    self.simulator.close()
+                except Exception:
+                    pass
+            try:
+                self.link.shutdown()
+            except Exception:
+                pass
+            if interrupted:
+                # Reap wrappers / teleop / orphans after local cleanup.
+                self._stop_all_autosim()
+
+    @staticmethod
+    def _stop_all_autosim() -> None:
+        """SIGTERM/KILL every other autosim / teleop process."""
+        try:
+            from autosim.runtime.process import stop_all_autosim
+
+            stop_all_autosim(exclude=(os.getpid(),))
+        except Exception as exc:
+            logger.warning("failed to stop sibling autosim processes: %s", exc)
 
     def cycle(self, dt: float) -> None:
         """Execute one control period.
 
         Physics, TF, and odometry always run on this thread so ``cmd_vel``
         stays smooth. Habitat GL/ray-cast cannot leave the session thread, so
-        camera and lidar sampling still happen here — but at most one expensive
-        sensor per period, and the static map is built only once.
+        camera and lidar sampling still happen here — at most one expensive
+        sensor per period, then several plant-only ticks so teleop is not
+        queued behind back-to-back 3D clouds.
 
         Args:
             dt: Period length in seconds (``1 / control_hz``).
@@ -723,6 +800,7 @@ class Runner:
         self.poll_command(dt)
         self.poll_joint_command()
         self.update_grounding(dt)
+        infer_sensors = self.heavy_sample_pending(dt)
         drive_wheels = getattr(self.simulator, "drive_wheels", None)
         wheeled = callable(drive_wheels) and getattr(self.simulator, "wheeled", None)
         if wheeled:
@@ -732,7 +810,7 @@ class Runner:
             try:
                 drive_wheels(float(linear), float(angular))
             except Exception:
-                self.simulator.set_pose(x, y, yaw)
+                self.apply_simulator_pose(x, y, yaw, infer_sensors=infer_sensors)
             self.world.step(dt, robot=(float(x), float(y), float(yaw)))
             self.simulator.step()
             # Prefer measured pose when available; else keep plant.
@@ -744,7 +822,7 @@ class Runner:
                 self.robot.y = self.robot.odometry_y = float(y)
                 self.robot.yaw = self.robot.odometry_yaw = heading
             else:
-                self.simulator.set_pose(x, y, yaw)
+                self.apply_simulator_pose(x, y, yaw, infer_sensors=infer_sensors)
         else:
             start_x, start_y, _ = self.robot.pose()
             x, y, yaw = self.robot.step(dt=dt, t=self.clock.now() + dt)
@@ -762,7 +840,7 @@ class Runner:
                 self.robot.odometry_x = float(x)
                 self.robot.odometry_y = float(y)
                 self.robot.odometry_yaw = float(yaw)
-            self.simulator.set_pose(x, y, yaw)
+            self.apply_simulator_pose(x, y, yaw, infer_sensors=infer_sensors)
             spin = getattr(self.simulator, "spin_wheels", None)
             if callable(spin):
                 # Differential-drive URDF: roll the wheels, or the body slides
@@ -813,8 +891,11 @@ class Runner:
         # Isaac (serialize_sensors=False): lidar is cheap CPU cast — never starve
         # RGB when /scan is also due, or Autoviz looks frozen under teleop.
         serialize = capability(self.simulator, "serialize_sensors", True)
+        skip_heavy = serialize and self.heavy_sensor_cooldown > 0
         lidar_due = self.scan_is_due() or self.cloud_is_due()
-        if serialize and lidar_due:
+        if skip_heavy:
+            self.heavy_sensor_cooldown -= 1
+        elif serialize and lidar_due:
             self.emit("scan", self.submit_scan, stamp)
             self.emit("points", self.submit_cloud, stamp)
         else:
@@ -824,9 +905,10 @@ class Runner:
             self.emit("camera", self.submit_camera, stamp)
             # Depth cloud without RGB (fake) when camera.enabled is false.
             self.emit("depth_points", self.submit_depth_points_only, stamp)
-        self.emit("surround", self.submit_surround, stamp)
-        self.emit("topdown", self.submit_topdown, stamp)
-        self.emit("chase", self.submit_chase, stamp)
+        if not skip_heavy:
+            self.emit("surround", self.submit_surround, stamp)
+            self.emit("topdown", self.submit_topdown, stamp)
+            self.emit("chase", self.submit_chase, stamp)
         self.emit("dataset", self.record_dataset_frame, stamp, dt)
         if self.status_cfg.get("enabled", False):
             rate = float(self.status_cfg.get("rate_hz", 1.0) or 1.0)
@@ -857,6 +939,68 @@ class Runner:
             people=people,
         )
 
+    def apply_simulator_pose(
+        self, x: float, y: float, yaw: float, *, infer_sensors: bool = True
+    ) -> None:
+        """Write the plant pose; Habitat infers sensor frames only when needed."""
+        setter = self.simulator.set_pose
+        supported = self._set_pose_infer_supported
+        if supported is True:
+            setter(float(x), float(y), float(yaw), infer_sensors=bool(infer_sensors))
+            return
+        if supported is False:
+            setter(float(x), float(y), float(yaw))
+            return
+        try:
+            setter(float(x), float(y), float(yaw), infer_sensors=bool(infer_sensors))
+            self._set_pose_infer_supported = True
+        except TypeError:
+            setter(float(x), float(y), float(yaw))
+            self._set_pose_infer_supported = False
+
+    def heavy_sample_pending(self, dt: float) -> bool:
+        """True when this tick will ray-cast or render a heavy Habitat sensor."""
+        if not capability(self.simulator, "serialize_sensors", True):
+            return False
+        if self.heavy_sensor_cooldown > 0:
+            return False
+        step = min(max(0.0, float(dt)), 0.05)
+        if self.lidar_2d["enabled"] and (
+            self.scan_elapsed + step
+            >= 1.0 / max(float(self.lidar_2d["rate_hz"]), 1e-3)
+        ):
+            return True
+        if self.lidar_3d["enabled"] and (
+            self.points_elapsed + step
+            >= 1.0 / max(float(self.lidar_3d["rate_hz"]), 1e-3)
+        ):
+            return True
+        if self.camera.get("enabled", False) and (
+            self.camera_elapsed + step
+            >= 1.0 / max(float(self.camera["rate_hz"]), 1e-3)
+        ):
+            return True
+        for camera in self.surround:
+            elapsed = self.surround_elapsed.get(camera.name, 0.0)
+            if elapsed + step >= 1.0 / max(float(camera.rate_hz), 1e-3):
+                return True
+        if self.topdown is not None:
+            rate = float(self.topdown.get("rate_hz", 15.0) or 15.0)
+            if self.topdown_elapsed + step >= 1.0 / max(rate, 1e-3):
+                return True
+        if self.chase is not None:
+            rate = float(self.chase.get("rate_hz", 15.0) or 15.0)
+            if self.chase_elapsed + step >= 1.0 / max(rate, 1e-3):
+                return True
+        return False
+
+    def note_heavy_sample(self) -> None:
+        """Reserve plant-only ticks after a Habitat GL/ray-cast sample."""
+        if capability(self.simulator, "serialize_sensors", True):
+            self.heavy_sensor_cooldown = max(
+                1, int(self.heavy_sensor_cooldown_ticks)
+            )
+
     def scan_is_due(self) -> bool:
         """True when 2D lidar should sample this period."""
         if not self.lidar_2d["enabled"]:
@@ -880,6 +1024,7 @@ class Runner:
         if not self.scan_is_due() or self.sensors is None:
             return
         self.scan_elapsed = 0.0
+        self.note_heavy_sample()
         ranges = self.sensors.sample_laser(self.simulator)
         self.last_scan = np.asarray(ranges, dtype=np.float32)
         self.encode_publish_scan(ranges, stamp)
@@ -898,7 +1043,7 @@ class Runner:
                 range_max=self.sensors.range_max,
                 # One sweep per period: report the sweep duration and the
                 # per-beam offset so consumers can deskew a moving scan.
-                scan_time=1.0 / max(float(self.lidar_2d.get("rate_hz", 10.0)), 1e-3),
+                scan_time=1.0 / max(float(self.lidar_2d.get("rate_hz", 15.0)), 1e-3),
             ),
             sensor="lidar_2d",
         )
@@ -908,8 +1053,9 @@ class Runner:
         if not self.cloud_is_due() or self.sensors is None:
             return
         self.points_elapsed = 0.0
+        self.note_heavy_sample()
         linear, angular = self.robot.velocity()
-        scan_period = 1.0 / max(float(self.lidar_3d.get("rate_hz", 10.0)), 1e-3)
+        scan_period = 1.0 / max(float(self.lidar_3d.get("rate_hz", 15.0)), 1e-3)
         points = self.sensors.sample_points(
             self.simulator,
             linear=linear,
@@ -1024,6 +1170,7 @@ class Runner:
         if self.camera_elapsed < 1.0 / self.camera["rate_hz"]:
             return
         self.camera_elapsed = 0.0
+        self.note_heavy_sample()
         with_semantic = bool(
             self.camera.get("semantic_enabled", False)
             and "semantic" in self.bridge.writers
@@ -1047,7 +1194,7 @@ class Runner:
         channel = str(self.camera.get("depth_points_channel") or "").strip()
         if not channel or "depth_points" not in self.bridge.writers:
             return
-        rate = float(self.camera.get("rate_hz", 10.0))
+        rate = float(self.camera.get("rate_hz", 15.0))
         if self.depth_points_elapsed < 1.0 / max(rate, 1e-3):
             return
         sample = getattr(self.simulator, "sample_depth_points", None)
@@ -1108,7 +1255,7 @@ class Runner:
         cfg = self.topdown
         if cfg is None or "topdown_rgb" not in self.bridge.writers:
             return
-        rate = float(cfg.get("rate_hz", 5.0))
+        rate = float(cfg.get("rate_hz", 15.0))
         if self.topdown_elapsed < 1.0 / max(rate, 1e-3):
             return
         render = getattr(self.simulator, "render_topdown", None)
@@ -1118,6 +1265,7 @@ class Runner:
         if color is None:
             return
         self.topdown_elapsed = 0.0
+        self.note_heavy_sample()
         frame = str(cfg.get("frame") or "topdown_link")
         rgb_msg = Messages.encode_image(color, stamp, frame, "rgb8")
         self.bridge.publish("topdown_rgb", rgb_msg)
@@ -1139,7 +1287,7 @@ class Runner:
         cfg = self.chase
         if cfg is None or "chase_rgb" not in self.bridge.writers:
             return
-        rate = float(cfg.get("rate_hz", 10.0))
+        rate = float(cfg.get("rate_hz", 15.0))
         if self.chase_elapsed < 1.0 / max(rate, 1e-3):
             return
         render = getattr(self.simulator, "render_chase", None)
@@ -1149,6 +1297,7 @@ class Runner:
         if color is None:
             return
         self.chase_elapsed = 0.0
+        self.note_heavy_sample()
         frame = str(cfg.get("frame") or "chase_link")
         rgb_msg = Messages.encode_image(color, stamp, frame, "rgb8")
         self.bridge.publish("chase_rgb", rgb_msg)
@@ -1177,6 +1326,7 @@ class Runner:
         render = getattr(self.simulator, "render_surround", None)
         if not callable(render):
             return
+        self.note_heavy_sample()
         images = render()
         for camera in due:
             self.surround_elapsed[camera.name] = 0.0
@@ -1624,13 +1774,23 @@ class Runner:
         ground = getattr(self.simulator, "ground_robot", None)
         if not callable(ground):
             return
-        rate = float(cfg.get("update_hz", 5.0) or 5.0)
+        rate = float(cfg.get("update_hz", 15.0) or 15.0)
         self.grounding_elapsed += float(dt)
         if rate > 0.0 and self.grounding_elapsed < 1.0 / rate:
             return
         self.grounding_elapsed = 0.0
         try:
-            height = ground(float(cfg.get("clearance_m", 0.0) or 0.0))
+            height = ground(
+                float(cfg.get("clearance_m", 0.0) or 0.0),
+                deadband_m=float(cfg.get("deadband_m", 0.01) or 0.01),
+            )
+        except TypeError:
+            # Older injected backends may not accept deadband_m.
+            try:
+                height = ground(float(cfg.get("clearance_m", 0.0) or 0.0))
+            except Exception as exc:
+                logger.debug("auto-grounding failed: %s", exc)
+                return
         except Exception as exc:
             logger.debug("auto-grounding failed: %s", exc)
             return
@@ -1949,7 +2109,7 @@ class Runner:
                 angle_increment=self.sensors.angle_increment,
                 range_min=self.sensors.range_min,
                 range_max=self.sensors.range_max,
-                scan_time=1.0 / max(float(self.lidar_2d.get("rate_hz", 10.0)), 1e-3),
+                scan_time=1.0 / max(float(self.lidar_2d.get("rate_hz", 15.0)), 1e-3),
             ),
         )
 
@@ -1963,7 +2123,7 @@ class Runner:
             return
         self.points_elapsed = 0.0
         linear, angular = self.robot.velocity()
-        scan_period = 1.0 / max(float(self.lidar_3d.get("rate_hz", 10.0)), 1e-3)
+        scan_period = 1.0 / max(float(self.lidar_3d.get("rate_hz", 15.0)), 1e-3)
         points, rings = self.sensors.sample_points(
             self.simulator,
             linear=linear,
@@ -2452,41 +2612,55 @@ class Runner:
             prog="autosim",
             description="Run the autosim sensor-actuator bridge.",
             epilog=(
+                "defaults via scripts/run.py: -b habitat -m slam "
+                "-s kEZ7cmS4wCh -r turtlebot3\n"
                 "examples:\n"
-                "  autosim --scene 17DRP5sb8fy --robot unitree_go2 "
-                "--sensors basic\n"
-                "  autosim --scene empty --robot google_robot\n"
-                "  autosim --config config/atlas.yaml"
+                "  autosim -b habitat -m slam -s kEZ7cmS4wCh -r turtlebot3\n"
+                "  autosim -m nav -s empty -r google_robot\n"
+                "  autosim -b fake"
             ),
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         parser.add_argument(
-            "--config",
-            type=FilePath,
-            default=project_root() / "config" / "default.yaml",
-            help="base YAML (default: config/default.yaml)",
+            "-b",
+            "--backend",
+            choices=("habitat", "fake", "isaac"),
+            help="platform base config (config/{backend}.yaml); ignored if --config set",
         )
         parser.add_argument(
+            "-c",
+            "--config",
+            type=FilePath,
+            default=None,
+            help="base YAML (default: config/{backend}.yaml, backend=habitat)",
+        )
+        parser.add_argument(
+            "-m",
+            "--mode",
+            choices=("nav", "slam"),
+            help="nav (GT map + map→odom) or slam (localization owns map→odom)",
+        )
+        parser.add_argument(
+            "-s",
             "--scene",
             help="scene name from --list, scene YAML, GLB/USD path, or empty",
         )
         parser.add_argument(
+            "-r",
             "--robot",
             help="robot name from --list or a robot YAML path",
         )
         parser.add_argument(
-            "--sensors",
-            nargs="+",
-            metavar="SENSOR",
-            help=(
-                "sensor names or presets (basic, rgbd, lidar, all, none); "
-                "comma-separated values are accepted"
-            ),
+            "-p",
+            "--people",
+            default=None,
+            help="0/1: Habitat pedestrians+humanoids or Isaac HuNav",
         )
         parser.add_argument(
+            "-l",
             "--list",
             action="store_true",
-            help="list available scenes, robots, and sensors",
+            help="list available backends, modes, scenes, and robots",
         )
         parser.add_argument(
             "--check-config",
@@ -2505,15 +2679,27 @@ class Runner:
         if args.list:
             print(format_catalog())
             return
+        from autosim.runtime.presets import backend_config_path
+
+        config_path = args.config
+        if config_path is None:
+            config_path = backend_config_path(args.backend or "habitat")
         try:
-            if args.scene is None and args.robot is None and args.sensors is None:
-                settings = Config.load(args.config)
+            selectors = (
+                args.scene is not None
+                or args.robot is not None
+                or args.mode is not None
+                or args.people is not None
+            )
+            if not selectors:
+                settings = Config.load(config_path)
             else:
                 settings = compose_config(
-                    args.config,
+                    config_path,
                     scene=args.scene,
                     robot=args.robot,
-                    sensors=args.sensors,
+                    mode=args.mode,
+                    people=args.people,
                 )
         except ValueError as error:
             parser.error(str(error))
@@ -2535,7 +2721,15 @@ class Runner:
             print("ok: config is valid")
             return
         try:
-            with InstanceLock.from_environment(args.config):
+            with InstanceLock.from_environment(config_path):
                 Runner(settings).run()
+        except KeyboardInterrupt:
+            logger.info("interrupted")
+            try:
+                from autosim.runtime.process import stop_all_autosim
+
+                stop_all_autosim()
+            except Exception as exc:
+                logger.warning("failed to stop autosim processes: %s", exc)
         except InstanceLockError as error:
             parser.error(str(error))

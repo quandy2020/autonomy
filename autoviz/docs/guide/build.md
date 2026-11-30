@@ -1,12 +1,11 @@
 # 构建
 
-依赖：**Qt 6.4+**、**Ogre 1.x**（默认自动 vendor **1.12.10**）、**automsgs**、**autolink**、内嵌 **fkYAML**。可选 FFmpeg。视口不使用纯 OpenGL 后端。不链接 ROS / `libautonomy`。
+依赖：**Qt 6.2+**、**Ogre 1.x**（默认自动 vendor **1.12.10**）、**automsgs**、**autolink**、内嵌 **fkYAML**。可选 FFmpeg。视口不使用纯 OpenGL 后端。不链接 ROS / `libautonomy`。
 
-Qt 需带 **WebSockets** 组件（`remote_bridge_client.cpp` 使用 6.4 新增的
-`QWebSocketHandshakeOptions`）。Ubuntu 22.04 只提供 Qt 6.2，此时若在
-autonomy 顶层构建，`autoviz` 会打印一条警告并跳过，其余目标照常编译；
-独立构建 `autoviz/` 则仍按硬错误中止。需要可视化时请安装 Qt 6.4+ 的
-`Core Gui Widgets OpenGLWidgets OpenGL Xml Svg Network WebSockets` 开发包。
+Qt 需带 **WebSockets** 组件。Qt ≥ 6.4 使用 `QWebSocketHandshakeOptions`；
+Ubuntu 22.04 的 Qt 6.2 走 `Sec-WebSocket-Protocol` 请求头回退。需要可视化时
+请安装 `Core Gui Widgets OpenGLWidgets OpenGL Xml Svg Network WebSockets`
+开发包。
 
 构建系统为 [autocmake](../../autocmake/)：共享库目标 `autoviz`（`libautoviz`），可执行文件目标 `autoviz_app`（磁盘名 `bin/autoviz`）。
 

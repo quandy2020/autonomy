@@ -14,7 +14,7 @@ from autosim.runtime.presets import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = ROOT / "config" / "default.yaml"
+DEFAULT = ROOT / "config" / "habitat.yaml"
 
 
 def test_catalog_lists_shipped_selectors():
@@ -23,7 +23,10 @@ def test_catalog_lists_shipped_selectors():
     assert "unitree_go2" in robot_names()
     assert "google_robot" in robot_names()
     assert "camera" in sensor_names()
-    assert "empty" in format_catalog()
+    catalog = format_catalog()
+    assert "empty" in catalog
+    assert "backends:" in catalog
+    assert "edit config/" in catalog
 
 
 def test_every_scene_config_has_a_path():
@@ -86,3 +89,36 @@ def test_unknown_selector_is_actionable():
         compose_config(DEFAULT, scene="missing_scene")
     with pytest.raises(ValueError, match="unknown sensor"):
         compose_config(DEFAULT, sensors=["missing_sensor"])
+
+
+def test_compose_zsno_spawn_overrides_origin():
+    settings = compose_config(DEFAULT, scene="zsNo4HB9uLZ")
+    assert settings["habitat"]["spawn"] == [8.46, 3.15, 0.0]
+
+
+def test_compose_mode_slam_and_lidar3d():
+    settings = compose_config(DEFAULT, mode="slam", sensors="lidar3d", scene="17DRP5sb8fy")
+    habitat = settings["habitat"]
+    assert habitat["mode"] == "slam"
+    assert habitat["map"]["publish"] is False
+    assert habitat["sensors"]["lidar_3d"]["enabled"] is True
+    assert habitat["sensors"]["lidar_3d"]["frame"] == "laser_link"
+    assert habitat["sensors"]["lidar_2d"]["enabled"] is False
+
+
+def test_compose_atlas_sensor_selection():
+    # sensors= is programmatic-only; CLI no longer exposes --sensors.
+    settings = compose_config(DEFAULT, mode="slam", sensors="atlas", scene="kEZ7cmS4wCh")
+    habitat = settings["habitat"]
+    assert habitat["mode"] == "slam"
+    assert habitat["map"]["publish"] is False
+    assert habitat["sensors"]["chase"]["enabled"] is True
+    assert habitat["sensors"]["camera"]["enabled"] is True
+    assert habitat["sensors"]["lidar_2d"]["enabled"] is False
+
+
+def test_compose_people_enables_humanoids():
+    settings = compose_config(DEFAULT, people=1)
+    habitat = settings["habitat"]
+    assert habitat["scenario"]["pedestrian"]["enabled"] is True
+    assert habitat["humanoids"]["enabled"] is True

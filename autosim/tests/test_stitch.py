@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from autosim.runtime import Config
+from autosim.runtime.presets import compose_config, backend_config_path
 from autosim.bridge.stitch import PANORAMA_UUID, panorama_spec
 
 
@@ -32,7 +33,7 @@ def test_panorama_requires_xyz_triple():
 
 def test_bev_panorama_is_full_sphere():
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "bev.yaml")
+    settings = compose_config(backend_config_path("habitat"), sensors="surround", mode="nav")
     pano = panorama_spec(settings["habitat"]["sensors"])
     assert pano is not None
     assert pano["channel"] == "/surround/panorama"

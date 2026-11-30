@@ -102,7 +102,7 @@ def minimal_config(**overrides):
 
 
 def test_load_default_yaml():
-    settings = Config.load(ROOT / "config" / "default.yaml")
+    settings = Config.load(ROOT / "config" / "habitat.yaml")
     assert settings["habitat"]["backend"] == "habitat"
     assert settings.channel_map()["cmd_vel"] == "/cmd_vel"
     assert settings.channel_map()["scan"] == "/scan"

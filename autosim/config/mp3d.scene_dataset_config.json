@@ -18,7 +18,9 @@
     }
   },
   "objects": {},
-  "light_setups": {},
+  "light_setups": {
+    "no_lights": []
+  },
   "scene_instances": {
     "default_attributes": {
       "default_lighting": "no_lights"

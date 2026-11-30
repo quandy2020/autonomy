@@ -91,8 +91,9 @@ QWidget* CreateTitleSeparator(QWidget* parent);
  * @brief Feature flags and callbacks for @ref CreatePanelTitleBarTools().
  *
  * Panel title tools aligned with 3D View:
- * [optional reset] [optional settings] Split right | Split down | Change |
- * Expand. Close stays on @ref PanelDockWidget.
+ * [optional reset] [optional settings] [optional HUD] [optional float]
+ * Split right | Split down | Change | Expand. Close stays on
+ * @ref PanelDockWidget.
  */
 struct PanelTitleBarOptions {
   bool show_reset = false;        /**< Show reset tool button. */
@@ -102,6 +103,14 @@ struct PanelTitleBarOptions {
   bool settings_checked = false; /**< Initial settings checked state. */
   std::function<void(bool)>
       on_settings_toggled; /**< Settings toggled callback. */
+
+  bool show_hud = false;    /**< Show gamepad HUD overlay toggle. */
+  bool hud_checked = false; /**< Initial HUD checked state. */
+  std::function<void(bool)> on_hud_toggled; /**< HUD toggled callback. */
+
+  bool show_float = false;    /**< Show free-float toggle. */
+  bool float_checked = false; /**< Initial float checked state. */
+  std::function<void()> on_float; /**< Float / dock callback. */
 
   bool show_split = true;  /**< Show split right / down. */
   bool show_change = true; /**< Show change-panel control. */
@@ -118,6 +127,8 @@ struct PanelTitleBarOptions {
 struct PanelTitleBarTools {
   QWidget* widget = nullptr; /**< Tools host to install on the dock. */
   QToolButton* settings_button = nullptr; /**< Settings toggle (may be null). */
+  QToolButton* hud_button = nullptr;      /**< HUD overlay toggle (may be null). */
+  QToolButton* float_button = nullptr;    /**< Free-float toggle (may be null). */
   QToolButton* expand_button = nullptr;   /**< Expand toggle (may be null). */
 };
 

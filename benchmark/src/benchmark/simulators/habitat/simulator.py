@@ -28,7 +28,7 @@ class HabitatSimulator(SidecarSimulator):
         cfg.setdefault("sync_odom", True)
         cfg.setdefault("autolink", True)
         if not cfg.get("autosim_config"):
-            candidate = resolve_autosim_root() / "config" / "default.yaml"
+            candidate = resolve_autosim_root() / "config" / "habitat.yaml"
             if candidate.is_file():
                 cfg["autosim_config"] = str(candidate)
         self.scene = str(cfg.get("scene") or cfg.get("glb") or "")

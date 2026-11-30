@@ -28,6 +28,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 
 #include <QPointer>
 #include <QWidget>
@@ -70,7 +71,8 @@ namespace teleop {
  * ┌─ dock title bar [⚙] [HUD] … ─────────────────────────────┐
  * │ TeleopControlWidget (sticks / speeds / smart teleop)      │
  * │ optional settings scroll (topic / rate / button maps)     │
- * │ HUD button → frameless always-on-top gamepad overlay      │
+ * │ HUD button → circular stick overlay over every panel      │
+ * │ Float button → free window (same shell as Image / 3D)     │
  * └───────────────────────────────────────────────────────────┘
  * @endcode
  *
@@ -112,9 +114,10 @@ class TeleopPanel : public QWidget {
   /**
    * @brief Shows or hides the frameless gamepad HUD overlay.
    *
-   * When shown, the control pad is reparented into a Tool window that does
-   * not snap to the mosaic. The overlay stays above Autoviz and follows the
-   * main window into the background. Opacity is independent of docking.
+   * When shown, the control pad is reparented into a top-level Tool window
+   * that does not snap to the mosaic. While Autoviz is focused the disc stays
+   * above every panel; it lowers with the app. Opacity is independent of
+   * docking.
    *
    * @param visible When @c true, float the pad as a HUD.
    */
@@ -124,6 +127,13 @@ class TeleopPanel : public QWidget {
    * @brief Whether the gamepad HUD overlay is currently shown.
    */
   bool hudVisible() const;
+
+  /**
+   * @brief Syncs the title-bar Float button checked state.
+   *
+   * @param checked @c true when the host dock is in free-float.
+   */
+  void setFloatButtonChecked(bool checked);
 
   /**
    * @brief Returns the combined control + settings configuration.
@@ -234,6 +244,11 @@ class TeleopPanel : public QWidget {
    */
   void panelChangeRequested(const QString& object_name);
 
+  /**
+   * @brief Requests floating / redocking this sidebar panel.
+   */
+  void panelFloatRequested();
+
  protected:
   /**
    * @brief Emits @ref activated() when the panel receives focus.
@@ -330,8 +345,16 @@ class TeleopPanel : public QWidget {
    */
   automsgs::msgs::geometry_msgs::Twist composeTwist() const;
 
+  /**
+   * @brief Updates the held Twist and starts the sample timer.
+   *
+   * Publishes immediately only when the timer is idle so stick motion stays
+   * off the Autolink write path. The timer then streams a steady cmd_vel.
+   */
+  void schedulePublish();
+
   /** @brief Composes and publishes the current stick state immediately. */
-  void publishComposedTwist();
+  void flushPublish();
 
   /** @brief Pushes @c config_ into @c settings_widget_. */
   void syncSettingsWidgetFromConfig();
@@ -408,8 +431,14 @@ class TeleopPanel : public QWidget {
   /** Dock title-bar settings tool (weak). */
   QPointer<QToolButton> settings_button_;
 
+  /** Host dock (weak); used to sync the Float tool. */
+  QPointer<PanelDockWidget> host_dock_;
+
   /** Dock title-bar HUD overlay tool (weak). */
   QPointer<QToolButton> hud_button_;
+
+  /** Dock title-bar Float tool (weak). */
+  QPointer<QToolButton> float_button_;
 
   /** Frameless always-on-top gamepad overlay (parented to the main window). */
   QPointer<TeleopHudOverlay> overlay_;
@@ -431,6 +460,9 @@ class TeleopPanel : public QWidget {
   bool smart_teleop_session_active_ = false; /**< True after TeleopFeedback ACTIVE. */
   bool teleop_start_logged_this_connect_ = false; /**< Dedup start log per connect. */
   bool cmd_vel_advertised_ = false; /**< True after the first non-zero /cmd_vel. */
+  std::string cmd_vel_channel_; /**< Cached @c config_.topic as UTF-8. */
+  std::string cmd_vel_type_;    /**< Cached TwistStamped type name. */
+  std::string cmd_vel_payload_; /**< Reused serialize buffer. */
   QString smart_teleop_status_text_; /**< Last status shown in the control UI. */
 
   /** Smart-teleop goal writer (created lazily). */

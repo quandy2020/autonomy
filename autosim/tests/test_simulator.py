@@ -460,6 +460,51 @@ def test_snap_to_navmesh_uses_elevated_height_probe():
     assert pose[1] == pytest.approx(0.0)
 
 
+def test_ensure_lidar_spawn_moves_off_empty_origin():
+    """(0,0) with no wall hits must jump to a navigable sample that sees lidar."""
+    simulator = Simulator(
+        backend="minimal",
+        width=64,
+        height=48,
+        settings={"habitat": {"path": "", "spawn": [0.0, 0.0, 0.0], "robot": {"urdf": ""}}},
+        open_session=False,
+    )
+
+    class Pathfinder:
+        is_loaded = True
+
+        def get_random_navigable_point(self):
+            return (4.0, 0.2, -1.5)
+
+        def snap_point(self, point):
+            return (float(point[0]), 0.2, float(point[2]))
+
+    class Session:
+        pathfinder = Pathfinder()
+
+    simulator.session = Session()
+    simulator.x = 0.0
+    simulator.y = 0.0
+    simulator.yaw = 0.0
+    simulator.floor_y = 0.0
+    simulator.set_pose = lambda x, y, yaw: (
+        setattr(simulator, "x", float(x)),
+        setattr(simulator, "y", float(y)),
+        setattr(simulator, "yaw", float(yaw)),
+    )  # type: ignore[method-assign]
+    simulator.refine_floor_y_from_mesh = lambda **_kwargs: float(simulator.floor_y)  # type: ignore[method-assign]
+
+    def fake_ranges(angle_min, angle_max, num_beams, range_max):
+        if abs(simulator.x) < 0.5 and abs(simulator.y) < 0.5:
+            return np.full((num_beams,), np.inf, dtype=np.float32)
+        return np.full((num_beams,), 3.0, dtype=np.float32)
+
+    simulator.laser_ranges = fake_ranges  # type: ignore[method-assign]
+    assert simulator.ensure_lidar_spawn() is True
+    assert simulator.x == pytest.approx(4.0)
+    assert simulator.y == pytest.approx(1.5)
+
+
 def test_husky_camera_offset_is_above_agent():
     simulator = Simulator(
         backend="minimal",

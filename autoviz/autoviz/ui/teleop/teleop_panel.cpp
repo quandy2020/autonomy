@@ -11,6 +11,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFocusEvent>
 #include <QFrame>
@@ -36,7 +37,6 @@
 #include "autoviz/common/interaction/teleop_channels.hpp"
 #include "autoviz/ui/theme/tokens.hpp"
 #include "autoviz/ui/theme/style.hpp"
-#include "autoviz/ui/app/icon_loader.hpp"
 #include "autoviz/ui/panel/context_menu.hpp"
 #include "autoviz/ui/panel/dock.hpp"
 #include "autoviz/ui/theme/panel.hpp"
@@ -189,7 +189,7 @@ TeleopPanel::TeleopPanel(common::VisualizationManager* manager, QWidget* parent)
             syncSettingsWidgetFromConfig();
             emit configChanged();
             if (linear_active_ || angular_active_) {
-              publishComposedTwist();
+              schedulePublish();
             }
           });
   connect(control_, &TeleopControlWidget::smartTeleopChanged, this,
@@ -244,6 +244,7 @@ void TeleopPanel::installTitleBarTools(PanelDockWidget* dock) {
   if (dock == nullptr) {
     return;
   }
+  host_dock_ = dock;
   PanelContextMenuCallbacks callbacks;
   callbacks.current_object_name = QStringLiteral("TeleopDock");
   callbacks.change_panel = [this](const QString& object_name) {
@@ -258,35 +259,29 @@ void TeleopPanel::installTitleBarTools(PanelDockWidget* dock) {
   options.show_settings = true;
   options.settings_checked = config_.settings_visible;
   options.on_settings_toggled = [this](bool visible) { onToggleSettings(visible); };
+  options.show_hud = true;
+  options.hud_checked = config_.overlay_enabled;
+  options.on_hud_toggled = [this](bool checked) { setHudVisible(checked, true); };
+  options.show_float = true;
+  options.float_checked = dock->isFloating() ||
+                          dock->property("intentionalFloat").toBool();
+  options.on_float = [this]() { emit panelFloatRequested(); };
   options.show_expand = false;
 
   const PanelTitleBarTools tools =
       CreatePanelTitleBarTools(dock, callbacks, options);
   settings_button_ = tools.settings_button;
-
-  if (tools.widget != nullptr) {
-    hud_button_ = CreateTitleToolButton(
-        tools.widget, IconLoader::panelTitleIcon(QStringLiteral("panel.hud")),
-        tr("Gamepad overlay — float above all panels"), true);
-    hud_button_->setChecked(config_.overlay_enabled);
-    hud_button_->setToolTip(
-        hud_button_->isChecked()
-            ? tr("Return gamepad to this panel")
-            : tr("Gamepad overlay — float above all panels, no snap"));
-    if (auto* layout = qobject_cast<QHBoxLayout*>(tools.widget->layout())) {
-      int insert_at = 0;
-      if (settings_button_ != nullptr) {
-        const int settings_index = layout->indexOf(settings_button_);
-        if (settings_index >= 0) {
-          insert_at = settings_index + 1;
-        }
-      }
-      layout->insertWidget(insert_at, hud_button_);
-    }
-    QObject::connect(hud_button_, &QToolButton::clicked, this, [this](bool checked) {
-      setHudVisible(checked, true);
-    });
-  }
+  hud_button_ = tools.hud_button;
+  float_button_ = tools.float_button;
+  syncHudButton();
+  setFloatButtonChecked(options.float_checked);
+  QObject::connect(dock, &QDockWidget::topLevelChanged, this,
+                   [this](bool floating) {
+                     setFloatButtonChecked(
+                         floating ||
+                         (host_dock_ != nullptr &&
+                          host_dock_->property("intentionalFloat").toBool()));
+                   });
 
   dock->setTitleBarTools(tools.widget);
 }
@@ -311,6 +306,7 @@ void TeleopPanel::setConfig(const TeleopPanelConfig& config) {
   }
   if (config_.topic != config.topic) {
     cmd_vel_advertised_ = false;
+    cmd_vel_channel_.clear();
   }
   config_ = config;
   updatePublishTimer();
@@ -394,6 +390,7 @@ void TeleopPanel::setHudVisible(bool visible, bool persist) {
       overlay_->setControl(control_);
       control_->setHudMode(true);
     }
+    overlay_->setOwner(window());
     overlay_->setOpacity(config_.overlay_opacity);
     const bool was_visible = overlay_->isVisible();
     if (!was_visible) {
@@ -404,6 +401,7 @@ void TeleopPanel::setHudVisible(bool visible, bool persist) {
       }
     }
     overlay_->show();
+    overlay_->setStackedAboveApp(true);
     overlay_->raise();
     if (!was_visible) {
       overlay_->activateWindow();
@@ -452,12 +450,7 @@ void TeleopPanel::ensureHudOverlay() {
             if (overlay_ == nullptr || !config_.overlay_enabled) {
               return;
             }
-            if (state == Qt::ApplicationActive) {
-              overlay_->show();
-              overlay_->raise();
-            } else {
-              overlay_->lower();
-            }
+            overlay_->setStackedAboveApp(state == Qt::ApplicationActive);
           });
 }
 
@@ -500,6 +493,16 @@ void TeleopPanel::captureHudGeometry() {
   config_.overlay_y = geo.y();
   config_.overlay_w = geo.width();
   config_.overlay_h = geo.height();
+}
+
+void TeleopPanel::setFloatButtonChecked(bool checked) {
+  if (float_button_ == nullptr) {
+    return;
+  }
+  float_button_->blockSignals(true);
+  float_button_->setChecked(checked);
+  float_button_->setToolTip(checked ? tr("Dock panel") : tr("Float panel"));
+  float_button_->blockSignals(false);
 }
 
 void TeleopPanel::syncHudButton() {
@@ -582,15 +585,20 @@ void TeleopPanel::publishCmdVel(
       automsgs::msgs::builtin_interfaces::TimeNow();
   stamped.mutable_header()->set_frame_id("base_link");
   *stamped.mutable_twist() = twist;
-  std::string payload;
-  if (!stamped.SerializeToString(&payload)) {
+  if (!stamped.SerializeToString(&cmd_vel_payload_)) {
     LOG_EVERY_N(WARNING, 40) << "Teleop TwistStamped serialize failed";
     return;
   }
-  const std::string channel = config_.topic.toStdString();
+  if (cmd_vel_channel_.empty()) {
+    cmd_vel_channel_ = config_.topic.toStdString();
+  }
+  if (cmd_vel_type_.empty()) {
+    cmd_vel_type_ = stamped.GetTypeName();
+  }
   if (!integration::ChannelWriterRegistry::instance().publishLoop(
-          channel, payload, stamped.GetTypeName())) {
-    LOG_EVERY_N(WARNING, 40) << "Teleop /cmd_vel publish failed on " << channel;
+          cmd_vel_channel_, cmd_vel_payload_, cmd_vel_type_)) {
+    LOG_EVERY_N(WARNING, 40) << "Teleop /cmd_vel publish failed on "
+                             << cmd_vel_channel_;
     return;
   }
   cmd_vel_advertised_ = true;
@@ -863,12 +871,25 @@ automsgs::msgs::geometry_msgs::Twist TeleopPanel::composeTwist() const {
   return twist;
 }
 
-void TeleopPanel::publishComposedTwist() {
+void TeleopPanel::schedulePublish() {
+  const automsgs::msgs::geometry_msgs::Twist twist = composeTwist();
+  setActiveTwist(twist);
+  if (!publish_timer_->isActive()) {
+    publishTwist(twist);
+    publish_timer_->start();
+  }
+}
+
+void TeleopPanel::flushPublish() {
   const automsgs::msgs::geometry_msgs::Twist twist = composeTwist();
   setActiveTwist(twist);
   publishTwist(twist);
-  if (!publish_timer_->isActive()) {
-    publish_timer_->start();
+  if (linear_active_ || angular_active_) {
+    if (!publish_timer_->isActive()) {
+      publish_timer_->start();
+    }
+  } else {
+    publish_timer_->stop();
   }
 }
 
@@ -876,13 +897,13 @@ void TeleopPanel::onLinearChanged(double x, double y) {
   linear_x_ = x;
   linear_y_ = y;
   linear_active_ = std::hypot(x, y) > 1e-3;
-  publishComposedTwist();
+  schedulePublish();
 }
 
 void TeleopPanel::onAngularChanged(double turn) {
   angular_turn_ = turn;
   angular_active_ = std::abs(turn) > 1e-3;
-  publishComposedTwist();
+  schedulePublish();
 }
 
 void TeleopPanel::onLinearReleased() {
@@ -898,7 +919,7 @@ void TeleopPanel::onLinearReleased() {
     publish_timer_->stop();
     return;
   }
-  publishComposedTwist();
+  flushPublish();
 }
 
 void TeleopPanel::onAngularReleased() {
@@ -913,7 +934,7 @@ void TeleopPanel::onAngularReleased() {
     publish_timer_->stop();
     return;
   }
-  publishComposedTwist();
+  flushPublish();
 }
 
 void TeleopPanel::onStopClicked() {
@@ -925,7 +946,9 @@ void TeleopPanel::onPublishTick() {
     publish_timer_->stop();
     return;
   }
-  publishComposedTwist();
+  const automsgs::msgs::geometry_msgs::Twist twist = composeTwist();
+  setActiveTwist(twist);
+  publishTwist(twist);
 }
 
 }  // namespace teleop

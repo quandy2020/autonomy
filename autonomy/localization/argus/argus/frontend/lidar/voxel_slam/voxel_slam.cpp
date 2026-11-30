@@ -259,6 +259,7 @@ bool Odometry::LioStateEstimation(PointVarListPtr pvec) {
   const Eigen::Matrix<double, kStateDim, kStateDim> I_STATE =
       Eigen::Matrix<double, kStateDim, kStateDim>::Identity();
   int rematch_num = 0;
+  int match_num = 0;
   Eigen::Matrix3d nnt = Eigen::Matrix3d::Zero();
   const Eigen::Matrix<double, kStateDim, kStateDim> cov_inv =
       x_curr_.cov.inverse();
@@ -270,7 +271,7 @@ bool Odometry::LioStateEstimation(PointVarListPtr pvec) {
     Eigen::Matrix<double, 6, 1> HTz = Eigen::Matrix<double, 6, 1>::Zero();
     const Eigen::Matrix3d rot_var = x_curr_.cov.block<3, 3>(0, 0);
     const Eigen::Matrix3d tsl_var = x_curr_.cov.block<3, 3>(3, 3);
-    int match_num = 0;
+    match_num = 0;
     nnt.setZero();
 
     for (int i = 0; i < psize; ++i) {
@@ -329,8 +330,9 @@ bool Odometry::LioStateEstimation(PointVarListPtr pvec) {
     (void)match_num;
   }
 
-  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> saes(nnt);
-  if (saes.eigenvalues()[0] < 14.0) {
+  // Indoor / hallway scans are often coplanar (floor + parallel walls). The
+  // original Voxel-SLAM λ_min<14 gate then rejects every frame and IMU coasts.
+  if (match_num < 15) {
     ++degrade_cnt_;
     return false;
   }
@@ -1098,6 +1100,7 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   imu_ekf_.pcl_end_time = meas.lidar_frame_end_time > 0
                               ? meas.lidar_frame_end_time
                               : meas.lidar_frame_beg_time;
+  const ImuState before_imu = x_curr_;
   const int ekf_ret = imu_ekf_.Process(&x_curr_, &pl, &imus);
   if (ekf_ret == 0) {
     out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
@@ -1135,11 +1138,16 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   } else {
     ok = LioStateEstimation(pvec);
   }
-  if (!ok && degrade_cnt_ > config_.degrade_bound) {
-    SystemReset();
-    kd_odom_.Clear();
+  if (!ok) {
+    x_curr_ = before_imu;
+    x_curr_.v.setZero();
+    if (degrade_cnt_ > config_.degrade_bound) {
+      SystemReset();
+      kd_odom_.Clear();
+    }
     out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
     out->soft_skip = true;
+    SyncStateMirror();
     return true;
   }
 

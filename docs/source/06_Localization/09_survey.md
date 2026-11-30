@@ -17,7 +17,7 @@
 | 你的情况 | 建议 |
 |----------|------|
 | 室内 2D、只有激光（+ 可选 IMU） | Cartographer |
-| TurtleBot3 autosim 纯 LIO（无相机） | Argus `livo_autosim.yaml` |
+| TurtleBot3 autosim 纯 LIO（无相机） | AutoSim `MODE=slam + Argus `localization_argus_autosim.launch` |
 | 单目 / 双目 / RGB-D（可选 IMU） | Atlas（模式、标定和话题必须一致） |
 | 离线数据集批量评测 LIO/LIVO | Argus + [Tools · 数据集](../18_Tools/08_datasets.md) |
 | 已有 `.pbstream`、只要 2D 定位 | Cartographer 纯定位 launch |

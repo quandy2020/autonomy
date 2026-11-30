@@ -154,7 +154,7 @@ def test_shipped_robot_meshes_all_exist(path: Path):
 def test_sensor_selection_reports_why_a_sensor_is_unavailable():
     with pytest.raises(ValueError) as error:
         compose_config(
-            ROOT / "config" / "default.yaml",
+            ROOT / "config" / "habitat.yaml",
             robot="husky",
             sensors="joint_states",
         )
@@ -165,7 +165,7 @@ def test_sensor_selection_reports_why_a_sensor_is_unavailable():
 
 def test_sensors_all_skips_what_the_robot_cannot_provide():
     settings = compose_config(
-        ROOT / "config" / "default.yaml",
+        ROOT / "config" / "habitat.yaml",
         robot="turtlebot3_burger",
         sensors="all",
     )
@@ -177,7 +177,7 @@ def test_sensors_all_skips_what_the_robot_cannot_provide():
 
 def test_sensors_all_keeps_google_calibrated_blocks():
     settings = compose_config(
-        ROOT / "config" / "default.yaml",
+        ROOT / "config" / "habitat.yaml",
         robot="google_robot",
         sensors="all",
     )
@@ -200,7 +200,7 @@ def test_capability_matrix_flags_joint_state_on_a_wheeled_base():
 
 def test_preflight_reports_resolved_assets():
     settings = compose_config(
-        ROOT / "config" / "default.yaml", scene="empty", robot="unitree_go2"
+        ROOT / "config" / "habitat.yaml", scene="empty", robot="unitree_go2"
     )
     lines = Config.preflight(settings.data)
     assert any(line.startswith("ok: urdf=") for line in lines)
@@ -209,7 +209,7 @@ def test_preflight_reports_resolved_assets():
 
 def test_preflight_does_not_report_an_empty_camera_stub():
     settings = compose_config(
-        ROOT / "config" / "default.yaml", scene="empty", robot="unitree_go2"
+        ROOT / "config" / "habitat.yaml", scene="empty", robot="unitree_go2"
     )
     lines = Config.preflight(settings.data)
     assert not any("cameras" in line for line in lines)

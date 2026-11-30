@@ -92,7 +92,7 @@ def test_runner_publishes_scan_and_points_when_enabled(monkeypatch):
     )
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     sensors = settings.data["habitat"]["sensors"]
     sensors["lidar_2d"]["enabled"] = True
@@ -212,7 +212,7 @@ def test_runner_skips_odom_when_disabled(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     sensors = settings.data["habitat"]["sensors"]
     sensors["lidar_2d"]["enabled"] = False
@@ -238,7 +238,7 @@ def test_runner_camera_rgb_depth_share_stamp(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     settings.data["habitat"]["mode"] = "slam"
     settings.data["habitat"]["map"]["enabled"] = False
@@ -279,7 +279,7 @@ def test_runner_publishes_ground_truth_pose_and_odometry(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     settings.data["habitat"]["mode"] = "slam"
     settings.data["habitat"]["map"]["enabled"] = False
@@ -327,7 +327,7 @@ def test_map_grid_published_when_sensor_worker_drops(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     sensors = settings.data["habitat"]["sensors"]
     sensors["lidar_2d"]["enabled"] = True
@@ -373,7 +373,7 @@ def test_runner_slam_skips_map_grid_and_map_odom(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     settings.data["habitat"]["mode"] = "slam"
     sensors = settings.data["habitat"]["sensors"]
@@ -431,7 +431,7 @@ def test_runner_slam_glues_odom_to_ground_truth(monkeypatch):
     monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     settings.data["habitat"]["mode"] = "slam"
     settings.data["habitat"]["map"]["enabled"] = False
@@ -482,7 +482,7 @@ def test_chase_link_is_dynamic_child_of_base_link(monkeypatch):
     )
 
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "default.yaml")
+    settings = Config.load(root / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     settings.data["habitat"]["mode"] = "nav"
     sensors = settings.data["habitat"]["sensors"]
@@ -519,3 +519,62 @@ def test_chase_link_is_dynamic_child_of_base_link(monkeypatch):
         for item in message.transforms
     }
     assert ("base_link", "chase_link") not in static_edges
+
+
+def test_heavy_sensor_cooldown_leaves_plant_ticks_between_lidar_and_camera():
+    """Habitat lidar/camera must not fire back-to-back on the control thread."""
+    root = Path(__file__).resolve().parents[1]
+    settings = Config.load(root / "config" / "habitat.yaml")
+    settings.data["habitat"]["backend"] = "habitat"
+    sensors = settings.data["habitat"]["sensors"]
+    sensors["lidar_2d"]["enabled"] = False
+    sensors["lidar_3d"]["enabled"] = True
+    sensors["lidar_3d"]["rate_hz"] = 10.0
+    sensors["lidar_3d"]["horizontal"]["num_beams"] = 4
+    sensors["lidar_3d"]["vertical"]["num_rings"] = 2
+    sensors["camera"]["enabled"] = True
+    sensors["camera"]["rate_hz"] = 50.0
+    sensors["imu"]["enabled"] = False
+    sensors["odom"]["enabled"] = True
+    settings.data["habitat"]["mode"] = "slam"
+    settings.data["habitat"]["map"]["enabled"] = False
+    settings.data["habitat"]["robot"]["tf"]["enabled"] = False
+    settings.data["habitat"]["robot"]["clock"]["enabled"] = False
+    settings.data["habitat"]["robot"]["footprint"]["enabled"] = False
+
+    simulator = FakeSimulator()
+    clouds: list[int] = []
+    cameras: list[int] = []
+    orig_lidar = simulator.lidar_points
+    orig_camera = simulator.color_depth
+
+    def lidar_points(*args, **kwargs):
+        clouds.append(1)
+        return orig_lidar(*args, **kwargs)
+
+    def color_depth():
+        cameras.append(1)
+        return orig_camera()
+
+    simulator.lidar_points = lidar_points
+    simulator.color_depth = color_depth
+    runner = Runner(
+        settings, max_steps=1, link=FakeLink(), simulator=simulator
+    )
+    runner.heavy_sensor_cooldown_ticks = 2
+    runner.points_elapsed = 1.0
+    runner.camera_elapsed = 0.0
+    runner.cycle(0.02)
+    assert clouds == [1]
+    assert cameras == []
+
+    runner.camera_elapsed = 1.0
+    runner.cycle(0.02)
+    runner.cycle(0.02)
+    assert clouds == [1]
+    assert cameras == []
+
+    runner.camera_elapsed = 1.0
+    runner.cycle(0.02)
+    assert clouds == [1]
+    assert cameras == [1]

@@ -8,8 +8,11 @@
 #include <QMap>
 #include <QSaveFile>
 #include <QSet>
-#include <QWebSocketHandshakeOptions>
 #include <QtEndian>
+#include <QtGlobal>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
+#include <QWebSocketHandshakeOptions>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -178,9 +181,15 @@ void RemoteBridgeClient::stop() {
 }
 
 void RemoteBridgeClient::open() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
   QWebSocketHandshakeOptions handshake;
   handshake.setSubprotocols({kProtocol});
   socket_.open(request_, handshake);
+#else
+  QNetworkRequest request = request_;
+  request.setRawHeader("Sec-WebSocket-Protocol", kProtocol.toUtf8());
+  socket_.open(request);
+#endif
 }
 
 void RemoteBridgeClient::resetSession() {

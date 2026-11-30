@@ -16,9 +16,26 @@ Argus 是仓库内的 ESIKF 激光–惯性（可选视觉）里程计后端，�
 Launch：
 
 ```bash
+source /workspace/autonomy/install/setup.bash
+cd /workspace/autonomy/src/autonomy
+export PATH=/workspace/autonomy/build/autonomy/bin:$PATH
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
 autolink launch start localization_argus.launch
 ```
+
+AutoSim Habitat LIO（仿真与 Argus 分开起）：
+
+```bash
+cd /workspace/autonomy
+BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
+  src/autonomy/autosim/scripts/run.py sim
+
+cd /workspace/autonomy/src/autonomy
+export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
+autolink launch start localization_argus_autosim.launch
+```
+
+在 `/workspace/autonomy` 下直接 `autolink launch start localization_argus.launch` 会报 `Cannot find launch file`。留在仓库根时传入绝对路径，或 `export AUTOLINK_LAUNCH_PATH=/workspace/autonomy/src/autonomy/autonomy/localization/launch`。完整 Oxford / AutoSim 步骤见源码树 [05_argus.md](../../autonomy/localization/docs/05_argus.md)。
 
 或直接 CLI（话题须与仿真/数据集一致）：
 
@@ -39,7 +56,7 @@ autonomy.localization \
 
 | 源 | 说明 |
 |----|------|
-| autosim | `autosim/config/lio.yaml` 等场景配置 |
+| autosim | `BACKEND=habitat MODE=slam 等场景配置 |
 | Oxford Spires | [Tools · 数据集](../18_Tools/08_datasets.md)、`argus/scripts/run_spires_full_eval.sh` |
 
 ## 常见坑

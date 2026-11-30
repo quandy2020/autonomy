@@ -14,7 +14,7 @@
 | [07 Gazebo](07_gazebo_ros.md) | 已有 Gazebo / ROS 包 |
 | [08 Vehicle Stage](08_vehicle_stage.md) | vehicle 抽象与占位 |
 
-- **`config/lightning.yaml` 是 AutoSim 场景名**，不是 localization 后端；找 Lightning 定位 → 用 [Atlas](../06_Localization/08_atlas/guide.md) / [Argus](../06_Localization/06_argus.md) 或 Cartographer。  
+- 找 Lightning 定位 → 已移除；用 [Atlas](../06_Localization/08_atlas/guide.md) / [Argus](../06_Localization/06_argus.md) 或 Cartographer。  
 - Isaac 环境里 `python` 可能被 alias — 系统脚本用 `/usr/bin/python3`。  
 - 端到端仍是 planning/control 原进程，仿真不替它们。
 

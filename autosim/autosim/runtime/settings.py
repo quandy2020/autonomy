@@ -327,9 +327,8 @@ class Config:
     def fill_omitted_sensors(cls, data: MutableMapping[str, Any]) -> None:
         """Insert a disabled stub for every sensor block a config omits.
 
-        The runner indexes a fixed set of blocks, and ``--sensors`` may select
-        any of them.  Filling the whole set here keeps both paths uniform: a
-        missing block means "off", never "KeyError".
+        The runner indexes a fixed set of blocks. Filling omitted stubs keeps
+        paths uniform: a missing block means "off", never "KeyError".
         """
         habitat = data.get("habitat")
         if not isinstance(habitat, dict):
@@ -379,7 +378,7 @@ class Config:
                 "depth_channel": "/camera/depth/image_raw",
                 "info_channel": "/camera/camera_info",
                 "frame": "camera_link",
-                "rate_hz": 10.0,
+                "rate_hz": 15.0,
                 "noise": {"depth": 0.0},
             },
             "imu": {
@@ -406,7 +405,7 @@ class Config:
             },
             "range": {
                 "enabled": False,
-                "rate_hz": 10.0,
+                "rate_hz": 15.0,
                 "min_range": 0.02,
                 "max_range": 4.0,
                 "cone_deg": 0.0,
@@ -421,7 +420,7 @@ class Config:
                 "enabled": False,
                 "width": 1024,
                 "height": 1024,
-                "rate_hz": 5.0,
+                "rate_hz": 15.0,
                 "channel": "/camera/topdown/image_raw",
                 "info_channel": "/camera/topdown/camera_info",
             },
@@ -431,7 +430,7 @@ class Config:
                 "height": 480,
                 "distance_m": 3.0,
                 "height_m": 2.0,
-                "rate_hz": 10.0,
+                "rate_hz": 15.0,
                 "channel": "/camera/chase/image_raw",
                 "info_channel": "/camera/chase/camera_info",
             },
@@ -523,9 +522,10 @@ class Config:
                 rate = float(robot["control_hz"])
             except (TypeError, ValueError) as exc:
                 raise ValueError("habitat.robot.control_hz must be a number") from exc
-            if not math.isfinite(rate) or not 0.0 < rate <= 1000.0:
+            # Control loop floor: sensors / teleop assume at least 15 Hz.
+            if not math.isfinite(rate) or not 15.0 <= rate <= 1000.0:
                 raise ValueError(
-                    "habitat.robot.control_hz must be in (0, 1000]"
+                    "habitat.robot.control_hz must be in [15, 1000]"
                 )
         if "watchdog_sec" in robot:
             try:

@@ -56,7 +56,7 @@ habitat:
       channel: /joint_states
     range:
       enabled: true
-      rate_hz: 10.0
+      rate_hz: 15.0
       min_range: 0.02
       max_range: 4.0
       # ToF emitters light up a spot, not a line: nine rays inside 6° keep a

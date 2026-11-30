@@ -286,6 +286,10 @@ void FrameLayout::ensureSidebarDockAttached(PanelDockWidget* dock) {
   if (dock == nullptr || isMainPanel(dock)) {
     return;
   }
+  if (dock->property("intentionalFloat").toBool() ||
+      dock->property("floatTransition").toBool()) {
+    return;
+  }
   // A dock restored from the session mosaic lives in MainPanelHost; re-docking
   // it as a sidebar destroys the restored split tree (panes vanish, the
   // default layout reappears). Mosaic ownership wins over catalog role.

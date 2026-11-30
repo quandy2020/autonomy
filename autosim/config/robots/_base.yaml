@@ -47,11 +47,14 @@ habitat:
     grounding:
       # Re-measure the rendered bounding box and keep the lowest vertex on the
       # floor. Without this, moving the legs or lowering the arm leaves the
-      # robot floating or buried. ``fixed`` keeps root_height as authored.
+      # robot floating or buried. ``fixed`` keeps root_height as authored
+      # (use for wheeled bases — spinning wheels jitter the AABB).
       enabled: true
       mode: auto
       clearance_m: 0.0
-      update_hz: 5.0
+      update_hz: 15.0
+      # Ignore sub-centimetre AABB noise (wheel spokes / mesh flicker).
+      deadband_m: 0.01
     status:
       # diagnostic_msgs/DiagnosticArray: per-stream rate, dropped frames,
       # encode latency and control-loop overruns.
@@ -77,7 +80,7 @@ habitat:
       range_min: 0.1
       range_max: 30.0
       noise: 0.0
-      rate_hz: 10.0
+      rate_hz: 15.0
     odom:
       enabled: true
       channel: /odom
@@ -93,7 +96,7 @@ habitat:
       depth_channel: /camera/depth/image_raw
       info_channel: /camera/camera_info
       follow_urdf: true
-      rate_hz: 10.0
+      rate_hz: 15.0
     imu:
       enabled: true
       channel: /imu/data
@@ -114,4 +117,4 @@ habitat:
       distance_m: 3.0
       height_m: 2.0
       look_at_height_m: 0.8
-      rate_hz: 10.0
+      rate_hz: 15.0

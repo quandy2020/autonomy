@@ -80,6 +80,9 @@ struct LocalizationCli {
     std::string argus_imu_topic = "/imu";
     std::string argus_lidar_topic = "/points";
     std::string argus_image_topic = "/image";
+    std::string argus_imu_frame = "imu_link";
+    std::string argus_lidar_frame = "lidar_link";
+    std::string argus_base_frame = "base_link";
 };
 
 /** @brief Bind native backend options without introducing transport message types. */
@@ -211,6 +214,15 @@ void BindLocalizationOptions(CLI::App& app, LocalizationCli& cli) {
     app.add_option("--argus_image_topic", cli.argus_image_topic,
                    "Argus: camera Image topic.")
         ->capture_default_str();
+    app.add_option("--argus_imu_frame", cli.argus_imu_frame,
+                   "Argus: IMU TF frame (AutoSim: imu_link).")
+        ->capture_default_str();
+    app.add_option("--argus_lidar_frame", cli.argus_lidar_frame,
+                   "Argus: lidar TF frame (Oxford: lidar_link, AutoSim: laser_link).")
+        ->capture_default_str();
+    app.add_option("--argus_base_frame", cli.argus_base_frame,
+                   "Argus: robot base TF frame.")
+        ->capture_default_str();
 }
 
 /** @brief Forward CLI settings to the selected backend, including every Atlas output. */
@@ -272,6 +284,9 @@ LocalizationOptions BuildOptions(const LocalizationCli& cli) {
     options.argus_imu_topic = cli.argus_imu_topic;
     options.argus_lidar_topic = cli.argus_lidar_topic;
     options.argus_image_topic = cli.argus_image_topic;
+    options.argus_imu_frame = cli.argus_imu_frame;
+    options.argus_lidar_frame = cli.argus_lidar_frame;
+    options.argus_base_frame = cli.argus_base_frame;
     return options;
 }
 

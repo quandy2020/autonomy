@@ -88,6 +88,9 @@ struct LocalizationOptions {
     std::string argus_imu_topic = "/imu";
     std::string argus_lidar_topic = "/points";
     std::string argus_image_topic = "/image";
+    std::string argus_imu_frame = "imu_link";
+    std::string argus_lidar_frame = "lidar_link";
+    std::string argus_base_frame = "base_link";
 };
 
 LocalizationBackend ParseLocalizationBackend(const std::string& name);

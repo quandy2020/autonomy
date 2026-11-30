@@ -33,6 +33,7 @@ def test_rejects_second_holder_and_reports_owner(tmp_path: Path) -> None:
     message = str(caught.value)
     assert f"pid={os.getpid()}" in message
     assert f"config={first_config}" in message
+    assert "stop.py" in message
 
 
 def test_release_allows_next_holder_and_replaces_metadata(tmp_path: Path) -> None:

@@ -29,7 +29,7 @@ def project_root() -> Path:
     for parent in here.parents:
         # Prefer the repo project root (YAML configs), not the Python package
         # which also has config/ and robot/ subpackages.
-        if (parent / "config" / "default.yaml").is_file() or (
+        if (parent / "config" / "habitat.yaml").is_file() or (
             parent / "config" / "isaac.yaml"
         ).is_file():
             return parent
@@ -39,7 +39,7 @@ def project_root() -> Path:
     # pip --target. Search ancestors after preferring a source checkout.
     for parent in here.parents:
         installed = parent / "share" / "autosim"
-        if (installed / "config" / "default.yaml").is_file():
+        if (installed / "config" / "habitat.yaml").is_file():
             return installed
     # Fallback: autosim/paths.py → package → project
     return here.parents[1]

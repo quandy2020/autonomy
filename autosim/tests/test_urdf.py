@@ -188,7 +188,7 @@ def test_load_empty_urdf():
 
 
 def test_default_yaml_urdf():
-    settings = Config.load(ROOT / "config" / "default.yaml")
+    settings = Config.load(ROOT / "config" / "habitat.yaml")
     assert settings["habitat"]["robot"]["urdf"] == "robot/turtlebot3_burger/turtlebot3_burger.urdf"
 
 

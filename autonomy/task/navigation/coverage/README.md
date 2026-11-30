@@ -35,7 +35,7 @@ ctest --test-dir build/autonomy \
 
 ## AutoSim 与 AutoViz
 
-[覆盖仿真配置](../../../../autosim/config/coverage.yaml) 使用可重复的开放区域，发布 `/map`、TF、`/odom` 和 `/gt/pose`。运行配置使用车宽 0.35 m、作业宽 0.8 m、转弯半径 0.4 m、地头 1.2 m；控制配置为 [原生 RPP](conf/coverage_controller.pb.txt)。生产田地和真实机器人需独立配置边界、障碍和实际工具。
+[覆盖仿真配置](../../../../autosim/config/scenarios/coverage/open.yaml) 使用可重复的开放区域，发布 `/map`、TF、`/odom` 和 `/gt/pose`。运行配置使用车宽 0.35 m、作业宽 0.8 m、转弯半径 0.4 m、地头 1.2 m；控制配置为 [原生 RPP](conf/coverage_controller.pb.txt)。生产田地和真实机器人需独立配置边界、障碍和实际工具。
 
 ```bash
 python3 src/autonomy/autonomy/task/navigation/coverage/scripts/demo_runtime.py start

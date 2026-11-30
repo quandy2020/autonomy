@@ -18,7 +18,7 @@ ChannelsBrowser:
   ProbeEnabled: true
   TypeFilter: 0
 CurrentView:
-  Distance: 29.657014846801758
+  Distance: 45.62166213989258
   FarClipDistance: 1e+05
   FocalShapeFixedSize: true
   FocalShapeSize: 0.05000000074505806
@@ -31,14 +31,14 @@ CurrentView:
   InvertZAxis: false
   Name: Current
   NearClipDistance: 0.009999999776482582
-  Pitch: 1.399999976158142
+  Pitch: 0.8950005769729614
   Target:
-    X: -3.6391327381134033
-    Y: 2.165369749069214
-    Z: 0
+    X: 11.248828887939453
+    Y: -0.1664455235004425
+    Z: 1.0689477920532227
   TargetFrame: map
   Type: Orbit
-  Yaw: 0.5500002503395081
+  Yaw: 1.910001277923584
 Displays:
   - Channel: ""
     Enabled: true
@@ -48,12 +48,21 @@ Displays:
       auto_scale: false
       filter_blacklist: ""
       filter_whitelist: ""
+      frame_enabled.base_footprint: true
       frame_enabled.base_link: true
+      frame_enabled.base_scan: true
+      frame_enabled.camera_link: true
+      frame_enabled.camera_optical_frame: true
+      frame_enabled.caster_back_link: true
+      frame_enabled.chase_link: true
       frame_enabled.horizontal_laser_link: true
       frame_enabled.imu_link: true
+      frame_enabled.laser_link: true
       frame_enabled.map: true
       frame_enabled.odom: true
       frame_enabled.vertical_laser_link: true
+      frame_enabled.wheel_left_link: true
+      frame_enabled.wheel_right_link: true
       frame_timeout: 15.0
       marker_scale: 12.0
       show_arrows: false
@@ -86,26 +95,7 @@ Displays:
       draw_behind: true
       use_timestamp: false
     Type: Map
-  - Channel: /submap_list
-    Enabled: false
-    Name: Submaps
-    Properties:
-      show_axes: true
-      show_ids: true
-      trajectory_id: -1
-      submap_index: -1
-      show_textures: true
-      high_resolution: true
-      low_resolution: false
-      tracking_frame: base_link
-      fade_out_distance: 1.0
-      alpha: 1.0
-    Type: Submaps
-  - Channel: /constraint_list
-    Enabled: false
-    Name: Constraints
-    Type: CartographerConstraints
-  - Channel: /echoes_1
+  - Channel: /scan
     Enabled: true
     Name: LaserScan
     Properties:
@@ -177,12 +167,11 @@ ImagePanels:
     ColorMax: 255
     ColorMin: 0
     ColorMode: 0
-    ContentOnlyDisplay: false
     EnableUndistort: false
     FlipHorizontal: false
     FlipVertical: false
     HoverPublishChannel: ""
-    ImageChannel: ""
+    ImageChannel: /camera/chase/image_raw
     LabelScale: 1
     ObjectName: ImageDock
     Rotation: 0
@@ -200,7 +189,6 @@ PlotPanels:
     SettingsVisible: false
     SettingsWidth: 300
     ShowGrid: true
-    ShowLegend: true
     ShowLegendValues: true
     ShowReferenceTracker: false
     ShowReferenceY: false
@@ -225,26 +213,20 @@ RawMessages:
 TeleopPanels:
   - Down:
       Field: 0
-      Value: -0.5
+      Value: -0.699999988079071
     Left:
       Field: 5
       Value: 0.5
     MaxAngularSpeed: 0.5
-    MaxLinearSpeed: 0.5
+    MaxLinearSpeed: 0.699999988079071
     ObjectName: TeleopDock
-    OverlayEnabled: false
-    OverlayH: 0
-    OverlayOpacity: 0.9200000166893005
-    OverlayW: 0
-    OverlayX: -1
-    OverlayY: -1
-    PublishRateHz: 20
+    PublishRateHz: 50
     Right:
       Field: 5
       Value: -0.5
     SettingsVisible: false
     SmartTeleop: false
-    StickMode: 0
+    StickMode: 1
     Stop:
       Field: 0
       Value: 0
@@ -253,7 +235,7 @@ TeleopPanels:
     Topic: /cmd_vel
     Up:
       Field: 0
-      Value: 0.5
+      Value: 0.699999988079071
 TfTreePanels:
   - Filter: ""
     MaxAgeSec: 1
@@ -316,11 +298,11 @@ Views:
     Type: Orbit
     Yaw: 0.800000011920929
 Window:
-  Geometry: AdnQywADAAAAAABCAAAAIAAACf8AAAWfAAAAQgAAAEUAAAn/AAAFnwAAAAAAAAAACgAAAABCAAAARQAACf8AAAWf
+  Geometry: AdnQywADAAAAAABCAAAAIAAACf8AAAWfAAAAQgAAAEUAAAn/AAAFnwAAAAACAAAACgAAAABCAAAARQAACf8AAAWf
   Height: 1371
   HideLeftDock: false
   HideRightDock: false
-  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJjaGlsZHJlbiI6W3sibmFtZSI6IlZpZXdwb3J0RG9jayIsInR5cGUiOiJsZWFmIn1dLCJvcmllbnRhdGlvbiI6Imhvcml6b250YWwiLCJzaXplcyI6WzE4NDFdLCJ0eXBlIjoic3BsaXQifX0=
+  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJjaGlsZHJlbiI6W3sibmFtZSI6IlZpZXdwb3J0RG9jayIsInR5cGUiOiJsZWFmIn0seyJuYW1lIjoiSW1hZ2VEb2NrIiwidHlwZSI6ImxlYWYifV0sIm9yaWVudGF0aW9uIjoiaG9yaXpvbnRhbCIsInNpemVzIjpbODI1LDgyNV0sInR5cGUiOiJzcGxpdCJ9fQ==
   Panels:
     - Name: ViewportDock
     - Name: DisplaysDock
@@ -335,15 +317,15 @@ Window:
     - Name: ImageDock
     - Name: PlotDock
     - Name: TeleopDock
-    - Name: NavigationDock
     - Name: ChannelGraphDock
     - Name: PropertiesDock
   PlotSettingsVisible: false
-  State: AAAA/wAAAAD9AAAAAwAAAAAAAAFcAAAFBfwCAAAAAfwAAABAAAAFBQAAAMEBAAAV+gAAAAACAAAAAvsAAAAYAEQAaQBzAHAAbABhAHkAcwBEAG8AYwBrAQAAAAD/////AAAAqwD////7AAAAHABQAHIAbwBwAGUAcgB0AGkAZQBzAEQAbwBjAGsBAAAAAP////8AAACHAP///wAAAAEAAAElAAAFBfwCAAAABvsAAAASAFYAaQBlAHcAcwBEAG8AYwBrAQAAAEAAAAUFAAAA2AD////7AAAAFABSAGUAYwBvAHIAZABEAG8AYwBrAAAAAAD/////AAABVQD////7AAAAJABUAG8AbwBsAFAAcgBvAHAAZQByAHQAaQBlAHMARABvAGMAawEAAAAA/////wAAAAAAAAAA+wAAABoAUwBlAGwAZQBjAHQAaQBvAG4ARABvAGMAawEAAAAA/////wAAAAAAAAAA+wAAABQAVABlAGwAZQBvAHAARABvAGMAawAAAAAA/////wAAAf4A////+wAAABwATgBhAHYAaQBnAGEAdABpAG8AbgBEAG8AYwBrAAAAAAD/////AAAAowD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAEABUAGkAbQBlAEQAbwBjAGsAAAAAAP////8AAAPWAP///wAABzEAAAUFAAAAAQAAAAIAAAAIAAAACPwAAAABAAAAAgAAAAEAAAAcAEEAdQB0AG8AdgBpAHoAVABvAG8AbABCAGEAcgEAAAAA/////wAAAAAAAAAA
+  State: AAAA/wAAAAD9AAAAAwAAAAAAAAFMAAAE/fwCAAAAAfwAAABIAAAE/QAAAPMBAAAV+gAAAAACAAAAAvsAAAAYAEQAaQBzAHAAbABhAHkAcwBEAG8AYwBrAQAAAAD/////AAAA3QD////7AAAAHABQAHIAbwBwAGUAcgB0AGkAZQBzAEQAbwBjAGsBAAAAAP////8AAAB6AP///wAAAAEAAAHtAAAE/fwCAAAABvsAAAASAFYAaQBlAHcAcwBEAG8AYwBrAAAAAEgAAAMJAAAAyAD////7AAAAFABSAGUAYwBvAHIAZABEAG8AYwBrAAAAAAD/////AAABSQD////7AAAAJABUAG8AbwBsAFAAcgBvAHAAZQByAHQAaQBlAHMARABvAGMAawAAAAAA/////wAAAIcA////+wAAABoAUwBlAGwAZQBjAHQAaQBvAG4ARABvAGMAawAAAAAA/////wAAAIYA////+wAAABQAVABlAGwAZQBvAHAARABvAGMAawEAAABIAAAE/QAAAe4A////+wAAABwATgBhAHYAaQBnAGEAdABpAG8AbgBEAG8AYwBrAAAAAAD/////AAAAAAAAAAAAAAADAAAAAAAAAAD8AQAAAAH7AAAAEABUAGkAbQBlAEQAbwBjAGsAAAAAAP////8AAAPkAP///wAABnkAAAT9AAAAAQAAAAIAAAAIAAAACPwAAAABAAAAAgAAAAEAAAAcAEEAdQB0AG8AdgBpAHoAVABvAG8AbABCAGEAcgEAAAAA/////wAAAAAAAAAA
   VisiblePanels:
     - ViewportDock
     - DisplaysDock
-    - ViewsDock
+    - ImageDock
+    - TeleopDock
     - PropertiesDock
   Width: 2494
   X: 66

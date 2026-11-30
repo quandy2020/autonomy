@@ -1,5 +1,0 @@
-# LIO validation: 3D points + IMU, same stack as lightning.yaml.
-extends: [lightning.yaml, scenes/17DRP5sb8fy.yaml]
-
-habitat:
-  spawn: [0.0, 0.0, 0.0]

@@ -52,7 +52,7 @@ def _covered(relative: str) -> bool:
 @pytest.mark.parametrize(
     "relative",
     [
-        "config/default.yaml",
+        "config/habitat.yaml",
         "config/mp3d.scene_dataset_config.json",
         "config/robots/google_robot.yaml",
         "config/scenes/17DRP5sb8fy.yaml",

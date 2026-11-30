@@ -68,7 +68,7 @@ TeleopPanelConfig FromPersistConfig(
   config.publish_rate_hz =
       persist.publish_rate_hz > 0.0
           ? std::max(4.0, persist.publish_rate_hz)
-          : 20.0;
+          : 50.0;
   config.stop_on_release = persist.stop_on_release;
   config.smart_teleop_enabled = persist.smart_teleop_enabled;
   config.stick_mode = persist.stick_mode == static_cast<int>(TeleopStickMode::kArcade)

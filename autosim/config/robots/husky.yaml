@@ -10,6 +10,10 @@ habitat:
     wheel_radius: 0.1651
     max_linear: 1.0
     max_angular: 1.5
+    # Wheels spin every tick; auto AABB grounding would bob the body vertically.
+    grounding:
+      enabled: true
+      mode: fixed
   sensors:
     camera:
       hfov_deg: 90.0

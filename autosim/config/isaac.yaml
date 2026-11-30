@@ -2,9 +2,9 @@
 #
 # Isaac Sim (USD) backend. Same autolink channels as Habitat; requires Isaac Sim.
 #
-#   CONFIG=src/autonomy/autosim/config/isaac.yaml src/autonomy/autosim/scripts/run.sh sim
-#
-# Swap robot.profile: turtlebot3_burger | husky.
+#   BACKEND=isaac MODE=nav PEOPLE=0 \
+#     src/autonomy/autosim/scripts/run.py sim
+# PEOPLE=1 enables HuNav /agents. Swap robot.profile: turtlebot3_burger | husky.
 
 habitat:
   backend: isaac
@@ -50,31 +50,26 @@ habitat:
       animation_root: usd/people/Animations
 
   # HuNavSim-compatible Autolink services (automsgs hunav_msgs).
-  # Isaac / external wrappers call /compute_agents; autosim SFM answers.
-  # See docs/12_hunav_isaac.md and backends/isaac/hunav/.
+  # Off by default (ground-nav); PEOPLE=1 turns them on. See docs/12_hunav_isaac.md.
   hunav:
-    service: true                     # expose /compute_agents|/compute_agent|/move_agent
-    publish_agents: true              # Autolink /hunav/agents
+    service: false
+    publish_agents: false
     # agents_channel: /hunav/agents
     # channels:
     #   compute_agents: /compute_agents
     #   compute_agent: /compute_agent
     #   move_agent: /move_agent
-    # Drive People via HuNavManager (Hunav_isaac_wrapper path: SkelRoot+AnimGraph).
-    # own_motion skips Traffic.pedestrian.step; disables PeopleSync mirroring.
     # manager: true
     # own_motion: true
-    # remote_compute: false           # true → Autolink client to /compute_agents
+    # remote_compute: false
     # agents: config/scenarios/hunav/warehouse_agents.yaml
-    # Or set scenario.pedestrian.agents to the same YAML.
 
   # Optional ONNX planar-twist policy (docs/07_isaac.md).
-  # Ground-nav stack: config/isaac_nav.yaml (turtlebot + policy off).
   policy:
     enabled: false
     action_space: twist
     # model_path: path/to/twist_policy.onnx
-    rate_hz: 10.0
+    rate_hz: 15.0
     exclusive: false
     max_vx: 0.5
     max_wz: 1.0
@@ -169,7 +164,7 @@ habitat:
       enabled: true
       channel: /scan
       frame: laser_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       angle_min: -3.14159
       angle_max: 3.14159
       range_min: 0.1
@@ -182,7 +177,7 @@ habitat:
       rtx_config: RPLIDAR_S2E
 
     joint_states:
-      enabled: true
+      enabled: false
       channel: /joint_states
       frame: base_link
 
@@ -190,7 +185,7 @@ habitat:
       enabled: false
       channel: /points
       frame: lidar_link
-      rate_hz: 10.0
+      rate_hz: 15.0
       horizontal:
         angle_min: -3.14159
         angle_max: 3.14159
@@ -258,9 +253,9 @@ habitat:
     padding_m: 0.05
     wall_thickness_m: 0.05
     robot_clearance_m: 0.05   # above floor — carpet / floor verts stay free
-    robot_height_m: 0.25      # robot body top (+ margin); not full room height
+    robot_height_m: 0.35      # robot body top (+ margin); not full room height
     height_margin_m: 0.05
-    mesh_inflate_m: 0.10      # ≈ footprint radius
+    mesh_inflate_m: 0.12      # ≈ footprint radius
     free_doors: true          # punch door meshes free (rooms.json seals openings)
     door_opening_inflate_m: 0.15
     ply:

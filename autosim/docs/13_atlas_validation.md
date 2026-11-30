@@ -1,6 +1,6 @@
 # Atlas 验证
 
-`config/atlas.yaml` 为 Atlas RGB-D + IMU 专用配置。Autosim 发布同步 RGB、
+`habitat + MODE=slam 为 Atlas RGB-D + IMU 专用配置。Autosim 发布同步 RGB、
 深度、IMU、TF、时钟和真值；Atlas 负责 `map -> odom`、轨迹、稠密点云与
 占用栅格。不要同时启动其他发布 `map -> odom` 或 `/map` 的模块。
 
@@ -35,8 +35,8 @@ colcon build --packages-up-to autonomy
 ```bash
 docker exec -it SpaceHero /bin/bash
 cd /workspace/autonomy
-CONFIG=src/autonomy/autosim/config/atlas.yaml \
-  src/autonomy/autosim/scripts/run.sh sim
+BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
+  src/autonomy/autosim/scripts/run.py sim
 ```
 
 终端二：
@@ -64,8 +64,8 @@ autolink launch stop localization_atlas_autosim.launch
 ```bash
 docker exec -it SpaceHero /bin/bash
 cd /workspace/autonomy
-CONFIG=src/autonomy/autosim/config/atlas.yaml \
-  src/autonomy/autosim/scripts/run.sh teleop
+BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
+  src/autonomy/autosim/scripts/run.py teleop
 ```
 
 先启动仿真和 Atlas，再启动 teleop；保持该终端具有交互式 TTY 焦点。

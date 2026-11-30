@@ -70,7 +70,7 @@ def test_isaac_yaml_loads():
 
 
 def test_config_rejects_unknown_backend():
-    data = Config.load(ROOT / "config" / "default.yaml").data
+    data = Config.load(ROOT / "config" / "habitat.yaml").data
     data["habitat"]["backend"] = "unity"
     with pytest.raises(ValueError, match="backend"):
         Config.validate(data)

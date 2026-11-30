@@ -14,7 +14,22 @@
 
 """Module entry: ``python -m autosim``."""
 
+import logging
 import sys
+
+logger = logging.getLogger("autosim")
+
+
+def _configure_logging() -> None:
+    """Ensure autosim INFO lines are visible alongside Autolink glog."""
+    root = logging.getLogger()
+    if not root.handlers:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+            datefmt="%H:%M:%S",
+        )
+    logging.getLogger("autosim").setLevel(logging.INFO)
 
 
 def run() -> None:
@@ -26,9 +41,19 @@ def run() -> None:
         print(format_catalog())
         return
 
+    _configure_logging()
     from autosim.runtime import Runner
 
-    Runner.main()
+    try:
+        Runner.main()
+    except KeyboardInterrupt:
+        logger.info("interrupted")
+        try:
+            from autosim.runtime.process import stop_all_autosim
+
+            stop_all_autosim()
+        except Exception as exc:
+            logger.warning("failed to stop autosim processes: %s", exc)
 
 
 if __name__ == "__main__":

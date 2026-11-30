@@ -535,7 +535,7 @@ TeleopPanels:
     OverlayW: 200
     OverlayX: 2354
     OverlayY: 1200
-    PublishRateHz: 20
+    PublishRateHz: 50
     Right:
       Field: 5
       Value: -0.5

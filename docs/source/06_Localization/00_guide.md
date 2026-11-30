@@ -2,7 +2,7 @@
 
 ## 背景
 
-定位无输出、需要 TF 的后端没有 TF、和导航帧对不齐——选型和后端接线不对，后面 planning/control 再调也白搭。仓库里 **`localization_main` 只接三条后端**，没有独立 Lightning / AMCL 进程；仿真里的 `lightning.yaml` 只是 AutoSim 场景名。
+定位无输出、需要 TF 的后端没有 TF、和导航帧对不齐——选型和后端接线不对，后面 planning/control 再调也白搭。仓库里 **`localization_main` 只接三条后端**，没有独立 Lightning / AMCL 进程。
 
 ## 思路
 

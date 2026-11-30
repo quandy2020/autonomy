@@ -26,6 +26,7 @@ from autosim.bridge.cameras import (
     ros_to_habitat_mount,
 )
 from autosim.runtime import Config
+from autosim.runtime.presets import compose_config, backend_config_path
 
 
 def test_four_and_six_cover_360_with_commodity_fov():
@@ -217,7 +218,7 @@ def test_ros_mount_forward_is_habitat_minus_z():
 
 def test_bev_yaml_loads_six_cameras():
     root = Path(__file__).resolve().parents[1]
-    settings = Config.load(root / "config" / "bev.yaml")
+    settings = compose_config(backend_config_path("habitat"), sensors="surround", mode="nav")
     cameras = resolve_surround(settings["habitat"]["sensors"]["cameras"])
     channels = settings.channel_map()
     assert len(cameras) == 6

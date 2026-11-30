@@ -74,8 +74,7 @@ Isaac 默认用 `rooms.json` 挤出的密高墙点云（实心、启动快）。
 
 ## 3. Autoviz 步骤
 
-1. 启动 AutoSim（`map.publish: true`；Atlas 用 `atlas.yaml`）。
-2. 启动 Autoviz（Atlas 建议 `--config .../atlas.autoviz`）；**Fixed Frame** = `map`。
+1. 启动 AutoSim（`map.publish: true`；Atlas 用 `MODE=slam 2. 启动 Autoviz（Atlas 建议 `--config .../atlas.autoviz`）；**Fixed Frame** = `map`。
 3. 添加显示：
 
 | 显示 | 话题 |

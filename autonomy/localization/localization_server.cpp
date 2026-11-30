@@ -319,6 +319,9 @@ public:
         node_opts.imu_topic = options_.argus_imu_topic;
         node_opts.lidar_topic = options_.argus_lidar_topic;
         node_opts.image_topic = options_.argus_image_topic;
+        node_opts.imu_frame = options_.argus_imu_frame;
+        node_opts.lidar_frame = options_.argus_lidar_frame;
+        node_opts.base_frame = options_.argus_base_frame;
         node_ = std::make_unique<ArgusNode>(std::move(node_opts));
         if (!node_->Start()) {
             AERROR << "ArgusNode::Start failed.";

@@ -22,7 +22,7 @@ class DemoRuntime:
         self.processes = json.loads(self.record.read_text()) if self.record.exists() else {}
         binary = self.workspace / 'build/autonomy/bin'
         self.commands = {
-            'sim': ['/opt/venv/bin/python3', '-m', 'autosim', '--config', str(self.source / 'autosim/config/coverage.yaml')],
+            'sim': ['/opt/venv/bin/python3', '-m', 'autosim', '--config', str(self.source / 'autosim/config/scenarios/coverage/open.yaml')],
             'planning': [str(binary / 'autonomy.planning'), '--conf=' + str(self.source / 'autonomy/planning/conf/planner.pb.txt')],
             'control': [str(binary / 'autonomy.control'), '--conf=' + str(self.coverage / 'conf/coverage_controller.pb.txt')],
             'task': [str(binary / 'autonomy.task'), '--enable_coverage', '--coverage_config', str(self.coverage / 'conf/autosim_coverage.json')],

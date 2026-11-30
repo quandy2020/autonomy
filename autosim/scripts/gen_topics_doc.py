@@ -19,7 +19,7 @@ from autosim.runtime.settings import Config  # noqa: E402
 DOC = ROOT / "docs" / "06_topics.md"
 BEGIN = "<!-- BEGIN generated: config-channels -->"
 END = "<!-- END generated: config-channels -->"
-BASELINE = "default.yaml"
+BASELINE = "habitat.yaml"
 
 
 def config_paths() -> list[Path]:
@@ -48,7 +48,7 @@ def _diff(path: Path, baseline: dict[str, str]) -> str:
         for key in baseline:
             if key not in channels:
                 diffs.append(f"`{key}`（缺）")
-    return "、".join(diffs) if diffs else "同 `default.yaml`"
+    return "、".join(diffs) if diffs else "同 `habitat.yaml`"
 
 
 def render() -> str:
@@ -64,11 +64,11 @@ def render() -> str:
     lines = [
         BEGIN,
         "",
-        "以 `config/default.yaml` 为基线，只列新增、改名或缺失的逻辑键；完整默认表见第 1 节。",
+        "以 `config/habitat.yaml` 为基线，只列新增、改名或缺失的逻辑键；完整默认表见第 1 节。",
         "",
         "### 顶层配置",
         "",
-        "| 配置 | 与 `default.yaml` 的差异 |",
+        "| 配置 | 与 `habitat.yaml` 的差异 |",
         "|------|--------------------------|",
     ]
     lines += [f"| `{name}` | {diff} |" for name, diff in top]
@@ -78,7 +78,7 @@ def render() -> str:
         "",
         "机器人档案只列新增或改名的键；它们不是完整的导航栈，缺省键由 `_base.yaml` 或运行时补齐。",
         "",
-        "| 档案 | 与 `default.yaml` 的差异 |",
+        "| 档案 | 与 `habitat.yaml` 的差异 |",
         "|------|--------------------------|",
     ]
     lines += [f"| `{name}` | {diff} |" for name, diff in robots]

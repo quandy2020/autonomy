@@ -247,7 +247,7 @@ class Teleop:
             print(
                 "error: keyboard teleop needs an interactive terminal.\n"
                 "  Use: docker exec -it SpaceHero /bin/bash\n"
-                "  Then: src/autonomy/autosim/scripts/run.sh teleop",
+                "  Then: src/autonomy/autosim/scripts/teleop.py",
                 file=sys.stderr,
             )
             self.link.shutdown()
@@ -284,11 +284,10 @@ class Teleop:
         parser.add_argument(
             "--config",
             type=Path,
-            default=project_root() / "config" / "default.yaml",
+            default=project_root() / "config" / "habitat.yaml",
         )
         parser.add_argument("--scene")
         parser.add_argument("--robot")
-        parser.add_argument("--sensors", nargs="+", metavar="SENSOR")
         args = parser.parse_args(argv)
         try:
             if args.scene is None and args.robot is None and args.sensors is None:
@@ -298,7 +297,6 @@ class Teleop:
                     args.config,
                     scene=args.scene,
                     robot=args.robot,
-                    sensors=args.sensors,
                 )
         except ValueError as error:
             parser.error(str(error))

@@ -89,8 +89,9 @@ enum class TeleopStickMode {
 struct TeleopPanelConfig {
   QString title = QStringLiteral("Teleop"); /**< Panel / dock title. */
   QString topic = QStringLiteral("/cmd_vel"); /**< Twist publish topic. */
-  /** Keep ≥ ~2× plant watchdog (autosim default 0.5 s → need ≳4 Hz). */
-  double publish_rate_hz = 20.0; /**< Periodic publish rate while sticks are held. */
+  /** Keep ≥ ~2× plant watchdog (autosim default 0.5 s → need ≳4 Hz).
+   *  50 Hz is the stick-hold sample rate; mouse moves no longer publish. */
+  double publish_rate_hz = 50.0; /**< Periodic publish rate while sticks are held. */
   bool stop_on_release = true;  /**< Publish zero Twist when sticks are released. */
   /** Route commands through task teleop goal channel instead of /cmd_vel. */
   bool smart_teleop_enabled = false;

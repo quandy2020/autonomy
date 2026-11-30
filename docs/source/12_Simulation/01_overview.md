@@ -17,7 +17,7 @@
 cmd_vel ← control；目标 ← Bridge / Action
 ```
 
-话题名、外参与 **localization conf** 一致；Isaac 环境系统 Python 用 `/usr/bin/python3`。`config/lightning.yaml` 是 AutoSim **场景名**，不是定位后端。
+话题名、外参与 **localization conf** 一致；Isaac 环境系统 Python 用 `/usr/bin/python3`。
 
 ### 仓库里有什么
 

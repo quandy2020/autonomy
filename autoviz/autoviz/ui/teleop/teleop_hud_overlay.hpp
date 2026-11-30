@@ -6,9 +6,10 @@
  * @file teleop_hud_overlay.hpp
  * @brief Circular always-on-top Teleop stick. Drag anywhere except the knob.
  *
- * Independent Tool window (no mosaic snap, no parent clip). Floats above
- * Autoviz panels and follows the main window into the background. Esc or the
- * panel HUD button docks it back.
+ * Independent top-level Tool window (no mosaic snap, no parent clip). Stays
+ * above every Autoviz panel while the app is focused; drops Stay-On-Top and
+ * lowers when Autoviz goes to the background. Esc or the panel HUD button
+ * docks it back.
  *
  * @see TeleopPanel
  * @see TeleopControlWidget
@@ -17,6 +18,7 @@
 #pragma once
 
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QWidget>
 
@@ -24,6 +26,7 @@ class QCloseEvent;
 class QKeyEvent;
 class QMouseEvent;
 class QPaintEvent;
+class QResizeEvent;
 class QShowEvent;
 class QVBoxLayout;
 class QWheelEvent;
@@ -42,7 +45,16 @@ class TeleopHudOverlay : public QWidget {
   Q_OBJECT
 
  public:
-  explicit TeleopHudOverlay(QWidget* parent = nullptr);
+  /**
+   * @brief Creates an unparented Tool window grouped with @p owner.
+   *
+   * @param owner Autoviz main window used as the transient parent (not the
+   *        Qt widget parent — parenting would clip / punch through X11).
+   */
+  explicit TeleopHudOverlay(QWidget* owner = nullptr);
+
+  /** @brief Updates the Autoviz window used as the transient parent. */
+  void setOwner(QWidget* owner);
 
   void setControl(QWidget* control);
   QWidget* takeControl();
@@ -50,6 +62,13 @@ class TeleopHudOverlay : public QWidget {
 
   void setOpacity(double opacity);
   double opacity() const { return opacity_; }
+
+  /**
+   * @brief Stacks above Autoviz panels while the app is active.
+   *
+   * @param active @c true while Autoviz is the foreground application.
+   */
+  void setStackedAboveApp(bool active);
 
   void placeDefault(QWidget* relative);
   bool applyGeometryIfOnScreen(const QRect& geometry);
@@ -69,12 +88,16 @@ class TeleopHudOverlay : public QWidget {
   void wheelEvent(QWheelEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   void showEvent(QShowEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
   void beginDrag(const QPoint& global_pos);
   void endDrag();
+  void applyTransientParent();
+  void applyDiscMask();
 
+  QPointer<QWidget> owner_;
   QWidget* host_ = nullptr;
   QVBoxLayout* host_layout_ = nullptr;
   QWidget* control_ = nullptr;

@@ -21,8 +21,9 @@
 | `localization_atlas_tum_rgbd.launch` | `rgbd` | TUM RGB-D Freiburg1 |
 | `localization_atlas_tum_vi_stereo_inertial.launch` | `stereo_inertial` | TUM-VI 512 |
 | `localization_atlas_kitti_stereo.launch` | `stereo` | KITTI 00–02 |
-| `localization_atlas_autosim.launch` | `rgbd_inertial` | AutoSim `atlas.yaml` |
-| `localization_argus.launch` | Argus | `conf/argus/voxel_slam_default.yaml` → `argus/config/` |
+| `localization_atlas_autosim.launch` | `rgbd_inertial` | AutoSim `MODE=slam |
+| `localization_argus.launch` | Argus | Oxford / generic LIO：`voxel_slam_default.yaml` |
+| `localization_argus_autosim.launch` | Argus（AutoSim 话题） | `voxel_slam_autosim.yaml`（`laser_link`）；Habitat 另起 `MODE=slam |
 | `localization_cartographer.launch` | Cartographer backpack | `conf/cartographer/backpack_2d.lua`（Museum record） |
 | `localization_cartographer_autosim.launch` | Cartographer 2D | `conf/cartographer/autosim_2d.lua` |
 

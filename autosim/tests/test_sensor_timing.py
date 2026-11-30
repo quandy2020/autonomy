@@ -128,7 +128,7 @@ class _Link:
 
 
 def _runner() -> Runner:
-    settings = Config.load(ROOT / "config" / "default.yaml")
+    settings = Config.load(ROOT / "config" / "habitat.yaml")
     settings.data["habitat"]["backend"] = "habitat"
     sensors = settings.data["habitat"]["sensors"]
     sensors["camera"]["enabled"] = True

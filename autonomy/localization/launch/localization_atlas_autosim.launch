@@ -1,4 +1,4 @@
-<!-- Atlas RGB-D + IMU profile for autosim/config/atlas.yaml. -->
+<!-- Atlas RGB-D + IMU profile for BACKEND=habitat MODE=slam -->
 <autolink>
   <module>
     <name>localization_atlas_autosim</name>

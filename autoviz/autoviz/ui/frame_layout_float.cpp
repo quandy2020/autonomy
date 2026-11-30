@@ -903,6 +903,50 @@ void FrameLayout::toggleFloatMainPanel(PanelDockWidget* dock) {
   }
 }
 
+void FrameLayout::toggleFloatSidebarPanel(PanelDockWidget* dock) {
+  if (dock == nullptr || isMainPanel(dock)) {
+    return;
+  }
+  last_active_dock_ = dock;
+
+  if (dock->isFloating() || dock->property("intentionalFloat").toBool()) {
+    setIntentionalFloatChrome(dock, false);
+    detachIntentionalFloatShell(dock);
+    {
+      const QSignalBlocker blocker(dock);
+      if (dock->isFloating()) {
+        dock->setFloating(false);
+      }
+    }
+    ensureSidebarDockAttached(dock);
+    dock->show();
+    dock->raise();
+    if (auto* teleop = qobject_cast<teleop::TeleopPanel*>(dock->widget())) {
+      teleop->setFloatButtonChecked(false);
+    }
+    return;
+  }
+
+  const QPoint top_left = dock->mapToGlobal(QPoint(0, 0));
+  const QSize size = dock->size();
+  dock->setProperty("intentionalFloat", true);
+  dock->setProperty("floatTransition", true);
+
+  if (frame_->dockWidgetArea(dock) != Qt::NoDockWidgetArea) {
+    frame_->removeDockWidget(dock);
+  }
+
+  QRect floated_geom(top_left, QSize(std::max(size.width(), 280),
+                                     std::max(size.height(), 360)));
+  attachIntentionalFloatShell(dock, floated_geom);
+  setIntentionalFloatChrome(dock, true);
+  dock->setProperty("floatTransition", false);
+
+  if (auto* teleop = qobject_cast<teleop::TeleopPanel*>(dock->widget())) {
+    teleop->setFloatButtonChecked(true);
+  }
+}
+
 void FrameLayout::expandPanelDock(PanelDockWidget* dock) {
   if (dock == nullptr) {
     return;

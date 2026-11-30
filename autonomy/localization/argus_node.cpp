@@ -228,6 +228,21 @@ void ArgusNode::PublishOutputs(const CloudMsg& cloud) {
     }
     const automsgs::msgs::geometry_msgs::Pose& pose =
         odometry.pose().pose().pose();
+    const double px = pose.position().x();
+    const double py = pose.position().y();
+    const double pz = pose.position().z();
+    if (have_last_pub_pose_) {
+        const double dx = px - last_pub_x_;
+        const double dy = py - last_pub_y_;
+        const double dz = pz - last_pub_z_;
+        if (dx * dx + dy * dy + dz * dz > 2.25) {
+            return;
+        }
+    }
+    have_last_pub_pose_ = true;
+    last_pub_x_ = px;
+    last_pub_y_ = py;
+    last_pub_z_ = pz;
     PublishWorldCloud(cloud, pose, time_sec);
     AccumulateWorldMap(cloud, pose);
     if (trajectory_writer_) {

@@ -1,0 +1,49 @@
+# Voxel-SLAM LIO for AutoSim Habitat (BACKEND=habitat MODE=slam # TurtleBot3: /imu (imu_link) + /points (laser_link). Sweeps are already
+# motion-compensated in the sim, so per-point timestamps are off.
+# Indoor rooms: smaller voxels than Oxford; skip loop/GBA until LIO is stable
+# (Too Less Voxel + IMU coast → Autoviz beads-on-a-string).
+pipeline: voxel_slam
+trajectory_path: "trajectory.tum"
+
+initialization:
+  min_imu_samples: 20
+  gravity_magnitude: 9.81
+  max_accel_variance: 0.05
+
+local_mapping:
+  window_size: 10
+
+voxel:
+  win_size: 10
+  thread_num: 2
+  degrade_bound: 50
+  down_size: 0.08
+  voxel_size: 0.2
+  points_have_timestamps: false
+  min_eigen_value: 0.002
+  imu_coef: 0.001
+  bias_gyro_random_walk: 0.0001
+  bias_accel_random_walk: 0.0001
+  minimum_bundle_adjustment_points: 20
+  enable_loop: false
+  enable_gba: false
+  enable_local_ba: false
+  enable_gravity_ba: false
+  enable_triangle: false
+  icp_eigval: 0.01
+  jud_default: 0.45
+  ratio_drift: 0.05
+  curr_halt: 10
+  prev_halt: 30
+  gba_local_win: 10
+  gba_merge_size: 5
+  gba_voxel_size: 0.2
+  gba_minimum_eigenvalue: 0.01
+  gba_maximum_iteration_count: 1
+  save_path: ""
+  bagname: "autosim0"
+  previous_map: ""
+
+components:
+  - name: lidar_frontend
+    type: lidar_frontend

@@ -33,8 +33,8 @@ Habitat RGB-D / semantic   （激光仍用 Traffic.closer_actor）
 启用预设：
 
 ```bash
-CONFIG=src/autonomy/autosim/config/habitat_people.yaml \
-  src/autonomy/autosim/scripts/run.sh sim
+BACKEND=habitat MODE=nav PEOPLE=1 \
+  src/autonomy/autosim/scripts/run.py sim
 ```
 
 或在任意 Habitat YAML 中：

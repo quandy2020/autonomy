@@ -46,7 +46,7 @@ using PointField = ::automsgs::msgs::sensor_msgs::PointField;
  * @var intensity   Offset of a supported scalar numeric intensity field.
  * @var time        Offset of FLOAT32 field @c time (relative s or ms).
  * @var time_uint32 Offset of UINT32 field @c t (often nanoseconds).
- * @var timestamp   Offset of FLOAT64 field @c timestamp.
+ * @var timestamp   Offset of FLOAT64 @c timestamp or @c t.
  * @var r           Offset of red channel field.
  * @var g           Offset of green channel field.
  * @var b           Offset of blue channel field.
@@ -93,7 +93,8 @@ inline FieldOffsets ParseFields(const PointCloud2& msg) {
       offsets.time = off;
     } else if (f.name() == "t" && f.datatype() == PointField::UINT32) {
       offsets.time_uint32 = off;
-    } else if (f.name() == "timestamp" && f.datatype() == PointField::FLOAT64) {
+    } else if ((f.name() == "timestamp" || f.name() == "t") &&
+               f.datatype() == PointField::FLOAT64) {
       offsets.timestamp = off;
     } else if (f.name() == "r" && f.datatype() == PointField::UINT8) {
       offsets.r = off;

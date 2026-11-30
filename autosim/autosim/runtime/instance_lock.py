@@ -97,7 +97,9 @@ class InstanceLock:
                 holder = self.holder_description(stream)
                 detail = f" ({holder})" if holder else ""
                 raise InstanceLockError(
-                    "another AutoSim instance is already running" + detail
+                    "another AutoSim instance is already running"
+                    + detail
+                    + "; stop it with: python3 src/autonomy/autosim/scripts/stop.py"
                 ) from error
 
             metadata = {

@@ -313,7 +313,9 @@ _ROBOT = _merge(
         ),
         "clock": _block("enabled", "channel"),
         "footprint": _block("enabled", "channel", "frame", "points"),
-        "grounding": _block("enabled", "mode", "clearance_m", "update_hz"),
+        "grounding": _block(
+            "enabled", "mode", "clearance_m", "update_hz", "deadband_m"
+        ),
         "status": _block("enabled", "channel", "rate_hz"),
     },
 )

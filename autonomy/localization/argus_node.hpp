@@ -112,6 +112,10 @@ private:
     std::mutex mutex_;
     std::atomic<bool> running_{false};
     double last_map_pub_sec_ = -1.0;
+    bool have_last_pub_pose_ = false;
+    double last_pub_x_ = 0.0;
+    double last_pub_y_ = 0.0;
+    double last_pub_z_ = 0.0;
 };
 
 }  // namespace localization

@@ -13,24 +13,24 @@ option(AUTOVIZ_BUILD_CORE_TESTS "Build the Autoviz core + headless UI test suite
 option(AUTOVIZ_BUILD_WIDGET_GALLERY
   "Build the Autoviz widget component gallery" OFF)
 
-# QWebSocketHandshakeOptions (autoviz/bridge/remote_bridge_client.cpp) first
-# appeared in Qt 6.4, so an older distro Qt cannot compile this visualizer.
-# Inside the autonomy super-build autoviz is an optional companion: skip it
-# with an actionable warning instead of failing the whole configure. A
-# standalone `cmake -B build` keeps the hard requirement below because there
-# the visualizer is what was explicitly requested.
+# Qt 6.2 is the Ubuntu 22.04 baseline. WebSocket subprotocol negotiation
+# uses QWebSocketHandshakeOptions on Qt >= 6.4 and a request-header fallback
+# on 6.2. Inside the autonomy super-build autoviz is an optional companion:
+# skip it with an actionable warning instead of failing the whole configure.
+# A standalone `cmake -B build` keeps the hard requirement below because
+# there the visualizer is what was explicitly requested.
 if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   find_package(Qt6 QUIET COMPONENTS Core)
   if(NOT Qt6_FOUND)
     message(WARNING
       "autoviz: Qt6 not found. Skipping the autoviz companion; pass "
-      "-DBUILD_AUTOVIZ=OFF to hide this warning, or install Qt >= 6.4.")
+      "-DBUILD_AUTOVIZ=OFF to hide this warning, or install Qt >= 6.2.")
     return()
-  elseif(Qt6_VERSION VERSION_LESS 6.4)
+  elseif(Qt6_VERSION VERSION_LESS 6.2)
     message(WARNING
-      "autoviz: found Qt ${Qt6_VERSION}, but QWebSocketHandshakeOptions "
-      "requires Qt >= 6.4. Skipping the autoviz companion; pass "
-      "-DBUILD_AUTOVIZ=OFF to hide this warning, or install Qt >= 6.4.")
+      "autoviz: found Qt ${Qt6_VERSION}, but autoviz requires Qt >= 6.2. "
+      "Skipping the autoviz companion; pass -DBUILD_AUTOVIZ=OFF to hide "
+      "this warning, or install Qt >= 6.2.")
     return()
   endif()
 endif()
@@ -46,7 +46,7 @@ autoviz_setup()
 autoviz_embed_siblings()
 
 autocmake_project()
-autocmake_find(Qt6 REQUIRED PRIVATE VERSION 6.4
+autocmake_find(Qt6 REQUIRED PRIVATE VERSION 6.2
   COMPONENTS Core Gui Widgets OpenGLWidgets OpenGL Xml Svg Network WebSockets)
 autocmake_build(QUIT)
 

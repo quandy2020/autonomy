@@ -11,6 +11,8 @@
 #include <QList>
 #include <QMouseEvent>
 #include <QPaintEvent>
+#include <QRegion>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QShowEvent>
 #include <QVBoxLayout>
@@ -27,18 +29,22 @@ constexpr int kDefaultSide = 200;
 constexpr double kMinOpacity = 0.35;
 constexpr double kMaxOpacity = 1.0;
 
+constexpr Qt::WindowFlags kHudFlags = Qt::Tool | Qt::FramelessWindowHint |
+                                      Qt::NoDropShadowWindowHint |
+                                      Qt::WindowStaysOnTopHint;
+
 QPoint GlobalPos(const QMouseEvent* event) {
   return event->globalPosition().toPoint();
 }
 
 }  // namespace
 
-TeleopHudOverlay::TeleopHudOverlay(QWidget* parent)
-    : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint |
-                          Qt::NoDropShadowWindowHint) {
+TeleopHudOverlay::TeleopHudOverlay(QWidget* owner)
+    : QWidget(nullptr, kHudFlags), owner_(owner) {
   setObjectName(QStringLiteral("TeleopHudOverlay"));
   setWindowTitle(tr("Teleop"));
   setAttribute(Qt::WA_TranslucentBackground, true);
+  setAttribute(Qt::WA_QuitOnClose, false);
   setAutoFillBackground(false);
   setMinimumSize(kMinSide, kMinSide);
   setMaximumSize(kMaxSide, kMaxSide);
@@ -59,6 +65,12 @@ TeleopHudOverlay::TeleopHudOverlay(QWidget* parent)
   root->addWidget(host_, 1);
 
   setOpacity(0.92);
+  applyDiscMask();
+}
+
+void TeleopHudOverlay::setOwner(QWidget* owner) {
+  owner_ = owner;
+  applyTransientParent();
 }
 
 void TeleopHudOverlay::setControl(QWidget* control) {
@@ -96,11 +108,35 @@ void TeleopHudOverlay::setOpacity(double opacity) {
   setWindowOpacity(opacity_);
 }
 
+void TeleopHudOverlay::setStackedAboveApp(bool active) {
+  const bool has_stay = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+  if (active != has_stay) {
+    setWindowFlag(Qt::WindowStaysOnTopHint, active);
+    applyTransientParent();
+    if (isVisible()) {
+      show();
+    }
+  }
+  if (!isVisible()) {
+    return;
+  }
+  if (active) {
+    raise();
+  } else {
+    lower();
+  }
+}
+
 void TeleopHudOverlay::placeDefault(QWidget* relative) {
   setFixedSize(kDefaultSide, kDefaultSide);
   QRect anchor;
   if (relative != nullptr) {
     if (QWidget* top = relative->window()) {
+      anchor = top->frameGeometry();
+    }
+  }
+  if (!anchor.isValid() && owner_ != nullptr) {
+    if (QWidget* top = owner_->window()) {
       anchor = top->frameGeometry();
     }
   }
@@ -234,17 +270,30 @@ void TeleopHudOverlay::keyPressEvent(QKeyEvent* event) {
   QWidget::keyPressEvent(event);
 }
 
+void TeleopHudOverlay::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  applyDiscMask();
+}
+
+void TeleopHudOverlay::applyDiscMask() {
+  setMask(QRegion(rect(), QRegion::Ellipse));
+}
+
+void TeleopHudOverlay::applyTransientParent() {
+  QWindow* mine = windowHandle();
+  if (mine == nullptr) {
+    return;
+  }
+  QWidget* owner = owner_ != nullptr ? owner_->window() : nullptr;
+  QWindow* theirs =
+      owner != nullptr ? owner->windowHandle() : nullptr;
+  mine->setTransientParent(theirs);
+}
+
 void TeleopHudOverlay::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
-  // Transient-for the Autoviz main window so the compositor stacks this pad
-  // with the app (above Autoviz panels, behind other programs).
-  if (QWindow* mine = windowHandle()) {
-    if (QWidget* owner = parentWidget()) {
-      if (QWindow* theirs = owner->window()->windowHandle()) {
-        mine->setTransientParent(theirs);
-      }
-    }
-  }
+  applyTransientParent();
+  applyDiscMask();
   raise();
 }
 

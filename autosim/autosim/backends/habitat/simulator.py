@@ -20,6 +20,7 @@ Requires ``habitat-sim``; there is no mock backend.
 
 from __future__ import annotations
 
+import json
 import math
 import shutil
 import warnings
@@ -166,15 +167,24 @@ class Simulator:
             # Habitat 0.3.3 dereferences a missing stage for an empty scene.
             if str(configuration.scene_id) != "NONE":
                 self.session.set_stage_is_collidable(True)
-        except Exception:
-            pass
+                if not bool(self.session.get_stage_is_collidable()):
+                    warnings.warn(
+                        "Habitat stage is not collidable; planar /scan will be empty",
+                        stacklevel=2,
+                    )
+        except Exception as exc:
+            warnings.warn(
+                f"set_stage_is_collidable failed ({exc!r}); planar /scan may be empty",
+                stacklevel=2,
+            )
         self.attach_urdf(habitat_sim)
         spawn = self.settings["habitat"].get("spawn", [0.0, 0.0, 0.0])
         self.reset(float(spawn[0]), float(spawn[1]), float(spawn[2]))
         if str(configuration.scene_id) != "NONE":
             self.snap_to_navmesh()
             self.ensure_semantic_spawn()
-        # ensure_semantic_spawn re-snaps; call again so any late pathfinder
+            self.ensure_lidar_spawn()
+        # ensure_*_spawn re-snaps; call again so any late pathfinder
         # init / mesh cast sees the final pose before humanoids attach.
         if str(configuration.scene_id) != "NONE":
             self.snap_to_navmesh()
@@ -371,11 +381,15 @@ class Simulator:
 
     @classmethod
     def ensure_mp3d_dataset_config(cls, mp3d_root: Path) -> Path:
-        """Install dataset config beside MP3D scene folders when missing."""
+        """Install dataset config beside MP3D scene folders when missing.
+
+        Refresh the copy if it still names ``default_lighting: no_lights`` without
+        registering that setup (Habitat-Sim otherwise warns and synthesizes one).
+        """
         dest = mp3d_root / "mp3d.scene_dataset_config.json"
-        if dest.is_file():
-            return dest
         bundled = cls.bundled_mp3d_dataset_config()
+        if dest.is_file() and cls._mp3d_dataset_config_has_no_lights(dest):
+            return dest
         if not bundled.is_file():
             raise FileNotFoundError(
                 f"MP3D scene dataset config missing at {dest} and bundled copy "
@@ -384,6 +398,15 @@ class Simulator:
         mp3d_root.mkdir(parents=True, exist_ok=True)
         shutil.copy2(bundled, dest)
         return dest
+
+    @staticmethod
+    def _mp3d_dataset_config_has_no_lights(path: Path) -> bool:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        lights = data.get("light_setups")
+        return isinstance(lights, dict) and "no_lights" in lights
 
     @classmethod
     def resolve_mp3d_scene_dataset(cls, glb_path: Path) -> Tuple[str, str] | None:
@@ -505,6 +528,101 @@ class Simulator:
         warnings.warn(
             "Relocated spawn for semantic camera: "
             f"unique ids {initial} -> {best_count} at "
+            f"({best_pose[0]:.2f}, {best_pose[1]:.2f}, yaw={best_pose[2]:.2f})",
+            stacklevel=2,
+        )
+        return True
+
+    def lidar_hit_count(
+        self,
+        *,
+        range_min: float = 0.1,
+        range_max: float = 30.0,
+        num_beams: int = 36,
+    ) -> int:
+        """How many planar lidar beams currently hit in ``[range_min, range_max]``."""
+        if self.session is None:
+            return 0
+        ranges = self.laser_ranges(-math.pi, math.pi, int(num_beams), float(range_max))
+        hits = 0
+        lo, hi = float(range_min), float(range_max)
+        for distance in ranges:
+            value = float(distance)
+            if math.isfinite(value) and lo <= value <= hi:
+                hits += 1
+        return hits
+
+    def ensure_lidar_spawn(
+        self,
+        *,
+        min_hits: int = 8,
+        max_tries: int = 48,
+    ) -> bool:
+        """Relocate spawn when 2D lidar sees no walls (empty Cartographer ``/scan``).
+
+        MP3D ``(0, 0)`` often sits inside a wall or void. Habitat still publishes
+        LaserScan frames, but every range is ``inf``, so Cartographer drops them
+        and logs ``Queue waiting for data: (0, /scan)``.
+        """
+        if self.session is None:
+            return False
+
+        initial = self.lidar_hit_count()
+        if initial >= min_hits:
+            return False
+
+        pathfinder = getattr(self.session, "pathfinder", None)
+        random_nav = getattr(pathfinder, "get_random_navigable_point", None)
+        if pathfinder is None or not callable(random_nav):
+            warnings.warn(
+                f"/scan is empty ({initial} hits) and navmesh is unavailable "
+                "for lidar respawn",
+                stacklevel=2,
+            )
+            return False
+        if not bool(getattr(pathfinder, "is_loaded", False)):
+            warnings.warn(
+                f"/scan is empty ({initial} hits) and navmesh is not loaded",
+                stacklevel=2,
+            )
+            return False
+
+        best_hits = initial
+        best_pose = self.pose()
+        best_floor = float(self.floor_y)
+        spawn_yaw = best_pose[2]
+        for _ in range(max(1, int(max_tries))):
+            try:
+                sample = self.finite_xyz(random_nav())
+            except Exception:
+                sample = None
+            if sample is None:
+                continue
+            self.set_pose(float(sample[0]), float(-sample[2]), spawn_yaw)
+            self.snap_to_navmesh()
+            hits = self.lidar_hit_count()
+            if hits > best_hits:
+                best_hits = hits
+                best_pose = self.pose()
+                best_floor = float(self.floor_y)
+            if hits >= min_hits:
+                break
+
+        self.floor_y = best_floor
+        self.set_pose(*best_pose)
+        self.snap_to_navmesh()
+
+        if best_hits < min_hits:
+            warnings.warn(
+                f"/scan still empty after spawn search (best={best_hits} hits, "
+                f"need>={min_hits})",
+                stacklevel=2,
+            )
+            return False
+
+        warnings.warn(
+            "Relocated spawn for lidar: "
+            f"hits {initial} -> {best_hits} at "
             f"({best_pose[0]:.2f}, {best_pose[1]:.2f}, yaw={best_pose[2]:.2f})",
             stacklevel=2,
         )
@@ -1726,13 +1844,18 @@ class Simulator:
         """
         self.set_pose(x, y, yaw)
 
-    def set_pose(self, x: float, y: float, yaw: float) -> None:
+    def set_pose(
+        self, x: float, y: float, yaw: float, *, infer_sensors: bool = True
+    ) -> None:
         """Write planar pose and sync Habitat agent when live.
 
         Args:
             x: Planar x (m).
             y: Planar y (m).
             yaw: Heading (rad).
+            infer_sensors: Update Habitat sensor node transforms. The control
+                loop turns this off on plant-only ticks so teleop is not
+                blocked by unused RGB-D / lidar frame bookkeeping.
         """
         self.x = float(x)
         self.y = float(y)
@@ -1747,9 +1870,10 @@ class Simulator:
         state.position = mn.Vector3(self.x, self.floor_y, -self.y)
         qx, qy, qz, qw = self.habitat_agent_quaternion(self.yaw)
         state.rotation = [qx, qy, qz, qw]
-        agent.set_state(state, infer_sensor_states=True)
+        agent.set_state(state, infer_sensor_states=bool(infer_sensors))
         self.sync_articulated(mn)
-        self.sync_robot_sensors()
+        if infer_sensors:
+            self.sync_robot_sensors()
 
     def constrain_motion(
         self, start_x: float, start_y: float, end_x: float, end_y: float
@@ -1920,7 +2044,9 @@ class Simulator:
             return None
         return (lowest - float(self.floor_y), highest - float(self.floor_y))
 
-    def ground_robot(self, clearance: float = 0.0) -> float | None:
+    def ground_robot(
+        self, clearance: float = 0.0, *, deadband_m: float = 0.01
+    ) -> float | None:
         """Shift the root so the lowest rendered vertex clears the floor.
 
         Joint commands move feet, wheels and arms; a fixed ``root_height``
@@ -1929,6 +2055,8 @@ class Simulator:
 
         Args:
             clearance: Gap to keep between the lowest vertex and the floor.
+            deadband_m: Skip updates smaller than this (metres). Spinning
+                wheels and mesh flicker otherwise cause vertical bobbing.
 
         Returns:
             The applied root height, or ``None`` when nothing is instanced.
@@ -1940,6 +2068,9 @@ class Simulator:
         height = float(self.root_height()) + (float(clearance) - lowest)
         if not math.isfinite(height):
             return None
+        previous = self.root_height_override
+        if previous is not None and abs(height - float(previous)) < float(deadband_m):
+            return float(previous)
         self.root_height_override = height
         self.set_pose(self.x, self.y, self.yaw)
         return height

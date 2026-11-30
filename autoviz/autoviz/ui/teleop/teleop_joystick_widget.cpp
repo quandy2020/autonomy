@@ -219,7 +219,9 @@ void TeleopJoystickWidget::updateFromPosition(const QPointF& local_pos) {
 
 void TeleopJoystickWidget::paintEvent(QPaintEvent* /*event*/) {
   QPainter painter(this);
-  painter.setRenderHint(QPainter::Antialiasing, true);
+  // Antialiasing on every mouse-move paint stalls the stick (and cmd_vel)
+  // especially on the translucent HUD. Keep it for idle frames only.
+  painter.setRenderHint(QPainter::Antialiasing, !dragging_);
 
   const QRectF outer = outerRect();
   if (outer.width() < 8.0) {
@@ -373,7 +375,6 @@ void TeleopJoystickWidget::paintRoyal(QPainter& painter, const QPointF& c,
 
 void TeleopJoystickWidget::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
-  update();
 }
 
 void TeleopJoystickWidget::changeEvent(QEvent* event) {

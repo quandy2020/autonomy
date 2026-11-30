@@ -47,7 +47,7 @@ DRIVE_URL = (
 def project_root() -> Path:
     here = Path(__file__).resolve()
     for parent in here.parents:
-        if (parent / "config" / "default.yaml").is_file():
+        if (parent / "config" / "habitat.yaml").is_file():
             return parent
     return here.parents[1]
 
