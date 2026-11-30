@@ -139,9 +139,11 @@ RemoteBridgeClient::RemoteBridgeClient(
   socket_.setMaxAllowedIncomingMessageSize(kMaxIncomingMessageBytes);
   connect(&retry_, &QTimer::timeout, this, &RemoteBridgeClient::open);
   connect(&socket_, &QWebSocket::connected, this, [this] {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
     if (socket_.subprotocol() != kProtocol) {
       socket_.close(QWebSocketProtocol::CloseCodeProtocolError);
     }
+#endif
   });
   connect(&socket_, &QWebSocket::stateChanged, this,
           [this](QAbstractSocket::SocketState state) {
@@ -1005,9 +1007,15 @@ void RemoteBridgeClient::handleGraphUpdate(const QJsonObject& update) {
 }
 
 void RemoteBridgeClient::onText(const QString& text) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
   if (!running_ || socket_.subprotocol() != kProtocol) {
     return;
   }
+#else
+  if (!running_) {
+    return;
+  }
+#endif
   const auto message = QJsonDocument::fromJson(text.toUtf8()).object();
   const auto op = message.value("op").toString();
   if (op == "serverInfo") {
