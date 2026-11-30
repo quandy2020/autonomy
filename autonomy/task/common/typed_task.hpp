@@ -208,6 +208,9 @@ protected:
         return goal.has_header();
     }
 
+    // Call with mutex_ held when publishing feedback tied to an accepted goal.
+    bool GoalAdmissionSettled() const { return pending_admissions_ == 0; }
+
     virtual bool OnInitialize(
         const ::autonomy::task::proto::TaskServerOptions& /*options*/) {
         return true;

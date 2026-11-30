@@ -329,12 +329,26 @@ tp::TeleopStatus TeleopTask::MapStatus() const
     }
 }
 
+bool TeleopTask::ShouldUpdateGoalIdentity(const tp::TeleopGoal& goal) const
+{
+    // Headerless local motion must clear an earlier remote identity.
+    return goal.has_header() || goal.command() == tp::TELEOP_CMD_START ||
+           goal.command() == tp::TELEOP_CMD_VELOCITY;
+}
+
 /**
- * @brief Fill teleop feedback with status and applied velocity
+ * @brief Fill teleop feedback with status, applied velocity and accepted identity
  */
 void TeleopTask::FillFeedback(tp::TeleopFeedback* feedback) const
 {
     feedback->set_status(MapStatus());
+    if (GoalAdmissionSettled()) {
+        feedback->set_task_id(task_id_);
+        feedback->set_client_id(client_id_);
+    } else {
+        feedback->clear_task_id();
+        feedback->clear_client_id();
+    }
     if (teleop_client_) {
         *feedback->mutable_applied_velocity() =
             teleop_client_->applied_velocity();

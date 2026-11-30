@@ -103,7 +103,7 @@ autoviz --bridge-url wss://robot.example:8765/ --bridge-token-file /path/to/toke
 
 打开 **Channel Graph** 可查看服务端报告的节点、话题发布与订阅、服务提供方与调用方。支持原有筛选项和节点详情。服务端支持图增量和重新同步时，客户端在收到首个完整快照后应用后续增量。版本断档时自动请求完整快照。其他服务端继续发送完整图快照。多个可见面板共用一个订阅，关闭最后一个面板时退订，断线重连后恢复订阅。
 
-发布面板支持手动单次发布，服务端须配置 `--client-topic-whitelist`。界面收到服务端确认后才显示成功。支持 `clientPublishAck` 时使用带确认的二进制请求，帧头与载荷合计最多 16 MiB。连接旧服务端时使用 Base64 文本请求，上限 256 KiB。循环发布和遥控尚未接入此模式。
+发布面板支持手动单次发布和循环发布，服务端须配置 `--client-topic-whitelist`。单次发布收到服务端确认后才显示成功。循环发布通过复选框手动启动，复用一个远端发布端，上一条样本未确认时跳过当前节拍。断线、超时或服务端拒绝时停止，重连和加载配置时需手动重新启动。支持 `clientPublishAck` 时使用带确认的二进制请求，帧头与载荷合计最多 16 MiB。连接旧服务端时使用 Base64 文本请求，上限 256 KiB。远程遥控仍待接入。
 
 发布面板刷新话题后会列出已发现的自定义 Protobuf 类型。向目录中尚未公告的话题发布时，若服务端声明 `clientPublishSchema`，客户端可随消息公告提供对应的描述符及其依赖。服务端仍会核对发布白名单和已知类型定义。
 
@@ -111,7 +111,7 @@ autoviz --bridge-url wss://robot.example:8765/ --bridge-token-file /path/to/toke
 
 通过 **Bridge → Download resource** 可下载服务端允许访问的 `asset://` 或 `package://` 文件。服务端需要配置 `--asset-root`。支持 `assetRanges` 和 `assetVersions` 时，客户端下载前读取文件大小和版本，随后每段最多读取 8 MiB，并校验同一版本。完整下载成功后才替换目标文件。连接旧服务端时使用单次下载，单文件最多 8 MiB。
 
-在 **Robot Model** 的 File 来源中，可填写 `asset://models/robot.urdf` 或 `package://robot_description/urdf/robot.urdf`。Description Topic 也可提供同样的 URDF URI。客户端会经 Bridge 下载 URDF 和其中直接引用的网格、纹理，再交给现有加载器。相对路径以 URDF 所在目录为基准。每个模型最多暂存 256 个依赖和 256 MiB 的依赖数据。网格格式内引用的额外材质文件仍需单独提供。
+在 **Robot Model** 的 File 来源中，可填写 `asset://models/robot.urdf` 或 `package://robot_description/urdf/robot.urdf`。Description Topic 也可提供同样的 URDF URI。客户端会经 Bridge 下载 URDF 和其中直接引用的网格、纹理，再交给现有加载器。支持 OBJ 的首个 `mtllib`、MTL 的漫反射纹理 `map_Kd`，以及 COLLADA 图片库中的外部图片。COLLADA 贴图由现有的 Assimp 渲染路径读取。相对路径以包含该引用的文件所在目录为基准。每个模型最多暂存 256 个依赖和 256 MiB 的依赖数据。
 
 Description Topic 直接发送 URDF XML 时，若服务端提供资源访问，模型也可使用 `asset://` 和 `package://` 引用。内联 XML 没有源文件目录，远端资源应写完整 URI。配置中的远端 URDF 会等到连接握手完成再加载，失败的加载会在下次重连后重试一次。
 
@@ -124,7 +124,7 @@ Description Topic 直接发送 URDF XML 时，若服务端提供资源访问，�
 | 文件资源 | Bridge → Download resource | 客户端完整性测试与服务端白名单用例 |
 | 运行诊断 | Bridge → Diagnostics | 客户端关联响应测试与服务端慢连接用例 |
 
-远程循环发布和遥控仍待接入。
+远程遥控仍待接入。
 
 ```bash
 # 在 Autolink 产物目录中的两个终端分别启动

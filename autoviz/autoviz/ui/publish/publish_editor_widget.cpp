@@ -458,6 +458,8 @@ QPlainTextEdit* PublishEditorWidget::makeJsonEditor(QWidget* parent,
   return editor;
 }
 
+PublishEditorWidget::~PublishEditorWidget() { stopAllPublisherTimers(); }
+
 void PublishEditorWidget::applyChromeStyles() {
   setStyleSheet(
       style::sheet(QStringLiteral("publish/panel_chrome"), style::Tone::Frost));
@@ -507,12 +509,6 @@ void PublishEditorWidget::keyPressEvent(QKeyEvent* event) {
   if (event->key() == Qt::Key_Space && publishers_tree_->hasFocus()) {
     const int row = selectedPublisherRow();
     if (row >= 0 && row < config_.publishers.size()) {
-      if (manager_ && manager_->remoteBridge()) {
-        showResult(false, tr("Loop publish unavailable"),
-                   tr("Use Publish for an explicit remote send."));
-        event->accept();
-        return;
-      }
       PublishEntry& entry = config_.publishers[row];
       entry.publishing = !entry.publishing;
       publishers_tree_->setPublisherPublishing(row, entry.publishing);
@@ -768,7 +764,7 @@ bool PublishEditorWidget::prepareDraftPublisher(PublishEntry* entry,
   entry->message_type = config_.message_type;
   entry->publish_rate_hz = config_.publish_rate_hz;
   entry->message_json = config_.message_json;
-  entry->publishing = true;
+  entry->publishing = !manager_ || !manager_->remoteBridge();
   return true;
 }
 
@@ -1458,13 +1454,6 @@ void PublishEditorWidget::onPublisherPublishingChanged(int index,
   if (index < 0 || index >= config_.publishers.size()) {
     return;
   }
-  if (publishing && manager_ && manager_->remoteBridge()) {
-    const QSignalBlocker guard(publishers_tree_);
-    publishers_tree_->setPublisherPublishing(index, false);
-    showResult(false, tr("Loop publish unavailable"),
-               tr("Use Publish for an explicit remote send."));
-    return;
-  }
   config_.publishers[index].publishing = publishing;
   PublishEntry& entry = config_.publishers[index];
   if (publishing) {
@@ -1548,9 +1537,6 @@ void PublishEditorWidget::captureDraftFromUi() {
 }
 
 void PublishEditorWidget::startPublisherTimer(const PublishEntry& entry) {
-  if (manager_ && manager_->remoteBridge()) {
-    return;
-  }
   const int index = findPublisherIndexById(entry.id);
   if (index < 0 || index >= config_.publishers.size()) {
     stopPublisherTimer(entry.id);
@@ -1583,6 +1569,10 @@ void PublishEditorWidget::startPublisherTimer(const PublishEntry& entry) {
 }
 
 void PublishEditorWidget::stopPublisherTimer(const QString& entry_id) {
+  const auto remote = remote_publishers_.take(entry_id);
+  if (remote.channel_id && remote_loop_client_) {
+    remote_loop_client_->stopLoopPublisher(remote.channel_id);
+  }
   QTimer* timer = publisher_timers_.take(entry_id);
   if (timer != nullptr) {
     timer->stop();
@@ -1591,6 +1581,7 @@ void PublishEditorWidget::stopPublisherTimer(const QString& entry_id) {
 }
 
 void PublishEditorWidget::stopAllPublisherTimers() {
+  for (const auto& id : remote_publishers_.keys()) stopPublisherTimer(id);
   for (QTimer* timer : publisher_timers_) {
     if (timer != nullptr) {
       timer->stop();
@@ -1688,9 +1679,13 @@ bool PublishEditorWidget::publishEntry(int index, bool from_loop) {
   const auto* remote = manager_ ? manager_->remoteBridge() : nullptr;
   const CodecResult encoded = PublishMessageCodec::instance().encodeJson(
       entry.message_type.toStdString(), entry.message_json,
-      remote && !from_loop &&
+      remote && (!from_loop || !remote_publishers_.contains(entry.id)) &&
           remote->wantsPublicationSchema(entry.channel.toStdString()));
   if (!encoded.ok) {
+    if (from_loop && remote) {
+      stopRemoteLoopWithError(entry.id, encoded.error);
+      return false;
+    }
     if (!from_loop) {
       showResult(false, tr("Validation failed"), encoded.error);
     } else {
@@ -1705,8 +1700,10 @@ bool PublishEditorWidget::publishEntry(int index, bool from_loop) {
   if (manager_ && manager_->remoteBridge()) {
     if (!from_loop) {
       publishRemotely(entry, encoded);
+    } else {
+      publishRemoteLoop(entry, encoded);
     }
-    return !from_loop;
+    return true;
   }
   if (from_loop) {
     integration::ChannelWriterRegistry::instance().publishLoop(
@@ -1771,6 +1768,48 @@ void PublishEditorWidget::publishRemotely(const PublishEntry& entry,
         }
       },
       message.descriptor_set);
+}
+
+void PublishEditorWidget::publishRemoteLoop(const PublishEntry& entry,
+                                            const CodecResult& message) {
+  auto* client = manager_->remoteBridge();
+  const auto current = remote_publishers_.value(entry.id);
+  if (current.channel_id) {
+    if (current.topic != entry.channel || current.type != entry.message_type) {
+      stopRemoteLoopWithError(entry.id, tr("The publisher topic or type changed."));
+      return;
+    }
+    client->publishLoopSample(current.channel_id, message.payload);
+    return;
+  }
+  remote_loop_client_ = client;
+  const QPointer<PublishEditorWidget> widget(this);
+  const auto id = entry.id;
+  const auto publisher = client->startLoopPublisher(
+      entry.channel.toStdString(),
+      message.schema_name.empty() ? entry.message_type.toStdString()
+                                  : message.schema_name,
+      message.payload,
+      [widget, id](std::string error) {
+        if (widget) widget->stopRemoteLoopWithError(id, QString::fromStdString(error));
+      },
+      message.descriptor_set);
+  if (publisher) {
+    remote_publishers_.insert(id, {publisher, entry.channel, entry.message_type});
+  }
+}
+
+void PublishEditorWidget::stopRemoteLoopWithError(const QString& entry_id,
+                                                  const QString& error) {
+  stopPublisherTimer(entry_id);
+  const int index = findPublisherIndexById(entry_id);
+  if (index >= 0) {
+    config_.publishers[index].publishing = false;
+    const QSignalBlocker guard(publishers_tree_);
+    publishers_tree_->setPublisherPublishing(index, false);
+  }
+  showResult(false, tr("Loop publish stopped"), error);
+  emitConfigChanged();
 }
 
 }  // namespace publish_panel

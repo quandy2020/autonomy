@@ -23,6 +23,8 @@ namespace {
 const auto kProtocol = QStringLiteral("autolink.websocket.v1");
 constexpr qint64 kMaxIncomingMessageBytes = 32 * 1024 * 1024;
 constexpr qint64 kTopicHeaderBytes = 13;
+constexpr qsizetype kMaxPublishText = 256 * 1024;
+constexpr qsizetype kMaxPublishBuffer = 16 * 1024 * 1024;
 constexpr qsizetype kAssetChunkBytes = 8 * 1024 * 1024;
 constexpr qint64 kMaxAssetSize = 9'007'199'254'740'991;
 
@@ -186,6 +188,7 @@ void RemoteBridgeClient::resetSession() {
   ready_ = false;
   can_publish_ = false;
   can_publish_ack_ = false;
+  can_publish_deadline_ = false;
   can_publish_schema_ = false;
   can_subscribe_latest_ = false;
   can_subscribe_protobuf_ = false;
@@ -222,6 +225,8 @@ void RemoteBridgeClient::resetSession() {
   auto publishes = std::move(pending_publishes_);
   pending_publishes_.clear();
   for (auto& [_, publish] : publishes) {
+    publish.timer->stop();
+    publish.timer->deleteLater();
     publish.reply(publish.sent ? "Bridge disconnected; delivery unknown"
                                : "Bridge disconnected");
   }
@@ -335,43 +340,75 @@ bool RemoteBridgeClient::wantsPublicationSchema(const std::string& topic) const 
 void RemoteBridgeClient::publishOnce(std::string topic, std::string type,
                                      std::string payload, PublishReply reply,
                                      std::string descriptor_set) {
-  constexpr qsizetype kMaxTextRequest = 256 * 1024;
-  constexpr qsizetype kMaxBinaryRequest = 16 * 1024 * 1024;
-  constexpr qsizetype kBinaryHeader = 9;
+  startPublish(std::move(topic), std::move(type), std::move(payload),
+               std::move(reply), std::move(descriptor_set), false, 0);
+}
+
+uint32_t RemoteBridgeClient::startLoopPublisher(std::string topic,
+                                                std::string type,
+                                                std::string payload,
+                                                PublishReply reply,
+                                                std::string descriptor_set,
+                                                uint32_t max_queue_ms) {
+  return startPublish(std::move(topic), std::move(type), std::move(payload),
+                      std::move(reply), std::move(descriptor_set), true,
+                      max_queue_ms);
+}
+
+QByteArray RemoteBridgeClient::makePublishRequest(
+    uint32_t id, const std::string& payload, uint32_t max_queue_ms) const {
+  const qsizetype binary_header = max_queue_ms ? 13 : 9;
+  const auto limit =
+      can_publish_ack_ ? kMaxPublishBuffer - binary_header : kMaxPublishText;
+  if (payload.size() > static_cast<size_t>(limit)) return {};
+  if (can_publish_ack_) {
+    QByteArray request;
+    request.reserve(binary_header + static_cast<qsizetype>(payload.size()));
+    request.resize(binary_header);
+    request[0] = max_queue_ms ? 4 : 3;
+    qToLittleEndian<uint32_t>(id, request.data() + 1);
+    qToLittleEndian<uint32_t>(id, request.data() + 5);
+    if (max_queue_ms) {
+      qToLittleEndian<uint32_t>(max_queue_ms, request.data() + 9);
+    }
+    request.append(payload.data(), payload.size());
+    return request;
+  }
+  const auto wire_id = static_cast<qint64>(id);
+  const QByteArray data(payload.data(), payload.size());
+  const auto request =
+      QJsonDocument(QJsonObject{{"op", "publish"},
+                                {"id", wire_id},
+                                {"channelId", wire_id},
+                                {"data", QString::fromLatin1(data.toBase64())}})
+          .toJson(QJsonDocument::Compact);
+  return request.size() <= kMaxPublishText ? request : QByteArray{};
+}
+
+uint32_t RemoteBridgeClient::startPublish(std::string topic, std::string type,
+                                          std::string payload,
+                                          PublishReply reply,
+                                          std::string descriptor_set,
+                                          bool loop, uint32_t max_queue_ms) {
   if (!ready_ || !can_publish_ || pending_publishes_.size() >= 8 ||
       next_publish_ == 0) {
     reply("Bridge publishing is unavailable or busy");
-    return;
+    return 0;
   }
   if (topic.empty() || type.empty()) {
     reply("Bridge publishing requires a topic and message type");
-    return;
+    return 0;
   }
-  const auto max_payload = can_publish_ack_
-                               ? kMaxBinaryRequest - kBinaryHeader
-                               : kMaxTextRequest;
-  if (payload.size() > static_cast<size_t>(max_payload)) {
-    reply("Bridge publication exceeds the negotiated request size limit");
-    return;
+  if (max_queue_ms && (!can_publish_deadline_ || max_queue_ms > 3000)) {
+    reply("Bridge publication queue deadline is unavailable or invalid");
+    return 0;
   }
   const auto id = next_publish_++;
   const auto wire_id = static_cast<qint64>(id);
-  QByteArray request;
-  if (can_publish_ack_) {
-    request.reserve(kBinaryHeader + static_cast<qsizetype>(payload.size()));
-    request.resize(kBinaryHeader);
-    request[0] = 3;
-    qToLittleEndian<uint32_t>(id, request.data() + 1);
-    qToLittleEndian<uint32_t>(id, request.data() + 5);
-    request.append(payload.data(), payload.size());
-  } else {
-    const QByteArray data(payload.data(), payload.size());
-    request = QJsonDocument(
-                  QJsonObject{{"op", "publish"},
-                              {"id", wire_id},
-                              {"channelId", wire_id},
-                              {"data", QString::fromLatin1(data.toBase64())}})
-                  .toJson(QJsonDocument::Compact);
+  auto request = makePublishRequest(id, payload, max_queue_ms);
+  if (request.isEmpty()) {
+    reply("Bridge publication exceeds the negotiated request size limit");
+    return 0;
   }
   QJsonObject announcement{{"op", "advertise"},
                            {"id", wire_id},
@@ -382,30 +419,26 @@ void RemoteBridgeClient::publishOnce(std::string topic, std::string type,
   if (can_publish_schema_ && !descriptor_set.empty()) {
     if (descriptor_set.size() > 64 * 1024) {
       reply("Bridge publication descriptor exceeds 64 KiB");
-      return;
+      return 0;
     }
     announcement["schemaEncoding"] = "protobuf";
     announcement["schema"] = QString::fromLatin1(
         QByteArray::fromStdString(descriptor_set).toBase64());
   }
-  const auto advertise = QJsonDocument(announcement).toJson(QJsonDocument::Compact);
-  if (advertise.size() > kMaxTextRequest ||
-      (!can_publish_ack_ && request.size() > kMaxTextRequest)) {
-    reply("Bridge text publish request exceeds 256 KiB after encoding");
-    return;
+  const auto advertise =
+      QJsonDocument(announcement).toJson(QJsonDocument::Compact);
+  if (advertise.size() > kMaxPublishText) {
+    reply("Bridge publication advertisement exceeds 256 KiB after encoding");
+    return 0;
   }
   const auto request_size = request.size();
-  auto available = kMaxBinaryRequest;
-  for (const auto& [_, pending] : pending_publishes_) {
-    available -= pending.request_size;
-  }
-  if (request_size > available) {
+  if (request_size > availablePublishBytes()) {
     reply("Bridge publish buffer is busy");
-    return;
+    return 0;
   }
-  pending_publishes_.emplace(
-      id, PendingPublish{std::move(request), request_size, std::move(reply)});
-  QTimer::singleShot(7000, this, [this, id] {
+  auto* timer = new QTimer(this);
+  timer->setSingleShot(true);
+  connect(timer, &QTimer::timeout, this, [this, id] {
     const auto pending = pending_publishes_.find(id);
     if (pending != pending_publishes_.end()) {
       finishPublish(id, pending->second.sent
@@ -413,9 +446,89 @@ void RemoteBridgeClient::publishOnce(std::string topic, std::string type,
                             : "Bridge advertisement timed out");
     }
   });
+  pending_publishes_.emplace(
+      id, PendingPublish{std::move(request), request_size, std::move(reply),
+                         false, false, loop, timer, max_queue_ms});
+  timer->start(7000);
   if (socket_.sendTextMessage(QString::fromUtf8(advertise)) <= 0) {
     finishPublish(id, "Failed to send Bridge advertisement");
+    return 0;
   }
+  return id;
+}
+
+qsizetype RemoteBridgeClient::availablePublishBytes() const {
+  auto available = kMaxPublishBuffer;
+  for (const auto& [_, pending] : pending_publishes_) {
+    available -= pending.request_size;
+  }
+  return available;
+}
+
+void RemoteBridgeClient::sendPublication(uint32_t id) {
+  auto& pending = pending_publishes_.at(id);
+  pending.sent = true;
+  pending.timer->start(7000);
+  auto request = std::exchange(pending.publish_request, QByteArray{});
+  const bool sent =
+      can_publish_ack_
+          ? socket_.sendBinaryMessage(request) == request.size()
+          : socket_.sendTextMessage(QString::fromUtf8(request)) > 0;
+  if (!sent) finishPublish(id, "Failed to send Bridge publication");
+}
+
+void RemoteBridgeClient::publishLoopSample(uint32_t id,
+                                           const std::string& payload) {
+  const auto found = pending_publishes_.find(id);
+  if (found == pending_publishes_.end() || !found->second.loop ||
+      !found->second.advertised || found->second.sent || found->second.closing) {
+    return;
+  }
+  auto request = makePublishRequest(id, payload, found->second.max_queue_ms);
+  if (request.isEmpty()) {
+    finishPublish(
+        id, "Bridge publication exceeds the negotiated request size limit");
+    return;
+  }
+  if (request.size() > availablePublishBytes()) return;
+  found->second.request_size = request.size();
+  found->second.publish_request = std::move(request);
+  sendPublication(id);
+}
+
+void RemoteBridgeClient::finishLoopPublisher(uint32_t id,
+                                            const std::string& final_payload,
+                                            PublishReply reply) {
+  const auto found = pending_publishes_.find(id);
+  if (found == pending_publishes_.end() || !found->second.loop ||
+      found->second.closing) {
+    reply("Bridge loop publisher is unavailable or already finishing");
+    return;
+  }
+  auto& publisher = found->second;
+  auto request = makePublishRequest(id, final_payload, publisher.max_queue_ms);
+  publisher.reply = std::move(reply);
+  if (request.isEmpty()) {
+    finishPublish(id, "Final Bridge publication exceeds the request size limit");
+    return;
+  }
+  const auto in_flight = publisher.sent ? publisher.request_size : 0;
+  if (request.size() > availablePublishBytes() + publisher.request_size -
+                           in_flight) {
+    finishPublish(id, "Bridge publish buffer is busy");
+    return;
+  }
+  publisher.closing = true;
+  publisher.request_size = in_flight + request.size();
+  publisher.publish_request = std::move(request);
+  if (publisher.advertised && !publisher.sent) sendPublication(id);
+}
+
+void RemoteBridgeClient::stopLoopPublisher(uint32_t id) {
+  const auto found = pending_publishes_.find(id);
+  if (found == pending_publishes_.end() || !found->second.loop) return;
+  found->second.reply = {};
+  finishPublish(id, {});
 }
 
 void RemoteBridgeClient::finishPublish(uint32_t id, std::string error) {
@@ -423,13 +536,15 @@ void RemoteBridgeClient::finishPublish(uint32_t id, std::string error) {
   if (pending == pending_publishes_.end()) {
     return;
   }
+  pending->second.timer->stop();
+  pending->second.timer->deleteLater();
   auto reply = std::move(pending->second.reply);
   pending_publishes_.erase(pending);
   if (ready_) {
     Send(socket_,
          {{"op", "unadvertise"}, {"channelId", static_cast<qint64>(id)}});
   }
-  reply(std::move(error));
+  if (reply) reply(std::move(error));
 }
 
 void RemoteBridgeClient::setWanted(std::string topic, bool wanted) {
@@ -891,6 +1006,8 @@ void RemoteBridgeClient::onText(const QString& text) {
     const auto capabilities = message.value("capabilities").toArray();
     can_publish_ = capabilities.contains("clientPublish");
     can_publish_ack_ = can_publish_ && capabilities.contains("clientPublishAck");
+    can_publish_deadline_ =
+        can_publish_ack_ && capabilities.contains("clientPublishDeadline");
     can_publish_schema_ = can_publish_ && capabilities.contains("clientPublishSchema");
     can_subscribe_latest_ = capabilities.contains("subscriptionLatestOnly");
     can_subscribe_protobuf_ = capabilities.contains("subscriptionProtobuf");
@@ -1019,23 +1136,34 @@ void RemoteBridgeClient::onText(const QString& text) {
     if (pending == pending_publishes_.end()) {
       return;
     }
-    if (op == "status" || !message.value("ok").toBool()) {
+    auto& publisher = pending->second;
+    const bool failed = op == "status" || !message.value("ok").toBool();
+    const bool result = op == "publishResult" && publisher.sent &&
+                        ReadId(message.value("channelId")) == id;
+    const bool can_finish = publisher.closing && publisher.sent &&
+                            !publisher.publish_request.isEmpty();
+    const bool prior_sample_failed =
+        failed && (op == "status" || op == "publishResult");
+    if (can_finish && (prior_sample_failed || result)) {
+      // The earlier sample has a terminal reply. Send the final sample next.
+      publisher.request_size = publisher.publish_request.size();
+      sendPublication(id);
+    } else if (failed) {
       const auto error = message.value("message").toString();
       finishPublish(
           id, error.isEmpty() ? "Bridge publish failed" : error.toStdString());
-    } else if (op == "clientAdvertiseResult" && !pending->second.sent &&
+    } else if (op == "clientAdvertiseResult" && !publisher.advertised &&
                ReadId(message.value("channelId")) == id) {
-      pending->second.sent = true;
-      auto request = std::move(pending->second.publish_request);
-      const bool sent = can_publish_ack_
-                            ? socket_.sendBinaryMessage(request) == request.size()
-                            : socket_.sendTextMessage(QString::fromUtf8(request)) > 0;
-      if (!sent) {
-        finishPublish(id, "Failed to send Bridge publication");
+      publisher.advertised = true;
+      sendPublication(id);
+    } else if (result) {
+      if (publisher.loop && !publisher.closing) {
+        publisher.sent = false;
+        publisher.request_size = 0;
+        publisher.timer->stop();
+      } else {
+        finishPublish(id, {});
       }
-    } else if (op == "publishResult" && pending->second.sent &&
-               ReadId(message.value("channelId")) == id) {
-      finishPublish(id, {});
     }
   }
 }

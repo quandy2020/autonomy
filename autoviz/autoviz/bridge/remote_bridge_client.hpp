@@ -51,6 +51,15 @@ class RemoteBridgeClient : public QObject {
                    std::chrono::steady_clock::time_point deadline, Reply reply);
   void publishOnce(std::string topic, std::string type, std::string payload,
                    PublishReply reply, std::string descriptor_set = {});
+  uint32_t startLoopPublisher(std::string topic, std::string type,
+                              std::string payload, PublishReply on_error,
+                              std::string descriptor_set = {},
+                              uint32_t max_queue_ms = 0);
+  void publishLoopSample(uint32_t id, const std::string& payload);
+  // Stop accepting loop samples and retire the endpoint after the final reply.
+  void finishLoopPublisher(uint32_t id, const std::string& final_payload,
+                           PublishReply reply);
+  void stopLoopPublisher(uint32_t id);
   bool wantsPublicationSchema(const std::string& topic) const;
   bool canWriteParameters() const { return can_write_parameters_; }
   bool canUnsetParameters() const { return can_unset_parameters_; }
@@ -85,6 +94,13 @@ class RemoteBridgeClient : public QObject {
   void finishCall(uint32_t call, uint32_t service, std::string payload,
                   std::string error);
   void finishPublish(uint32_t id, std::string error);
+  uint32_t startPublish(std::string topic, std::string type, std::string payload,
+                        PublishReply reply, std::string descriptor_set, bool loop,
+                        uint32_t max_queue_ms);
+  QByteArray makePublishRequest(uint32_t id, const std::string& payload,
+                                uint32_t max_queue_ms) const;
+  qsizetype availablePublishBytes() const;
+  void sendPublication(uint32_t id);
   void requestControl(QJsonObject request, QString expected,
                       ControlReply reply);
   bool handleControlReply(const QJsonObject& message);
@@ -107,6 +123,11 @@ class RemoteBridgeClient : public QObject {
     qsizetype request_size;
     PublishReply reply;
     bool sent = false;
+    bool advertised = false;
+    bool loop = false;
+    QTimer* timer = nullptr;
+    uint32_t max_queue_ms = 0;
+    bool closing = false;
   };
 
   struct ClockSample {
@@ -124,6 +145,7 @@ class RemoteBridgeClient : public QObject {
   uint64_t session_generation_ = 0;
   bool can_publish_ = false;
   bool can_publish_ack_ = false;
+  bool can_publish_deadline_ = false;
   bool can_publish_schema_ = false;
   bool can_subscribe_latest_ = false;
   bool can_subscribe_protobuf_ = false;

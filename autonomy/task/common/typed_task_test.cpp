@@ -66,6 +66,10 @@ public:
     }
     /// Produce a real native terminal result for identity-query tests.
     void Complete() { SetLifecycle(autonomy::task::TaskLifecycle::kSucceeded); }
+    bool FeedbackIdentityReady() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return GoalAdmissionSettled();
+    }
     /// Domain handlers own execution state and reset old progress on acceptance.
     void Start(const std::string& id) {
         SetLifecycle(autonomy::task::TaskLifecycle::kRunning);
@@ -140,10 +144,14 @@ void PendingAdmissionBlocksResults() {
         const bool unchanged = result.SerializeAsString() == original;
         const bool quick = std::chrono::steady_clock::now() - start < 1s;
         const bool old_identity = task.GetSnapshot().task_id() == "old";
+        const bool feedback_identity_withheld = !task.FeedbackIdentityReady();
         gate.Release();
         const bool returned = submit.get();
-        Require(entered && reads_blocked && unchanged && quick && old_identity && returned == accepted,
+        Require(entered && reads_blocked && unchanged && quick && old_identity &&
+                    feedback_identity_withheld && returned == accepted,
                 "pending handler publishes neither identity nor stale result and holds no read lock");
+        Require(task.FeedbackIdentityReady(),
+                "feedback identity becomes available after goal admission");
         Require(task.GetSnapshot().task_id() == (accepted ? "new" : "old"),
                 "identity follows the actual acceptance decision");
         Require(accepted ? !task.GetResultForTask("new", &result) :

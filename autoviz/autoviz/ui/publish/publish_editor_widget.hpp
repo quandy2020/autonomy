@@ -23,7 +23,10 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include <QHash>
+#include <QPointer>
 #include <QWidget>
 
 #include <QStringList>
@@ -43,6 +46,9 @@ class QTabWidget;
 class QTimer;
 
 namespace autoviz {
+namespace bridge {
+class RemoteBridgeClient;
+}
 namespace common {
 class VisualizationManager;
 }
@@ -89,6 +95,7 @@ class PublishEditorWidget : public QWidget {
    */
   explicit PublishEditorWidget(common::VisualizationManager* manager,
                                QWidget* parent = nullptr);
+  ~PublishEditorWidget() override;
 
   /**
    * @brief Returns the current panel configuration (draft + publishers).
@@ -289,6 +296,8 @@ class PublishEditorWidget : public QWidget {
    */
   bool publishEntry(int index, bool from_loop);
   void publishRemotely(const PublishEntry& entry, const CodecResult& message);
+  void publishRemoteLoop(const PublishEntry& entry, const CodecResult& message);
+  void stopRemoteLoopWithError(const QString& entry_id, const QString& error);
 
   /** @brief Loads the field tree from the JSON editor contents. */
   void syncFieldsFromJson();
@@ -491,6 +500,13 @@ class PublishEditorWidget : public QWidget {
 
   /** Per-publisher loop timers keyed by @ref PublishEntry::id. */
   QHash<QString, QTimer*> publisher_timers_;
+  struct RemoteLoop {
+    uint32_t channel_id = 0;
+    QString topic;
+    QString type;
+  };
+  QHash<QString, RemoteLoop> remote_publishers_;
+  QPointer<bridge::RemoteBridgeClient> remote_loop_client_;
 
   /** Active ChannelReaderRegistry subscription for fill-from-latest. */
   integration::ChannelReaderRegistry::SubscriptionId latest_fill_subscription_ = 0;

@@ -191,6 +191,7 @@ int main(int argc, char** argv) {
       capabilities.append("connectionGraphDelta");
       capabilities.append("connectionGraphResync");
       capabilities.append("clientPublishAck");
+      capabilities.append("clientPublishDeadline");
       capabilities.append("clientPublishSchema");
       capabilities.append("assetRanges");
       capabilities.append("assetVersions");
@@ -538,16 +539,15 @@ int main(int argc, char** argv) {
                advertisement.contains("schema")) {
       return 1;
     }
-    const auto acknowledge = [&](const char* op) {
-      peer->sendTextMessage(
-          QString::fromUtf8(QJsonDocument(QJsonObject{{"op", op},
-                                                      {"id", publish_id},
-                                                      {"channelId", publish_id},
-                                                      {"ok", true}})
-                                .toJson(QJsonDocument::Compact)));
+    const auto acknowledge = [&](const char* op, const QJsonValue& id) {
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(
+              QJsonObject{
+                  {"op", op}, {"id", id}, {"channelId", id}, {"ok", true}})
+              .toJson(QJsonDocument::Compact)));
     };
     request.clear();
-    acknowledge("clientAdvertiseResult");
+    acknowledge("clientAdvertiseResult", publish_id);
     if (pass == 0) {
       const auto id = static_cast<uint32_t>(publish_id.toInteger());
       if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 9 ||
@@ -570,7 +570,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     request.clear();
-    acknowledge("publishResult");
+    acknowledge("publishResult", publish_id);
     if (!WaitFor([&] { return publish->first && !request.isEmpty(); }) ||
         !publish->second.empty() ||
         QJsonDocument::fromJson(request.toUtf8())
@@ -578,6 +578,103 @@ int main(int argc, char** argv) {
                 .value("op")
                 .toString() != "unadvertise")
       return 1;
+
+    request.clear();
+    const auto loop_error = std::make_shared<std::string>();
+    const auto loop_id = client.startLoopPublisher(
+        "/loop", message_type, "first",
+        [loop_error](std::string error) { *loop_error = std::move(error); },
+        schema, pass == 0 ? 125 : 0);
+    if (!loop_id || !WaitFor([&] { return !request.isEmpty(); })) return 1;
+    const auto loop_advertise =
+        QJsonDocument::fromJson(request.toUtf8()).object();
+    const QJsonValue loop_wire_id(static_cast<qint64>(loop_id));
+    if (loop_advertise.value("op").toString() != "advertise" ||
+        loop_advertise.value("channelId") != loop_wire_id)
+      return 1;
+    request.clear();
+    if (pass == 0) {
+      acknowledge("clientAdvertiseResult", loop_wire_id);
+      if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 13 ||
+          rpc[0] != 4 ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != loop_id ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 9) != 125 ||
+          rpc.mid(13) != "first")
+        return 1;
+      rpc.clear();
+      client.publishLoopSample(loop_id, "skipped");
+      acknowledge("publishResult", loop_wire_id);
+      QByteArray barrier(13, '\0');
+      barrier[0] = 1;
+      qToLittleEndian<uint32_t>(1, barrier.data() + 1);
+      barrier.append("loop-ack");
+      peer->sendBinaryMessage(barrier);
+      if (!WaitFor([&] { return data == "loop-ack"; }) || !rpc.isEmpty() ||
+          !request.isEmpty())
+        return 1;
+
+      client.publishLoopSample(loop_id, "second");
+      if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 13 ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != loop_id ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 9) != 125 ||
+          rpc.mid(13) != "second" || !request.isEmpty()) {
+        std::cerr << "Loop publish did not reuse the acknowledged endpoint\n";
+        return 1;
+      }
+      rpc.clear();
+      const auto final_reply = std::make_shared<std::optional<std::string>>();
+      client.finishLoopPublisher(loop_id, "final",
+                                 [final_reply](std::string error) {
+                                   *final_reply = std::move(error);
+                                 });
+      client.publishLoopSample(loop_id, "must be ignored");
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(QJsonObject{{"op", "status"},
+                                    {"id", loop_wire_id},
+                                    {"channelId", loop_wire_id},
+                                    {"message", "Prior sample expired"}})
+              .toJson()));
+      if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 13 ||
+          rpc[0] != 4 ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != loop_id ||
+          rpc.mid(13) != "final" || !request.isEmpty() || *final_reply) {
+        std::cerr << "Final sample was lost after the previous sample failed\n";
+        return 1;
+      }
+      rpc.clear();
+      acknowledge("publishResult", loop_wire_id);
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto stopped = QJsonDocument::fromJson(request.toUtf8()).object();
+      if (stopped.value("op").toString() != "unadvertise" ||
+          stopped.value("channelId") != loop_wire_id || !loop_error->empty() ||
+          !final_reply->has_value() || !(**final_reply).empty())
+        return 1;
+
+      request.clear();
+      const auto waiting = client.startLoopPublisher(
+          "/loop", message_type, "must not be sent", [](auto) {}, schema, 125);
+      if (!waiting || !WaitFor([&] { return !request.isEmpty(); })) return 1;
+      request.clear();
+      final_reply->reset();
+      client.finishLoopPublisher(waiting, "finish before ready",
+                                 [final_reply](std::string error) {
+                                   *final_reply = std::move(error);
+                                 });
+      const QJsonValue waiting_id(static_cast<qint64>(waiting));
+      acknowledge("clientAdvertiseResult", waiting_id);
+      if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 13 ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != waiting ||
+          rpc.mid(13) != "finish before ready" || *final_reply) {
+        std::cerr << "A final sample must replace the unsent initial sample\n";
+        return 1;
+      }
+      rpc.clear();
+      acknowledge("publishResult", waiting_id);
+      if (!WaitFor(
+              [&] { return final_reply->has_value() && !request.isEmpty(); }) ||
+          !(**final_reply).empty())
+        return 1;
+    }
 
     peer->sendTextMessage(QStringLiteral(
         R"({"op":"advertiseServices","services":[{"id":17,"name":"convert","request":{"schemaName":"Request"},"response":{"schemaName":"Response"}}]})"));
@@ -800,6 +897,8 @@ int main(int argc, char** argv) {
                  !client.serverTimeNanoseconds().has_value() &&
                  client.sessionGeneration() != session &&
                  !client.canUnsetParameters() &&
+                 (pass == 0 ? loop_error->empty()
+                            : *loop_error == "Bridge disconnected") &&
                  reply->second == "Bridge disconnected" &&
                  asset->second == "Bridge disconnected";
         })) {

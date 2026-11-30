@@ -20,6 +20,8 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QUrl>
+#include <QXmlStreamReader>
 
 #include "autolink/common/log.hpp"
 #include <automsgs/msgs/std_msgs/string.pb.h>
@@ -91,7 +93,8 @@ struct RobotModelDisplay::RemoteLoad
   QString addDependency(const QString& base, const QString& reference) {
     const auto remote = ResolveBridgeReference(base, reference);
     if (remote.isEmpty()) {
-      fail(QStringLiteral("Unsupported remote model resource: %1").arg(reference));
+      fail(QStringLiteral("Unsupported remote model resource: %1")
+               .arg(reference));
       return {};
     }
     auto path = paths.value(remote);
@@ -158,6 +161,7 @@ struct RobotModelDisplay::RemoteLoad
 
   bool stageMaterialReferences(const QString& resource, const QString& path) {
     const auto suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == "dae") return stageColladaImages(resource, path);
     const bool obj = suffix == "obj";
     if (!obj && suffix != "mtl") return true;
 
@@ -165,7 +169,8 @@ struct RobotModelDisplay::RemoteLoad
     QSaveFile rewritten(path);
     if (!original.open(QIODevice::ReadOnly | QIODevice::Text) ||
         !rewritten.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      fail(QStringLiteral("Cannot open staged material resource: %1").arg(resource));
+      fail(QStringLiteral("Cannot open staged material resource: %1")
+               .arg(resource));
       return false;
     }
     QTextStream input(&original);
@@ -173,7 +178,9 @@ struct RobotModelDisplay::RemoteLoad
     bool material_library = false;
     while (!input.atEnd()) {
       auto line = input.readLine();
-      const auto directive = line.trimmed();
+      const auto comment = line.indexOf('#');
+      const auto directive =
+          (comment < 0 ? line : line.left(comment)).trimmed();
       if (obj && !material_library && directive.startsWith("mtllib")) {
         const auto reference = directive.mid(6).trimmed();
         if (!reference.isEmpty()) {
@@ -185,7 +192,8 @@ struct RobotModelDisplay::RemoteLoad
       } else if (!obj && directive.startsWith("map_Kd")) {
         const auto arguments = directive.mid(6).simplified();
         if (!arguments.isEmpty()) {
-          const auto target = addDependency(resource, arguments.section(' ', -1));
+          const auto target =
+              addDependency(resource, arguments.section(' ', -1));
           if (target.isEmpty()) return false;
           line = QStringLiteral("map_Kd ") + QFileInfo(target).fileName();
         }
@@ -197,6 +205,72 @@ struct RobotModelDisplay::RemoteLoad
     if (input.status() != QTextStream::Ok ||
         output.status() != QTextStream::Ok || !rewritten.commit()) {
       fail(QStringLiteral("Cannot stage material resource: %1").arg(resource));
+      return false;
+    }
+    return true;
+  }
+
+  bool stageColladaImages(const QString& resource, const QString& path) {
+    const auto invalid = [&] {
+      fail(QStringLiteral("Invalid staged COLLADA document: %1").arg(resource));
+      return false;
+    };
+    QFile original(path);
+    if (!original.open(QIODevice::ReadOnly)) return invalid();
+    // Check the prolog before passing a remote XML document to the DOM parser.
+    {
+      QXmlStreamReader prolog(&original);
+      while (!prolog.atEnd() && !prolog.isStartElement()) {
+        if (prolog.readNext() == QXmlStreamReader::DTD) return invalid();
+      }
+      if (prolog.hasError() || prolog.name() != QLatin1String("COLLADA")) {
+        return invalid();
+      }
+    }
+    QDomDocument model;
+    if (!original.seek(0) || !model.setContent(&original)) return invalid();
+    original.close();
+
+    bool changed = false;
+    const auto root = model.documentElement();
+    for (auto library = root.firstChildElement("library_images");
+         !library.isNull();
+         library = library.nextSiblingElement("library_images")) {
+      for (auto image = library.firstChildElement("image"); !image.isNull();
+           image = image.nextSiblingElement("image")) {
+        auto init = image.firstChildElement("init_from");
+        if (init.isNull()) continue;
+        auto location = init.firstChildElement("ref");
+        if (location.isNull()) {
+          if (!init.firstChildElement().isNull()) continue;
+          location = init;
+        }
+        const auto reference = location.text().trimmed();
+        if (reference.isEmpty() || reference.startsWith("data:")) continue;
+        const auto target = addDependency(
+            resource, IsBridgeResource(reference)
+                          ? reference
+                          : QUrl::fromPercentEncoding(reference.toUtf8()));
+        if (target.isEmpty()) return false;
+        while (!location.firstChild().isNull()) {
+          location.removeChild(location.firstChild());
+        }
+        location.appendChild(
+            model.createTextNode(QFileInfo(target).fileName()));
+        changed = true;
+      }
+    }
+    if (!changed) return true;
+    QSaveFile rewritten(path);
+    if (!rewritten.open(QIODevice::WriteOnly)) {
+      fail(QStringLiteral("Cannot stage COLLADA images: %1").arg(resource));
+      return false;
+    }
+    QTextStream output(&rewritten);
+    model.save(output, -1, QDomNode::EncodingFromTextStream);
+    output.flush();
+    if (output.status() != QTextStream::Ok || !rewritten.commit()) {
+      fail(QStringLiteral("Cannot stage COLLADA images: %1").arg(resource));
       return false;
     }
     return true;

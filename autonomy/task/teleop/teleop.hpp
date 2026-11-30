@@ -81,6 +81,8 @@ protected:
      * @brief Handle START / VELOCITY / STOP teleop goals
      */
     bool OnGoal(const ::autonomy::task::proto::TeleopGoal& goal) override;
+    bool ShouldUpdateGoalIdentity(
+        const ::autonomy::task::proto::TeleopGoal& goal) const override;
 
     /**
      * @brief Fill teleop status and applied velocity feedback
