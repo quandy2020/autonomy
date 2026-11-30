@@ -19,13 +19,56 @@
 """Build Docker images for aarch64/arm64 platform."""
 
 import argparse
-import subprocess
+import os
 import sys
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent.absolute()
 sys.path.insert(0, str(SCRIPT_DIR / "scripts"))
-from docker_utils import normalize_path, run_command, print_error, print_info
+from docker_utils import (
+    check_image_exists,
+    get_image_platform,
+    normalize_path,
+    print_error,
+    print_info,
+    print_warning,
+    run_command,
+)
+
+DEFAULT_BASE_IMAGE = "ros:humble-ros-base"
+DOCKER_PLATFORM = "linux/arm64"
+
+
+def dockerhub_path(image: str) -> str:
+    """ros:tag → library/ros:tag; ns/name:tag stays namespaced."""
+    name = image.removeprefix("docker.io/")
+    short = name.split(":")[0]
+    if "/" not in short:
+        return f"library/{name}"
+    return name
+
+
+def pull_refs(image: str) -> list[str]:
+    """Prefer explicit mirror hosts so Docker Hub registry-mirrors (xuanyuan) are skipped."""
+    path = dockerhub_path(image)
+    extra = os.environ.get("AUTONOMY_DOCKER_MIRROR", "").strip().rstrip("/")
+    refs: list[str] = []
+    if extra:
+        refs.append(f"{extra}/{path}" if "docker.io" not in extra else f"{extra}/{path}")
+        refs.append(f"{extra}/docker.io/{path}")
+    refs.extend(
+        [
+            f"m.daocloud.io/docker.io/{path}",
+            f"docker.1ms.run/{path}",
+            f"docker.m.daocloud.io/{path}",
+            image,
+        ]
+    )
+    ordered: list[str] = []
+    for ref in refs:
+        if ref and ref not in ordered:
+            ordered.append(ref)
+    return ordered
 
 
 class DockerBuilder:
@@ -36,6 +79,38 @@ class DockerBuilder:
         self.dockerfile = ""
         self.use_cache = True
         self.tag = "autonomy.platform.aarch64"
+        self.base_image = os.environ.get("AUTONOMY_DOCKER_BASE", DEFAULT_BASE_IMAGE)
+
+    def pull_base_image(self) -> str:
+        """Return a local image ref usable as FROM (arm64)."""
+        if check_image_exists(self.base_image) and get_image_platform(self.base_image) in (
+            "arm64",
+            "aarch64",
+        ):
+            print_info(f"Using local {self.base_image} (arm64)")
+            return self.base_image
+
+        for ref in pull_refs(self.base_image):
+            print_info(f"Pulling {ref} ({DOCKER_PLATFORM})")
+            result = run_command(
+                ["docker", "pull", f"--platform={DOCKER_PLATFORM}", ref],
+                check=False,
+            )
+            if result.returncode != 0:
+                print_warning(f"docker pull failed: {ref}")
+                continue
+            if ref != self.base_image:
+                run_command(["docker", "tag", ref, self.base_image])
+                print_info(f"Tagged {ref} -> {self.base_image}")
+            return ref
+
+        print_error(
+            f"Cannot pull {self.base_image} for {DOCKER_PLATFORM}. "
+            "Current Docker Hub mirror (xuanyuan) is busy. "
+            "Tried DaoCloud / 1ms.run. Set AUTONOMY_DOCKER_MIRROR or "
+            "AUTONOMY_DOCKER_BASE to a reachable image."
+        )
+        sys.exit(1)
 
     def build_image(self):
         """Build the Docker image."""
@@ -48,19 +123,27 @@ class DockerBuilder:
             print_error(f"Dockerfile not found: {self.dockerfile}")
             sys.exit(1)
 
-        extra_args = ["--squash"]
+        extra_args: list[str] = ["--pull=false"]
         if not self.use_cache:
             extra_args.append("--no-cache=true")
             print_info("Docker use --no-cache flag build")
+        if sys.platform != "darwin":
+            extra_args.append("--network=host")
+
+        from_image = self.pull_base_image()
 
         print_info("Building Docker image...")
         print_info(f"  Tag: {self.tag}")
+        print_info(f"  Base: {from_image}")
         print_info(f"  Dockerfile: {self.dockerfile}")
         print_info(f"  Context: {self.script_dir}")
 
         cmd = [
-            "docker", "build", "--network=host", *extra_args,
-            "-t", self.tag, "-f", self.dockerfile, str(self.script_dir)
+            "docker", "build",
+            f"--platform={DOCKER_PLATFORM}",
+            "--build-arg", f"BASE_IMAGE={from_image}",
+            *extra_args,
+            "-t", self.tag, "-f", self.dockerfile, str(self.script_dir),
         ]
 
         run_command(cmd)
@@ -75,7 +158,7 @@ def parse_arguments():
         epilog="""
 Examples:
   %(prog)s -f dockerfile/autonomy.aarch64.dockerfile
-  %(prog)s -c -f dockerfile/autonomy.aarch64.dockerfile
+  AUTONOMY_DOCKER_MIRROR=m.daocloud.io %(prog)s -f dockerfile/autonomy.aarch64.dockerfile
         """
     )
     parser.add_argument("-c", "--clean", action="store_true", help="Build without docker cache")

@@ -374,8 +374,39 @@ class AutonomyRunner:
             print_error("Docker not available. Check installation.")
             sys.exit(1)
 
+    def expected_image_arch(self) -> str:
+        """Image Architecture field for the selected platform."""
+        if self.platform_arch in ("aarch64", "arm64"):
+            return "arm64"
+        return "x86_64"
+
+    def ensure_image_architecture(self) -> None:
+        """Refuse a mis-tagged image (e.g. amd64 published as autonomy.platform.aarch64)."""
+        if not check_image_exists(self.base_name):
+            return
+        actual = get_image_platform(self.base_name)
+        expected = self.expected_image_arch()
+        if not actual or actual == expected:
+            return
+        print_error(
+            f"Local image '{self.base_name}' is {actual}, expected {expected}."
+        )
+        print_error(
+            "Do not run it under QEMU. Rebuild the matching Dockerfile, then retry."
+        )
+        if expected == "arm64":
+            print_error(
+                "  python3 docker/build_docker_aarch64.py "
+                "-f dockerfile/autonomy.aarch64.dockerfile"
+            )
+            print_error("  python3 docker/run_autonomy.py -p aarch64 --force-recreate")
+        else:
+            print_error("  python3 docker/build_docker_x86_64.py")
+        sys.exit(1)
+
     def build_image_if_needed(self):
         """Build Docker image if it doesn't exist."""
+        self.ensure_image_architecture()
         if check_image_exists(self.base_name):
             return
 
@@ -625,16 +656,17 @@ class AutonomyRunner:
         if platform_flag:
             if image_exists:
                 image_platform = get_image_platform(self.base_name)
-                if image_platform and platform_flag.endswith(image_platform):
-                    pass
-                elif image_platform and image_platform not in ("arm64", "aarch64") and platform_flag == "linux/arm64":
-                    print_warning(
+                if image_platform and not (
+                    platform_flag.endswith(image_platform)
+                    or (platform_flag == "linux/arm64" and image_platform in ("arm64", "aarch64"))
+                    or (platform_flag == "linux/amd64" and image_platform in ("x86_64", "amd64"))
+                ):
+                    print_error(
                         f"Local image '{self.base_name}' is {image_platform}, "
-                        f"not arm64. Using image as-is without --platform flag."
+                        f"incompatible with --platform {platform_flag}."
                     )
-                    platform_flag = None
-            if platform_flag:
-                self.docker_args.extend(["--platform", platform_flag])
+                    sys.exit(1)
+            self.docker_args.extend(["--platform", platform_flag])
         
         if sys.platform != "darwin" and self.network_mode:
             self.docker_args.append(f"--net={self.network_mode}")

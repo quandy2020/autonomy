@@ -12,7 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM --platform=linux/arm64 osrf/ros:humble-desktop
+# osrf/ros:humble-desktop is linux/amd64 only. Official ros:* tags publish arm64.
+ARG BASE_IMAGE=ros:humble-ros-base
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -66,10 +68,8 @@ RUN apt-get update && apt-get install -y sudo \
 # RUN chmod +x /usr/local/bin/scripts/workspace-entrypoint.sh
 # ENTRYPOINT [ "/usr/local/bin/scripts/workspace-entrypoint.sh" ]
 
-RUN current_dir="dirname $(dirname "$(realpath "$0")")"
-
-# Install autonomy dependencies
-COPY $current_dir/install /tmp/install
+# Install autonomy dependencies (build context is docker/)
+COPY install /tmp/install
 
 # Setup GLOG environment variables in user home directory .bashrc
 RUN touch /root/.bashrc && \

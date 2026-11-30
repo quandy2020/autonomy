@@ -8,8 +8,92 @@ from typing import Any
 
 try:
     import yaml
-except ImportError as exc:
-    raise ImportError('PyYAML required: pip3 install pyyaml') from exc
+except ImportError:
+    yaml = None  # type: ignore[assignment]
+
+
+def _parse_yaml_scalar(text: str) -> Any:
+    text = text.strip()
+    if not text:
+        return ''
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in '"\'':
+        return text[1:-1]
+    lowered = text.lower()
+    if lowered in ('true', 'yes', 'on'):
+        return True
+    if lowered in ('false', 'no', 'off'):
+        return False
+    if lowered in ('null', '~', 'none'):
+        return None
+    try:
+        return int(text, 10)
+    except ValueError:
+        return text
+
+
+def _load_simple_yaml(text: str) -> Any:
+    """Indent YAML subset used by config/platforms.yaml (no PyYAML required)."""
+    lines: list[str] = []
+    for raw in text.splitlines():
+        stripped = raw.split('#', 1)[0].rstrip()
+        if stripped.strip():
+            lines.append(stripped)
+    if not lines:
+        return {}
+
+    def indent_of(line: str) -> int:
+        return len(line) - len(line.lstrip(' '))
+
+    def parse_block(index: int, indent: int) -> tuple[Any, int]:
+        mapping: dict[str, Any] = {}
+        sequence: list[Any] | None = None
+        while index < len(lines):
+            line = lines[index]
+            ind = indent_of(line)
+            if ind < indent:
+                break
+            if ind > indent:
+                raise ValueError(f'Unexpected indent in platforms.yaml: {line!r}')
+            content = line.strip()
+            if content.startswith('- '):
+                if mapping:
+                    raise ValueError(f'Mixed map/list in platforms.yaml: {line!r}')
+                if sequence is None:
+                    sequence = []
+                sequence.append(_parse_yaml_scalar(content[2:]))
+                index += 1
+                continue
+            if sequence is not None:
+                break
+            if ':' not in content:
+                raise ValueError(f'Expected key: in platforms.yaml: {line!r}')
+            key, _, value = content.partition(':')
+            key = key.strip()
+            value = value.strip()
+            if value:
+                mapping[key] = _parse_yaml_scalar(value)
+                index += 1
+                continue
+            if index + 1 < len(lines) and indent_of(lines[index + 1]) > indent:
+                child, index = parse_block(index + 1, indent_of(lines[index + 1]))
+                mapping[key] = child
+            else:
+                mapping[key] = {}
+                index += 1
+        if sequence is not None:
+            return sequence, index
+        return mapping, index
+
+    root, end = parse_block(0, indent_of(lines[0]))
+    if end != len(lines):
+        raise ValueError('Failed to parse platforms.yaml')
+    return root
+
+
+def _load_yaml_text(text: str) -> Any:
+    if yaml is not None:
+        return yaml.safe_load(text)
+    return _load_simple_yaml(text)
 
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / 'config'
@@ -63,7 +147,7 @@ def _load_catalog() -> dict[str, Any]:
     if not PLATFORMS_FILE.is_file():
         raise FileNotFoundError(f'Missing {PLATFORMS_FILE}')
     with PLATFORMS_FILE.open(encoding='utf-8') as handle:
-        data = yaml.safe_load(handle) or {}
+        data = _load_yaml_text(handle.read()) or {}
     if not isinstance(data, dict):
         raise ValueError('platforms.yaml root must be a mapping')
     return data
