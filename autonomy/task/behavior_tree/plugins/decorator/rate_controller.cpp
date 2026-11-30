@@ -38,6 +38,7 @@ public:
         // pass must replan instead of reusing a SUCCESS from inside a wall.
         first_time_ = true;
         got_success_ = false;
+        first_plan_failures_ = 0;
         DecoratorNode::halt();
     }
 
@@ -47,6 +48,7 @@ private:
     bool first_time_{true};
     bool got_success_{false};
     int seen_goal_epoch_{0};
+    int first_plan_failures_{0};
 
     static constexpr auto kFirstPlanRetry{std::chrono::milliseconds(400)};
 
@@ -67,6 +69,7 @@ private:
             // New 2D Goal: do not keep SUCCESS from the previous path or
             // FollowPath continues tracking the old endpoint.
             got_success_ = false;
+            first_plan_failures_ = 0;
         }
 
         const auto now = std::chrono::steady_clock::now();
@@ -94,6 +97,7 @@ private:
         }
         if (child_status == BT::NodeStatus::SUCCESS) {
             got_success_ = true;
+            first_plan_failures_ = 0;
             return BT::NodeStatus::SUCCESS;
         }
         if (child_status == BT::NodeStatus::RUNNING) {
@@ -103,6 +107,13 @@ private:
             // Soft-fail replans once we already have a path for FollowPath.
             if (got_success_) {
                 return BT::NodeStatus::SUCCESS;
+            }
+            // NavFn can succeed (code=0) then post-check abort on a stale
+            // obstacle cell. Retry before RecoveryNode backup/spin.
+            ++first_plan_failures_;
+            if (first_plan_failures_ < 3) {
+                AWARN << "nav rate first_plan_retry n=" << first_plan_failures_;
+                return BT::NodeStatus::RUNNING;
             }
             AWARN << "nav rate first_plan_failed";
             return BT::NodeStatus::FAILURE;

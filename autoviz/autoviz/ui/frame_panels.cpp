@@ -113,6 +113,17 @@
 #include "autoviz/commsgs/message_type_utils.hpp"
 
 namespace autoviz {
+namespace {
+
+bool IsAssociatedImageViewer(const display::Display* display) {
+  if (display == nullptr) {
+    return false;
+  }
+  const std::string& type = display->typeId();
+  return type == "Image" || type == "Camera";
+}
+
+}  // namespace
 
 FramePanels::FramePanels(VisualizationFrame* frame) : frame_(frame) {}
 
@@ -775,7 +786,7 @@ void FramePanels::syncImageDisplayWindows() {
       if (top == nullptr) {
         continue;
       }
-      if (top->typeId() == "Image" &&
+      if (IsAssociatedImageViewer(top) &&
           QString::fromStdString(top->name()) == name) {
         if (top->enabled()) {
           frame_->manager_->setDisplayEnabled(i, false, -1);
@@ -786,7 +797,7 @@ void FramePanels::syncImageDisplayWindows() {
         const auto& children = group->children();
         for (std::size_t c = 0; c < children.size(); ++c) {
           display::Display* child = children[c].get();
-          if (child != nullptr && child->typeId() == "Image" &&
+          if (child != nullptr && IsAssociatedImageViewer(child) &&
               QString::fromStdString(child->name()) == name) {
             if (child->enabled()) {
               frame_->manager_->setDisplayEnabled(i, false,
@@ -828,7 +839,7 @@ void FramePanels::syncImageDisplayWindows() {
 
   QSet<QString> wanted;
   const auto consider = [&](display::Display* display) {
-    if (display == nullptr || display->typeId() != "Image") {
+    if (!IsAssociatedImageViewer(display)) {
       return;
     }
     const QString name = QString::fromStdString(display->name());
@@ -860,7 +871,10 @@ void FramePanels::syncImageDisplayWindows() {
     dock->setObjectName(object_name);
     dock->setProperty("panelTypeId", QStringLiteral("ImageDisplayDock"));
     dock->setProperty("imageDisplayName", name);
-    dock->setPanelIcon(IconLoader::panelIcon(QStringLiteral("PanelImage")));
+    const QString icon_stem = display->typeId() == "Camera"
+                                  ? QStringLiteral("Camera")
+                                  : QStringLiteral("PanelImage");
+    dock->setPanelIcon(IconLoader::panelIcon(icon_stem));
 
     auto* view = new image::ImageViewWidget(dock);
     view->setObjectName(QStringLiteral("ImageDisplayView"));
@@ -943,16 +957,59 @@ void FramePanels::updateImageDisplayWindowFrame(const QString& source,
     return;
   }
   const auto it = image_display_docks_.constFind(source);
-  if (it == image_display_docks_.constEnd() || it.value().isNull()) {
+  if (it != image_display_docks_.constEnd() && !it.value().isNull()) {
+    auto* view = it.value()->findChild<image::ImageViewWidget*>(
+        QStringLiteral("ImageDisplayView"));
+    if (view == nullptr) {
+      view = qobject_cast<image::ImageViewWidget*>(it.value()->widget());
+    }
+    if (view != nullptr) {
+      view->setFrame(image);
+    }
+  }
+
+  if (frame_ == nullptr || frame_->manager_ == nullptr ||
+      frame_->layout_ == nullptr) {
     return;
   }
-  auto* view = it.value()->findChild<image::ImageViewWidget*>(
-      QStringLiteral("ImageDisplayView"));
-  if (view == nullptr) {
-    view = qobject_cast<image::ImageViewWidget*>(it.value()->widget());
+  QString channel;
+  const auto match_source = [&](display::Display* display) {
+    if (display != nullptr &&
+        QString::fromStdString(display->name()) == source) {
+      channel = QString::fromStdString(display->channel());
+      return true;
+    }
+    return false;
+  };
+  for (display::Display* top : frame_->manager_->displays()) {
+    if (match_source(top)) {
+      break;
+    }
+    if (auto* group = dynamic_cast<display::DisplayGroup*>(top)) {
+      bool found = false;
+      for (const auto& child : group->children()) {
+        if (match_source(child.get())) {
+          found = true;
+          break;
+        }
+      }
+      if (found) {
+        break;
+      }
+    }
   }
-  if (view != nullptr) {
-    view->setFrame(image);
+  if (channel.isEmpty()) {
+    return;
+  }
+  for (PanelDockWidget* dock : frame_->layout_->orderedDockWidgets()) {
+    if (dock == nullptr || !dock->isVisible() ||
+        panelTypeId(dock) != QLatin1String("ImageDock")) {
+      continue;
+    }
+    auto* panel = qobject_cast<image::ImagePanel*>(dock->widget());
+    if (panel != nullptr && panel->config().image_channel == channel) {
+      panel->setFrameFromDisplay(image);
+    }
   }
 }
 

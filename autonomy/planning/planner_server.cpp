@@ -47,7 +47,6 @@
 #include "autonomy/common/time.hpp"
 #include "autonomy/map/costmap_2d/cost_values.hpp"
 #include "autonomy/map/costmap_2d/costmap_2d.hpp"
-#include "autonomy/map/costmap_2d/footprint_collision_checker.hpp"
 #include "autonomy/planning/common/planner_exceptions.hpp"
 #include "autonomy/planning/common/smoother_exceptions.hpp"
 #include "autonomy/planning/constants.hpp"
@@ -700,15 +699,14 @@ bool PlannerServer::ValidatePath(
         return false;
     }
 
-    // Lethal (254) only. Inscribed inflation (253) is the robot's own
-    // footprint on the corridor edge — rejecting it dropped valid free-space
-    // plans (start and goal both in gray) and aborted /compute_path_to_pose.
+    // Lethal (254) only, cell center. NavFn already planned on this grid;
+    // a full footprint raster hits Habitat corridor walls from 253 cells and
+    // aborted /compute_path_to_pose right after code=0.
     if (!IsPathValid(path, map::costmap_2d::LETHAL_OBSTACLE,
                      /*consider_unknown_as_obstacle=*/false)) {
-        AWARN_EVERY(10) << "nav plan collide planner=" << planner_id << " to="
-                        << ::autonomy::common::NavXY{
-                               curr_goal.pose().position().x(),
-                               curr_goal.pose().position().y()};
+        AWARN << "nav plan collide planner=" << planner_id << " to="
+              << ::autonomy::common::NavXY{curr_goal.pose().position().x(),
+                                           curr_goal.pose().position().y()};
         return false;
     }
 
@@ -749,11 +747,6 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
     std::unique_lock<map::costmap_2d::Costmap2D::mutex_t> lock(
         *(costmap_->getMutex()));
 
-    map::costmap_2d::FootprintCollisionChecker<map::costmap_2d::Costmap2D*>
-        collision_checker(costmap_);
-    const bool use_radius = costmap_wrapper_->getUseRadius();
-    const auto footprint = costmap_wrapper_->getRobotFootprint();
-
     unsigned int mx = 0;
     unsigned int my = 0;
     unsigned int cost = map::costmap_2d::FREE_SPACE;
@@ -762,23 +755,15 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
         const auto& position = path.poses(i).pose().position();
         const float dist_from_robot = static_cast<float>(
             utils::EuclideanDistance(current_point, position));
-        // Occupied cells under the robot (start in inflation) are skipped so a
-        // valid free-space remainder can still be accepted.
-        if (dist_from_robot < 0.60f) {
+        // NavFn forces the start cell free; skip the occupied blob around the
+        // robot so a legal remainder is not rejected.
+        if (dist_from_robot < 1.0f) {
             continue;
         }
-        if (use_radius) {
-            if (costmap_->worldToMap(position.x(), position.y(), mx, my)) {
-                cost = costmap_->getCost(mx, my);
-            } else {
-                cost = map::costmap_2d::LETHAL_OBSTACLE;
-            }
+        if (!costmap_->worldToMap(position.x(), position.y(), mx, my)) {
+            cost = map::costmap_2d::LETHAL_OBSTACLE;
         } else {
-            const double theta =
-                transform::tf2::getYaw(path.poses(i).pose().orientation());
-            cost =
-                static_cast<unsigned int>(collision_checker.footprintCostAtPose(
-                    position.x(), position.y(), theta, footprint));
+            cost = costmap_->getCost(mx, my);
         }
 
         if (cost == map::costmap_2d::NO_INFORMATION &&
@@ -788,12 +773,7 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
             cost = map::costmap_2d::FREE_SPACE;
         }
 
-        if (use_radius &&
-            (cost >= max_cost || cost == map::costmap_2d::LETHAL_OBSTACLE)) {
-            return false;
-        }
-        if (!use_radius &&
-            (cost == map::costmap_2d::LETHAL_OBSTACLE || cost >= max_cost)) {
+        if (cost >= max_cost || cost == map::costmap_2d::LETHAL_OBSTACLE) {
             return false;
         }
     }

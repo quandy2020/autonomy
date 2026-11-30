@@ -580,3 +580,54 @@ def test_heavy_sensor_cooldown_leaves_plant_ticks_between_lidar_and_camera():
     runner.cycle(0.02)
     assert clouds == [1]
     assert cameras == [1]
+
+
+def test_serialized_lidar_does_not_starve_camera():
+    """Equal-rate Habitat lidar+camera must alternate, not drop RGB-D."""
+    root = Path(__file__).resolve().parents[1]
+    settings = Config.load(root / "config" / "habitat.yaml")
+    settings.data["habitat"]["backend"] = "habitat"
+    sensors = settings.data["habitat"]["sensors"]
+    sensors["lidar_2d"]["enabled"] = False
+    sensors["lidar_3d"]["enabled"] = True
+    sensors["lidar_3d"]["rate_hz"] = 50.0
+    sensors["lidar_3d"]["horizontal"]["num_beams"] = 4
+    sensors["lidar_3d"]["vertical"]["num_rings"] = 2
+    sensors["camera"]["enabled"] = True
+    sensors["camera"]["rate_hz"] = 50.0
+    sensors["imu"]["enabled"] = False
+    sensors["odom"]["enabled"] = False
+    settings.data["habitat"]["mode"] = "slam"
+    settings.data["habitat"]["map"]["enabled"] = False
+    settings.data["habitat"]["robot"]["tf"]["enabled"] = False
+    settings.data["habitat"]["robot"]["clock"]["enabled"] = False
+    settings.data["habitat"]["robot"]["footprint"]["enabled"] = False
+    # Chase would also call note_heavy_sample and obscure the lidar/camera RR.
+    settings.data["habitat"]["sensors"]["chase"] = {"enabled": False}
+
+    simulator = FakeSimulator()
+    clouds: list[int] = []
+    cameras: list[int] = []
+    orig_lidar = simulator.lidar_points
+    orig_camera = simulator.color_depth
+
+    def lidar_points(*args, **kwargs):
+        clouds.append(1)
+        return orig_lidar(*args, **kwargs)
+
+    def color_depth():
+        cameras.append(1)
+        return orig_camera()
+
+    simulator.lidar_points = lidar_points
+    simulator.color_depth = color_depth
+    runner = Runner(
+        settings, max_steps=1, link=FakeLink(), simulator=simulator
+    )
+    runner.heavy_sensor_cooldown_ticks = 1
+    for _ in range(8):
+        runner.points_elapsed = 1.0
+        runner.camera_elapsed = 1.0
+        runner.cycle(0.02)
+    assert clouds and cameras, (clouds, cameras)
+    assert abs(len(clouds) - len(cameras)) <= 1

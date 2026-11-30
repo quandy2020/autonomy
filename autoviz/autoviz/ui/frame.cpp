@@ -419,25 +419,12 @@ void VisualizationFrame::setupUi() {
   panels_->image_dock_->hide();
   panels_->installImageFocusTracking();
   panels_->setActiveImagePanel(panels_->image_panel_);
-  // Image Display decodes on the UI thread; forward frames so the panel still
-  // updates even if its own channel handoff races.
+  // Image / Camera displays decode on the UI thread. Dedicated 2D docks are
+  // keyed by display name; Image panels only receive a matching-channel copy
+  // so one Camera cannot overwrite every other camera view.
   manager_->setImageUpdateCallback(
       [this](const QString& source, const QImage& image) {
         panels_->updateImageDisplayWindowFrame(source, image);
-        bool forwarded = false;
-        for (PanelDockWidget* dock : layout_->orderedDockWidgets()) {
-          if (dock == nullptr || !dock->isVisible() ||
-              panels_->panelTypeId(dock) != QLatin1String("ImageDock")) {
-            continue;
-          }
-          if (auto* panel = qobject_cast<image::ImagePanel*>(dock->widget())) {
-            panel->setFrameFromDisplay(image);
-            forwarded = true;
-          }
-        }
-        if (!forwarded && panels_->image_panel_ != nullptr) {
-          panels_->image_panel_->setFrameFromDisplay(image);
-        }
       });
 
   panels_->plot_dock_ = panels_->createPlotPanelDock(QStringLiteral("PlotDock"));

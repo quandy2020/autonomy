@@ -183,7 +183,7 @@ class FramePanels {
 
   /**
    * @brief Opens / closes a docked Image viewer for each enabled Image
-   *        display (RViz2 associated-widget behaviour).
+   *        or Camera display (RViz2 associated-widget behaviour).
    *
    * Viewers are flexible @ref PanelDockWidget instances on the visualization
    * frame (@ref FrameLayout::configureFlexibleDock) so they can float and

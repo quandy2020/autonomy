@@ -13,6 +13,7 @@
 #include <OgreOverlayContainer.h>
 #include <OgreOverlayManager.h>
 #include <OgrePanelOverlayElement.h>
+#include <OgrePixelFormat.h>
 #include <OgreTechnique.h>
 #include <OgreTextureManager.h>
 
@@ -46,9 +47,26 @@ QImage ScopedPixelBuffer::getQImage(unsigned int width, unsigned int height) {
   }
   const Ogre::PixelBox& pixel_box = pixel_buffer_->getCurrentLock();
   auto* dest = static_cast<Ogre::uint8*>(pixel_box.data);
-  std::memset(dest, 0, static_cast<size_t>(width) * height * 4U);
+  if (dest == nullptr || width == 0 || height == 0) {
+    return QImage();
+  }
+  // GPU textures pad rows to a pitch wider than width. Wrapping without
+  // bytesPerLine shears the image and clips the right / bottom of Camera
+  // overlays.
+  const unsigned bytes_per_pixel =
+      Ogre::PixelUtil::getNumElemBytes(pixel_box.format);
+  const size_t pitch = pixel_box.rowPitch > 0
+                           ? static_cast<size_t>(pixel_box.rowPitch)
+                           : static_cast<size_t>(width);
+  const int bytes_per_line =
+      static_cast<int>(pitch * static_cast<size_t>(bytes_per_pixel));
+  if (bytes_per_pixel == 0 || bytes_per_line <= 0) {
+    return QImage();
+  }
+  std::memset(dest, 0, pitch * static_cast<size_t>(height) *
+                           static_cast<size_t>(bytes_per_pixel));
   return QImage(dest, static_cast<int>(width), static_cast<int>(height),
-                QImage::Format_ARGB32);
+                bytes_per_line, QImage::Format_ARGB32);
 }
 
 QImage ScopedPixelBuffer::getQImage(unsigned int width, unsigned int height,

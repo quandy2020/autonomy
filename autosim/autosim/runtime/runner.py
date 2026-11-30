@@ -193,6 +193,9 @@ class Runner:
         self.ground_height_m: Optional[float] = None
         self.heavy_sensor_cooldown = 0
         self.heavy_sensor_cooldown_ticks = HEAVY_SENSOR_COOLDOWN_TICKS
+        # Habitat serialize: after lidar, give camera the next heavy slot so
+        # equal-rate lidar+RGB-D does not starve /camera/*/image_raw.
+        self._prefer_camera_next = False
         self._set_pose_infer_supported: Optional[bool] = None
         self.log_session()
 
@@ -900,11 +903,25 @@ class Runner:
         serialize = capability(self.simulator, "serialize_sensors", True)
         skip_heavy = serialize and self.heavy_sensor_cooldown > 0
         lidar_due = self.scan_is_due() or self.cloud_is_due()
+        camera_due = self.camera_is_due()
         if skip_heavy:
             self.heavy_sensor_cooldown -= 1
-        elif serialize and lidar_due:
-            self.emit("scan", self.submit_scan, stamp)
-            self.emit("points", self.submit_cloud, stamp)
+        elif serialize:
+            # Equal-rate lidar+camera: always picking lidar starves RGB-D (depth
+            # echo empty while /scan and chase keep publishing). Alternate.
+            take_camera = camera_due and (
+                not lidar_due or self._prefer_camera_next
+            )
+            if lidar_due and not take_camera:
+                self.emit("scan", self.submit_scan, stamp)
+                self.emit("points", self.submit_cloud, stamp)
+                self._prefer_camera_next = True
+            else:
+                self.emit("camera", self.submit_camera, stamp)
+                # Depth cloud without RGB (fake) when camera.enabled is false.
+                self.emit("depth_points", self.submit_depth_points_only, stamp)
+                if camera_due:
+                    self._prefer_camera_next = False
         else:
             if lidar_due:
                 self.emit("scan", self.submit_scan, stamp)
@@ -1019,6 +1036,14 @@ class Runner:
         if not self.lidar_3d["enabled"]:
             return False
         return self.points_elapsed >= 1.0 / self.lidar_3d["rate_hz"]
+
+    def camera_is_due(self) -> bool:
+        """True when RGB-D should sample this period."""
+        if not self.camera.get("enabled", False):
+            return False
+        return self.camera_elapsed >= 1.0 / max(
+            float(self.camera["rate_hz"]), 1e-3
+        )
 
     def submit_scan(self, stamp: Tuple[int, int]) -> None:
         """Ray-cast and publish lidar on the control thread.
