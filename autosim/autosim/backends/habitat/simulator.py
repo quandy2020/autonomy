@@ -1875,6 +1875,89 @@ class Simulator:
         if infer_sensors:
             self.sync_robot_sensors()
 
+    def _invoke_try_step(
+        self, try_step: Any, start_h: Tuple[float, float, float], end_h: Tuple[float, float, float]
+    ) -> Tuple[float, float, float] | None:
+        """Call Habitat ``try_step`` with tuple or Magnum Vector3 args."""
+        hit = None
+        try:
+            hit = try_step(start_h, end_h)
+        except Exception:
+            try:
+                import magnum as mn
+
+                hit = try_step(mn.Vector3(*start_h), mn.Vector3(*end_h))
+            except Exception:
+                hit = None
+        return self.finite_xyz(hit)
+
+    def _navmesh_try_step(
+        self,
+        pathfinder: Any,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> Tuple[float, float] | None:
+        """Planar step on the navmesh; ``None`` when translation is blocked.
+
+        Retries across height candidates because mesh-refined ``floor_y`` can
+        sit below the navmesh island. Prefers ``try_step_no_sliding``, then
+        falls back to sliding ``try_step`` so teleop forward/back is not frozen
+        when the agent is a centimetre into a wall disc.
+        """
+        steppers = []
+        no_slide = getattr(pathfinder, "try_step_no_sliding", None)
+        slide = getattr(pathfinder, "try_step", None)
+        if callable(no_slide):
+            steppers.append(no_slide)
+        if callable(slide) and slide is not no_slide:
+            steppers.append(slide)
+        if not steppers:
+            return None
+
+        heights: list[float] = []
+        for value in (float(self.floor_y), *self.navmesh_height_candidates(pathfinder)):
+            try:
+                height = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(height):
+                continue
+            if any(abs(height - existing) < 1e-4 for existing in heights):
+                continue
+            heights.append(height)
+
+        goal_x, goal_y = float(end_x), float(end_y)
+        for height in heights:
+            snapped = self.try_snap_point(pathfinder, start_x, height, -start_y)
+            if snapped is None:
+                sx, sy, use_h = float(start_x), float(start_y), height
+            else:
+                cand_x = float(snapped[0])
+                cand_y = -float(snapped[2])
+                use_h = float(snapped[1]) if math.isfinite(float(snapped[1])) else height
+                # Reject snaps that jump islands; keep authored XY, only take Y.
+                if math.hypot(cand_x - start_x, cand_y - start_y) > 0.35:
+                    sx, sy = float(start_x), float(start_y)
+                else:
+                    sx, sy = cand_x, cand_y
+            start_h = (sx, use_h, -sy)
+            end_h = (goal_x, use_h, -goal_y)
+            for stepper in steppers:
+                xyz = self._invoke_try_step(stepper, start_h, end_h)
+                if xyz is None:
+                    continue
+                placed_x, placed_y = float(xyz[0]), -float(xyz[2])
+                if (abs(placed_x - sx) + abs(placed_y - sy)) <= 1e-4:
+                    continue
+                if math.isfinite(float(xyz[1])):
+                    self.floor_y = float(xyz[1])
+                else:
+                    self.floor_y = use_h
+                return float(placed_x), float(placed_y)
+        return None
+
     def constrain_motion(
         self, start_x: float, start_y: float, end_x: float, end_y: float
     ) -> Tuple[float, float]:
@@ -1898,49 +1981,13 @@ class Simulator:
         if self.session is not None:
             pathfinder = getattr(self.session, "pathfinder", None)
         if pathfinder is not None and bool(getattr(pathfinder, "is_loaded", False)):
-            # Mesh-refined floor_y can sit a few cm below the navmesh; try_step
-            # at that height silently returns the start pose (no linear motion).
-            height = float(self.floor_y)
-            snapped_start = self.try_snap_point(pathfinder, sx, height, -sy)
-            if snapped_start is None:
-                for probe in self.navmesh_height_candidates(pathfinder):
-                    snapped_start = self.try_snap_point(pathfinder, sx, probe, -sy)
-                    if snapped_start is not None:
-                        break
-            if snapped_start is not None:
-                sx = float(snapped_start[0])
-                sy = -float(snapped_start[2])
-                if math.isfinite(float(snapped_start[1])):
-                    height = float(snapped_start[1])
-                    self.floor_y = height
-            try_step = getattr(pathfinder, "try_step_no_sliding", None)
-            if not callable(try_step):
-                try_step = getattr(pathfinder, "try_step", None)
-            if callable(try_step):
-                start_h = (sx, height, -sy)
-                end_h = (placed_x, height, -placed_y)
-                hit = None
-                try:
-                    hit = try_step(start_h, end_h)
-                except Exception:
-                    try:
-                        import magnum as mn
-
-                        hit = try_step(
-                            mn.Vector3(*start_h), mn.Vector3(*end_h)
-                        )
-                    except Exception:
-                        hit = None
-                xyz = self.finite_xyz(hit)
-                if xyz is not None:
-                    placed_x, placed_y = float(xyz[0]), -float(xyz[2])
-                    if math.isfinite(float(xyz[1])):
-                        self.floor_y = float(xyz[1])
-                else:
-                    placed_x, placed_y = sx, sy
-            nav_progress = (abs(placed_x - sx) + abs(placed_y - sy)) > 1e-4
-            if nav_progress:
-                return float(placed_x), float(placed_y)
+            # Mesh-refined floor_y can sit below the navmesh; try_step then
+            # silently returns the start pose (cmd_vel linear looks live but
+            # XY never moves; yaw still works). Probe several heights and
+            # fall back from no-sliding → sliding try_step.
+            moved = self._navmesh_try_step(pathfinder, sx, sy, placed_x, placed_y)
+            if moved is not None:
+                return float(moved[0]), float(moved[1])
             return float(sx), float(sy)
 
         radius = 0.16
