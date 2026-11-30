@@ -549,6 +549,7 @@ class Map:
         grid_origin_y: float,
         range_max: float,
         occupied_threshold: int = 50,
+        min_hit: float = 0.12,
     ) -> float | None:
         """First occupied-cell distance along a map-frame ray (Bresenham-like).
 
@@ -559,18 +560,29 @@ class Map:
         if cells.ndim != 2 or cells.size == 0 or resolution <= 0.0:
             return None
         height, width = cells.shape
+        # Empty panoramic warmup returns a 1×1 stub; treating its edge as a
+        # wall yields ~0.05 m, which sample_laser then drops as < range_min.
+        if height * width <= 2:
+            return None
         step = max(float(resolution) * 0.5, 1e-3)
         cos_y = math.cos(float(yaw))
         sin_y = math.sin(float(yaw))
+        near = max(float(min_hit), step)
         dist = 0.0
+        inside = False
         while dist < float(range_max):
             dist += step
+            if dist < near:
+                continue
             x = float(origin_x) + dist * cos_y
             y = float(origin_y) + dist * sin_y
             col = int(math.floor((x - float(grid_origin_x)) / resolution))
             row = int(math.floor((y - float(grid_origin_y)) / resolution))
             if row < 0 or col < 0 or row >= height or col >= width:
-                return None
+                if inside:
+                    return float(dist)
+                continue
+            inside = True
             if int(cells[row, col]) >= int(occupied_threshold):
                 return float(dist)
         return None
@@ -601,7 +613,7 @@ class Map:
                 oy,
                 float(range_max),
             )
-            if occupied is None:
+            if occupied is None or occupied < 0.12:
                 continue
             current = float(out[index])
             if not math.isfinite(current) or occupied < current:

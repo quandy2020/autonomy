@@ -95,6 +95,7 @@ class Simulator:
             robot, Mapping
         ) else True
         self.map_builder = None
+        self._navmesh_grid = None
 
         if open_session:
             try:
@@ -177,7 +178,10 @@ class Simulator:
                 f"set_stage_is_collidable failed ({exc!r}); planar /scan may be empty",
                 stacklevel=2,
             )
+        self.ensure_navmesh_loaded()
         self.attach_urdf(habitat_sim)
+        # URDF / physics init can drop the dataset navmesh; load it again.
+        self.ensure_navmesh_loaded()
         spawn = self.settings["habitat"].get("spawn", [0.0, 0.0, 0.0])
         self.reset(float(spawn[0]), float(spawn[1]), float(spawn[2]))
         if str(configuration.scene_id) != "NONE":
@@ -189,6 +193,7 @@ class Simulator:
         if str(configuration.scene_id) != "NONE":
             self.snap_to_navmesh()
         self.attach_humanoids()
+        self.ensure_navmesh_loaded()
 
     def habitat_configuration(self, habitat_sim: Any) -> Any:
         """Build ``SimulatorConfiguration`` from settings.
@@ -627,6 +632,108 @@ class Simulator:
             stacklevel=2,
         )
         return True
+
+    def scene_mesh_path(self) -> Path | None:
+        """GLB/GLTF/PLY the current Habitat session was opened from."""
+        hab_cfg = self.settings.get("habitat") or {}
+        texts: list[str] = []
+        for key in ("path", "scene_id"):
+            raw = str(hab_cfg.get(key) or "").strip()
+            if raw:
+                texts.append(raw)
+        session = self.session
+        if session is not None:
+            for attr in ("curr_scene_name", "curr_scene_id"):
+                raw = getattr(session, attr, None)
+                if raw:
+                    texts.append(str(raw))
+            cfg = getattr(session, "config", None)
+            sim_cfg = getattr(cfg, "sim_cfg", None) or getattr(cfg, "sim_config", None)
+            scene_id = getattr(sim_cfg, "scene_id", None)
+            if scene_id:
+                texts.append(str(scene_id))
+        seen: set[str] = set()
+        for text in texts:
+            if text in seen:
+                continue
+            seen.add(text)
+            path = Path(text)
+            if path.suffix.lower() in {".glb", ".gltf", ".ply"} and path.is_file():
+                return path
+        return None
+
+    def rebuild_navmesh(self) -> bool:
+        """Bake a navmesh from the loaded stage when no ``.navmesh`` shipped."""
+        if self.session is None:
+            return False
+        pathfinder = getattr(self.session, "pathfinder", None)
+        recompute = getattr(self.session, "recompute_navmesh", None)
+        if pathfinder is None or not callable(recompute):
+            return False
+        try:
+            import habitat_sim
+
+            settings = habitat_sim.NavMeshSettings()
+            settings.set_defaults()
+            settings.agent_radius = 0.18
+            settings.agent_height = 1.0
+            settings.agent_max_climb = 0.2
+            ok = recompute(pathfinder, settings)
+        except Exception as exc:
+            warnings.warn(f"recompute_navmesh failed ({exc!r})", stacklevel=2)
+            return False
+        loaded = bool(getattr(pathfinder, "is_loaded", False))
+        if loaded:
+            warnings.warn("Baked Habitat navmesh for planar /scan", stacklevel=2)
+        return bool(ok) or loaded
+
+    def preferred_navmesh_path(self) -> Path | None:
+        """``<scene>.navmesh`` next to the GLB; skip Go2-specific bakes."""
+        mesh = self.scene_mesh_path()
+        folders: list[Path] = []
+        if mesh is not None:
+            nav = mesh.with_suffix(".navmesh")
+            if nav.is_file():
+                return nav
+            folders.append(mesh.parent)
+        raw = str((self.settings.get("habitat") or {}).get("path") or "").strip()
+        if raw:
+            folders.append(Path(raw).parent)
+        seen: set[str] = set()
+        for folder in folders:
+            key = str(folder)
+            if key in seen or not folder.is_dir():
+                continue
+            seen.add(key)
+            exact = folder / f"{folder.name}.navmesh"
+            if exact.is_file():
+                return exact
+            for path in sorted(folder.glob("*.navmesh")):
+                if ".go2." in path.name.lower():
+                    continue
+                return path
+        return None
+
+    def ensure_navmesh_loaded(self) -> bool:
+        """Force-load the scene ``.navmesh`` (or bake one) for planar /scan."""
+        if self.session is None:
+            return False
+        pathfinder = getattr(self.session, "pathfinder", None)
+        loader = getattr(pathfinder, "load_nav_mesh", None)
+        if pathfinder is None or not callable(loader):
+            return False
+        sibling = self.preferred_navmesh_path()
+        if sibling is not None:
+            try:
+                loader(str(sibling))
+                self._navmesh_grid = None
+            except Exception:
+                pass
+            if bool(getattr(pathfinder, "is_loaded", False)):
+                return True
+        if bool(getattr(pathfinder, "is_loaded", False)):
+            return True
+        return self.rebuild_navmesh()
 
     @staticmethod
     def semantic_ids_to_colored_rgb(semantic: np.ndarray) -> np.ndarray:
@@ -1916,40 +2023,32 @@ class Simulator:
         if not steppers:
             return None
 
-        heights: list[float] = []
-        for value in (float(self.floor_y), *self.navmesh_height_candidates(pathfinder)):
-            try:
-                height = float(value)
-            except (TypeError, ValueError):
-                continue
-            if not math.isfinite(height):
-                continue
-            if any(abs(height - existing) < 1e-4 for existing in heights):
-                continue
-            heights.append(height)
+        # Idle / in-place yaw: never snap XY (that flicker shows up as a
+        # smeared LaserScan in Autoviz).
+        if math.hypot(float(end_x) - float(start_x), float(end_y) - float(start_y)) < 1e-5:
+            return None
 
-        goal_x, goal_y = float(end_x), float(end_y)
-        for height in heights:
-            snapped = self.try_snap_point(pathfinder, start_x, height, -start_y)
-            if snapped is None:
-                sx, sy, use_h = float(start_x), float(start_y), height
-            else:
-                cand_x = float(snapped[0])
-                cand_y = -float(snapped[2])
-                use_h = float(snapped[1]) if math.isfinite(float(snapped[1])) else height
-                # Reject snaps that jump islands; keep authored XY, only take Y.
-                if math.hypot(cand_x - start_x, cand_y - start_y) > 0.35:
-                    sx, sy = float(start_x), float(start_y)
-                else:
-                    sx, sy = cand_x, cand_y
-            start_h = (sx, use_h, -sy)
-            end_h = (goal_x, use_h, -goal_y)
+        heights: list[float] = [float(self.floor_y)]
+        snapped = self.try_snap_point(pathfinder, start_x, self.floor_y, -start_y)
+        if snapped is not None and math.isfinite(float(snapped[1])):
+            height = float(snapped[1])
+            if abs(height - heights[0]) > 1e-4:
+                heights.append(height)
+
+        commanded = math.hypot(float(end_x) - float(start_x), float(end_y) - float(start_y))
+        for use_h in heights:
+            # Keep authored XY; only the navmesh Y is allowed to change.
+            start_h = (float(start_x), use_h, -float(start_y))
+            end_h = (float(end_x), use_h, -float(end_y))
             for stepper in steppers:
                 xyz = self._invoke_try_step(stepper, start_h, end_h)
                 if xyz is None:
                     continue
                 placed_x, placed_y = float(xyz[0]), -float(xyz[2])
-                if (abs(placed_x - sx) + abs(placed_y - sy)) <= 1e-4:
+                moved = math.hypot(placed_x - start_x, placed_y - start_y)
+                if moved <= 1e-4:
+                    continue
+                if moved > commanded + 0.05:
                     continue
                 if math.isfinite(float(xyz[1])):
                     self.floor_y = float(xyz[1])
@@ -1983,8 +2082,7 @@ class Simulator:
         if pathfinder is not None and bool(getattr(pathfinder, "is_loaded", False)):
             # Mesh-refined floor_y can sit below the navmesh; try_step then
             # silently returns the start pose (cmd_vel linear looks live but
-            # XY never moves; yaw still works). Probe several heights and
-            # fall back from no-sliding → sliding try_step.
+            # XY never moves; yaw still works). Probe snap Y only, never XY.
             moved = self._navmesh_try_step(pathfinder, sx, sy, placed_x, placed_y)
             if moved is not None:
                 return float(moved[0]), float(moved[1])
@@ -2806,6 +2904,10 @@ class Simulator:
     ) -> np.ndarray:
         """Planar lidar ranges via ray casting.
 
+        MP3D stages often have no Bullet collision, so occupancy from the
+        scene navmesh is the primary range source. ``cast_ray`` only shortens
+        a hit; ``is_navigable`` is the last fallback.
+
         Args:
             angle_min: Start azimuth (rad).
             angle_max: End azimuth (rad).
@@ -2815,19 +2917,155 @@ class Simulator:
         Returns:
             ``float32`` ranges ``(num_beams,)``.
         """
+        pathfinder = getattr(getattr(self, "session", None), "pathfinder", None)
+        if not bool(getattr(pathfinder, "is_loaded", False)):
+            self.ensure_navmesh_loaded()
+        from autosim.scene.map import Map
+
         angles = self.linspace_angles(angle_min, angle_max, num_beams)
         ranges = np.empty((angles.shape[0],), dtype=np.float32)
+        heading = self.laser_heading()
+        origin, _ = self.laser_pose()
+        packed = self.navmesh_occupancy_grid()
         for index, yaw_offset in enumerate(angles):
+            yaw = heading + float(yaw_offset)
             distance = self.cast_range(float(yaw_offset), 0.0, float(range_max))
+            if distance is None and packed is not None:
+                grid, resolution, ox, oy = packed
+                distance = Map.occupancy_range(
+                    float(origin[0]),
+                    float(origin[1]),
+                    yaw,
+                    grid,
+                    resolution,
+                    ox,
+                    oy,
+                    float(range_max),
+                )
+            if distance is None and packed is None:
+                # Occupancy already treats navmesh holes as walls. Binary
+                # search on is_navigable punches phantom hits in courtyards.
+                distance = self.navmesh_beam_range(yaw, float(range_max))
             ranges[index] = (
                 float(distance) if distance is not None else float("inf")
             )
         return ranges
 
+    def navmesh_floor_y(self) -> float:
+        """Habitat-Y on the navmesh island under the robot."""
+        pathfinder = getattr(getattr(self, "session", None), "pathfinder", None)
+        if pathfinder is None:
+            return float(self.floor_y)
+        snap = getattr(pathfinder, "snap_point", None)
+        if callable(snap):
+            try:
+                import magnum as mn
+
+                hit = snap(mn.Vector3(float(self.x), float(self.floor_y), float(-self.y)))
+                if hit is not None and len(hit) >= 2:
+                    height = float(hit[1])
+                    if math.isfinite(height):
+                        return height
+            except Exception:
+                pass
+        return float(self.floor_y)
+
+    def navmesh_occupancy_grid(
+        self,
+    ) -> tuple[np.ndarray, float, float, float] | None:
+        """Cached top-down occupancy from the loaded navmesh (any MP3D house)."""
+        cached = getattr(self, "_navmesh_grid", None)
+        if cached is not None:
+            return cached
+        pathfinder = getattr(getattr(self, "session", None), "pathfinder", None)
+        get_topdown_view = getattr(pathfinder, "get_topdown_view", None)
+        get_bounds = getattr(pathfinder, "get_bounds", None)
+        if pathfinder is None or not callable(get_topdown_view) or not callable(get_bounds):
+            return None
+        if not bool(getattr(pathfinder, "is_loaded", False)):
+            return None
+        resolution = 0.05
+        floor_height = self.navmesh_floor_y()
+        navigable = np.asarray(
+            get_topdown_view(resolution, float(floor_height), 0.5),
+            dtype=bool,
+        )
+        if navigable.size == 0 or navigable.shape[0] < 8 or navigable.shape[1] < 8:
+            return None
+        lo, hi = get_bounds()
+        origin_x = float(min(float(lo[0]), float(hi[0])))
+        origin_z = float(min(float(lo[2]), float(hi[2])))
+        height, width = navigable.shape
+        grid = np.where(navigable, 0, 100).astype(np.int8)[::-1, :]
+        origin_y = -(origin_z + height * resolution)
+        packed = (grid, resolution, origin_x, origin_y)
+        self._navmesh_grid = packed
+        return packed
+
+    def point_is_navigable(self, map_x: float, map_y: float) -> bool:
+        """True when the navmesh allows standing at map ``(x, y)``."""
+        pathfinder = getattr(getattr(self, "session", None), "pathfinder", None)
+        checker = getattr(pathfinder, "is_navigable", None)
+        if pathfinder is None or not callable(checker):
+            return False
+        if not bool(getattr(pathfinder, "is_loaded", False)):
+            return False
+        hx = float(map_x)
+        hy = float(self.navmesh_floor_y())
+        hz = float(-map_y)
+        try:
+            import magnum as mn
+
+            return bool(checker(mn.Vector3(hx, hy, hz), 0.5))
+        except TypeError:
+            try:
+                return bool(checker((hx, hy, hz)))
+            except Exception:
+                return False
+        except Exception:
+            return False
+
+    def navmesh_beam_range(self, yaw: float, range_max: float) -> float | None:
+        """First non-navigable cell along a planar yaw, or ``None`` on a miss.
+
+        Binary-search ``is_navigable`` so every MP3D house yields finite ``/scan``
+        even when Bullet ``cast_ray`` and teleop ``try_step`` both miss.
+        """
+        pathfinder = getattr(getattr(self, "session", None), "pathfinder", None)
+        if pathfinder is None or not bool(getattr(pathfinder, "is_loaded", False)):
+            return None
+        origin, _ = self.laser_pose()
+        ox, oy = float(origin[0]), float(origin[1])
+        cosine = math.cos(float(yaw))
+        sine = math.sin(float(yaw))
+        near = 0.12
+        reach = max(float(range_max), near + 0.05)
+
+        def navigable(distance: float) -> bool:
+            return self.point_is_navigable(
+                ox + distance * cosine, oy + distance * sine
+            )
+
+        if navigable(reach):
+            return None
+        lo = near
+        hi = reach
+        if not navigable(near):
+            return float(near)
+        for _ in range(16):
+            mid = 0.5 * (lo + hi)
+            if navigable(mid):
+                lo = mid
+            else:
+                hi = mid
+        return float(hi)
+
     def clip_laser_to_occupancy(
         self, ranges: np.ndarray, angles: np.ndarray
     ) -> np.ndarray:
         """Stop beams at the first occupied cell of the published map grid."""
+        if getattr(self, "_navmesh_grid", None) is not None:
+            return ranges
         mapper = getattr(self, "map_builder", None)
         if mapper is None:
             return ranges

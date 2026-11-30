@@ -250,6 +250,41 @@ def test_constrain_motion_try_step_uses_navmesh_height_not_mesh_floor():
     assert simulator.floor_y == pytest.approx(0.12)
 
 
+def test_constrain_motion_idle_does_not_snap_xy():
+    simulator = Simulator(
+        backend="minimal",
+        width=64,
+        height=48,
+        settings={"habitat": {"path": "", "spawn": [0.0, 0.0, 0.0], "robot": {"urdf": ""}}},
+        open_session=False,
+    )
+
+    class Pathfinder:
+        is_loaded = True
+
+        def snap_point(self, point):
+            return (float(point[0]) + 0.25, float(point[1]), float(point[2]) - 0.1)
+
+        def try_step(self, start, end):
+            del end
+            return (float(start[0]) + 0.25, float(start[1]), float(start[2]) - 0.1)
+
+        def try_step_no_sliding(self, start, end):
+            return self.try_step(start, end)
+
+        def get_random_navigable_point(self):
+            return (9.0, 0.0, 9.0)
+
+    class Session:
+        pathfinder = Pathfinder()
+
+    simulator.session = Session()
+    simulator.floor_y = 0.0
+    x, y = simulator.constrain_motion(1.0, 2.0, 1.0, 2.0)
+    assert x == pytest.approx(1.0)
+    assert y == pytest.approx(2.0)
+
+
 def test_simulator_has_no_mock_backend():
     simulator = Simulator(
         backend="minimal",
@@ -503,6 +538,101 @@ def test_ensure_lidar_spawn_moves_off_empty_origin():
     assert simulator.ensure_lidar_spawn() is True
     assert simulator.x == pytest.approx(4.0)
     assert simulator.y == pytest.approx(1.5)
+
+
+def test_laser_ranges_use_navmesh_when_physics_misses():
+    """Every MP3D scene: Bullet often misses; is_navigable still hits walls."""
+    simulator = Simulator(
+        backend="minimal",
+        width=64,
+        height=48,
+        settings={"habitat": {"path": "", "spawn": [0.0, 0.0, 0.0], "robot": {"urdf": ""}}},
+        open_session=False,
+    )
+    simulator.x = 1.0
+    simulator.y = 2.0
+    simulator.yaw = 0.0
+    simulator.floor_y = 0.0
+
+    class Pathfinder:
+        is_loaded = True
+
+        def is_navigable(self, point, max_y_delta=0.5):
+            del max_y_delta
+            return float(point[0]) < 2.5
+
+    class Session:
+        pathfinder = Pathfinder()
+
+    simulator.session = Session()
+    simulator.cast_range = lambda *args, **kwargs: None  # type: ignore[method-assign]
+    ranges = simulator.laser_ranges(0.0, 0.0, num_beams=1, range_max=30.0)
+    assert ranges.shape == (1,)
+    assert np.isfinite(ranges[0])
+    assert 1.0 < float(ranges[0]) < 2.0
+
+
+def test_laser_ranges_use_navmesh_occupancy_when_open_courtyard():
+    """is_navigable can stay true for 30 m; occupancy still hits island walls."""
+    simulator = Simulator(
+        backend="minimal",
+        width=64,
+        height=48,
+        settings={"habitat": {"path": "", "spawn": [0.0, 0.0, 0.0], "robot": {"urdf": ""}}},
+        open_session=False,
+    )
+    simulator.x = 0.5
+    simulator.y = 0.5
+    simulator.yaw = 0.0
+    simulator.floor_y = 0.0
+    grid = np.zeros((40, 40), dtype=np.int8)
+    grid[:, 20:] = 100
+    simulator._navmesh_grid = (grid, 0.05, 0.0, 0.0)
+
+    class Pathfinder:
+        is_loaded = True
+
+        def is_navigable(self, point, max_y_delta=0.5):
+            del point, max_y_delta
+            return True
+
+    class Session:
+        pathfinder = Pathfinder()
+
+    simulator.session = Session()
+    simulator.cast_range = lambda *args, **kwargs: None  # type: ignore[method-assign]
+    ranges = simulator.laser_ranges(0.0, 0.0, num_beams=1, range_max=30.0)
+    assert np.isfinite(ranges[0])
+    assert 0.3 < float(ranges[0]) < 1.2
+
+
+def test_ensure_navmesh_loaded_reads_sibling_file(tmp_path):
+    mesh = tmp_path / "house.glb"
+    nav = tmp_path / "house.navmesh"
+    mesh.write_bytes(b"glb")
+    nav.write_bytes(b"nav")
+    simulator = Simulator(
+        backend="minimal",
+        width=64,
+        height=48,
+        settings={"habitat": {"path": str(mesh), "spawn": [0.0, 0.0, 0.0], "robot": {"urdf": ""}}},
+        open_session=False,
+    )
+    loaded = []
+
+    class Pathfinder:
+        is_loaded = True
+
+        def load_nav_mesh(self, path):
+            loaded.append(path)
+            self.is_loaded = True
+
+    class Session:
+        pathfinder = Pathfinder()
+
+    simulator.session = Session()
+    assert simulator.ensure_navmesh_loaded() is True
+    assert loaded == [str(nav)]
 
 
 def test_husky_camera_offset_is_above_agent():

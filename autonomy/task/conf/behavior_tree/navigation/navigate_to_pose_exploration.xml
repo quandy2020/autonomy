@@ -29,6 +29,7 @@
                       max_smoothing_duration="1.0"
                       check_for_collisions="true"/>
           <FollowPath path="{path}" controller_id="{selected_controller}"
+                      max_path_poses="2048"
                       error_code_id="{follow_path_error_code}"
                       error_msg="{follow_path_error_msg}"
                       path_revision="{path_revision}"/>

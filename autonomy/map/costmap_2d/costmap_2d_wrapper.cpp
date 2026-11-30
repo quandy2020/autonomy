@@ -396,7 +396,14 @@ void Costmap2DWrapper::applyLoadedOccupancyGrid(
     }
 
     if (plugins != nullptr && !plugins->empty()) {
-        layered_costmap_->updateMap(0.0, 0.0, 0.0);
+        // Rolling windows must recenter on the robot. updateMap(0,0) parks the
+        // 5 m local grid at the origin so a Habitat pose like (5.8, 5.8) is
+        // out of bounds and MPPI gets an empty local plan.
+        if (layered_costmap_->isRolling()) {
+            updateMap();
+        } else {
+            layered_costmap_->updateMap(0.0, 0.0, 0.0);
+        }
     }
     ready_ = true;
 }
@@ -664,26 +671,19 @@ bool Costmap2DWrapper::getRobotPose(
             ? static_cast<float>(transform_tolerance_)
             : 0.1f;
     try {
-        std::string err;
-        if (!tf_buffer->canTransform(global_frame_, robot_base_frame_,
-                                     automsgs::msgs::builtin_interfaces::ZeroTime(),
-                                     timeout, &err)) {
-            AERROR << "getRobotPose: canTransform(" << global_frame_ << ", "
-                   << robot_base_frame_ << ") failed: " << err;
-            return false;
-        }
-        const geometry_msgs::TransformStamped gt =
-            static_cast<autonomy::transform::tf2::BufferCore&>(*tf_buffer)
-                .lookupTransform(global_frame_, robot_base_frame_, 0ULL);
+        const auto gt = tf_buffer->lookupTransform(
+            global_frame_, robot_base_frame_,
+            automsgs::msgs::builtin_interfaces::ZeroTime(), timeout);
         global_pose.mutable_header()->set_frame_id(global_frame_);
-        *global_pose.mutable_header()->mutable_stamp() = automsgs::msgs::builtin_interfaces::TimeNow();
-        global_pose.mutable_pose()->mutable_position()->set_x(gt.transform.translation.x);
-        global_pose.mutable_pose()->mutable_position()->set_y(gt.transform.translation.y);
-        global_pose.mutable_pose()->mutable_position()->set_z(gt.transform.translation.z);
-        global_pose.mutable_pose()->mutable_orientation()->set_x(gt.transform.rotation.x);
-        global_pose.mutable_pose()->mutable_orientation()->set_y(gt.transform.rotation.y);
-        global_pose.mutable_pose()->mutable_orientation()->set_z(gt.transform.rotation.z);
-        global_pose.mutable_pose()->mutable_orientation()->set_w(gt.transform.rotation.w);
+        *global_pose.mutable_header()->mutable_stamp() = gt.header().stamp();
+        global_pose.mutable_pose()->mutable_position()->set_x(
+            gt.transform().translation().x());
+        global_pose.mutable_pose()->mutable_position()->set_y(
+            gt.transform().translation().y());
+        global_pose.mutable_pose()->mutable_position()->set_z(
+            gt.transform().translation().z());
+        *global_pose.mutable_pose()->mutable_orientation() =
+            gt.transform().rotation();
         return true;
     } catch (const autonomy::transform::tf2::TransformException& ex) {
         AERROR << "getRobotPose: " << ex.what();

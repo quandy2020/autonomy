@@ -43,8 +43,8 @@ habitat:
     names: []                 # empty = all under root; non-empty = allowlist
     sync_hz: 30
     snap_navmesh: true
-  # MP3D origin (0,0) often yields a flat semantic field; autosim may auto-relocate.
-  spawn: [0.0, 0.0, 0.0]  # x, y, yaw — ensure_semantic_spawn may relocate
+  # (0,0) is unspecified: snap to navmesh and fill /scan from navmesh walls.
+  spawn: [0.5, 0.0, 0.0]  # x, y, yaw
   gpu: 0
 
   robot:
@@ -72,9 +72,8 @@ habitat:
       enabled: true
       channel: /tf
       static_channel: /tf_static
-      # Forced true in nav (drift-corrected map→odom so LaserScan matches GT map).
-      # Forced false in slam (localization owns map→odom).
-      publish_map_odom: false
+      # Forced by MODE: nav=true (drift-corrected), slam=false (localizer owns it).
+      publish_map_odom: true
     clock:
       enabled: true
       channel: /clock

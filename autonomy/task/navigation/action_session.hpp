@@ -195,7 +195,19 @@ template <typename ActionT, typename ClientT>
 void ActionSession<ActionT, ClientT>::Cancel(Client& /*client*/)
 {
     std::lock_guard<std::recursive_mutex> lock(session_mutex_);
-    if (is_busy() && cancellation_) cancellation_->RequestCancel();
+    if (is_busy() && cancellation_) {
+        // GoalReached can succeed the tree while FollowPath still holds a
+        // RUNNING session whose controller result is already queued.
+        try {
+            if (result_future_.valid() &&
+                result_future_.wait_for(std::chrono::milliseconds(0)) ==
+                    std::future_status::ready) {
+                cancellation_->OnTerminal(result_future_.get());
+            }
+        } catch (...) {
+        }
+        if (!cancellation_->Terminal()) cancellation_->RequestCancel();
+    }
     Reset();
 }
 

@@ -189,10 +189,13 @@ public:
             try {
                 if (result.valid() && result.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
                     OnTerminal(result.get());
+                // goals_canceling==0 is the normal ACK after FollowPath already
+                // succeeded (GoalReached halts the still-RUNNING node). That is
+                // not lost-motion; keep waiting for the matching result.
                 if (cancel.valid() && cancel.wait_for(std::chrono::seconds(0)) == std::future_status::ready &&
                     !cancel.get()) {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    if (!terminal_) failed_ = true;
+                    if (!terminal_ && !result_future_.valid()) failed_ = true;
                 }
             } catch (...) {
                 std::lock_guard<std::mutex> lock(mutex_);

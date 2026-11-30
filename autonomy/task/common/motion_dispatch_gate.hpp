@@ -351,6 +351,19 @@ public:
      * @param timeout Maximum duration; no task lifecycle or gate lock is retained.
      * @return False on fault or timeout. Cancel RPC acceptance alone is insufficient.
      */
+    /**
+     * @brief Locally settle leftover motion after the owner already succeeded.
+     * Used when GoalReached completes the tree while FollowPath is still
+     * RUNNING: cancel of the finished controller UUID returns nothing to stop.
+     */
+    void SettleCompletedMotion() {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        for (const auto& entry : state_->operations) {
+            if (entry.second->kind == Kind::kMotion) entry.second->done.store(true);
+        }
+        state_->fault.store(false);
+        state_->wake.notify_all();
+    }
     bool WaitForDrain(std::chrono::milliseconds timeout) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
         for (;;) {

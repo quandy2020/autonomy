@@ -1,7 +1,4 @@
 # MP3D scene available under AUTOSIM_SCENE_ROOT.
 # Override the dataset root with AUTOSIM_SCENE_ROOT when it lives elsewhere.
-# (0,0) in this house sits in a doorway/wall; lidar then publishes inf-only /scan
-# and Cartographer never leaves "Queue waiting for data: (0, /scan)".
 habitat:
   path: ${AUTOSIM_SCENE_ROOT:-/workspace/autonomy/src}/zsNo4HB9uLZ/zsNo4HB9uLZ.glb
-  spawn: [8.46, 3.15, 0.0]

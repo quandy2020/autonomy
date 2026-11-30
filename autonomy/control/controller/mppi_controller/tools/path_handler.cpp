@@ -224,16 +224,34 @@ std::pair<automsgs::msgs::nav_msgs::Path, PathIterator> PathHandler::getGlobalPl
   // Transforming it to the costmap frame in the same loop
   double accumulated = 0.0;
   auto global_plan_pose = closest_point;
+  std::string path_frame = global_plan_.header().frame_id();
+  if (path_frame.empty()) {
+    path_frame = costmap_->getGlobalFrameID();
+  }
   while (global_plan_pose != end) {
     // Transform from global plan frame to costmap frame
     automsgs::msgs::geometry_msgs::PoseStamped costmap_plan_pose;
     *global_plan_pose->mutable_header()->mutable_stamp() = global_pose.header().stamp();
-    global_plan_pose->mutable_header()->set_frame_id(global_plan_.header().frame_id());
-    transformPose(costmap_->getGlobalFrameID(), *global_plan_pose, costmap_plan_pose);
+    global_plan_pose->mutable_header()->set_frame_id(path_frame);
+    if (!transformPose(costmap_->getGlobalFrameID(), *global_plan_pose,
+                       costmap_plan_pose)) {
+      AWARN_EVERY(20) << "PathHandler: transform to costmap frame failed";
+      break;
+    }
 
     // Check if pose is inside the costmap
     if (!costmap_->getCostmap()->worldToMap(costmap_plan_pose.pose().position().x(), costmap_plan_pose.pose().position().y(), mx,
                                             my)) {
+      // Keep the closest pose even if the rolling window has not recentered
+      // yet (5 m local grid parked at the origin drops Habitat poses).
+      if (transformed_plan.poses().empty()) {
+        AWARN_EVERY(20) << "PathHandler: closest pose outside local costmap xy=("
+                        << costmap_plan_pose.pose().position().x() << ", "
+                        << costmap_plan_pose.pose().position().y()
+                        << ") origin=(" << costmap_->getCostmap()->getOriginX()
+                        << ", " << costmap_->getCostmap()->getOriginY() << ")";
+        *transformed_plan.mutable_poses()->Add() = costmap_plan_pose;
+      }
       return std::make_pair(transformed_plan, closest_point);
     }
 

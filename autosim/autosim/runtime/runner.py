@@ -297,9 +297,12 @@ class Runner:
         if isinstance(self.footprint, dict):
             self.footprint = dict(self.footprint)
         self.map_publish = bool(self.map_cfg.get("publish", True))
+        # slam: localization owns map→odom and OccupancyGrid ``/map`` — never
+        # publish either here or Autoviz Fixed Frame=map fights the localizer
+        # (initial pose / laser / robot TF split). Use Fixed Frame=odom until
+        # Atlas/Argus/Cartographer starts. nav: drift-corrected map→odom + GT /map.
         if self.mode == "slam":
             self.tf_cfg["publish_map_odom"] = False
-            # Never fight Atlas / Cartographer on OccupancyGrid ``/map``.
             self.map_grid_publish = False
         else:
             self.tf_cfg["publish_map_odom"] = True
@@ -334,7 +337,11 @@ class Runner:
             simulator if simulator is not None else create_backend(self.settings.data)
         )
         self.resolve_camera_rig()
-        self.simulator.reset(*self.robot.pose())
+        # Habitat open() already snapped/relocated. Resetting to YAML spawn
+        # (usually [0,0,0]) puts every MP3D scene back inside a wall/void and
+        # Cartographer waits forever on inf-only /scan.
+        if getattr(self.simulator, "session", None) is None:
+            self.simulator.reset(*self.robot.pose())
         snap = getattr(self.simulator, "snap_to_navmesh", None)
         if callable(snap):
             snap()
@@ -2000,7 +2007,8 @@ class Runner:
                 pose_variance=variance,
                 twist_variance=variance,
             )
-        message.pose.pose.pose.position.z = self.ground_height()
+        # Planar wheel odom lives on z=0; mesh/root_height is Habitat-only.
+        message.pose.pose.pose.position.z = 0.0
         self.bridge.publish("odom", message)
         self.publish_odom_path(ox, oy, oyaw, stamp)
 
@@ -2396,8 +2404,8 @@ class Runner:
         odom_frame = self.odom["frame"]
         odom_child = self.odom_child_frame()
         body_frame = self.body_frame()
-        # Must match /odom (wheel pose), not ground truth. The fixed URDF joint
-        # from base_footprint to base_link carries ground clearance.
+        # Must match /odom (wheel pose), not ground truth. Planar odom uses z=0;
+        # URDF base_footprint→base_link carries clearance (not ground_height).
         ox, oy, oyaw = self.robot.odometry_pose()
         publish_map_odom = bool(self.tf_cfg.get("publish_map_odom", True))
         # Drift-corrected map→odom so Autoviz LaserScan (GT rays) lands on GT map.
@@ -2410,7 +2418,7 @@ class Runner:
         dynamic = [
             Messages.encode_transform(
                 stamp, odom_frame, odom_child,
-                (ox, oy, self.ground_height()), oyaw
+                (ox, oy, 0.0), oyaw
             ),
         ]
         if publish_map_odom:

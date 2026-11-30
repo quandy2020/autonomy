@@ -100,7 +100,7 @@ habitat:
 | 字段 | 含义 |
 |------|------|
 | `robot.profile` | 档案名；填 URDF / USD / 轮距等 |
-| `robot.tf.publish_map_odom` | 可被 `mode` 覆盖 |
+| `robot.tf.publish_map_odom` | 由 `MODE` 强制：`nav`=`true`，`slam`=`false`（定位管 map→odom） |
 | `robot.truth.*` | 真值 Pose / 可选 Odometry |
 | `sensors.*.enabled` | 是否发布该传感器 |
 | `sensors.*.rate_hz` | 发布频率门控 |

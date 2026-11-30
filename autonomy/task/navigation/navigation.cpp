@@ -835,8 +835,20 @@ void NavigationTask::OnTreeTick()
     }
     if (terminal) {
         if (gate) gate->Revoke();
-        try { CancelRemoteNavigation(); }
-        catch (...) {
+        try {
+            if (runner()->state() == BtRunState::kSucceeded) {
+                // GoalReached wins NavigateOrArrive while FollowPath is still
+                // RUNNING. Cancel then races the already-succeeded controller
+                // UUID; that must not sticky-fault later /goal_pose submits.
+                if (gate && !gate->Drained() &&
+                    !gate->WaitForDrain(std::chrono::milliseconds(500))) {
+                    AWARN << "nav bt succeeded; settling leftover FollowPath drain";
+                    gate->SettleCompletedMotion();
+                }
+            } else {
+                CancelRemoteNavigation();
+            }
+        } catch (...) {
             motion_fault_.store(true);
             ready_wake_.notify_all();
             std::lock_guard<std::recursive_mutex> lock(mutex_);

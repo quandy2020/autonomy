@@ -523,8 +523,9 @@ void CancellationFailures() {
                        CancelReply::kInvalid, CancelReply::kPending}) {
         Fixture f; f.state->reply = reply; f.Begin(); Accept(Request(f.state));
         f.gate->Revoke();
-        if (reply == CancelReply::kPending) {
-            Require(!f.gate->HasFault() && !f.gate->Drained(), "missing ACK is pending initially");
+        if (reply == CancelReply::kPending || reply == CancelReply::kReject) {
+            Require(!f.gate->HasFault() && !f.gate->Drained(),
+                    "cancel NACK/missing ACK waits for the action result");
             Require(!f.gate->WaitForDrain(15ms), "missing ACK/terminal bounded by drain deadline");
         } else Require(f.gate->HasFault(), "cancel rejection/exception/invalid future is visible");
         Require(!f.session.Begin(f.client, {}, f.gate) && Sends(f.state) == 1,

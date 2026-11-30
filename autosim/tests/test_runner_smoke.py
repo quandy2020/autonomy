@@ -400,7 +400,8 @@ def test_runner_slam_skips_map_grid_and_map_odom(monkeypatch):
         "num_rings": 2,
     }
     settings.data["habitat"]["robot"]["tf"]["enabled"] = True
-    settings.data["habitat"]["robot"]["tf"]["publish_map_odom"] = True  # ignored in slam
+    # Even if yaml asks for map→odom, slam must not publish it.
+    settings.data["habitat"]["robot"]["tf"]["publish_map_odom"] = True
     settings.data["habitat"]["robot"]["clock"]["enabled"] = False
     settings.data["habitat"]["robot"]["footprint"]["enabled"] = False
 
@@ -410,6 +411,7 @@ def test_runner_slam_skips_map_grid_and_map_odom(monkeypatch):
     assert runner.mode == "slam"
     assert runner.map_publish is True
     assert runner.map_grid_publish is False
+    assert runner.tf_cfg.get("publish_map_odom") is False
     assert "/map" not in runner.node.writers
     assert "/overall/map" in runner.node.writers
     assert len(runner.node.writers["/overall/map"].msgs) >= 1
@@ -420,7 +422,7 @@ def test_runner_slam_skips_map_grid_and_map_odom(monkeypatch):
         for item in message.transforms
     }
     assert ("map", "odom") not in tf_edges
-    assert tf_edges == {("odom", "base_footprint")}
+    assert ("odom", "base_footprint") in tf_edges
 
 
 

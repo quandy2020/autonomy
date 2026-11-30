@@ -361,6 +361,7 @@ def _apply_mode_patch(data: Dict[str, Any], mode: str) -> None:
     if isinstance(robot, dict):
         tf = robot.get("tf")
         if isinstance(tf, dict):
+            # nav owns drift-corrected map→odom; slam leaves it to localization.
             tf["publish_map_odom"] = name == "nav"
 
 

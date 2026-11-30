@@ -91,16 +91,12 @@ def test_unknown_selector_is_actionable():
         compose_config(DEFAULT, sensors=["missing_sensor"])
 
 
-def test_compose_zsno_spawn_overrides_origin():
-    settings = compose_config(DEFAULT, scene="zsNo4HB9uLZ")
-    assert settings["habitat"]["spawn"] == [8.46, 3.15, 0.0]
-
-
 def test_compose_mode_slam_and_lidar3d():
     settings = compose_config(DEFAULT, mode="slam", sensors="lidar3d", scene="17DRP5sb8fy")
     habitat = settings["habitat"]
     assert habitat["mode"] == "slam"
     assert habitat["map"]["publish"] is False
+    assert habitat["robot"]["tf"]["publish_map_odom"] is False
     assert habitat["sensors"]["lidar_3d"]["enabled"] is True
     assert habitat["sensors"]["lidar_3d"]["frame"] == "laser_link"
     assert habitat["sensors"]["lidar_2d"]["enabled"] is False

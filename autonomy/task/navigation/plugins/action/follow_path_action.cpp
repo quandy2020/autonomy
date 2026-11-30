@@ -58,7 +58,7 @@ public:
         return {
             BT::InputPort<automsgs::msgs::nav_msgs::Path>("path"),
             BT::InputPort<std::string>("controller_id"),
-            BT::InputPort<int>("max_path_poses", 40,
+            BT::InputPort<int>("max_path_poses", 2048,
                                "Configured transport pose budget; necessary bends are never removed"),
             BT::InputPort<std::uint64_t>(
                 "path_revision", 0,
@@ -121,12 +121,15 @@ protected:
                                  {rotation.x(), rotation.y(), rotation.z(), rotation.w()}});
             }
             pending_reference_.emplace(path.header().frame_id(), controller_id, std::move(poses));
-            int max_path_poses = 40;
+            int max_path_poses = 2048;
             getInput("max_path_poses", max_path_poses);
             const auto& retained = pending_reference_->retained_indices();
             if (max_path_poses < 1 || retained.size() > static_cast<std::size_t>(max_path_poses))
-                throw std::invalid_argument("complete path exceeds configured transport pose budget; "
-                                            "necessary bends cannot be removed");
+                throw std::invalid_argument(
+                    "complete path exceeds configured transport pose budget (" +
+                    std::to_string(retained.size()) + " > " +
+                    std::to_string(max_path_poses) +
+                    "); necessary bends cannot be removed");
             // Only numerically redundant collinear poses are removed. Uniform
             // index sampling can shortcut a narrow doorway or obstacle detour.
             goal.mutable_path()->mutable_header()->CopyFrom(path.header());
@@ -136,6 +139,7 @@ protected:
         } catch (const std::exception& error) {
             pending_reference_.reset();
             SetErrorPorts(*this, 1, std::string("FollowPath: ") + error.what());
+            AWARN << "FollowPath: " << error.what();
             return false;
         }
         return true;

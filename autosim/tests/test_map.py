@@ -233,3 +233,44 @@ def test_clip_laser_ranges_blocks_through_wall_hits():
     )
     assert clipped[0] < 3.0
     assert clipped[0] >= 1.5
+
+
+def test_clip_laser_ranges_ignores_empty_warmup_stub():
+    builder = Map({"grid": {"resolution": 0.05, "z_min": 0.1, "z_max": 2.0}})
+    builder.cached_grid = (
+        np.full((1, 1), -1, dtype=np.int8),
+        0.05,
+        0.0,
+        0.0,
+        1,
+        1,
+    )
+    ranges = np.array([np.inf], dtype=np.float32)
+    clipped = builder.clip_laser_ranges(
+        ranges,
+        np.array([0.0]),
+        origin_x=0.0,
+        origin_y=0.0,
+        yaw=0.0,
+        range_max=30.0,
+    )
+    assert not np.isfinite(clipped[0])
+
+
+def test_occupancy_range_skips_footprint_cells():
+    grid = np.zeros((4, 80), dtype=np.int8)
+    grid[0, :2] = 100
+    grid[0, 40] = 100
+    distance = Map.occupancy_range(
+        origin_x=0.025,
+        origin_y=0.025,
+        yaw=0.0,
+        grid=grid,
+        resolution=0.05,
+        grid_origin_x=0.0,
+        grid_origin_y=0.0,
+        range_max=10.0,
+    )
+    assert distance is not None
+    assert distance >= 0.12
+    assert 1.8 <= distance <= 2.2
