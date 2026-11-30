@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Command-line interface for bag_convert."""
+"""Command-line interface for rosbag."""
 
 from __future__ import annotations
 
@@ -20,11 +20,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from autonomy.tools.bag_convert.bag_converter import BagConverter
-from autonomy.tools.bag_convert.bag_convert_config import BagConvertConfig
-from autonomy.tools.bag_convert.dependency_checker import DependencyChecker
-from autonomy.tools.bag_convert.preset_store import PresetStore
-from autonomy.tools.bag_convert.proto_registry import ProtoRegistry
+from autonomy.tools.rosbag.bag_converter import BagConverter
+from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
+from autonomy.tools.rosbag.dependency_checker import DependencyChecker
+from autonomy.tools.rosbag.preset_store import PresetStore
+from autonomy.tools.rosbag.proto_registry import ProtoRegistry
 
 
 class BagConvertCli:
@@ -39,10 +39,7 @@ class BagConvertCli:
         self._registry = ProtoRegistry(self._config)
         self._presets = PresetStore(self._config)
 
-    def run_main(self, argv: list[str] | None = None) -> int:
-        parser = argparse.ArgumentParser(
-            description="Convert ROS1 bag files to autolink .record format."
-        )
+    def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("bags", nargs="*", type=Path, help="Input ROS1 .bag file(s)")
         parser.add_argument(
             "-o",
@@ -118,9 +115,16 @@ class BagConvertCli:
             help="Chunk-body compression written into the record header "
             "(default: lz4). Use none to match older uncompressed files.",
         )
-        args = parser.parse_args(argv)
 
-        DependencyChecker(self._config).check_runtime_dependencies()
+    def run_main(self, argv: list[str] | None = None) -> int:
+        parser = argparse.ArgumentParser(
+            description="Convert ROS1 bag files to autolink .record format."
+        )
+        self.add_arguments(parser)
+        return self.run(parser.parse_args(argv))
+
+    def run(self, args: argparse.Namespace) -> int:
+        DependencyChecker(self._config).check_runtime_dependencies(convert=True)
         if args.list_types:
             for ros_type in self._registry.list_supported_ros_types():
                 print(ros_type)

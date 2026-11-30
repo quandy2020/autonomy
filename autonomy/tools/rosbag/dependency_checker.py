@@ -12,22 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Runtime dependency checks for bag_convert."""
+"""Runtime dependency checks for rosbag."""
 
 from __future__ import annotations
 
 import re
 
-from autonomy.tools.bag_convert.bag_convert_config import BagConvertConfig
+from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
 
 
 class DependencyChecker:
-    """Verify third-party packages required by bag_convert."""
+    """Verify third-party packages required by rosbag."""
 
     def __init__(self, config: BagConvertConfig | None = None) -> None:
         self._config = config or BagConvertConfig.create_default()
 
-    def check_runtime_dependencies(self) -> None:
+    def check_runtime_dependencies(self, *, convert: bool = True) -> None:
         requirements: dict[str, str] = {}
         if self._config.requirements_file.is_file():
             for line in self._config.requirements_file.read_text(encoding="utf-8").splitlines():
@@ -46,11 +46,13 @@ class DependencyChecker:
             return f"{key}{spec}" if spec else key
 
         missing: list[str] = []
-        for module, package in (
-            ("rosbags", "rosbags"),
+        packages = [
             ("grpc_tools", "grpcio-tools"),
             ("lz4.block", "lz4"),
-        ):
+        ]
+        if convert:
+            packages.insert(0, ("rosbags", "rosbags"))
+        for module, package in packages:
             try:
                 __import__(module)
             except ImportError:
@@ -83,6 +85,6 @@ class DependencyChecker:
         raise SystemExit(
             f"error: missing or incompatible Python packages: {' '.join(missing)}\n"
             f"Conda:  python -m pip install -r {req}\n"
-            f"        python -m autonomy.tools.bag_convert ...\n"
+            f"        python -m autonomy.tools.rosbag ...\n"
             f"Other:  python3 -m pip install --user -r {req}"
         )

@@ -16,7 +16,7 @@
 Backpack 示例：bag 转 record 再起 SLAM。
 
 ```bash
-python -m autonomy.tools.bag_convert \
+python -m autonomy.tools.rosbag \
   ~/Downloads/b2-2016-04-27-12-31-41.bag \
   -o ./data/records --backpack-2d
 

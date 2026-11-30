@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from typing import Dict, NamedTuple, Optional, Tuple
 
-from autonomy.tools.bag_convert.bag_convert_config import BagConvertConfig
+from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
 
 
 class ConvertPreset(NamedTuple):

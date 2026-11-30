@@ -20,10 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from autonomy.tools.bag_convert.bag_convert_config import BagConvertConfig
-from autonomy.tools.bag_convert.proto_registry import ProtoRegistry
-from autonomy.tools.bag_convert.record_writer import RecordWriter
-from autonomy.tools.bag_convert.ros_converter import RosConverter
+from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
+from autonomy.tools.rosbag.proto_registry import ProtoRegistry
+from autonomy.tools.rosbag.record_writer import RecordWriter
+from autonomy.tools.rosbag.ros_converter import RosConverter
 
 
 @dataclass(frozen=True)
@@ -96,7 +96,7 @@ class BagConverter:
         self._registry.setup_proto_import_path()
 
         from rosbags.rosbag1 import Reader
-        from rosbags.typesys import Stores, get_typestore
+        from rosbags.typesys import Stores, get_types_from_msg, get_typestore
 
         def normalize_topic(topic: str) -> str:
             topic = topic.strip()
@@ -142,12 +142,38 @@ class BagConverter:
                         base = start_ns if start_ns is not None else int(reader.start_time)
                         stop_ns = int(base + duration_sec * 1e9)
 
+                extra_types: Dict[str, object] = {}
+                for conn in connections:
+                    typename = conn.msgtype
+                    if typename in store.fielddefs:
+                        continue
+                    msgdef = getattr(conn.msgdef, "data", None) or getattr(
+                        conn, "msgdef", None
+                    )
+                    if not isinstance(msgdef, str) or not msgdef.strip():
+                        continue
+                    try:
+                        extra_types.update(get_types_from_msg(msgdef, typename))
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"warning: cannot register {typename}: {exc}")
+                if extra_types:
+                    store.register(extra_types)
+
                 for conn, timestamp, raw in reader.messages(
                     connections=connections,
                     start=start_ns,
                     stop=stop_ns,
                 ):
-                    ros_msg = store.deserialize_ros1(raw, conn.msgtype)
+                    try:
+                        ros_msg = store.deserialize_ros1(raw, conn.msgtype)
+                    except KeyError:
+                        if skip_unsupported:
+                            skipped[conn.msgtype] = skipped.get(conn.msgtype, 0) + 1
+                            continue
+                        raise RuntimeError(
+                            f"Unsupported message type {conn.msgtype} on {conn.topic}. "
+                            "Add the message to automsgs proto or use --skip-unsupported"
+                        ) from None
                     try:
                         proto_msg, type_name = self._ros.convert_ros_message(
                             conn.msgtype, ros_msg

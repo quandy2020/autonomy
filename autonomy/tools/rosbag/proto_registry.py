@@ -25,7 +25,7 @@ from typing import Dict, Type
 
 from google.protobuf.message import Message
 
-from autonomy.tools.bag_convert.bag_convert_config import BagConvertConfig
+from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
 
 
 class ProtoRegistry:
@@ -36,6 +36,7 @@ class ProtoRegistry:
         self._stamp_file = self._config.proto_gen_dir / ".proto_stamp"
         self._registry: Dict[str, Type[Message]] | None = None
         self._by_name: Dict[str, Type[Message]] | None = None
+        self._by_full: Dict[str, Type[Message]] | None = None
         self._automsgs_roots: tuple[Path, ...] = ()
         self._import_ready = False
 
@@ -56,6 +57,7 @@ class ProtoRegistry:
         if self._registry is None:
             by_ros: Dict[str, Type[Message]] = {}
             by_name: Dict[str, Type[Message]] = {}
+            by_full: Dict[str, Type[Message]] = {}
             for root in self._automsgs_roots:
                 msgs_root = root / "automsgs" / "msgs"
                 if not msgs_root.is_dir():
@@ -70,19 +72,30 @@ class ProtoRegistry:
                     for desc in module.DESCRIPTOR.message_types_by_name.values():
                         cls = getattr(module, desc.name)
                         by_name.setdefault(desc.name, cls)
+                        by_full.setdefault(desc.full_name, cls)
                         for ros_type in (
                             f"{pkg}/{desc.name}",
                             f"{pkg}/msg/{desc.name}",
                         ):
                             by_ros.setdefault(ros_type, cls)
-            self._registry, self._by_name = by_ros, by_name
+            tf_cls = by_ros.get("tf2_msgs/TFMessage") or by_name.get("TFMessage")
+            if tf_cls is not None:
+                for alias in ("tf/tfMessage", "tf/msg/tfMessage"):
+                    by_ros.setdefault(alias, tf_cls)
+            self._registry, self._by_name, self._by_full = by_ros, by_name, by_full
         return tuple(sorted(self._registry))
 
     def resolve_proto_class(self, ros_type: str) -> Type[Message]:
         self.list_supported_ros_types()
-        assert self._registry is not None and self._by_name is not None
+        assert (
+            self._registry is not None
+            and self._by_name is not None
+            and self._by_full is not None
+        )
         if ros_type in self._registry:
             return self._registry[ros_type]
+        if ros_type in self._by_full:
+            return self._by_full[ros_type]
         message_name = ros_type.rsplit("/", 1)[-1]
         if message_name in self._by_name:
             return self._by_name[message_name]

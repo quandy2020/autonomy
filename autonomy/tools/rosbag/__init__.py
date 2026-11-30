@@ -12,10 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Convert ROS1 .bag files to autolink .record for autolink recorder play."""
+"""ROS1 bag conversion and autolink record utilities."""
 
-from autonomy.tools.bag_convert.bag_converter import BagConverter
-from autonomy.tools.bag_convert.preset_store import PresetStore
+from autonomy.tools.rosbag.bag_converter import BagConverter
+from autonomy.tools.rosbag.preset_store import PresetStore
+from autonomy.tools.rosbag.record_reader import RecordReader
+from autonomy.tools.rosbag.record_writer import RecordWriter
 
 __all__ = [
     "BACKPACK_2D_TOPIC_REMAP",
@@ -23,6 +25,8 @@ __all__ = [
     "VBR_TOPICS",
     "BagConverter",
     "PresetStore",
+    "RecordReader",
+    "RecordWriter",
 ]
 
 _BACKPACK = PresetStore().load_preset("backpack_2d")

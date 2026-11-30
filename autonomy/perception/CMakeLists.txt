@@ -31,6 +31,7 @@ file(GLOB_RECURSE AUTONOMY_PERCEPTION_SRCS CONFIGURE_DEPENDS
 list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "main\\.cpp$")
 list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "_test\\.cpp$")
 list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/(engine|inference|models|tasks|behaviors)/")
+list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/rose2/")
 
 # Compiled once by autonomy_common in the common domain.
 list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/data/(map_reader|sensor_observation|observation_buffer)\\.cpp$")
@@ -128,3 +129,36 @@ install(PROGRAMS tools/depth_completion.py tools/person_reid.py
   DESTINATION share/${PROJECT_NAME}/perception/tools)
 install(FILES tools/demo_config.py tools/image_message.py
   DESTINATION share/${PROJECT_NAME}/perception/tools)
+
+# --- ROSE2 map-structure service (pure C++, automsgs, AutoLink) --------------
+autocmake_library(perception_rose2 SHARED NO_EXPORT
+  SOURCES rose2/map_structure.cpp
+  INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+  DEPENDENCIES autonomy_common)
+
+autocmake_binary(autonomy.perception_rose2 NO_EXPORT
+  SOURCES rose2/rose2_service.cpp
+  DEPENDENCIES perception_rose2 autolink automsgs glog::glog autonomy::cli11)
+
+autocmake_binary(perception_rose2_client NO_EXPORT
+  SOURCES rose2/rose2_client.cpp
+  DEPENDENCIES perception_rose2 autolink automsgs glog::glog autonomy::cli11)
+
+if(BUILD_TEST)
+  # Root CMake keeps BUILD_TESTING cached OFF even when BUILD_TEST=ON, and
+  # autocmake_test() keys off BUILD_TESTING. Enable it only around this target
+  # so unrelated perception suites stay opt-in.
+  set(_perception_saved_build_testing ${BUILD_TESTING})
+  set(BUILD_TESTING ON)
+  autocmake_test(autonomy.perception.rose2_test
+    SOURCES rose2/rose2_service_test.cpp
+    DEPENDENCIES perception_rose2 autolink automsgs)
+  set(BUILD_TESTING ${_perception_saved_build_testing})
+endif()
+
+install(FILES
+  rose2/maps/simona-house.pgm rose2/maps/simona-house.yaml
+  rose2/maps/movecare_map.pgm rose2/maps/movecare_map.yaml
+  DESTINATION share/${PROJECT_NAME}/perception/rose2/maps)
+install(FILES rose2/README.md
+  DESTINATION share/${PROJECT_NAME}/perception/rose2)

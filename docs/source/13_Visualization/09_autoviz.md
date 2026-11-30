@@ -19,13 +19,15 @@ colcon build --packages-select autoviz --cmake-args -DAUTOLINK_BUILD_PYTHON=ON
 source install/setup.bash && autoviz
 ```
 
-或在编 autonomy 时 `-DBUILD_AUTOVIZ=ON`。Linux 需 Qt6 开发包；macOS 见 `autoviz/deploy/macos/README.md`。
+或在编 autonomy 时 `-DBUILD_AUTOVIZ=ON`。Linux 需 Qt **6.4+** 开发包（含
+`WebSockets` 组件）；Qt 过旧时顶层构建会警告并跳过 `autoviz`，其余目标不受
+影响。macOS 见 `autoviz/deploy/macos/README.md`。
 
 ### 常见坑
 
 | 现象 | 说明 |
 |------|------|
-| 编不过 | Qt6/Ogre 依赖 |
+| 编不过 | Qt6/Ogre 依赖；Qt < 6.4 缺少 `QWebSocketHandshakeOptions`，顶层构建会自动跳过 `autoviz` |
 | 与 VisualizationServer 混淆 | Server 未实现 |
 
 ### 延伸阅读

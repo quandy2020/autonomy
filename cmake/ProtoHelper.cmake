@@ -94,7 +94,7 @@ macro(autonomy_add_proto)
   # ones. AutonomyOptions imports bridge / perception / prediction / control
   # even when those domains are OFF; a trimmed proto.so then misses
   # *_default_instance_ for leftover /usr/local binaries.
-  # Do not glob all of autonomy/: tools/bag_convert/.proto_gen copies
+  # Do not glob all of autonomy/: tools/rosbag/.proto_gen copies
   # automsgs and would duplicate descriptors with libautomsgs.
   set(_all "")
   foreach(_mod IN LISTS AUTONOMY_MODULES)

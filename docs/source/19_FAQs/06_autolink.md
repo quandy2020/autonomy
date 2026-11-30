@@ -38,4 +38,4 @@ export LD_PRELOAD=/usr/local/lib/libtcmalloc.so.4
 
 ### Q: record play 空？
 
-record 路径、channel 名与录制一致；bag_convert 见 [18 · §4](../18_Tools/04_bag_convert.md)。
+record 路径、channel 名与录制一致；rosbag 见 [18 · §4](../18_Tools/04_rosbag.md)。

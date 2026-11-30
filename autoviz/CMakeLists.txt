@@ -13,6 +13,28 @@ option(AUTOVIZ_BUILD_CORE_TESTS "Build the Autoviz core + headless UI test suite
 option(AUTOVIZ_BUILD_WIDGET_GALLERY
   "Build the Autoviz widget component gallery" OFF)
 
+# QWebSocketHandshakeOptions (autoviz/bridge/remote_bridge_client.cpp) first
+# appeared in Qt 6.4, so an older distro Qt cannot compile this visualizer.
+# Inside the autonomy super-build autoviz is an optional companion: skip it
+# with an actionable warning instead of failing the whole configure. A
+# standalone `cmake -B build` keeps the hard requirement below because there
+# the visualizer is what was explicitly requested.
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  find_package(Qt6 QUIET COMPONENTS Core)
+  if(NOT Qt6_FOUND)
+    message(WARNING
+      "autoviz: Qt6 not found. Skipping the autoviz companion; pass "
+      "-DBUILD_AUTOVIZ=OFF to hide this warning, or install Qt >= 6.4.")
+    return()
+  elseif(Qt6_VERSION VERSION_LESS 6.4)
+    message(WARNING
+      "autoviz: found Qt ${Qt6_VERSION}, but QWebSocketHandshakeOptions "
+      "requires Qt >= 6.4. Skipping the autoviz companion; pass "
+      "-DBUILD_AUTOVIZ=OFF to hide this warning, or install Qt >= 6.4.")
+    return()
+  endif()
+endif()
+
 find_package(autocmake CONFIG QUIET)
 if(NOT autocmake_FOUND)
   set(AUTOCMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../autocmake")

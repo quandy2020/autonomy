@@ -12,9 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""``python -m autonomy.tools.bag_convert`` entry point."""
+"""``python -m autonomy.tools.rosbag`` entry point."""
 
-from autonomy.tools.bag_convert.bag_convert_cli import BagConvertCli
+from autonomy.tools.rosbag.cli import run_main
 
 if __name__ == "__main__":
-    raise SystemExit(BagConvertCli().run_main())
+    raise SystemExit(run_main())

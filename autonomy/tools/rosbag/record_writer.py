@@ -57,6 +57,9 @@ class RecordWriter:
     """Write autolink record files consumable by autolink recorder play."""
 
     def __init__(self, compress: str = "lz4") -> None:
+        from autonomy.tools.rosbag.proto_registry import ProtoRegistry
+
+        ProtoRegistry().setup_proto_import_path()
         from autolink.proto import record_pb2
 
         self._record_proto = record_pb2
@@ -180,6 +183,9 @@ class RecordWriter:
 
     @staticmethod
     def encode_proto_desc(message: Message) -> bytes:
+        from autonomy.tools.rosbag.proto_registry import ProtoRegistry
+
+        ProtoRegistry().setup_proto_import_path()
         from autolink.proto import proto_desc_pb2 as proto_desc_proto
 
         def build(file_desc) -> proto_desc_proto.ProtoDesc:

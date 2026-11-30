@@ -93,8 +93,8 @@ ansible/*.retry
 dist/
 *.egg-info/
 
-# bag_convert runtime protobuf generation
-autonomy/tools/bag_convert/.proto_gen/
+# rosbag runtime protobuf generation
+autonomy/tools/rosbag/.proto_gen/
 
 # Repo-root runtime/data dumps only (not autonomy/**/data source trees)
 /data/

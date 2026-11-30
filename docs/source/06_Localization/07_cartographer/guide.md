@@ -35,7 +35,7 @@
 
 ```bash
 # 1) bag → record
-python -m autonomy.tools.bag_convert \
+python -m autonomy.tools.rosbag \
 ~/Downloads/b2-2016-04-27-12-31-41.bag \
 -o ./data/records --backpack-2d
 
@@ -179,6 +179,6 @@ cartographer_pbstream_to_map \
 | 中间件 | autolink + `commsgs` |
 | 配置 | 同 Lua 语义，目录见上 |
 | 启动 | `autolink launch` |
-| 数据 | `bag_convert` → `.record` |
+| 数据 | `rosbag` → `.record` |
 
 官方：[Cartographer 文档](https://google-cartographer.readthedocs.io/)。

@@ -21,7 +21,7 @@ from typing import Any, Tuple
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
-from autonomy.tools.bag_convert.proto_registry import ProtoRegistry
+from autonomy.tools.rosbag.proto_registry import ProtoRegistry
 
 _MISSING = object()
 _FIELD_ALIASES = {

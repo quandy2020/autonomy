@@ -9,7 +9,7 @@
 | 类别 | 位置 | 文档 |
 |------|------|------|
 | 仓库脚本 | `scripts/`、`tools/python/` | [03](03_dev_scripts.md) |
-| bag → record | `autonomy/autonomy/tools/bag_convert/` | [04](04_bag_convert.md) |
+| bag → record | `autonomy/autonomy/tools/rosbag/` | [04](04_rosbag.md) |
 | 数据集发布 | `autonomy/tools/datasets/` | [08](08_datasets.md) |
 | Autolink CLI | autolink 构建产物 | [06](06_autolink_tools.md) |
 | Docker 辅助 | `docker/run_autonomy.py` 等 | [07](07_docker_scripts.md) |
