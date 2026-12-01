@@ -116,6 +116,33 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
 <table>
   <tr>
     <td align="center" width="50%" valign="top">
+      <a href="https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click">
+        <img src="docs/assets/localization/cartographer-2026-11-27_12-28.png" alt="2D laser SLAM · Cartographer" width="100%"/>
+      </a>
+      <p>
+        <a href="https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click"><b>▶ 2D laser SLAM</b></a>
+        ·
+        <a href="autonomy/localization/docs/06_cartographer.md">Guide</a>
+      </p>
+      <sub>Cartographer · 2D lidar</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <a href="https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click">
+        <img src="docs/assets/navigation/nav-3.png" alt="SLAM &amp; Nav" width="100%"/>
+      </a>
+      <p>
+        <a href="https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click"><b>▶ SLAM &amp; Nav</b></a>
+        ·
+        <a href="docs/source/16_Navigator/04_navigate_to_pose.md">Guide</a>
+      </p>
+      <sub>Cartographer · plan · FollowPath</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="50%" valign="top">
       <a href="https://www.bilibili.com/video/BV1qzxX62Ef2/">
         <img src="docs/source/06_Localization/images/Atlas-SLAM-2azQ1b91cZZ.png" alt="Atlas-SLAM" width="100%"/>
       </a>
