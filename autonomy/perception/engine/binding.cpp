@@ -20,6 +20,7 @@ std::optional<ModelBinding> ResolveBinding(const proto::BaseOptions& options,
         for (const auto& model : options.models()) {
             if (model.id() != binding.id)
                 continue;
+            binding.model = &model;
             binding.path = model.path();
             binding.family = model.family();
             if (model.backend() != proto::BACKEND_UNSPECIFIED)

@@ -19,6 +19,7 @@
 #include <Eigen/Eigenvalues>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <unordered_map>
 #include <vector>
 
@@ -36,18 +37,21 @@ int ChildIndex(const Eigen::Vector3d& point, const Eigen::Vector3d& center) {
   return 4 * x + 2 * y + z;
 }
 
-VoxelKey KeyOf(const Eigen::Vector3d& point, double voxel_size) {
-  VoxelKey key;
-  const double coordinates[3] = {point.x(), point.y(), point.z()};
-  int* slots[3] = {&key.x, &key.y, &key.z};
+bool TryVoxelKey(const Eigen::Vector3d& point, double voxel_size,
+                 VoxelKey* key) {
+  if (!std::isfinite(voxel_size) || voxel_size <= 0.0) return false;
+  constexpr double kMinIndex = -0x1p63;
+  constexpr double kPastMaxIndex = 0x1p63;
+  std::array<std::int64_t, 3> indices;
   for (int axis = 0; axis < 3; ++axis) {
-    double loc = coordinates[axis] / voxel_size;
-    if (loc < 0.0) {
-      loc -= 1.0;
+    const double index = std::floor(point[axis] / voxel_size);
+    if (!std::isfinite(index) || index < kMinIndex || index >= kPastMaxIndex) {
+      return false;
     }
-    *slots[axis] = static_cast<int>(loc);
+    indices[axis] = static_cast<std::int64_t>(index);
   }
-  return key;
+  *key = VoxelKey(indices[0], indices[1], indices[2]);
+  return true;
 }
 
 struct Node {
@@ -219,10 +223,8 @@ VoxelPlaneMap::VoxelPlaneMap(VoxelPlaneMap&&) noexcept = default;
 VoxelPlaneMap& VoxelPlaneMap::operator=(VoxelPlaneMap&&) noexcept = default;
 
 void VoxelPlaneMap::Insert(const Eigen::Vector3d& point) {
-  if (impl_->config.voxel_size <= 0.0) {
-    return;
-  }
-  const VoxelKey key = KeyOf(point, impl_->config.voxel_size);
+  VoxelKey key;
+  if (!TryVoxelKey(point, impl_->config.voxel_size, &key)) return;
   std::unique_ptr<Node>& root = impl_->roots[key];
   if (!root) {
     root = std::make_unique<Node>();
@@ -242,11 +244,12 @@ void VoxelPlaneMap::Commit() {
 
 bool VoxelPlaneMap::Query(const Eigen::Vector3d& point, Eigen::Vector3d* center,
                           Eigen::Vector3d* normal) const {
+  VoxelKey key;
   if (center == nullptr || normal == nullptr ||
-      impl_->config.voxel_size <= 0.0) {
+      !TryVoxelKey(point, impl_->config.voxel_size, &key)) {
     return false;
   }
-  const auto found = impl_->roots.find(KeyOf(point, impl_->config.voxel_size));
+  const auto found = impl_->roots.find(key);
   if (found == impl_->roots.end()) {
     return false;
   }

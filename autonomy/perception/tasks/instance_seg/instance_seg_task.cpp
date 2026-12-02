@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 #include <opencv2/imgproc.hpp>
 
@@ -31,6 +32,51 @@ namespace autonomy {
 namespace perception {
 namespace base {
 namespace segment {
+namespace {
+
+cv::Mat InstanceMask(const cv::Mat& bank, const float* row, size_t row_index,
+                     int columns, cv::Size grid, const common::network::TransformMeta& meta,
+                     const cv::Rect& content, const cv::Rect& source_box) {
+    cv::Mat prediction;
+    if (columns > 6) {
+        const cv::Mat weights(1, columns - 6, CV_32FC1, const_cast<float*>(row + 6));
+        cv::gemm(weights, bank, 1, cv::noArray(), 0, prediction);
+        prediction = prediction.reshape(1, grid.height);
+        // Prototype masks are logits on the model grid. Crop to the predicted
+        // box before removing letterbox padding and restoring source pixels.
+        const double sx = grid.width / static_cast<double>(meta.input_width);
+        const double sy = grid.height / static_cast<double>(meta.input_height);
+        const auto bound = [](double v, int extent) {
+            return static_cast<int>(std::ceil(std::clamp(v, 0.0, static_cast<double>(extent))));
+        };
+        const int l = bound(row[0] * sx, grid.width);
+        const int t = bound(row[1] * sy, grid.height);
+        const int r = bound(row[2] * sx, grid.width);
+        const int b = bound(row[3] * sy, grid.height);
+        cv::Mat cropped = cv::Mat::zeros(grid, CV_32FC1);
+        if (r > l && b > t) {
+            const cv::Rect box(l, t, r - l, b - t);
+            prediction(box).copyTo(cropped(box));
+        }
+        prediction = std::move(cropped);
+    } else {
+        prediction = bank.row(static_cast<int>(row_index)).reshape(1, grid.height);
+    }
+
+    cv::Mat network_size;
+    cv::resize(prediction, network_size, {meta.input_width, meta.input_height}, 0, 0, cv::INTER_LINEAR);
+    cv::Mat restored;
+    cv::resize(network_size(content), restored, {meta.source_width, meta.source_height}, 0, 0, cv::INTER_LINEAR);
+    cv::Mat binary = cv::Mat::zeros(restored.size(), CV_8UC1);
+    if (!source_box.empty()) {
+        cv::Mat roi = binary(source_box);
+        cv::compare(restored(source_box), columns > 6 ? 0.0 : 0.5, roi,
+                    columns > 6 ? cv::CMP_GT : cv::CMP_GE);
+    }
+    return binary;
+}
+
+}  // namespace
 
 bool Decode(const common::network::Engine& engine,
             const proto::BaseOptions& options,
@@ -51,35 +97,39 @@ bool Decode(const common::network::Engine& engine,
     const auto name = OutputName(options, proto::TASK_SEGMENT, "output0");
     if (!ReadPrimaryOutput(result, infos, name, &data, &count, &shape, error))
         return false;
-    if (shape.size() != 3 || shape[0] != 1 || shape[2] != 6 ||
-        (!std::isfinite(result.meta.scale_gain) || result.meta.scale_gain <= 0.0)) {
-        SetTaskError(error, "YOLO26 requires output0 shaped [1,N,6].");
+    if (shape.size() != 3 || shape[0] != 1 || shape[1] <= 0 ||
+        shape[1] > std::numeric_limits<int>::max() || shape[2] < 6 ||
+        shape[2] > std::numeric_limits<int>::max() ||
+        !std::isfinite(result.meta.scale_gain) || result.meta.scale_gain <= 0.0) {
+        SetTaskError(error, "YOLO26 segment requires [1,N,6] or [1,N,6+mask_coefficients].");
         return false;
     }
-
+    const int columns = static_cast<int>(shape[2]);
+    const bool prototype = columns > 6;
     const auto* task = FindTask(options, proto::TASK_SEGMENT);
-    const bool publish_masks = task && !task->instance_masks_topic().empty();
-    const float* masks = nullptr;
-    size_t mask_count = 0;
-    const int height = result.meta.input_height;
-    const int width = result.meta.input_width;
-    if (publish_masks) {
+    const bool decode_masks = task && (!task->instance_masks_topic().empty() || !task->preview_topic().empty());
+    cv::Mat mask_bank;
+    cv::Size mask_grid;
+    cv::Rect content;
+    if (decode_masks) {
         const auto mask_name = task->mask_output_name().empty()
-            ? "masks" : task->mask_output_name();
-        const auto tensor = result.outputs.find(mask_name);
-        const auto metadata = std::find_if(infos.begin(), infos.end(),
-            [&](const auto& item) { return item.name == mask_name; });
+            ? (prototype ? "output1" : "masks") : task->mask_output_name();
+        const float* masks = nullptr;
+        size_t mask_count = 0;
         std::vector<int64_t> dims;
-        if (height <= 0 || width <= 0 ||
-            tensor == result.outputs.end() || metadata == infos.end() ||
-            !tensor->second.TryViewFloat32(&masks, &mask_count, error) ||
-            !masks ||
-            !common::network::ResolveShapeForElementCount(
-                *metadata, mask_count, &dims, error) ||
-            dims != std::vector<int64_t>{1, shape[1], height, width}) {
-            SetTaskError(error, "Segment requires masks [1,N,input_height,input_width].");
+        if (!ReadPrimaryOutput(result, infos, mask_name, &masks, &mask_count, &dims, error))
+            return false;
+        content = LetterboxContent(result.meta);
+        if (content.empty() || dims.size() != 4 || dims[0] != 1 ||
+            dims[1] != (prototype ? columns - 6 : shape[1]) ||
+            dims[2] <= 0 || dims[3] <= 0 || dims[2] > std::numeric_limits<int>::max() / dims[3] ||
+            (!prototype && (dims[2] != result.meta.input_height || dims[3] != result.meta.input_width))) {
+            SetTaskError(error, "Segment mask output must be [1,C,H,W] prototypes or [1,N,input_height,input_width].");
             return false;
         }
+        mask_grid = {static_cast<int>(dims[3]), static_cast<int>(dims[2])};
+        mask_bank = cv::Mat(static_cast<int>(dims[1]), mask_grid.area(), CV_32FC1,
+                            const_cast<float*>(masks));
     }
 
     outputs->instance_masks.Clear();
@@ -87,9 +137,9 @@ bool Decode(const common::network::Engine& engine,
     auto& detections = outputs->masks;
     detections.Clear();
     detections.mutable_header()->CopyFrom(rgb.header());
-    for (size_t i = 0; i < count; i += 6) {
+    for (size_t i = 0; i < count; i += columns) {
         const auto* row = data + i;
-        if (!std::all_of(row, row + 6, [](float value) { return std::isfinite(value); }) ||
+        if (!std::all_of(row, row + (decode_masks ? columns : 6), [](float value) { return std::isfinite(value); }) ||
             row[4] < options.confidence_threshold() || row[4] > 1 ||
             row[5] < 0 || static_cast<double>(row[5]) >= options.class_names_size() ||
             std::floor(row[5]) != row[5]) {
@@ -115,35 +165,17 @@ bool Decode(const common::network::Engine& engine,
         auto* hypothesis = detection->add_results()->mutable_hypothesis();
         hypothesis->set_class_id(options.class_names(static_cast<int>(row[5])));
         hypothesis->set_score(row[4]);
-        if (publish_masks) {
-            const size_t plane = static_cast<size_t>(height) * width;
-            const auto* values = masks + (i / 6) * plane;
+        if (decode_masks) {
+            const cv::Rect source_box(cv::Point(std::ceil(x1), std::ceil(y1)),
+                                      cv::Point(std::ceil(x2), std::ceil(y2)));
+            const auto mask = InstanceMask(mask_bank, row, i / columns, columns, mask_grid,
+                                           result.meta, content, source_box);
             auto* image = outputs->instance_masks.add_masks();
             image->set_width(rgb.width());
             image->set_height(rgb.height());
             image->set_step(rgb.width());
             image->set_encoding("mono8");
-            auto& bytes = *image->mutable_data();
-            bytes.resize(static_cast<size_t>(rgb.width()) * rgb.height(), 0);
-            for (uint32_t y = 0; y < rgb.height(); ++y) {
-                if (y < y1 || y >= y2)
-                    continue;
-                const auto sy = static_cast<int>(y * result.meta.scale_gain +
-                                                result.meta.padding_top);
-                if (sy < 0 || sy >= height)
-                    continue;
-                for (uint32_t x = 0; x < rgb.width(); ++x) {
-                    if (x < x1 || x >= x2)
-                        continue;
-                    const auto sx = static_cast<int>(x * result.meta.scale_gain +
-                                                    result.meta.padding_left);
-                    if (sx >= 0 && sx < width &&
-                        values[static_cast<size_t>(sy) * width + sx] >= 0.5F) {
-                        bytes[static_cast<size_t>(y) * rgb.width() + x] =
-                            static_cast<char>(255);
-                    }
-                }
-            }
+            image->set_data(reinterpret_cast<const char*>(mask.data), mask.total());
         }
         if (static_cast<uint32_t>(detections.detections_size()) >= options.max_detections())
             break;

@@ -35,6 +35,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace autonomy {
 namespace perception {
@@ -86,6 +88,7 @@ private:
     std::shared_ptr<autolink::Writer<Detection2DArray>> obb_writer_;
     std::shared_ptr<autolink::Writer<Detection2DArray>> tracks_writer_;
     std::shared_ptr<autolink::Writer<Image>> depth_writer_;
+    std::vector<std::pair<proto::TaskKind, std::shared_ptr<autolink::Writer<Image>>>> preview_writers_;
     FrameFunction frame_;
     DetectionPublisher publish_detections_;
     DetectionPublisher publish_masks_;

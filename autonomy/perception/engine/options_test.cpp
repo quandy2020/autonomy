@@ -118,5 +118,38 @@ TEST(BaseOptionsTest, AcceptsDepthOnlyNonAlignedInput) {
     EXPECT_TRUE(ValidateBaseOptions(options, &error)) << error;
 }
 
+TEST(BaseOptionsTest, AcceptsYoloDepthAndModelLocalLabels) {
+    auto options = ValidOptions();
+    options.set_backend(proto::BACKEND_ONNX);
+    options.clear_class_names();
+    auto* model = options.add_models();
+    model->set_id("detect");
+    model->set_path("models/yolo26n.onnx");
+    model->set_family(proto::MODEL_FAMILY_YOLO);
+    model->set_class_names_file("models/coco.txt");
+    options.mutable_tasks(0)->clear_model_path();
+    options.mutable_tasks(0)->set_model_id("detect");
+    auto* depth = AddTask(&options, proto::TASK_DEPTH, "models/yolo26n-depth.onnx",
+                          "/perception/depth");
+    depth->set_depth_backend(proto::DEPTH_BACKEND_YOLO26);
+    depth->set_output_name("output0");
+    depth->set_preview_topic("/perception/depth/preview");
+    std::string error;
+    EXPECT_TRUE(ValidateBaseOptions(options, &error)) << error;
+    model->clear_class_names_file();
+    EXPECT_FALSE(ValidateBaseOptions(options, &error));
+}
+
+TEST(BaseOptionsTest, RejectsPreviewTopicCollisionWithAnotherTask) {
+    auto options = ValidOptions();
+    auto* depth = AddTask(&options, proto::TASK_DEPTH, "models/yolo26n-depth.onnx",
+                          "/perception/depth");
+    depth->set_depth_backend(proto::DEPTH_BACKEND_YOLO26);
+    depth->set_preview_topic(options.tasks(0).topic());
+    std::string error;
+    EXPECT_FALSE(ValidateBaseOptions(options, &error));
+    EXPECT_NE(error.find("duplicate enabled output topic"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace autonomy::perception::base

@@ -1,0 +1,27 @@
+# SAM 2.1 Hiera-T image encoder plus one prompt group per request.
+service: "/perception/onnx/sam2/infer"
+stages {
+  id: "encoder"
+  family: MODEL_FAMILY_SAM2
+  model_path: "remaining/models/sam2.1-hiera-tiny/encoder.onnx"
+  backend: BACKEND_ONNX
+  inputs { key: "image" value: "image" }
+  outputs: "high_res_feats_0"
+  outputs: "high_res_feats_1"
+  outputs: "image_embed"
+}
+stages {
+  id: "decoder"
+  family: MODEL_FAMILY_SAM2
+  model_path: "remaining/models/sam2.1-hiera-tiny/decoder-batch1.onnx"
+  backend: BACKEND_ONNX
+  inputs { key: "high_res_feats_0" value: "encoder.high_res_feats_0" }
+  inputs { key: "high_res_feats_1" value: "encoder.high_res_feats_1" }
+  inputs { key: "image_embed" value: "encoder.image_embed" }
+  inputs { key: "point_coords" value: "point_coords" }
+  inputs { key: "point_labels" value: "point_labels" }
+  inputs { key: "mask_input" value: "mask_input" }
+  inputs { key: "has_mask_input" value: "has_mask_input" }
+  outputs: "masks"
+  outputs: "iou_predictions"
+}

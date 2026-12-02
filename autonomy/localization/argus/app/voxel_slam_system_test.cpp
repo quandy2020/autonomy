@@ -365,6 +365,14 @@ TEST(VoxelSlamSystem, InitializesAndProcessesSyntheticRoom) {
   ASSERT_EQ(observations.size(), 3u);
   EXPECT_EQ(observations.back(), std::make_pair(kThirdPending, 40.0f));
   EXPECT_DOUBLE_EQ(system.trajectory().back().t, kThirdPending);
+  EXPECT_TRUE(system.WriteTrajectory((directory / "trajectory.tum").string()));
+#if defined(__linux__)
+  if (std::filesystem::exists("/dev/full")) {
+    // A short trajectory fits in the stream buffer. The write failure may
+    // only surface when the output file is closed.
+    EXPECT_FALSE(system.WriteTrajectory("/dev/full"));
+  }
+#endif
   std::filesystem::remove_all(directory);
 }
 

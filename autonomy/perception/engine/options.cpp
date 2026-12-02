@@ -91,8 +91,10 @@ bool ValidTaskEntry(const proto::TaskOptions& task, std::string* error) {
         SetError(error, "num_keypoints must be positive when pose is enabled.");
         return false;
     }
-    if ((!task.output_name().empty() && task.kind() == proto::TASK_DEPTH) ||
-        (!task.mask_output_name().empty() && task.kind() != proto::TASK_SEGMENT)) {
+    if ((!task.output_name().empty() && task.kind() == proto::TASK_DEPTH &&
+         task.depth_backend() != proto::DEPTH_BACKEND_YOLO26) ||
+        (!task.mask_output_name().empty() && task.kind() != proto::TASK_SEGMENT) ||
+        (task.obb_angle_first() && task.kind() != proto::TASK_OBB)) {
         SetError(error, "output name override is unsupported for this task.");
         return false;
     }
@@ -109,9 +111,17 @@ bool ValidTaskEntry(const proto::TaskOptions& task, std::string* error) {
         SetError(error, "keypoints_topic must be a separate absolute pose topic.");
         return false;
     }
+    if (!task.preview_topic().empty() &&
+        (task.preview_topic().front() != '/' || task.preview_topic() == task.topic() ||
+         task.preview_topic() == task.keypoints_topic() ||
+         task.preview_topic() == task.instance_masks_topic())) {
+        SetError(error, "preview_topic must be a separate absolute topic.");
+        return false;
+    }
     if (task.kind() == proto::TASK_DEPTH &&
-        task.depth_backend() != proto::DEPTH_BACKEND_MOGE) {
-        SetError(error, "depth_backend must be DEPTH_BACKEND_MOGE.");
+        task.depth_backend() != proto::DEPTH_BACKEND_MOGE &&
+        task.depth_backend() != proto::DEPTH_BACKEND_YOLO26) {
+        SetError(error, "depth_backend must be DEPTH_BACKEND_MOGE or DEPTH_BACKEND_YOLO26.");
         return false;
     }
     return true;
@@ -183,6 +193,7 @@ bool ValidateBaseOptions(const proto::BaseOptions& options, std::string* error) 
     for (const auto& model : options.models()) {
         if (model.id().empty() || model.path().empty() ||
             !model_ids.insert(model.id()).second ||
+            (!model.class_names().empty() && !model.class_names_file().empty()) ||
             (model.backend() != proto::BACKEND_UNSPECIFIED &&
              BackendId(model.backend()).empty()) ||
             (model.input_width() == 0) != (model.input_height() == 0) ||
@@ -194,7 +205,7 @@ bool ValidateBaseOptions(const proto::BaseOptions& options, std::string* error) 
     }
     std::unordered_set<int> seen;
     bool any = false;
-    bool any_yolo = false;
+    std::unordered_set<std::string> output_topics;
     for (const auto& task : options.tasks()) {
         if (!seen.insert(static_cast<int>(task.kind())).second) {
             SetError(error, "duplicate tasks[].kind entries are not allowed.");
@@ -215,32 +226,43 @@ bool ValidateBaseOptions(const proto::BaseOptions& options, std::string* error) 
             return false;
         }
         if (task.enable()) {
+            for (const auto* topic : {&task.topic(), &task.preview_topic(),
+                                      &task.keypoints_topic(), &task.instance_masks_topic()}) {
+                if (!topic->empty() && !output_topics.insert(*topic).second) {
+                    SetError(error, "duplicate enabled output topic: " + *topic);
+                    return false;
+                }
+            }
             const auto family = binding->family;
             const bool compatible =
                 family == proto::MODEL_FAMILY_UNSPECIFIED ||
-                (family == proto::MODEL_FAMILY_YOLO && IsYoloTask(task.kind())) ||
+                (family == proto::MODEL_FAMILY_YOLO &&
+                 (IsYoloTask(task.kind()) || task.kind() == proto::TASK_SEMANTIC ||
+                  (task.kind() == proto::TASK_DEPTH &&
+                   task.depth_backend() == proto::DEPTH_BACKEND_YOLO26))) ||
                 (family == proto::MODEL_FAMILY_SEG_FORMER && task.kind() == proto::TASK_SEMANTIC) ||
-                (family == proto::MODEL_FAMILY_MOGE && task.kind() == proto::TASK_DEPTH);
+                (family == proto::MODEL_FAMILY_MOGE && task.kind() == proto::TASK_DEPTH &&
+                 task.depth_backend() == proto::DEPTH_BACKEND_MOGE);
             if (!compatible) {
                 SetError(error, "model family is incompatible with the RGB task.");
                 return false;
             }
             any = true;
-            if (IsYoloTask(task.kind())) {
-                any_yolo = true;
-                if (binding->width % 32 != 0 || binding->height % 32 != 0) {
-                    SetError(error, "input size must be divisible by 32.");
-                    return false;
-                }
+            if ((family == proto::MODEL_FAMILY_YOLO || IsYoloTask(task.kind())) &&
+                (binding->width % 32 != 0 || binding->height % 32 != 0)) {
+                SetError(error, "input size must be divisible by 32.");
+                return false;
+            }
+            if (IsYoloTask(task.kind()) && options.class_names().empty() &&
+                (!binding->model || (binding->model->class_names().empty() &&
+                                     binding->model->class_names_file().empty()))) {
+                SetError(error, "class_names must match the exported class index order.");
+                return false;
             }
         }
     }
     if (!any) {
         SetError(error, "at least one task must be enabled.");
-        return false;
-    }
-    if (any_yolo && options.class_names().empty()) {
-        SetError(error, "class_names must match the exported class index order.");
         return false;
     }
     return true;

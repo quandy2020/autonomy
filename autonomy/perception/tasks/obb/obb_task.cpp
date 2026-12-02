@@ -15,6 +15,7 @@
  */
 
 #include "autonomy/perception/engine/binding.hpp"
+#include "autonomy/perception/engine/options.hpp"
 #include "autonomy/perception/tasks/obb/obb_task.hpp"
 
 #include "autonomy/perception/tasks/task_base.hpp"
@@ -56,16 +57,21 @@ bool Decode(const common::network::Engine& engine,
         SetTaskError(error, "OBB requires output0 [1,N,7].");
         return false;
     }
+    const auto* task = FindTask(options, proto::TASK_OBB);
+    const bool angle_first = task && task->obb_angle_first();
     auto& detections = outputs->obb;
     detections.Clear();
     detections.mutable_header()->CopyFrom(rgb.header());
     for (size_t i = 0; i < count; i += 7) {
         const auto* row = data + i;
+        const float confidence = row[angle_first ? 5 : 4];
+        const float class_index = row[angle_first ? 6 : 5];
+        const float angle = row[angle_first ? 4 : 6];
         if (!std::all_of(row, row + 7, [](float value) { return std::isfinite(value); }) ||
             row[2] <= 0 || row[3] <= 0 ||
-            row[5] < options.confidence_threshold() || row[5] > 1 ||
-            row[6] < 0 || static_cast<double>(row[6]) >= options.class_names_size() ||
-            std::floor(row[6]) != row[6]) {
+            confidence < options.confidence_threshold() || confidence > 1 ||
+            class_index < 0 || static_cast<double>(class_index) >= options.class_names_size() ||
+            std::floor(class_index) != class_index) {
             continue;
         }
         const double x = (row[0] - result.meta.padding_left) / scale;
@@ -77,12 +83,12 @@ bool Decode(const common::network::Engine& engine,
         auto* box = detection->mutable_bbox();
         box->mutable_center()->mutable_position()->set_x(x);
         box->mutable_center()->mutable_position()->set_y(y);
-        box->mutable_center()->set_theta(row[4]);
+        box->mutable_center()->set_theta(angle);
         box->set_size_x(row[2] / scale);
         box->set_size_y(row[3] / scale);
         auto* hypothesis = detection->add_results()->mutable_hypothesis();
-        hypothesis->set_class_id(options.class_names(static_cast<int>(row[6])));
-        hypothesis->set_score(row[5]);
+        hypothesis->set_class_id(options.class_names(static_cast<int>(class_index)));
+        hypothesis->set_score(confidence);
         if (static_cast<uint32_t>(detections.detections_size()) >= options.max_detections())
             break;
     }

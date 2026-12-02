@@ -94,6 +94,15 @@ bool AddLoopEdges(const PgoEdges& batch, const std::vector<int>& session_ids,
 
 }  // namespace
 
+void SyncKeyframePosesFromScans(const std::vector<ScanPosePtr>& scans,
+                               const std::vector<Keyframe*>& keyframes) {
+  for (Keyframe* keyframe : keyframes) {
+    if (keyframe == nullptr || keyframe->id < 0) continue;
+    const auto id = static_cast<std::size_t>(keyframe->id);
+    if (id < scans.size() && scans[id]) keyframe->x0 = scans[id]->x;
+  }
+}
+
 bool OptimizeIsam2(std::vector<std::vector<ScanPosePtr>*>* multimap_scans,
                    std::vector<std::vector<Keyframe*>*>* multimap_keyframes,
                    const PgoEdges& lp_edges, const PgoEdges& gba_edges1,
@@ -184,7 +193,8 @@ bool OptimizeIsam2(std::vector<std::vector<ScanPosePtr>*>* multimap_scans,
   }
 
   backend::GtsamOptimizer optimizer;
-  const backend::OptimizationResult result = optimizer.Solve(problem);
+  const backend::OptimizationResult result =
+      optimizer.Solve(problem, /*retry_indeterminate_with_qr=*/inject_gba);
   if (!result.ok) {
     const char* gtsam_available = "no";
 #if defined(ARGUS_HAS_GTSAM) && ARGUS_HAS_GTSAM
@@ -219,14 +229,7 @@ bool OptimizeIsam2(std::vector<std::vector<ScanPosePtr>*>* multimap_scans,
     if (keyframes == nullptr) {
       continue;
     }
-    for (Keyframe* keyframe : *keyframes) {
-      if (keyframe == nullptr || keyframe->id < 0 ||
-          keyframe->id >= static_cast<int>(scans->size()) ||
-          !(*scans)[static_cast<size_t>(keyframe->id)]) {
-        continue;
-      }
-      keyframe->x0 = (*scans)[static_cast<size_t>(keyframe->id)]->x;
-    }
+    SyncKeyframePosesFromScans(*scans, *keyframes);
   }
 
   LOG(INFO) << "OptimizeIsam2 sessions=" << session_ids.size()

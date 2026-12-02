@@ -44,6 +44,11 @@ class GtsamOptimizer : public Optimizer {
    *         unavailable or the graph is too small.
    */
   OptimizationResult Solve(const OptimizationProblem& problem) override;
+
+  // Finalization can retry the same measurements with QR if the normal
+  // equations are numerically indeterminate. Online callers keep one solve.
+  OptimizationResult Solve(const OptimizationProblem& problem,
+                           bool retry_indeterminate_with_qr);
 };
 
 namespace pose_graph_detail {

@@ -13,7 +13,10 @@ bool RunImageInference(
     const common::network::Engine& engine, const proto::BaseOptions& options,
     const automsgs::msgs::sensor_msgs::Image& rgb,
     common::network::ResizePolicy resize, common::network::RunResult* result,
-    std::string* error);
+    std::string* error,
+    common::network::NormalizePolicy normalize = common::network::NormalizePolicy::kZeroOne);
+
+cv::Rect LetterboxContent(const common::network::TransformMeta& meta);
 
 bool ReadPrimaryOutput(
     const common::network::RunResult& result,

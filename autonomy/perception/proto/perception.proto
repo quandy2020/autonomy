@@ -53,6 +53,8 @@ enum DepthBackend {
   // MoGe-2 ONNX/TRT: image [1,3,H,W] RGB [0,1] →
   // points / normal / mask / metric_scale. Depth is recovered in C++.
   DEPTH_BACKEND_MOGE = 1;
+  // YOLO26-depth exports a single positive float32 depth map in metres.
+  DEPTH_BACKEND_YOLO26 = 2;
 }
 
 // One YOLO26 / MoGe head: enable + engine path + publish topic (+ extras).
@@ -74,6 +76,10 @@ message ModelOptions {
   uint32 input_width = 4;
   uint32 input_height = 5;
   ModelFamily family = 6;
+  // Overrides BaseOptions.class_names for a model with its own class set.
+  repeated string class_names = 7;
+  // Alternative to inline names: one non-empty label per line, index order.
+  string class_names_file = 8;
 }
 
 message TaskOptions {
@@ -98,6 +104,10 @@ message TaskOptions {
   // Tensor names in the bound model. Empty uses the adapter defaults.
   string output_name = 14;
   string mask_output_name = 15;
+  // Optional annotated BGR Image, for example for an Autoviz Image panel.
+  string preview_topic = 16;
+  // Only for older OBB exports arranged as xywh, angle, confidence, class.
+  bool obb_angle_first = 17;
 }
 
 // YOLO26 is the shared visual backbone. Detect / segment / classify / pose /
@@ -108,6 +118,8 @@ message TaskOptions {
 //   detect/segment/pose/obb/track → vision_msgs.Detection2DArray
 //   classify                      → vision_msgs.Classification
 //   depth                         → sensor_msgs.Image (32FC1 metres)
+//   semantic                      → sensor_msgs.Image (mono8 class IDs)
+//   optional task previews        → sensor_msgs.Image (bgr8)
 // Segment and pose optionally publish separate mask and keypoint frames.
 message BaseOptions {
   string extends = 11;

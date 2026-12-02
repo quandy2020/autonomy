@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <cstdint>
 #include <utility>
 
@@ -111,6 +112,76 @@ std::uint64_t VoxelKey(const Eigen::Vector3d& point, float leaf) {
 
 }  // namespace
 
+// A full map subsumes every earlier snapshot, so replace pending work
+// rather than queueing an unbounded number of copies if transport is slow.
+class ArgusNode::MapPublisher {
+public:
+    MapPublisher(std::shared_ptr<autolink::Writer<CloudMsg>> writer,
+                 std::string frame_id)
+        : writer_(std::move(writer)), frame_id_(std::move(frame_id)),
+          worker_([this] { Run(); }) {}
+
+    ~MapPublisher() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stopping_ = true;
+        }
+        cv_.notify_one();
+        worker_.join();
+        AINFO << "Argus map publisher summary sent=" << sent_
+              << " replaced=" << replaced_ << " failed=" << failed_;
+    }
+
+    void Offer(argus::sensor::PointCloudXYZI cloud, double time_sec) {
+        std::optional<Snapshot> next(Snapshot{std::move(cloud), time_sec});
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (pending_) ++replaced_;
+            next.swap(pending_);
+        }
+        cv_.notify_one();
+    }
+
+private:
+    struct Snapshot {
+        argus::sensor::PointCloudXYZI cloud;
+        double time_sec;
+    };
+
+    void Run() {
+        for (;;) {
+            std::optional<Snapshot> current;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                cv_.wait(lock, [this] { return stopping_ || pending_.has_value(); });
+                if (!pending_) return;
+                current.swap(pending_);
+            }
+            try {
+                CloudMsg message;
+                argus::sensor::ToProto(current->cloud, &message,
+                                      current->time_sec, frame_id_);
+                if (writer_->Write(message)) ++sent_;
+                else ++failed_;
+            } catch (const std::exception& e) {
+                ++failed_;
+                AERROR << "Argus map publication failed: " << e.what();
+            }
+        }
+    }
+
+    std::shared_ptr<autolink::Writer<CloudMsg>> writer_;
+    const std::string frame_id_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::optional<Snapshot> pending_;
+    bool stopping_ = false;
+    std::uint64_t sent_ = 0;
+    std::uint64_t replaced_ = 0;
+    std::uint64_t failed_ = 0;
+    std::thread worker_;
+};
+
 ArgusNode::ArgusNode(Options options) : options_(std::move(options)) {}
 
 ArgusNode::~ArgusNode() { Shutdown(); }
@@ -169,9 +240,13 @@ bool ArgusNode::Start() {
         stop_scan_worker_ = false;
     }
     try {
+        if (map_writer_) {
+            map_publisher_ = std::make_unique<MapPublisher>(map_writer_, options_.map_frame);
+        }
         ready_scan_worker_ = std::thread([this] { DrainOnImuReady(); });
     } catch (const std::exception& error) {
-        AERROR << "ArgusNode: could not start scan worker: " << error.what();
+        AERROR << "ArgusNode: could not start worker: " << error.what();
+        map_publisher_.reset();
         node_.reset();
         adapter_.reset();
         system_.reset();
@@ -208,6 +283,7 @@ bool ArgusNode::Start() {
         cloud_reader,
         [self](const std::shared_ptr<CloudMsg>& msg) { self->OnCloud(msg); });
 
+    shutdown_succeeded_ = true;
     running_ = true;
     AINFO << "ArgusNode started (voxel_slam) config=" << options_.config_path
           << " imu=" << options_.imu_topic
@@ -215,7 +291,7 @@ bool ArgusNode::Start() {
     return true;
 }
 
-void ArgusNode::Shutdown() {
+bool ArgusNode::Shutdown() {
     std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
     running_ = false;
     {
@@ -226,11 +302,13 @@ void ArgusNode::Shutdown() {
     scan_wakeup_.notify_one();
     if (ready_scan_worker_.joinable()) ready_scan_worker_.join();
     std::shared_ptr<autolink::Node> stopped_node;
+    std::unique_ptr<MapPublisher> stopped_map;
     {
         std::scoped_lock state_lock(mutex_, imu_mutex_);
         if (system_ != nullptr) {
             std::string error;
             const bool finalized = system_->Stop(&error);
+            shutdown_succeeded_ = finalized;
             if (!finalized) {
                 AERROR << "Argus finalization failed: " << error
                        << "; final trajectory was not written";
@@ -250,15 +328,16 @@ void ArgusNode::Shutdown() {
                                             clouds_received_ : 0.0)
                   << " cloud_ms_maximum="
                   << 1000.0 * maximum_cloud_processing_seconds_;
-            if (finalized && tracking_ready && !system_->trajectory().empty() &&
-                !slam_config_.trajectory_path.empty() &&
-                !system_->WriteTrajectory(slam_config_.trajectory_path)) {
-                AERROR << "Argus failed to write trajectory: "
-                       << slam_config_.trajectory_path;
-            }
-            if (!tracking_ready) {
-                AERROR << "Argus tracking is not ready at shutdown; "
-                          "final trajectory was not written";
+            if (finalized && !slam_config_.trajectory_path.empty()) {
+                if (!tracking_ready) {
+                    shutdown_succeeded_ = false;
+                    AERROR << "Argus tracking is not ready at shutdown; "
+                              "final trajectory was not written";
+                } else if (!system_->WriteTrajectory(slam_config_.trajectory_path)) {
+                    shutdown_succeeded_ = false;
+                    AERROR << "Argus failed to write trajectory: "
+                           << slam_config_.trajectory_path;
+                }
             }
         }
         adapter_.reset();
@@ -268,11 +347,14 @@ void ArgusNode::Shutdown() {
         map_writer_.reset();
         registered_writer_.reset();
         tf_writer_.reset();
+        stopped_map = std::move(map_publisher_);
         stopped_node = std::move(node_);
     }
     // Reader shutdown removes scheduler routines. A callback waiting to check
     // running_ must be able to acquire its lock and return during removal.
+    stopped_map.reset();
     stopped_node.reset();
+    return shutdown_succeeded_;
 }
 
 void ArgusNode::OnImu(const std::shared_ptr<ImuMsg>& msg) {
@@ -408,7 +490,7 @@ void ArgusNode::PublishOutputs() {
         }
         trajectory_writer_->Write(trajectory_);
     }
-    if (map_writer_ &&
+    if (map_publisher_ &&
         (last_map_pub_sec_ < 0.0 ||
          time_sec - last_map_pub_sec_ >= options_.map_period_sec) &&
         !world_voxels_.empty()) {
@@ -417,9 +499,7 @@ void ArgusNode::PublishOutputs() {
         for (const auto& voxel : world_voxels_) {
             map.push_back(voxel.second);
         }
-        CloudMsg map_msg;
-        argus::sensor::ToProto(map, &map_msg, time_sec, options_.map_frame);
-        map_writer_->Write(map_msg);
+        map_publisher_->Offer(std::move(map), time_sec);
         last_map_pub_sec_ = time_sec;
     }
     PublishTf(time_sec, odometry);

@@ -1,0 +1,130 @@
+# Launch with dag/onnx_camera.dag, using the model asset root as the working directory.
+engine {
+  backend: BACKEND_ONNX
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.25
+  nms_iou_threshold: 0.7
+  max_detections: 100
+  camera_frame: "camera_color_optical_frame"
+
+  models {
+    id: "detect"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n.onnx"
+    input_width: 640
+    input_height: 640
+    class_names_file: "labels/yolo26n.txt"
+  }
+
+  models {
+    id: "segment"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-seg.onnx"
+    input_width: 640
+    input_height: 640
+    class_names_file: "labels/yolo26n.txt"
+  }
+
+  models {
+    id: "pose"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-pose.onnx"
+    input_width: 640
+    input_height: 640
+    class_names_file: "labels/yolo26n-pose.txt"
+  }
+
+  models {
+    id: "classify"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-cls.onnx"
+    input_width: 224
+    input_height: 224
+    class_names_file: "labels/yolo26n-cls.txt"
+  }
+
+  models {
+    id: "obb"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-obb.onnx"
+    input_width: 1024
+    input_height: 1024
+    class_names_file: "labels/yolo26n-obb.txt"
+  }
+
+  models {
+    id: "cityscapes"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-sem.onnx"
+    input_width: 1024
+    input_height: 1024
+  }
+
+  models {
+    id: "depth"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n-depth.onnx"
+    input_width: 768
+    input_height: 768
+  }
+
+  tasks {
+    kind: TASK_DETECT
+    enable: true
+    model_id: "detect"
+    topic: "/perception/onnx/detect"
+    preview_topic: "/perception/onnx/detect/preview"
+  }
+  tasks {
+    kind: TASK_SEGMENT
+    enable: true
+    model_id: "segment"
+    topic: "/perception/onnx/instance"
+    preview_topic: "/perception/onnx/instance/preview"
+  }
+  tasks {
+    kind: TASK_POSE
+    enable: true
+    model_id: "pose"
+    topic: "/perception/onnx/pose"
+    preview_topic: "/perception/onnx/pose/preview"
+    num_keypoints: 17
+  }
+  tasks {
+    kind: TASK_CLASSIFY
+    enable: true
+    model_id: "classify"
+    topic: "/perception/onnx/classify"
+    preview_topic: "/perception/onnx/classify/preview"
+  }
+  tasks {
+    kind: TASK_OBB
+    enable: true
+    model_id: "obb"
+    topic: "/perception/onnx/obb"
+    preview_topic: "/perception/onnx/obb/preview"
+  }
+  tasks {
+    kind: TASK_TRACK
+    enable: true
+    model_id: "detect"
+    topic: "/perception/onnx/track"
+    preview_topic: "/perception/onnx/track/preview"
+  }
+  tasks {
+    kind: TASK_SEMANTIC
+    enable: true
+    model_id: "cityscapes"
+    topic: "/perception/onnx/semantic"
+    preview_topic: "/perception/onnx/semantic/preview"
+  }
+  tasks {
+    kind: TASK_DEPTH
+    enable: true
+    model_id: "depth"
+    topic: "/perception/onnx/depth"
+    preview_topic: "/perception/onnx/depth/preview"
+    depth_backend: DEPTH_BACKEND_YOLO26
+  }
+}

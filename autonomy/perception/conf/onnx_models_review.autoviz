@@ -1,0 +1,51 @@
+ImagePanels:
+  - ObjectName: ImageDock_01
+    Title: "MoGe-2 metric depth (replay)"
+    ImageChannel: /perception/onnx/review/moge
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_02
+    Title: "SAM 2.1 prompted mask (replay)"
+    ImageChannel: /perception/onnx/review/sam2
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_03
+    Title: "DeFM patch-token magnitude (replay)"
+    ImageChannel: /perception/onnx/review/defm
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_04
+    Title: "FlashOcc M1 semantic BEV (replay)"
+    ImageChannel: /perception/onnx/review/flashocc
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_05
+    Title: "Boxer projected 3D box (replay)"
+    ImageChannel: /perception/onnx/review/boxer
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_06
+    Title: "RRCE room contours (replay)"
+    ImageChannel: /perception/onnx/review/rrce
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+Displays: []
+Window:
+  Width: 1900
+  Height: 1250
+  HideLeftDock: true
+  HideRightDock: true
+  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJ0eXBlIjoic3BsaXQiLCJvcmllbnRhdGlvbiI6InZlcnRpY2FsIiwic2l6ZXMiOls1MDAsNTAwXSwiY2hpbGRyZW4iOlt7InR5cGUiOiJzcGxpdCIsIm9yaWVudGF0aW9uIjoiaG9yaXpvbnRhbCIsInNpemVzIjpbNTAwLDUwMCw1MDBdLCJjaGlsZHJlbiI6W3sidHlwZSI6ImxlYWYiLCJuYW1lIjoiSW1hZ2VEb2NrXzAxIn0seyJ0eXBlIjoibGVhZiIsIm5hbWUiOiJJbWFnZURvY2tfMDIifSx7InR5cGUiOiJsZWFmIiwibmFtZSI6IkltYWdlRG9ja18wMyJ9XX0seyJ0eXBlIjoic3BsaXQiLCJvcmllbnRhdGlvbiI6Imhvcml6b250YWwiLCJzaXplcyI6WzUwMCw1MDAsNTAwXSwiY2hpbGRyZW4iOlt7InR5cGUiOiJsZWFmIiwibmFtZSI6IkltYWdlRG9ja18wNCJ9LHsidHlwZSI6ImxlYWYiLCJuYW1lIjoiSW1hZ2VEb2NrXzA1In0seyJ0eXBlIjoibGVhZiIsIm5hbWUiOiJJbWFnZURvY2tfMDYifV19XX19
+  VisiblePanels:
+    - ImageDock_01
+    - ImageDock_02
+    - ImageDock_03
+    - ImageDock_04
+    - ImageDock_05
+    - ImageDock_06

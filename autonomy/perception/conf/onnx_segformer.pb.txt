@@ -1,0 +1,26 @@
+# Independent semantic head; shares the same camera input.
+engine {
+  backend: BACKEND_ONNX
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.25
+  nms_iou_threshold: 0.7
+  max_detections: 100
+  camera_frame: "camera_color_optical_frame"
+
+  models {
+    id: "segformer"
+    family: MODEL_FAMILY_SEG_FORMER
+    path: "models/segformer-b0-ade20k.onnx"
+    input_width: 512
+    input_height: 512
+  }
+
+  tasks {
+    kind: TASK_SEMANTIC
+    enable: true
+    model_id: "segformer"
+    topic: "/perception/onnx/segformer"
+    preview_topic: "/perception/onnx/segformer/preview"
+  }
+}

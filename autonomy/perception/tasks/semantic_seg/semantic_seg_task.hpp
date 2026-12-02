@@ -21,6 +21,7 @@
 #include "autonomy/perception/proto/perception.pb.h"
 
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
+#include <opencv2/core.hpp>
 
 #include <string>
 
@@ -34,6 +35,10 @@ class Engine;
 namespace perception {
 namespace base {
 namespace semantic {
+
+// Bilinearly restore CHW scores to the source geometry and select the first
+// maximum class (same tie rule as taking argmax after a dense resize).
+cv::Mat ResizeStretchLogits(const float* logits, int classes, cv::Size grid, cv::Size source);
 
 /** @brief Decode semantic logits in NCHW format to mono8 class labels. */
 bool Decode(const common::network::Engine& engine,

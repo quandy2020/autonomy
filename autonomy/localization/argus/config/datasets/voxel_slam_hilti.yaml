@@ -20,7 +20,7 @@ voxel:
   win_size: 10
   thread_num: 4
   degrade_bound: 50
-  down_size: 0.5
+  down_size: 0.25
   voxel_size: 1.0
   # Set false only when input clouds lack per-point relative timestamps.
   points_have_timestamps: true
@@ -43,7 +43,8 @@ voxel:
   gba_merge_size: 5
   gba_voxel_size: 1.0
   gba_minimum_eigenvalue: 0.01
-  gba_maximum_iteration_count: 1
+  # Three rebuilds of the voxel hierarchy at finalization.
+  gba_maximum_iteration_count: 3
   save_path: ""
   bagname: "session0"
   previous_map: ""

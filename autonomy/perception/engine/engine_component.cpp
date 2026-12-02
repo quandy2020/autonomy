@@ -25,6 +25,7 @@
 #include "autonomy/perception/proto/perception_options.pb.h"
 #include "autonomy/perception/engine/options.hpp"
 #include "autonomy/perception/engine/task_pipeline.hpp"
+#include "autonomy/perception/engine/task_preview.hpp"
 
 #include <string>
 #include <utility>
@@ -94,6 +95,17 @@ bool Component::Init() {
         AERROR << error;
         Clear();
         return false;
+    }
+
+    for (const auto& task : options_.tasks()) {
+        if (!task.enable() || task.preview_topic().empty()) continue;
+        auto writer = node_->CreateWriter<Image>(task.preview_topic());
+        if (!writer) {
+            AERROR << "Base failed to create preview writer: " << task.preview_topic();
+            Clear();
+            return false;
+        }
+        preview_writers_.emplace_back(task.kind(), std::move(writer));
     }
 
     if (TaskEnabled(options_, proto::TASK_SEMANTIC)) {
@@ -293,10 +305,18 @@ bool Component::Proc(const std::shared_ptr<Image>& rgb) {
         AERROR << "Base failed to publish tracks.";
         return false;
     }
+    for (const auto& [kind, writer] : preview_writers_) {
+        Image preview;
+        if (RenderTaskPreview(kind, *rgb, outputs, &preview)) {
+            Stamp(*rgb, options_.camera_frame(), preview.mutable_header());
+            if (!writer->Write(preview)) AERROR << "Base failed to publish task preview.";
+        }
+    }
     return true;
 }
 
 void Component::Clear() {
+    preview_writers_.clear();
     publish_detections_ = nullptr;
     publish_masks_ = nullptr;
     publish_classification_ = nullptr;

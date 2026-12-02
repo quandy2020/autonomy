@@ -326,9 +326,18 @@ void FrameSession::activateRestoredViewportAndView() {
     return false;
   }();
 
-  // Center column must host a 3D View by default. Cover: closed-all, mosaic
-  // that parked ViewportDock, or restore that left only Image/Plot in the host.
-  if ((visible_viewport == nullptr || !host_has_viewport) &&
+  // Respect a successfully restored image-only mosaic. With no explicit
+  // image layout, retain the fallback 3D View for normal sessions.
+  const auto* host = frame_->layout_->main_panel_host_;
+  const auto hosted = host != nullptr && frame_->layout_->center_manual_layout_
+                          ? host->hostedPanels() : QList<QDockWidget*>();
+  const bool image_only = !hosted.isEmpty() &&
+      std::all_of(hosted.cbegin(), hosted.cend(), [this](QDockWidget* dock) {
+        const auto* panel = qobject_cast<PanelDockWidget*>(dock);
+        return panel != nullptr && panel->requestedVisible() &&
+               frame_->panels_->panelTypeId(panel) == QLatin1String("ImageDock");
+      });
+  if (!image_only && (visible_viewport == nullptr || !host_has_viewport) &&
       frame_->viewport_->viewport_dock_ != nullptr) {
     PanelDockWidget* primary = frame_->viewport_->viewport_dock_;
     frame_->layout_->center_manual_layout_ = false;
@@ -342,7 +351,7 @@ void FrameSession::activateRestoredViewportAndView() {
     }
     frame_->layout_->last_active_dock_ = primary;
     if (!host_has_viewport) {
-      // Empty / Image-only center → retile so ViewportDock is in the mosaic.
+      // Retile to include the fallback ViewportDock.
       frame_->layout_->tileCenterPanels();
     } else {
       frame_->layout_->scheduleTileCenterPanels();
@@ -463,8 +472,8 @@ void FrameSession::applyStartupWindowState() {
     }
   });
 
-  // One settle pass after first map: resize sidebars + ensure 3D mosaic, then
-  // reveal the native GL surface once. Splitting these across 0/50ms timers
+  // One settle pass after first map: resize sidebars and reveal any native
+  // GL surfaces once. Splitting these across 0/50ms timers
   // made the center 3D View flash (create → resize → park/reinstall).
   QTimer::singleShot(0, frame_, [this]() {
     if (frame_->panels_->displays_dock_ != nullptr) {
@@ -490,7 +499,9 @@ void FrameSession::applyStartupWindowState() {
           frame_->viewport_->ensureViewportPanelReady(dock);
         }
       }
-      if (!host_has_viewport) {
+      // The restored image mosaic intentionally has no 3D View. Do not
+      // replace it with the default layout after the window is mapped.
+      if (!host_has_viewport && !frame_->layout_->center_manual_layout_) {
         frame_->layout_->applyMainPanelDefaultLayout();
       }
     }

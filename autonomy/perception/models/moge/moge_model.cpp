@@ -43,21 +43,23 @@ bool ImageToBgr(const automsgs::msgs::sensor_msgs::Image& rgb, cv::Mat* bgr,
         SetTaskError(error, "bgr must not be null.");
         return false;
     }
-    const int height = static_cast<int>(rgb.height());
-    const int width = static_cast<int>(rgb.width());
-    if (height <= 0 || width <= 0) {
+    if (rgb.height() == 0 || rgb.width() == 0 ||
+        rgb.height() > static_cast<unsigned>(std::numeric_limits<int>::max()) ||
+        rgb.width() > static_cast<unsigned>(std::numeric_limits<int>::max())) {
         SetTaskError(error, "RGB image has invalid size.");
         return false;
     }
-    const size_t expected = static_cast<size_t>(height) * width * 3U;
-    if (rgb.data().size() < expected) {
-        SetTaskError(error, "RGB buffer is shorter than width*height*3.");
+    const int height = static_cast<int>(rgb.height());
+    const int width = static_cast<int>(rgb.width());
+    if (rgb.step() < 3ULL * rgb.width() ||
+        rgb.data().size() < static_cast<uint64_t>(height) * rgb.step()) {
+        SetTaskError(error, "Invalid RGB row stride or buffer size.");
         return false;
     }
     cv::Mat view(height, width, CV_8UC3,
                  const_cast<char*>(rgb.data().data()), rgb.step());
     if (rgb.encoding() == "bgr8") {
-        *bgr = view.clone();
+        *bgr = view;
         return true;
     }
     if (rgb.encoding() == "rgb8") {
@@ -98,32 +100,33 @@ bool ViewFloat(const common::network::Tensor& tensor, const float** data,
     return true;
 }
 
+bool StaticRaster(int64_t height, int64_t width, size_t channels, size_t count,
+                  int* rows, int* cols, std::string* error) {
+    if (height <= 0 || width <= 0 || height > std::numeric_limits<int>::max() ||
+        width > std::numeric_limits<int>::max() ||
+        static_cast<uint64_t>(height) * static_cast<uint64_t>(width) * channels != count) {
+        SetTaskError(error, "MoGe raster needs static dimensions matching its element count.");
+        return false;
+    }
+    *rows = static_cast<int>(height);
+    *cols = static_cast<int>(width);
+    return true;
+}
+
 bool AsFloatHw(const common::network::ModelTensorInfo& info,
                const common::network::Tensor& tensor, int* height, int* width,
                const float** data, std::string* error) {
     size_t count = 0;
-    if (!ViewFloat(tensor, data, &count, error)) {
-        return false;
-    }
+    if (!ViewFloat(tensor, data, &count, error)) return false;
     const auto& shape = info.shape.Dims();
-    if (shape.size() == 2) {
-        *height = static_cast<int>(shape[0]);
-        *width = static_cast<int>(shape[1]);
-    } else if (shape.size() == 3 && shape[0] == 1) {
-        *height = static_cast<int>(shape[1]);
-        *width = static_cast<int>(shape[2]);
-    } else if (shape.size() == 4 && shape[0] == 1 && shape[1] == 1) {
-        *height = static_cast<int>(shape[2]);
-        *width = static_cast<int>(shape[3]);
-    } else if (shape.size() >= 2 && shape[shape.size() - 1] > 0 &&
-               shape[shape.size() - 2] > 0) {
-        *height = static_cast<int>(shape[shape.size() - 2]);
-        *width = static_cast<int>(shape[shape.size() - 1]);
-    } else {
-        SetTaskError(error, "mask tensor shape is not [H,W] or [1,H,W].");
-        return false;
-    }
-    return true;
+    if (shape.size() == 2)
+        return StaticRaster(shape[0], shape[1], 1, count, height, width, error);
+    if (shape.size() == 3 && shape[0] == 1)
+        return StaticRaster(shape[1], shape[2], 1, count, height, width, error);
+    if (shape.size() == 4 && shape[0] == 1 && shape[1] == 1)
+        return StaticRaster(shape[2], shape[3], 1, count, height, width, error);
+    SetTaskError(error, "mask tensor shape is not [H,W], [1,H,W] or [1,1,H,W].");
+    return false;
 }
 
 bool AsFloatPoints(const common::network::ModelTensorInfo& info,
@@ -131,32 +134,27 @@ bool AsFloatPoints(const common::network::ModelTensorInfo& info,
                    int* width, std::vector<float>* nhwc, std::string* error) {
     const float* raw = nullptr;
     size_t count = 0;
-    if (!ViewFloat(tensor, &raw, &count, error)) {
-        return false;
-    }
+    if (!ViewFloat(tensor, &raw, &count, error)) return false;
     const auto& shape = info.shape.Dims();
     if (shape.size() == 4 && shape[0] == 1 && shape[3] == 3) {
-        *height = static_cast<int>(shape[1]);
-        *width = static_cast<int>(shape[2]);
-        nhwc->assign(raw, raw + static_cast<size_t>(*height) * (*width) * 3);
+        if (!StaticRaster(shape[1], shape[2], 3, count, height, width, error)) return false;
+        nhwc->assign(raw, raw + count);
         return true;
     }
     if (shape.size() == 4 && shape[0] == 1 && shape[1] == 3) {
-        *height = static_cast<int>(shape[2]);
-        *width = static_cast<int>(shape[3]);
-        nhwc->resize(static_cast<size_t>(*height) * (*width) * 3);
-        const size_t plane = static_cast<size_t>(*height) * (*width);
+        if (!StaticRaster(shape[2], shape[3], 3, count, height, width, error)) return false;
+        nhwc->resize(count);
+        const size_t plane = count / 3;
         for (size_t i = 0; i < plane; ++i) {
-            (*nhwc)[i * 3 + 0] = raw[0 * plane + i];
-            (*nhwc)[i * 3 + 1] = raw[1 * plane + i];
+            (*nhwc)[i * 3 + 0] = raw[i];
+            (*nhwc)[i * 3 + 1] = raw[plane + i];
             (*nhwc)[i * 3 + 2] = raw[2 * plane + i];
         }
         return true;
     }
     if (shape.size() == 3 && shape[2] == 3) {
-        *height = static_cast<int>(shape[0]);
-        *width = static_cast<int>(shape[1]);
-        nhwc->assign(raw, raw + static_cast<size_t>(*height) * (*width) * 3);
+        if (!StaticRaster(shape[0], shape[1], 3, count, height, width, error)) return false;
+        nhwc->assign(raw, raw + count);
         return true;
     }
     SetTaskError(error, "points tensor shape is not [1,H,W,3] or [1,3,H,W].");
@@ -168,10 +166,10 @@ float MetricScale(const common::network::Tensor& tensor) {
     size_t count = 0;
     std::string view_error;
     if (!tensor.TryViewFloat32(&raw, &count, &view_error) || raw == nullptr ||
-        count == 0) {
-        return 1.0F;
+        count != 1 || !std::isfinite(raw[0]) || raw[0] <= 0) {
+        return std::numeric_limits<float>::quiet_NaN();
     }
-    return std::max(raw[0], 1e-6F);
+    return raw[0];
 }
 
 // Closed-form focal/shift recovery (MoGe point_map_to_depth_legacy).
@@ -379,6 +377,7 @@ bool Decode(const common::network::Engine& engine,
     const auto* points_t = FindOutput(result.outputs, "points");
     const auto* mask_t = FindOutput(result.outputs, "mask");
     const auto* scale_t = FindOutput(result.outputs, "metric_scale");
+    if (scale_t == nullptr) scale_t = FindOutput(result.outputs, "scale");  // Official MoGe-2 export.
     if (points_t == nullptr) {
         SetTaskError(error, "MoGe output 'points' is missing.");
         return false;
@@ -418,6 +417,10 @@ bool Decode(const common::network::Engine& engine,
 
     const float metric_scale =
         scale_t != nullptr ? MetricScale(*scale_t) : 1.0F;
+    if (!std::isfinite(metric_scale)) {
+        SetTaskError(error, "MoGe returned an invalid metric scale.");
+        return false;
+    }
     const auto* depth_task = FindTask(options, proto::TASK_DEPTH);
     const float mask_thr =
         (depth_task != nullptr && depth_task->moge_mask_threshold() > 0.0F)

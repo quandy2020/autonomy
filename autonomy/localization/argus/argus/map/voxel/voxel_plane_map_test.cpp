@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace argus {
@@ -95,6 +96,43 @@ TEST(VoxelPlaneMap, IndexesNegativeCoordinates) {
   Eigen::Vector3d normal;
   ASSERT_TRUE(map.Query(Eigen::Vector3d(-0.54, 0.42, 0.34), &center, &normal));
   EXPECT_NEAR(center.z(), 0.3, 1e-9);
+}
+
+TEST(VoxelPlaneMap, UsesHalfOpenVoxelsAcrossSignedBoundaries) {
+  for (double x : {-1.0, 3000000000.0}) {
+    VoxelPlaneMap map;
+    for (const auto& point : Grid(Eigen::Vector3d(x, 0.2, 0.4),
+                                  Eigen::Vector3d::UnitX(),
+                                  Eigen::Vector3d::UnitY())) {
+      map.Insert(point);
+    }
+    map.Commit();
+    EXPECT_EQ(map.plane_count(), 1u);
+    Eigen::Vector3d center;
+    Eigen::Vector3d normal;
+    EXPECT_TRUE(map.Query(Eigen::Vector3d(x, 0.32, 0.4), &center, &normal));
+    EXPECT_FALSE(map.Query(Eigen::Vector3d(x - 0.001, 0.32, 0.4), &center, &normal));
+  }
+}
+
+TEST(VoxelPlaneMap, IgnoresCoordinatesThatCannotBeIndexed) {
+  VoxelPlaneMap map;
+  for (const auto& point : Grid(Eigen::Vector3d(0.2, 0.2, 0.4),
+                                Eigen::Vector3d::UnitX(),
+                                Eigen::Vector3d::UnitY())) {
+    map.Insert(point);
+  }
+  map.Commit();
+  Eigen::Vector3d center;
+  Eigen::Vector3d normal;
+  for (double x : {std::numeric_limits<double>::quiet_NaN(),
+                   std::numeric_limits<double>::infinity(), 0x1p63}) {
+    const Eigen::Vector3d point(x, 0.32, 0.4);
+    EXPECT_FALSE(map.Query(point, &center, &normal));
+    map.Insert(point);
+  }
+  map.Commit();
+  EXPECT_EQ(map.plane_count(), 1u);
 }
 
 }  // namespace

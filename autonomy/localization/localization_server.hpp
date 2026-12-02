@@ -127,8 +127,8 @@ public:
     /** Initialize the configured backend. Safe to call once. */
     bool Start();
 
-    /** Stop the active backend and persist state when configured. */
-    void Shutdown();
+    /** Stop the active backend and report its finalization status. */
+    bool Shutdown();
 
     [[nodiscard]] bool is_running() const {
         return running_;
@@ -152,6 +152,7 @@ private:
     LocalizationOptions options_;
     std::unique_ptr<Backend> backend_;
     bool running_{false};
+    bool shutdown_succeeded_{true};
 };
 
 }  // namespace localization

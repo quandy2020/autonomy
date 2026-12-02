@@ -106,7 +106,7 @@ class LocalizationServer::Backend
 public:
     virtual ~Backend() = default;
     virtual bool Start() = 0;
-    virtual void Shutdown() = 0;
+    virtual bool Shutdown() = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -188,9 +188,9 @@ public:
         return true;
     }
 
-    void Shutdown() override {
+    bool Shutdown() override {
         if (!node_) {
-            return;
+            return true;
         }
         AINFO << "LocalizationServer: shutting down Cartographer backend.";
         node_->FinishAllTrajectories();
@@ -204,6 +204,7 @@ public:
         static_tf_timer_.reset();
         node_.reset();
         autolink_node_.reset();
+        return true;
     }
 
 private:
@@ -285,11 +286,12 @@ public:
         return true;
     }
 
-    void Shutdown() override {
+    bool Shutdown() override {
         if (node_) {
             node_->Shutdown();
             node_.reset();
         }
+        return true;
     }
 
 private:
@@ -342,11 +344,11 @@ public:
         return true;
     }
 
-    void Shutdown() override {
-        if (node_) {
-            node_->Shutdown();
-            node_.reset();
-        }
+    bool Shutdown() override {
+        if (!node_) return true;
+        const bool succeeded = node_->Shutdown();
+        node_.reset();
+        return succeeded;
     }
 
 private:
@@ -398,19 +400,18 @@ bool LocalizationServer::Start() {
         backend_.reset();
         return false;
     }
+    shutdown_succeeded_ = true;
     running_ = true;
     return true;
 }
 
-void LocalizationServer::Shutdown() {
-    if (!running_ && !backend_) {
-        return;
-    }
+bool LocalizationServer::Shutdown() {
     if (backend_) {
-        backend_->Shutdown();
+        shutdown_succeeded_ = backend_->Shutdown();
         backend_.reset();
     }
     running_ = false;
+    return shutdown_succeeded_;
 }
 
 }  // namespace localization

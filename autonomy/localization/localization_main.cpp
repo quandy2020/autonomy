@@ -356,8 +356,8 @@ int main(int argc, char** argv) {
     AINFO << "LocalizationServer running.";
     autolink::WaitForShutdown();
 
-    server->Shutdown();
+    const bool succeeded = server->Shutdown();
     server.reset();
     autolink::Clear();
-    return EXIT_SUCCESS;
+    return succeeded ? EXIT_SUCCESS : EXIT_FAILURE;
 }

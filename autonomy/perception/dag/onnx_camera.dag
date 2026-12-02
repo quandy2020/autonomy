@@ -1,0 +1,25 @@
+module_config {
+  module_library: "libbase_component.so"
+  components {
+    class_name: "autonomy::perception::base::Component"
+    config {
+      name: "onnx_yolo26"
+      config_file_path: "conf/onnx_yolo26.pb.txt"
+      readers {
+        channel: "/camera/color/image_raw"
+        qos_profile { depth: 1 }
+      }
+    }
+  }
+  components {
+    class_name: "autonomy::perception::base::Component"
+    config {
+      name: "onnx_segformer"
+      config_file_path: "conf/onnx_segformer.pb.txt"
+      readers {
+        channel: "/camera/color/image_raw"
+        qos_profile { depth: 1 }
+      }
+    }
+  }
+}

@@ -196,6 +196,7 @@ bool VoxelSlamSystem::WriteTrajectory(const std::string& path) const {
            << state.p.z() << ' ' << quaternion.x() << ' ' << quaternion.y()
            << ' ' << quaternion.z() << ' ' << quaternion.w() << '\n';
   }
+  output.close();
   return static_cast<bool>(output);
 }
 

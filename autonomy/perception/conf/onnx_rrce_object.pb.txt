@@ -1,0 +1,11 @@
+# Official 899 checkpoint; accepts upstream preprocessed BGR grid images, not raw OccupancyGrid.
+service: "/perception/onnx/rrce/infer"
+stages {
+  id: "rrce"
+  family: MODEL_FAMILY_RRCE
+  model_path: "remaining/models/rrce-899/rrce-899.onnx"
+  backend: BACKEND_ONNX
+  inputs { key: "image" value: "image" }
+  outputs: "vertices"
+  outputs: "vertex_counts"
+}

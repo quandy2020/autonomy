@@ -330,7 +330,10 @@ int main(int argc, char** argv) {
     }
     if (!autolink::Init(argv[0]))
         return 2;
-    auto node = autolink::CreateNode("perception_object_inference");
+    std::string node_name = "perception_object" + config.service();
+    for (auto& c : node_name)
+        if (c == '/' || c == '.' || c == '-') c = '_';
+    auto node = autolink::CreateNode(node_name);
     if (!node)
         return 2;
     auto service = node->CreateService<proto::ObjectInferenceRequest, proto::ObjectInferenceResponse>(
@@ -341,6 +344,7 @@ int main(int argc, char** argv) {
         });
     if (!service)
         return 2;
+    std::cout << "Object inference ready: " << config.service() << std::endl;
     autolink::WaitForShutdown();
     return 0;
 }

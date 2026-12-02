@@ -22,7 +22,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
 from autonomy.tools.rosbag.proto_registry import ProtoRegistry
-from autonomy.tools.rosbag.record_writer import RecordWriter
+from autonomy.tools.rosbag.record_writer import RecordWriter, atomic_record_writer
 from autonomy.tools.rosbag.ros_converter import RosConverter
 
 
@@ -109,15 +109,12 @@ class BagConverter:
             {normalize_topic(t) for t in topic_filter} if topic_filter else None
         )
 
-        writer = RecordWriter(compress=compress)
-        writer.open_record(str(output_record))
-
         registered_topics: set[str] = set()
         counts: Dict[str, int] = {}
         skipped: Dict[str, int] = {}
         total = 0
 
-        try:
+        with atomic_record_writer(output_record, compress) as writer:
             with Reader(str(input_bag)) as reader:
                 connections = list(reader.connections)
                 if allowed is not None:
@@ -214,8 +211,8 @@ class BagConverter:
                         print(f"  converted {total} messages...", flush=True)
                     if max_messages is not None and total >= max_messages:
                         break
-        finally:
-            writer.close_record()
+            if total == 0:
+                raise RuntimeError("no messages matched the conversion options")
 
         if skipped:
             print("Skipped unsupported message types:")

@@ -94,8 +94,42 @@ TEST(HierarchicalBundleAdjustment, RecoversAGeometricallyOverlappingRevisit) {
   PgoEdges reversed;
   const auto rejected = HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
       {&reference, nullptr, &query}, &reversed);
-  EXPECT_EQ(rejected.candidates, 0);
+  EXPECT_EQ(rejected.candidates, 1);
   EXPECT_TRUE(reversed.edges.empty());
+}
+
+TEST(HierarchicalBundleAdjustment, RecoversASupportedTurnedRevisit) {
+  ImuState origin;
+  origin.t = 1.0;
+  Keyframe reference(origin);
+  reference.id = 101;
+  reference.mp = 0;
+  FillRevisitTestCloud(origin.R, origin.p, false, reference.plptr.get());
+
+  const Eigen::Matrix3d rotation =
+      Eigen::AngleAxisd(3.1, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  const Eigen::Vector3d translation(0.30, -0.15, 0.09);
+  ImuState predicted;
+  predicted.t = 45.0;
+  predicted.R = Eigen::AngleAxisd(3.11, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  predicted.p = translation + Eigen::Vector3d(0.11, 0.06, 0.085);
+  Keyframe query(predicted);
+  query.id = 609;
+  query.mp = 0;
+  FillRevisitTestCloud(rotation, translation, false, query.plptr.get());
+
+  PgoEdges edges;
+  const auto counts = HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
+      {&reference, nullptr, &query}, &edges);
+  ASSERT_EQ(counts.candidates, 1);
+  ASSERT_EQ(counts.accepted, 1);
+  ASSERT_EQ(edges.edges.size(), 1u);
+  const auto& edge = edges.edges.front();
+  ASSERT_EQ(edge.ids1.size(), 1u);
+  EXPECT_EQ(edge.ids1.front(), reference.id);
+  EXPECT_EQ(edge.ids2.front(), query.id);
+  EXPECT_LT((edge.tras.front() - translation).norm(), 0.025);
+  EXPECT_LT((edge.rots.front() - rotation).norm(), 0.025);
 }
 
 TEST(HierarchicalBundleAdjustment, RejectsNearPosesWithDegenerateGeometry) {

@@ -23,7 +23,7 @@ import numpy as np
 
 from autonomy.tools.rosbag.bag_convert_config import BagConvertConfig
 from autonomy.tools.rosbag.proto_registry import ProtoRegistry
-from autonomy.tools.rosbag.record_writer import RecordWriter
+from autonomy.tools.rosbag.record_writer import RecordWriter, atomic_record_writer
 
 _PCD_TYPE = {
     ("F", 4): "<f4",
@@ -66,10 +66,10 @@ class OxfordSpiresConverter:
         if not imu_csv.is_file():
             raise RuntimeError(f"missing {imu_csv}")
 
-        writer = RecordWriter(compress=compress)
-        writer.open_record(str(output_record))
+        # Commit only a fully indexed record. An input/IO failure must not
+        # publish a partial record or replace a previous valid conversion.
         counts: Dict[str, int] = {}
-        try:
+        with atomic_record_writer(output_record, compress) as writer:
             cloud0 = PointCloud2()
             imu0 = Imu()
             writer.write_channel(
@@ -116,8 +116,6 @@ class OxfordSpiresConverter:
                 writer.write_message(channel, payload, ns)
                 counts[channel] += 1
                 extra_i += 1
-        finally:
-            writer.close_record()
         return sum(counts.values()), counts
 
 
@@ -293,7 +291,11 @@ def _read_pcd_xyzit(path: Path) -> np.ndarray:
             dtype_fields.append((field_name, np_type, (count,)))
         if name in {"x", "y", "z", "intensity", "timestamp", "time", "t"}:
             names[name] = field_name
+    if npoints <= 0:
+        raise RuntimeError(f"invalid PCD point count in {path}: {npoints}")
     raw = np.fromfile(path, dtype=np.dtype(dtype_fields), count=npoints, offset=offset)
+    if raw.size != npoints:
+        raise RuntimeError(f"truncated PCD payload in {path}: {raw.size}/{npoints} points")
     out = np.empty(
         raw.shape[0],
         dtype=[("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("intensity", "<f4"), ("t", "<f8")],

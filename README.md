@@ -167,6 +167,22 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center" width="100%" valign="top">
+      <img src="docs/assets/perception/perception-all-models-autoviz.png" alt="Perception · AutoViz (YOLO, SAM, depth, occupancy, semantic)" width="100%"/>
+      <p>
+        <b>Perception</b>
+        ·
+        <a href="autonomy/perception/README.md">Guide</a>
+        ·
+        <a href="autoviz/README.md">AutoViz</a>
+      </p>
+      <sub>YOLO · SAM · Depth · Occupancy · Semantic</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Quick start

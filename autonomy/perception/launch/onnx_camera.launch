@@ -1,0 +1,7 @@
+<autolink>
+  <module>
+    <name>perception_onnx</name>
+    <dag_conf>dag/onnx_camera.dag</dag_conf>
+    <process_name>perception_onnx</process_name>
+  </module>
+</autolink>

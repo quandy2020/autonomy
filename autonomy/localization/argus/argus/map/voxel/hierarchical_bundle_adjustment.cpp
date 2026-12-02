@@ -494,6 +494,8 @@ HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
     const auto cell = RevisitCell(source->x0.p, kRevisitRadius);
     std::vector<RevisitCandidate> near;
     near.reserve(kMaxRevisitCandidates);
+    std::vector<RevisitCandidate> turned;
+    turned.reserve(kMaxRevisitCandidates);
     for (int dx = -1; dx <= 1; ++dx) {
       for (int dy = -1; dy <= 1; ++dy) {
         for (int dz = -1; dz <= 1; ++dz) {
@@ -506,17 +508,16 @@ HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
               continue;
             }
             const double distance = (source->x0.p - target.x0.p).squaredNorm();
-            if (distance > kRevisitRadius * kRevisitRadius ||
-                math::Log(Eigen::Matrix3d(target.x0.R.transpose() *
-                                          source->x0.R)).norm() > kMaxSeedAngle) {
-              continue;
-            }
+            if (distance > kRevisitRadius * kRevisitRadius) continue;
+            const double angle = math::Log(Eigen::Matrix3d(
+                target.x0.R.transpose() * source->x0.R)).norm();
+            auto& candidates = angle <= kMaxSeedAngle ? near : turned;
             const RevisitCandidate candidate(distance, j);
-            const std::size_t rank = std::lower_bound(near.begin(), near.end(),
-                                                      candidate) - near.begin();
+            const std::size_t rank = std::lower_bound(
+                candidates.begin(), candidates.end(), candidate) - candidates.begin();
             if (rank >= kMaxRevisitCandidates) continue;
-            if (near.size() == kMaxRevisitCandidates) near.pop_back();
-            near.insert(near.begin() + rank, candidate);
+            if (candidates.size() == kMaxRevisitCandidates) candidates.pop_back();
+            candidates.insert(candidates.begin() + rank, candidate);
           }
         }
       }
@@ -525,18 +526,33 @@ HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
     double best_score = 0.0;
     std::size_t best_j = i;
     RevisitTransform best_transform;
-    for (const auto& entry : near) {
-      const std::size_t j = entry.second;
-      ++stats.candidates;
-      const Keyframe& target = *submaps[j];
-      const RevisitTransform seed{
-          target.x0.R.transpose() * (source->x0.p - target.x0.p),
-          target.x0.R.transpose() * source->x0.R};
-      const auto verified = VerifyRevisit(get(i), get(j), seed);
-      if (verified && verified->first > best_score) {
-        best_score = verified->first;
-        best_j = j;
-        best_transform = verified->second;
+    const auto match = [&](const std::vector<RevisitCandidate>& candidates,
+                           double minimum_overlap) {
+      for (const auto& entry : candidates) {
+        const std::size_t j = entry.second;
+        ++stats.candidates;
+        const Keyframe& target = *submaps[j];
+        const RevisitTransform seed{
+            target.x0.R.transpose() * (source->x0.p - target.x0.p),
+            target.x0.R.transpose() * source->x0.R};
+        const auto verified = VerifyRevisit(get(i), get(j), seed);
+        if (verified && verified->first >= minimum_overlap &&
+            verified->first > best_score) {
+          best_score = verified->first;
+          best_j = j;
+          best_transform = verified->second;
+        }
+      }
+    };
+    match(near, 0.0);
+    // A spinning LiDAR can see the same geometry in reverse. Only try these
+    // seeds when no standard closure survived, with greater overlap and
+    // the same bidirectional consistency/observability checks.
+    if (best_j == i) {
+      match(turned, 0.40);
+      if (best_j != i) {
+        VLOG(1) << "GBA verified turned revisit source=" << source->id
+                << " reference=" << submaps[best_j]->id << " overlap=" << best_score;
       }
     }
     if (best_j == i) continue;

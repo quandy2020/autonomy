@@ -18,6 +18,7 @@ struct ModelBinding {
     proto::ModelFamily family;
     uint32_t width;
     uint32_t height;
+    const proto::ModelOptions* model = nullptr;
 };
 
 std::optional<ModelBinding> ResolveBinding(const proto::BaseOptions& options,

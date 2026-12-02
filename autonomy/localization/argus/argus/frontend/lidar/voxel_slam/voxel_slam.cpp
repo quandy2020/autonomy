@@ -855,37 +855,10 @@ bool Odometry::RunTopDownPgo() {
       }
       HierarchicalBundleAdjustment::TopDownApplyEdges(
           &pose_graph_, gba_edges1_, gba_edges2_, ids, stepsizes);
-      const auto add_edges = [&](const PgoEdges& batch) {
-        for (const PgoEdge& edge : batch.edges) {
-          std::vector<int> session_indices(2, -1);
-          if (!edge.IsAdapt(ids, &session_indices) ||
-              edge.ids1.size() != edge.rots.size() ||
-              edge.ids2.size() != edge.rots.size() ||
-              edge.tras.size() != edge.rots.size() ||
-              edge.covs.size() != edge.rots.size()) {
-            continue;
-          }
-          const int from_base =
-              stepsizes[static_cast<size_t>(session_indices[0])];
-          const int to_base =
-              stepsizes[static_cast<size_t>(session_indices[1])];
-          for (size_t i = 0; i < edge.rots.size(); ++i) {
-            if (edge.ids1[i] < 0 || edge.ids2[i] < 0 ||
-                !std::isfinite(edge.covs[i].mean())) {
-              continue;
-            }
-            backend::LoopFactor factor;
-            factor.from_id = from_base + edge.ids1[i];
-            factor.to_id = to_base + edge.ids2[i];
-            factor.T_i_j = transform::Rigid3d(edge.tras[i],
-                                              Eigen::Quaterniond(edge.rots[i]));
-            factor.information =
-                1.0 / std::max(edge.covs[i].cwiseAbs().mean(), 1e-9);
-            pose_graph_.AddLoopFactor(factor);
-          }
-        }
-      };
-      add_edges(lp_edges_);
+      // Resolve loop edges with the same session bounds as the BA edges.
+      // Adding an offset to an unchecked ID can select a different session.
+      HierarchicalBundleAdjustment::TopDownApplyEdges(
+          &pose_graph_, lp_edges_, PgoEdges{}, ids, stepsizes);
       const auto result = pose_graph_.Optimize(10);
       LOG(INFO) << "TopDown PoseGraph fallback ok=" << result.ok
                 << " root_mean_cost=" << result.root_mean_cost;
@@ -901,11 +874,8 @@ bool Odometry::RunTopDownPgo() {
             const transform::Rigid3d pose = pose_graph_.Pose(node);
             scans[i]->SetState(pose.rotation().toRotationMatrix(),
                                pose.translation());
-            if (i < keyframes.size() && keyframes[i]) {
-              keyframes[i]->x0.R = pose.rotation().toRotationMatrix();
-              keyframes[i]->x0.p = pose.translation();
-            }
           }
+          SyncKeyframePosesFromScans(scans, keyframes);
         }
         if (has_previous_current && !scan_poses_.empty() &&
             scan_poses_.back()) {

@@ -13,6 +13,11 @@
 namespace argus {
 namespace vxslam {
 
+// Keyframes can be sparse or reordered within a session. Their IDs name
+// scan indices; the position of a keyframe in its vector has no such meaning.
+void SyncKeyframePosesFromScans(const std::vector<ScanPosePtr>& scans,
+                               const std::vector<Keyframe*>& keyframes);
+
 /**
  * @brief Voxel-SLAM build_graph + ISAM2 (online loop `isOpt` / topDown).
  *

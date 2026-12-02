@@ -17,9 +17,13 @@
 from __future__ import annotations
 
 import bz2
+import errno
 import os
 import struct
-from typing import Dict, List
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Dict, Iterator, List
 
 from google.protobuf.descriptor_pb2 import FileDescriptorProto
 from google.protobuf.message import Message
@@ -34,6 +38,15 @@ _HEADER_DEFAULTS = {
     "chunk_raw_size": 16 * 1024 * 1024,
     "segment_raw_size": 2 * 1024 * 1024 * 1024,
 }
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    remaining = memoryview(data)
+    while remaining:
+        written = os.write(fd, remaining)
+        if written <= 0:
+            raise OSError(errno.EIO, "record write made no progress")
+        remaining = remaining[written:]
 
 
 def _compress_chunk_body(compress: int, raw: bytes, record_pb2) -> bytes:
@@ -84,7 +97,11 @@ class RecordWriter:
         if os.path.exists(path):
             os.remove(path)
         self._fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o644)
-        self._write_section(self._record_proto.SECTION_HEADER, self._header)
+        try:
+            self._write_section(self._record_proto.SECTION_HEADER, self._header)
+        except BaseException:
+            self.abort_record()
+            raise
 
     def write_channel(self, channel_name: str, message_type: str, proto_desc: bytes) -> None:
         channel = self._record_proto.Channel(
@@ -120,21 +137,28 @@ class RecordWriter:
         if self._fd is None:
             return
 
-        self._flush_chunk()
+        try:
+            self._flush_chunk()
 
-        for idx in self._index.indexes:
-            if idx.type == self._record_proto.SECTION_CHANNEL:
-                name = idx.channel_cache.name
-                idx.channel_cache.message_number = self._channel_counts.get(name, 0)
+            for idx in self._index.indexes:
+                if idx.type == self._record_proto.SECTION_CHANNEL:
+                    name = idx.channel_cache.name
+                    idx.channel_cache.message_number = self._channel_counts.get(name, 0)
 
-        self._header.index_position = os.lseek(self._fd, 0, os.SEEK_CUR)
-        self._write_section(self._record_proto.SECTION_INDEX, self._index)
-        self._header.is_complete = True
+            self._header.index_position = os.lseek(self._fd, 0, os.SEEK_CUR)
+            self._write_section(self._record_proto.SECTION_INDEX, self._index)
+            self._header.is_complete = True
 
-        os.lseek(self._fd, 0, os.SEEK_SET)
-        self._write_section(self._record_proto.SECTION_HEADER, self._header)
-        os.close(self._fd)
-        self._fd = None
+            os.lseek(self._fd, 0, os.SEEK_SET)
+            self._write_section(self._record_proto.SECTION_HEADER, self._header)
+        finally:
+            self.abort_record()
+
+    def abort_record(self) -> None:
+        """Close an incomplete record without writing an index or footer."""
+        fd, self._fd = self._fd, None
+        if fd is not None:
+            os.close(fd)
 
     def _flush_chunk(self) -> None:
         if self._fd is None or not self._messages:
@@ -202,13 +226,28 @@ class RecordWriter:
 
     def _write_bytes(self, section_type: int, payload: bytes) -> None:
         assert self._fd is not None
-        os.write(self._fd, _SECTION.pack(section_type, len(payload)))
-        os.write(self._fd, payload)
+        _write_all(self._fd, _SECTION.pack(section_type, len(payload)))
+        _write_all(self._fd, payload)
         if section_type == self._record_proto.SECTION_HEADER:
             padding = _HEADER_LENGTH - len(payload)
             if padding > 0:
-                os.write(self._fd, b"\0" * padding)
+                _write_all(self._fd, b"\0" * padding)
         self._header.size = os.lseek(self._fd, 0, os.SEEK_CUR)
 
     def _write_section(self, section_type: int, message: Message) -> None:
         self._write_bytes(section_type, message.SerializeToString())
+
+
+@contextmanager
+def atomic_record_writer(output: Path, compress: str) -> Iterator[RecordWriter]:
+    """Publish a complete record only after the producer and close succeed."""
+    with TemporaryDirectory(prefix=".record-convert-", dir=output.parent) as directory:
+        scratch = Path(directory) / output.name
+        writer = RecordWriter(compress=compress)
+        try:
+            writer.open_record(str(scratch))
+            yield writer
+            writer.close_record()
+            scratch.replace(output)
+        finally:
+            writer.abort_record()

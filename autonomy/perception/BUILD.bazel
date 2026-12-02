@@ -12,6 +12,7 @@ autonomy_cc_library(
     srcs = [
         "engine/engine_component.cpp",
         "engine/task_pipeline.cpp",
+        "engine/task_preview.cpp",
         "engine/binding.cpp",
         "models/model_registry.cpp",
         "models/yolo/yolo_model.cpp",
@@ -42,6 +43,7 @@ autonomy_cc_library(
     hdrs = [
         "engine/engine_component.hpp",
         "engine/task_pipeline.hpp",
+        "engine/task_preview.hpp",
         "engine/binding.hpp",
         "models/model_registry.hpp",
         "models/yolo/yolo_model.hpp",
@@ -139,6 +141,18 @@ autonomy_cc_binary(
     name = "autonomy.perception_object",
     srcs = ["engine/object_inference_main.cpp"],
     deps = [":perception_core"],
+)
+
+autonomy_cc_binary(
+    name = "autonomy.perception_object_client",
+    srcs = [
+        "engine/object_inference_client_main.cpp",
+        "models/sam2/sam2_image.cpp",
+        "models/sam2/sam2_image.hpp",
+        "tasks/room_segmentation/rrce_image.cpp",
+        "tasks/room_segmentation/rrce_image.hpp",
+    ],
+    deps = [":perception_core", "//:autonomy_headers", "//:cli11", "//:opencv"],
 )
 
 filegroup(

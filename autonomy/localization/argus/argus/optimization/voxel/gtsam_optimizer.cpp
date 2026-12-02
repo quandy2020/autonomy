@@ -20,7 +20,24 @@ namespace argus {
 namespace vxslam {
 namespace backend {
 
+#if defined(ARGUS_HAS_GTSAM) && ARGUS_HAS_GTSAM
+namespace pose_graph_detail {
+namespace {
+bool OptimizeWithGtsamImpl(
+    const std::unordered_map<int, transform::Rigid3d>& poses_in,
+    const std::vector<RelativeEdge>& edges, int max_iterations,
+    std::unordered_map<int, transform::Rigid3d>* poses_out,
+    double* root_mean_cost, int* iterations, bool retry_indeterminate_with_qr);
+}  // namespace
+}  // namespace pose_graph_detail
+#endif
+
 OptimizationResult GtsamOptimizer::Solve(const OptimizationProblem& problem) {
+  return Solve(problem, /*retry_indeterminate_with_qr=*/false);
+}
+
+OptimizationResult GtsamOptimizer::Solve(const OptimizationProblem& problem,
+                                        bool retry_indeterminate_with_qr) {
   OptimizationResult result;
 #if defined(ARGUS_HAS_GTSAM) && ARGUS_HAS_GTSAM
   std::vector<pose_graph_detail::RelativeEdge> edges;
@@ -30,11 +47,12 @@ OptimizationResult GtsamOptimizer::Solve(const OptimizationProblem& problem) {
                                                     e.information, e.variances,
                                                     e.use_variances});
   }
-  result.ok = pose_graph_detail::OptimizeWithGtsam(
+  result.ok = pose_graph_detail::OptimizeWithGtsamImpl(
       problem.poses, edges, problem.max_iterations, &result.poses,
-      &result.root_mean_cost, &result.iterations);
+      &result.root_mean_cost, &result.iterations, retry_indeterminate_with_qr);
 #else
   (void)problem;
+  (void)retry_indeterminate_with_qr;
   result.ok = false;
 #endif
   return result;
@@ -46,7 +64,9 @@ OptimizationResult GtsamOptimizer::Solve(const OptimizationProblem& problem) {
 
 #if defined(ARGUS_HAS_GTSAM) && ARGUS_HAS_GTSAM
 
+#include <glog/logging.h>
 #include <gtsam/geometry/Pose3.h>
+#include <gtsam/linear/linearExceptions.h>
 #include <gtsam/nonlinear/ISAM2.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/Values.h>
@@ -79,13 +99,11 @@ transform::Rigid3d FromGtsam(const gtsam::Pose3& P) {
                             Eigen::Quaterniond(R));
 }
 
-}  // namespace
-
-bool OptimizeWithGtsam(
+bool OptimizeWithGtsamImpl(
     const std::unordered_map<int, transform::Rigid3d>& poses_in,
     const std::vector<RelativeEdge>& edges, int max_iterations,
     std::unordered_map<int, transform::Rigid3d>* poses_out,
-    double* root_mean_cost, int* iterations) {
+    double* root_mean_cost, int* iterations, bool retry_indeterminate_with_qr) {
   if (poses_out == nullptr || poses_in.empty() || edges.empty() ||
       max_iterations < 0) {
     return false;
@@ -173,17 +191,26 @@ bool OptimizeWithGtsam(
       edge_graph.add(factor);
     }
 
-    gtsam::ISAM2Params parameters;
-    parameters.relinearizeThreshold = 0.01;
-    parameters.relinearizeSkip = 1;
-    gtsam::ISAM2 isam(parameters);
-    isam.update(graph, values);
-    int updates = 1;
-    for (int i = 0; i < max_iterations; ++i) {
-      isam.update();
-      ++updates;
+    const auto solve = [&](gtsam::ISAM2Params::Factorization factorization) {
+      gtsam::ISAM2Params parameters;
+      parameters.factorization = factorization;
+      parameters.relinearizeThreshold = 0.01;
+      parameters.relinearizeSkip = 1;
+      gtsam::ISAM2 isam(parameters);
+      isam.update(graph, values);
+      for (int i = 0; i < max_iterations; ++i) isam.update();
+      return isam.calculateEstimate();
+    };
+    gtsam::Values estimate;
+    try {
+      estimate = solve(gtsam::ISAM2Params::CHOLESKY);
+    } catch (const gtsam::IndeterminateSystemException& error) {
+      if (!retry_indeterminate_with_qr) throw;
+      LOG(WARNING) << "GTSAM Cholesky indeterminate near node "
+                   << error.nearbyVariable()
+                   << "; retrying the same pose graph with QR";
+      estimate = solve(gtsam::ISAM2Params::QR);
     }
-    const gtsam::Values estimate = isam.calculateEstimate();
     std::unordered_map<int, transform::Rigid3d> candidate;
     candidate.reserve(ids.size());
     for (int id : ids) {
@@ -205,12 +232,25 @@ bool OptimizeWithGtsam(
                                   static_cast<double>(active_edges.size()));
     }
     if (iterations != nullptr) {
-      *iterations = updates;
+      *iterations = max_iterations + 1;
     }
     return true;
-  } catch (const std::exception&) {
+  } catch (const std::exception& error) {
+    LOG(WARNING) << "GTSAM pose graph failed (poses=" << poses_in.size()
+                 << ", factors=" << edges.size() << "): " << error.what();
     return false;
   }
+}
+}  // namespace
+
+bool OptimizeWithGtsam(
+    const std::unordered_map<int, transform::Rigid3d>& poses_in,
+    const std::vector<RelativeEdge>& edges, int max_iterations,
+    std::unordered_map<int, transform::Rigid3d>* poses_out,
+    double* root_mean_cost, int* iterations) {
+  return OptimizeWithGtsamImpl(poses_in, edges, max_iterations, poses_out,
+                              root_mean_cost, iterations,
+                              /*retry_indeterminate_with_qr=*/false);
 }
 
 }  // namespace pose_graph_detail
