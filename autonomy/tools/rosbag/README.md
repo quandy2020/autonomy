@@ -54,6 +54,7 @@ python -m autonomy.tools.rosbag extract-trajectory output.record --topic /tracke
 |------|------|
 | `backpack_2d` | 2D 激光 + IMU |
 | `vbr` | VBR / MV 数据集：`/ouster/points` + `/imu/data`（保留 leading `/`） |
+| `hilti` | HILTI：`/hesai/pandar` → `/points`、`/alphasense/imu` → `/imu`，保留 `/tf_static` |
 
 ## 模块
 

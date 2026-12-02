@@ -22,23 +22,14 @@
 #include "chassis/l1w/l1w_component.hpp"
 
 #include "chassis/l1w/driver.hpp"
-#include "autodriver/config_loader.hpp"
 #include "autolink/common/log.hpp"
-#include "autolink/component/component.hpp"
 
 namespace autodriver {
 namespace chassis {
 namespace l1w {
-namespace {
 
-Config LoadL1wConfig(const std::string& config_path) {
-  if (config_path.empty()) {
-    return LoadConfig({}, "chassis/l1w.yaml");
-  }
-  return LoadConfig({}, config_path);
-}
-
-void ApplyL1wDefaults(Config* config) {
+void L1wComponent::CustomizeConfig(Config* config) {
+  (void)&CreateL1wChassisDriver;
   if (config == nullptr) {
     return;
   }
@@ -65,44 +56,17 @@ void ApplyL1wDefaults(Config* config) {
   }
 }
 
-}  // namespace
-
-bool L1wComponent::Init() {
-  (void)&CreateL1wChassisDriver;
-
-  Config config;
-  try {
-    config = LoadL1wConfig(ConfigFilePath());
-  } catch (const std::exception& ex) {
-    AERROR << "L1wComponent: load config failed: " << ex.what();
-    return false;
-  }
-  ApplyL1wDefaults(&config);
-
-  if (!manager_.Start(node_.get(), config)) {
-    AERROR << "L1wComponent: ChassisManager::Start failed";
-    return false;
-  }
-
+void L1wComponent::OnStarted(const Config& config) {
   const auto& p = config.chassis.params;
   const auto host_it = p.find("host");
-  AINFO << "L1wComponent init ok"
-        << " backend=" << config.chassis.backend
-        << " locomotion=" << config.chassis.locomotion
-        << " host="
-        << (host_it != p.end() ? host_it->second : "(default)")
+  AINFO << "L1wComponent detail locomotion=" << config.chassis.locomotion
+        << " host=" << (host_it != p.end() ? host_it->second : "(default)")
 #if defined(AUTODRIVER_HAVE_GENISOM_L1W)
-        << " sdk=linked"
+        << " sdk=linked";
 #else
-        << " sdk=simulate-only"
+        << " sdk=simulate-only";
 #endif
-        << " cmd=" << config.chassis.cmd_vel_channel;
-  return true;
 }
-
-bool L1wComponent::Proc() { return true; }
-
-void L1wComponent::Clear() { manager_.Stop(); }
 
 }  // namespace l1w
 }  // namespace chassis

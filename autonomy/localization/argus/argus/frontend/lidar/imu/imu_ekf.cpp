@@ -4,6 +4,8 @@
 
 #include "frontend/lidar/imu/imu_ekf.hpp"
 
+#include <algorithm>
+
 #include <cmath>
 
 #include "common/math/so3.hpp"
@@ -11,6 +13,25 @@
 
 namespace argus {
 namespace vxslam {
+namespace {
+
+constexpr double kMaxImuStepSec = 0.05;
+
+sensor::ImuData SampleAt(const sensor::ImuData& left,
+                         const sensor::ImuData* right, double time) {
+  sensor::ImuData sample = left;
+  if (right && left.time < time && time <= right->time &&
+      right->time - left.time <= kMaxImuStepSec) {
+    const double alpha = (time - left.time) / (right->time - left.time);
+    sample.angular_velocity += alpha * (right->angular_velocity - left.angular_velocity);
+    sample.linear_acceleration +=
+        alpha * (right->linear_acceleration - left.linear_acceleration);
+  }
+  sample.time = time;
+  return sample;
+}
+
+}  // namespace
 
 void ImuEkf::ImuInit(const std::deque<sensor::ImuData>& imus) {
   for (const sensor::ImuData& imu : imus) {
@@ -32,9 +53,30 @@ void ImuEkf::ImuInit(const std::deque<sensor::ImuData>& imus) {
 }
 
 void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
-                        std::deque<sensor::ImuData>* imus) {
+                        std::deque<sensor::ImuData>* imus,
+                        const sensor::ImuData* imu_after_end) {
   CHECK(xc != nullptr && pcl_in != nullptr && imus != nullptr);
   imus->push_front(last_imu);
+  while (imus->size() > 1 && (*imus)[1].time <= last_pcl_end_time) {
+    imus->pop_front();
+  }
+  // Keep the first sample after the end outside the output window, including
+  // when a direct caller supplies it in the batch rather than separately.
+  sensor::ImuData batch_lookahead;
+  while (imus->size() > 1 && imus->back().time > pcl_end_time) {
+    batch_lookahead = imus->back();
+    imus->pop_back();
+    imu_after_end = &batch_lookahead;
+  }
+  if (imus->front().time < last_pcl_end_time) {
+    const auto* next = imus->size() > 1 ? &(*imus)[1] : imu_after_end;
+    imus->front() = SampleAt(imus->front(), next, last_pcl_end_time);
+  } else if (imus->front().time > last_pcl_end_time) {
+    imus->push_front(SampleAt(imus->front(), nullptr, last_pcl_end_time));
+  }
+  if (imus->back().time < pcl_end_time) {
+    imus->push_back(SampleAt(imus->back(), imu_after_end, pcl_end_time));
+  }
   if (last_pcl_end_time - pcl_beg_time > 0.01) {
     LOG(WARNING) << "LiDAR time regress: beg=" << pcl_beg_time
                  << " last_end=" << last_pcl_end_time;
@@ -53,24 +95,15 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
   for (auto it = imus->begin(); it + 1 != imus->end(); ++it) {
     const sensor::ImuData& head = *it;
     const sensor::ImuData& tail = *(it + 1);
-    if (tail.time < last_pcl_end_time) {
+    const double dt = tail.time - head.time;
+    if (!(dt > 0.0) || dt > kMaxImuStepSec) {
       continue;
     }
-    angvel_avr = 0.5 * (head.angular_velocity + tail.angular_velocity);
-    acc_avr = 0.5 * (head.linear_acceleration + tail.linear_acceleration);
-    angvel_avr -= xc->bg;
-    acc_avr = acc_avr * scale_gravity - xc->ba;
+    angvel_avr = 0.5 * (head.angular_velocity + tail.angular_velocity) - xc->bg;
+    acc_avr = 0.5 * (head.linear_acceleration + tail.linear_acceleration) *
+                  scale_gravity - xc->ba;
     acc_imu = R_imu * acc_avr + xc->g;
-
-    double cur_time = head.time;
-    if (cur_time < last_pcl_end_time) {
-      cur_time = last_pcl_end_time;
-    }
-    const double dt = tail.time - cur_time;
-    if (!(dt > 0.0) || dt > 0.05) {
-      continue;
-    }
-    const double offt = cur_time - pcl_beg_time;
+    const double offt = head.time - pcl_beg_time;
     imu_poses.emplace_back(offt, R_imu, pos_imu, vel_imu, angvel_avr, acc_imu);
 
     const Eigen::Matrix3d acc_avr_skew = math::SkewSymmetric(acc_avr);
@@ -85,8 +118,10 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
     cov_w.block<3, 3>(0, 0).diagonal() = cov_gyr * dt * dt;
     cov_w.block<3, 3>(6, 6) =
         R_imu * cov_acc.asDiagonal() * R_imu.transpose() * dt * dt;
-    cov_w.block<3, 3>(9, 9).diagonal() = cov_bias_gyr * dt * dt;
-    cov_w.block<3, 3>(12, 12).diagonal() = cov_bias_acc * dt * dt;
+    // Both the EKF and the BA preintegrator model bias as a continuous
+    // random walk. Its variance accumulates with elapsed time.
+    cov_w.block<3, 3>(9, 9).diagonal() = cov_bias_gyr * dt;
+    cov_w.block<3, 3>(12, 12).diagonal() = cov_bias_acc * dt;
     xc->cov = F_x * xc->cov * F_x.transpose() + cov_w;
 
     pos_imu = pos_imu + vel_imu * dt + 0.5 * acc_imu * dt * dt;
@@ -94,67 +129,56 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
     R_imu = R_imu * Exp_f;
   }
 
-  const double imu_end_time = imus->back().time;
-  const double note = pcl_end_time > imu_end_time ? 1.0 : -1.0;
-  double dt = note * (pcl_end_time - imu_end_time);
-  if (std::abs(dt) > 0.05) {
-    dt = 0.0;
-  }
-  xc->v = vel_imu + note * acc_imu * dt;
-  xc->R = R_imu * math::Exp(note * angvel_avr, dt);
-  xc->p = pos_imu + note * vel_imu * dt + note * 0.5 * acc_imu * dt * dt;
+  xc->v = vel_imu;
+  xc->R = R_imu;
+  xc->p = pos_imu;
   xc->t = pcl_end_time;
-  const Eigen::Vector3d gyro = imus->back().angular_velocity;
-  const Eigen::Vector3d acc = imus->back().linear_acceleration;
-  if (xc->v.norm() < 0.25 && gyro.norm() < 0.08 &&
-      std::abs(acc.norm() - kGravityMs2) < 0.5) {
-    xc->v.setZero();
-  }
-
-  sensor::ImuData imu1 = imus->front();
-  sensor::ImuData imu2 = imus->back();
-  imu1.time = last_pcl_end_time;
-  imu2.time = pcl_end_time;
+  // Use the same end measurement at the start of the next scan and in BA.
   last_imu = imus->back();
   last_pcl_end_time = pcl_end_time;
-  imus->front() = imu1;
-  imus->back() = imu2;
 
   if (point_notime || pcl_in->empty() || imu_poses.empty()) {
     return;
   }
 
-  auto it_pcl = pcl_in->points.end() - 1;
-  for (int i = static_cast<int>(imu_poses.size()) - 1; i >= 0; --i) {
+  const auto earlier = [](const auto& lhs, const auto& rhs) {
+    return lhs.curvature < rhs.curvature;
+  };
+  if (!std::is_sorted(pcl_in->points.begin(), pcl_in->points.end(), earlier)) {
+    std::stable_sort(pcl_in->points.begin(), pcl_in->points.end(), earlier);
+  }
+  std::size_t remaining = pcl_in->points.size();
+  for (int i = static_cast<int>(imu_poses.size()) - 1;
+       i >= 0 && remaining > 0; --i) {
     const ImuState& head = imu_poses[static_cast<size_t>(i)];
     R_imu = head.R;
-    acc_imu = head.ba;  // stored acc_imu in ba slot of pose buffer
+    acc_imu = head.ba;
     vel_imu = head.v;
     pos_imu = head.p;
-    angvel_avr = head.bg;  // stored angvel in bg slot
-    for (; it_pcl->curvature > static_cast<float>(head.t); --it_pcl) {
-      const double dtp = it_pcl->curvature - head.t;
+    angvel_avr = head.bg;
+    while (remaining > 0 &&
+           pcl_in->points[remaining - 1].curvature >= head.t) {
+      auto& point = pcl_in->points[--remaining];
+      const double dtp = point.curvature - head.t;
       const Eigen::Matrix3d R_i = R_imu * math::Exp(angvel_avr, dtp);
       const Eigen::Vector3d T_ei =
           pos_imu + vel_imu * dtp + 0.5 * acc_imu * dtp * dtp - xc->p;
-      const Eigen::Vector3d P_i(it_pcl->x, it_pcl->y, it_pcl->z);
-      const Eigen::Vector3d P_compensate =
-          lid_rot_to_imu.transpose() *
+      const Eigen::Vector3d P_i(point.x, point.y, point.z);
+      const Eigen::Vector3d P_compensate = lid_rot_to_imu.transpose() *
           (xc->R.transpose() *
                (R_i * (lid_rot_to_imu * P_i + lid_offset_to_imu) + T_ei) -
            lid_offset_to_imu);
-      it_pcl->x = static_cast<float>(P_compensate(0));
-      it_pcl->y = static_cast<float>(P_compensate(1));
-      it_pcl->z = static_cast<float>(P_compensate(2));
-      if (it_pcl == pcl_in->points.begin()) {
-        break;
-      }
+      point.x = static_cast<float>(P_compensate.x());
+      point.y = static_cast<float>(P_compensate.y());
+      point.z = static_cast<float>(P_compensate.z());
     }
   }
+
 }
 
 int ImuEkf::Process(ImuState* x_curr, sensor::PointCloudXYZI* pcl_in,
-                    std::deque<sensor::ImuData>* imus) {
+                    std::deque<sensor::ImuData>* imus,
+                    const sensor::ImuData* imu_after_end) {
   CHECK(x_curr != nullptr && pcl_in != nullptr && imus != nullptr);
   if (!init_flag) {
     ImuInit(*imus);
@@ -172,7 +196,12 @@ int ImuEkf::Process(ImuState* x_curr, sensor::PointCloudXYZI* pcl_in,
     last_pcl_end_time = pcl_end_time;
     return 0;
   }
-  MotionBlur(x_curr, pcl_in, imus);
+  if (pcl_end_time <= last_pcl_end_time) {
+    LOG(WARNING) << "LiDAR end time did not advance: end=" << pcl_end_time
+                 << " last_end=" << last_pcl_end_time;
+    return 0;
+  }
+  MotionBlur(x_curr, pcl_in, imus, imu_after_end);
   return 1;
 }
 

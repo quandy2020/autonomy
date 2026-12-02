@@ -41,7 +41,7 @@ autonomy <--RobotState / Odom / Event / capability JSON--
 | `ChassisDriver` | 厂商：`ApplyVelocityCommand` / `ApplyLocomotionIntent` / `ApplyToolCommand` / `ReadChassisState` |
 | `ChassisBackendRegistry` | YAML `backend` → `CreateDriver` |
 | `ChassisManager` | Autolink、Capability、Mode、SafetyGate；不链 `libautonomy` |
-| `ChassisComponent` | 通用 `TimerComponent`；DAG 加载任意 backend 的 YAML |
+| `ChassisComponent` | 通用 `Component<>`；DAG 加载任意 backend 的 YAML |
 | `stub/` | 无硬件差分积分；接受 intent / tool 日志 |
 | `jetauto/` | 独立 `libautodriver_jetauto.so`：RRC + IK + `JetAutoComponent` |
 | `l1w/` | 独立 `libautodriver_l1w.so`：钢镚 L1-W 全 HighLevel + `L1wComponent` |

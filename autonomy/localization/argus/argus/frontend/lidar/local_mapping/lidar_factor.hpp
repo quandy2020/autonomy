@@ -216,13 +216,24 @@ class LidarFactor {
           sig.P / sig.N - vBar * vBar.transpose());
       Eigen::Vector3d lmbd = saes.eigenvalues();
 
-      // centers[a] = vBar;
-      eig_values[a] = saes.eigenvalues();
-      eig_vectors[a] = saes.eigenvectors();
-      pcr_adds[a] = sig;
-      // Ns[a] = sig.N;
-
       residual += coeffs[a] * lmbd[kk];
+    }
+  }
+
+  /** @brief Refresh plane statistics only from the accepted optimizer state. */
+  void UpdateModels(const std::vector<ImuState>& xs) {
+    for (std::size_t a = 0; a < plvec_voxels.size(); ++a) {
+      PointCluster combined = sig_vecs[a];
+      for (int i = 0; i < win_size; ++i) {
+        if (plvec_voxels[a][i].N == 0) continue;
+        PointCluster world;
+        world.transform(plvec_voxels[a][i], xs[i]);
+        combined += world;
+      }
+      const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(combined.cov());
+      eig_values[a] = solver.eigenvalues();
+      eig_vectors[a] = solver.eigenvectors();
+      pcr_adds[a] = combined;
     }
   }
 
@@ -245,6 +256,7 @@ class LidarBaOptimizer {
 
   double divide_thread(std::vector<ImuState>& x_stats, LidarFactor& voxhess,
                        Eigen::MatrixXd& Hess, Eigen::VectorXd& JacT) {
+    voxhess.UpdateModels(x_stats);
     // int thd_num = 4;
     double residual = 0;
     Hess.setZero();
@@ -386,6 +398,7 @@ class LidarBaOptimizer {
 
       if (fabs((residual1 - residual2) / residual1) < 1e-6) break;
     }
+    voxhess.UpdateModels(x_stats);
     resis.push_back(residual2);
     return is_converge;
   }

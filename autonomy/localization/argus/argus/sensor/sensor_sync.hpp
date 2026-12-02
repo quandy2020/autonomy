@@ -46,24 +46,36 @@ class SensorSync {
    * @brief Select packaging policy.
    * @param[in] mode One of @c kOnlyLio / @c kOnlyLo.
    */
-  void SetSlamMode(SlamMode mode) { slam_mode_ = mode; }
+  void SetSlamMode(SlamMode mode) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    slam_mode_ = mode;
+  }
 
   /**
    * @brief Enable or disable LiDAR stream contribution.
    * @param[in] enable True to accept @ref PushLidar; false ignores pushes.
    */
-  void SetLidarEnabled(bool enable) { enable_lidar_ = enable; }
+  void SetLidarEnabled(bool enable) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    enable_lidar_ = enable;
+  }
 
   /**
    * @brief Enable or disable IMU stream contribution.
    * @param[in] enable True to accept @ref PushImu; false ignores pushes.
    */
-  void SetImuEnabled(bool enable) { enable_imu_ = enable; }
+  void SetImuEnabled(bool enable) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    enable_imu_ = enable;
+  }
+
+  /** @brief Use the message timestamp for an instantaneous or deskewed cloud. */
+  void SetLidarPointTimingEnabled(bool enabled);
 
   /**
    * @brief Enqueue a LiDAR sweep.
    * @param[in] cloud       Body-frame cloud (shared ownership).
-   * @param[in] header_time Sweep end (or header) time in seconds.
+   * @param[in] header_time Cloud timestamp in seconds (sweep start for timed points).
    */
   void PushLidar(const sensor::PointCloudXYZI::Ptr& cloud, double header_time);
 
@@ -81,6 +93,9 @@ class SensorSync {
    */
   bool Sync(LidarMeasureGroup& meas);
 
+  /** @brief Check pending scan readiness without consuming sensor data. */
+  bool HasReadyScan() const;
+
   /**
    * @brief Consume the sticky loopback flag (timestamp went backwards).
    * @return True if a sensor stream restarted since the last consume.
@@ -88,10 +103,16 @@ class SensorSync {
   bool ConsumeLoopback();
 
   /** @return Last accepted LiDAR header time, or -1. */
-  double LastLidarTimestamp() const { return last_timestamp_lidar_; }
+  double LastLidarTimestamp() const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    return last_timestamp_lidar_;
+  }
 
   /** @return Last accepted IMU sample time, or -1. */
-  double LastImuTimestamp() const { return last_timestamp_imu_; }
+  double LastImuTimestamp() const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    return last_timestamp_imu_;
+  }
 
   /** @return Mutex guarding the internal buffers. */
   std::mutex& mutex() { return mtx_; }
@@ -100,24 +121,31 @@ class SensorSync {
   std::condition_variable& cv() { return cv_; }
 
  private:
+  // Packaging helpers are called with mtx_ held by Sync.
   bool SyncOnlyLio(LidarMeasureGroup& meas);
   bool SyncOnlyLo(LidarMeasureGroup& meas);
+  double LidarEndTime(const sensor::PointCloudXYZI& cloud,
+                      double header_time) const;
 
   SlamMode slam_mode_ = kOnlyLio;
   bool enable_lidar_ = true;
   bool enable_imu_ = true;
-  bool lidar_pushed_ = false;
+  bool lidar_point_timing_enabled_ = true;
   bool loopback_ = false;
   double last_timestamp_lidar_ = -1.0;
   double last_timestamp_imu_ = -1.0;
   /** Default sweep length when points lack relative time (curvature). */
   static constexpr double kDefaultScanPeriodSec = 0.1;
 
-  std::deque<sensor::PointCloudXYZI::Ptr> lidar_buffer_;
-  std::deque<double> lidar_header_time_buffer_;
+  struct QueuedScan {
+    sensor::PointCloudXYZI::Ptr cloud;
+    double begin;
+    double end;
+  };
+  std::deque<QueuedScan> lidar_buffer_;
   std::deque<sensor::ImuData> imu_buffer_;
 
-  std::mutex mtx_;
+  mutable std::mutex mtx_;
   std::condition_variable cv_;
 };
 

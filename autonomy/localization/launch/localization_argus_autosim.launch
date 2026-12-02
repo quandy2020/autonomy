@@ -32,7 +32,7 @@
   <module>
     <name>localization_argus</name>
     <type>binary</type>
-    <process_name>autonomy.localization --localization_mode=argus --argus_config=autonomy/localization/conf/argus/voxel_slam_autosim.yaml --argus_imu_topic=/imu --argus_lidar_topic=/points --argus_image_topic=/camera/rgb/image_raw --argus_imu_frame=imu_link --argus_lidar_frame=laser_link --argus_base_frame=base_link</process_name>
+    <process_name>autonomy.localization --localization_mode=argus --argus_config=autonomy/localization/argus/config/voxel_slam_autosim.yaml --argus_imu_topic=/imu --argus_lidar_topic=/points --argus_image_topic=/camera/rgb/image_raw --argus_imu_frame=imu_link --argus_lidar_frame=laser_link --argus_base_frame=base_link</process_name>
     <exception_handler>respawn</exception_handler>
     <respawn_limit>3</respawn_limit>
   </module>

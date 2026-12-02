@@ -19,7 +19,7 @@
  * @brief Async SE(3) pose graph with Snapshot / loop-gate try-accept.
  * Worker-thread only — never call Optimize / TryAcceptLoops from the
  * front-end filter thread. Solver priority: GTSAM ISAM2
- * (@c ARGUS_HAS_GTSAM) → dense Gauss–Newton. Enable GTSAM with
+ * (@c ARGUS_HAS_GTSAM) → sparse Gauss–Newton. Enable GTSAM with
  * @c -DARGUS_USE_GTSAM=ON when the package is available.
  */
 

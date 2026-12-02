@@ -15,12 +15,19 @@ namespace vxslam {
 namespace loop_closure {
 namespace triangle {
 
-int64_t HashTriangle(const Eigen::Vector3d& tri, float res) {
-  const int64_t a = static_cast<int64_t>(std::round(tri[0] / res));
-  const int64_t b = static_cast<int64_t>(std::round(tri[1] / res));
-  const int64_t c = static_cast<int64_t>(std::round(tri[2] / res));
+namespace {
+
+int64_t HashTriangleBin(int64_t a, int64_t b, int64_t c) {
   constexpr int64_t kP = 116101;
   return ((a * kP + b) * kP + c);
+}
+
+}  // namespace
+
+int64_t HashTriangle(const Eigen::Vector3d& tri, float res) {
+  return HashTriangleBin(static_cast<int64_t>(std::round(tri[0] / res)),
+                         static_cast<int64_t>(std::round(tri[1] / res)),
+                         static_cast<int64_t>(std::round(tri[2] / res)));
 }
 
 void TriangleSolve(const TriangleDescriptor& query,
@@ -100,16 +107,17 @@ void CandidateSelector(
     const TriangleDescriptor& descriptor = query[i];
     const double dis_threshold =
         descriptor.triangle.norm() * cfg.rough_dis_threshold;
+    // The neighbor offsets are in bins, not meters. Probe the same lattice
+    // used by HashTriangle when the descriptors were indexed.
+    const double resolution = cfg.std_side_resolution;
+    const int64_t a = static_cast<int64_t>(
+        std::round(descriptor.triangle[0] / resolution));
+    const int64_t b = static_cast<int64_t>(
+        std::round(descriptor.triangle[1] / resolution));
+    const int64_t c = static_cast<int64_t>(
+        std::round(descriptor.triangle[2] / resolution));
     for (const auto& inc : voxel_round) {
-      const Eigen::Vector3d tri =
-          descriptor.triangle + Eigen::Vector3d(inc[0], inc[1], inc[2]);
-      const Eigen::Vector3d voxel_center(std::floor(tri[0]) + 0.5,
-                                         std::floor(tri[1]) + 0.5,
-                                         std::floor(tri[2]) + 0.5);
-      if ((descriptor.triangle - voxel_center).norm() >= 1.5) {
-        continue;
-      }
-      const int64_t h = HashTriangle(tri, cfg.std_side_resolution);
+      const int64_t h = HashTriangleBin(a + inc[0], b + inc[1], c + inc[2]);
       auto iter = hash_table.find(h);
       if (iter == hash_table.end()) {
         continue;

@@ -20,6 +20,7 @@
 #include <exception>
 #include <fstream>
 #include <string>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -149,6 +150,22 @@ bool ParseBool(const std::string& text, bool* value) {
   return false;
 }
 
+template <std::size_t N>
+bool ParseArray(const std::string& text, std::array<double, N>* values) {
+  if (text.size() < 2 || text.front() != '[' || text.back() != ']') return false;
+  std::istringstream input(text.substr(1, text.size() - 2));
+  std::array<double, N> parsed{};
+  std::string value;
+  std::size_t count = 0;
+  while (std::getline(input, value, ',')) {
+    if (count >= N || !ParseDouble(Trim(value), &parsed[count])) return false;
+    ++count;
+  }
+  if (count != N) return false;
+  *values = parsed;
+  return true;
+}
+
 bool AssignScalar(const std::string& path, const std::string& value,
                   SlamSystemConfig* config) {
   if (path == "pipeline") {
@@ -173,6 +190,12 @@ bool AssignScalar(const std::string& path, const std::string& value,
   if (path == "window_size" || path == "local_mapping/window_size") {
     return ParseSize(value, &config->window_size);
   }
+  if (path == "voxel/extrinsic_rotation") {
+    return ParseArray(value, &config->voxel_extrinsic_rotation);
+  }
+  if (path == "voxel/extrinsic_translation") {
+    return ParseArray(value, &config->voxel_extrinsic_translation);
+  }
   if (path == "voxel/win_size") {
     return ParseInt(value, &config->voxel_win_size);
   }
@@ -196,6 +219,12 @@ bool AssignScalar(const std::string& path, const std::string& value,
   }
   if (path == "voxel/imu_coef") {
     return ParseDouble(value, &config->voxel_imu_coef);
+  }
+  if (path == "voxel/gyro_covariance") {
+    return ParseArray(value, &config->voxel_gyro_covariance);
+  }
+  if (path == "voxel/accel_covariance") {
+    return ParseArray(value, &config->voxel_accel_covariance);
   }
   if (path == "voxel/bias_gyro_random_walk") {
     return ParseDouble(value, &config->voxel_bias_gyro_random_walk);
@@ -310,6 +339,22 @@ bool ValidateSlamSystemConfig(const SlamSystemConfig& config) {
       config.voxel_gba_maximum_iteration_count < 1) {
     return false;
   }
+  for (double value : config.voxel_gyro_covariance)
+    if (!std::isfinite(value) || value <= 0) return false;
+  for (double value : config.voxel_accel_covariance)
+    if (!std::isfinite(value) || value <= 0) return false;
+  const auto& r = config.voxel_extrinsic_rotation;
+  for (double value : r) if (!std::isfinite(value)) return false;
+  for (double value : config.voxel_extrinsic_translation)
+    if (!std::isfinite(value)) return false;
+  for (int row = 0; row < 3; ++row) for (int other = 0; other < 3; ++other) {
+    double dot = 0;
+    for (int col = 0; col < 3; ++col) dot += r[3 * row + col] * r[3 * other + col];
+    if (std::abs(dot - (row == other ? 1.0 : 0.0)) > 1e-3) return false;
+  }
+  const double determinant = r[0] * (r[4]*r[8] - r[5]*r[7]) -
+      r[1] * (r[3]*r[8] - r[5]*r[6]) + r[2] * (r[3]*r[7] - r[4]*r[6]);
+  if (std::abs(determinant - 1.0) > 1e-3) return false;
   for (std::size_t i = 0; i < config.components.size(); ++i) {
     if (config.components[i].name.empty() ||
         config.components[i].type.empty()) {
@@ -402,6 +447,18 @@ bool SaveSlamSystemConfig(const SlamSystemConfig& config,
   output << "local_mapping:\n";
   output << "  window_size: " << config.window_size << "\n";
   output << "voxel:\n";
+  const auto write_array = [&](const char* key, const auto& values) {
+    output << "  " << key << ": [";
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      if (i) output << ", ";
+      output << values[i];
+    }
+    output << "]\n";
+  };
+  write_array("extrinsic_rotation", config.voxel_extrinsic_rotation);
+  write_array("extrinsic_translation", config.voxel_extrinsic_translation);
+  write_array("gyro_covariance", config.voxel_gyro_covariance);
+  write_array("accel_covariance", config.voxel_accel_covariance);
   output << "  win_size: " << config.voxel_win_size << "\n";
   output << "  thread_num: " << config.voxel_thread_num << "\n";
   output << "  degrade_bound: " << config.voxel_degrade_bound << "\n";

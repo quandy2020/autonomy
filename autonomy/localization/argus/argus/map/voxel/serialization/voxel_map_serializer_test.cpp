@@ -46,6 +46,25 @@ TEST(VoxelMapSerializer, ParsesPreviousMapListAndRoundTripsTrajectory) {
   std::remove(path);
 }
 
+#if defined(__linux__)
+TEST(VoxelMapSerializer, ReportsFailureWhenBufferedWritesCannotComplete) {
+  const char* full_device = "/dev/full";
+  const std::vector<ImuState> trajectory(1);
+  std::vector<SessionPoseEntry> session(1);
+  session.front().v6.setOnes();
+  sensor::PointCloudXYZI cloud;
+  cloud.push_back(sensor::PointType{});
+  PointVarList points(1);
+  points.front().pnt.setZero();
+
+  EXPECT_FALSE(SaveTrajectoryTum(full_device, trajectory));
+  EXPECT_FALSE(SaveMapXyz(full_device, cloud));
+  EXPECT_FALSE(SaveSessionPoses(full_device, session));
+  EXPECT_FALSE(SaveCloudBin(full_device, points));
+  EXPECT_FALSE(SaveCloudBin(full_device, cloud));
+}
+#endif
+
 }  // namespace
 }  // namespace vxslam
 }  // namespace argus

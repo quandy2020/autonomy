@@ -52,7 +52,20 @@ void InitPointVars(const ImuState& extrin, const sensor::PointCloudXYZI& cloud,
                 static_cast<float>(beam_err), &pv.var);
     pv.pnt = extrin.R * pv.pnt + extrin.p;
     pv.var = extrin.R * pv.var * extrin.R.transpose();
+    pv.body_var = pv.var;
+    pv.has_body_var = true;
   }
+}
+
+Eigen::Matrix3d CalcWorldVar(const ImuState& state, const PointVar& point) {
+  Eigen::Matrix<double, 3, 6> pose_jacobian;
+  pose_jacobian.block<3, 3>(0, 0) =
+      -state.R * math::SkewSymmetric(point.pnt);
+  pose_jacobian.block<3, 3>(0, 3).setIdentity();
+  const Eigen::Matrix3d& measurement_covariance =
+      point.has_body_var ? point.body_var : point.var;
+  return state.R * measurement_covariance * state.R.transpose() +
+         pose_jacobian * state.cov.block<6, 6>(0, 0) * pose_jacobian.transpose();
 }
 
 void UpdateWorldVars(const ImuState& x, PointVarList* pvec,
@@ -60,16 +73,16 @@ void UpdateWorldVars(const ImuState& x, PointVarList* pvec,
   if (pvec == nullptr) {
     return;
   }
-  const Eigen::Matrix3d rot_var = x.cov.block<3, 3>(0, 0);
-  const Eigen::Matrix3d tsl_var = x.cov.block<3, 3>(3, 3);
   if (pwld != nullptr) {
     pwld->clear();
     pwld->reserve(pvec->size());
   }
   for (PointVar& pv : *pvec) {
-    const Eigen::Matrix3d phat = math::SkewSymmetric(pv.pnt);
-    pv.var = x.R * pv.var * x.R.transpose() +
-             phat * rot_var * phat.transpose() + tsl_var;
+    if (!pv.has_body_var) {
+      pv.body_var = pv.var;
+      pv.has_body_var = true;
+    }
+    pv.var = CalcWorldVar(x, pv);
     if (pwld != nullptr) {
       pwld->push_back(x.R * pv.pnt + x.p);
     }

@@ -16,6 +16,8 @@
 
 #include "sensor/sensor_sync.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <utility>
 
@@ -25,32 +27,34 @@ namespace frontend {
 
 void SensorSync::PushLidar(const sensor::PointCloudXYZI::Ptr& cloud,
                            double header_time) {
-  if (!enable_lidar_ || !cloud) {
+  if (!cloud || cloud->empty() || !std::isfinite(header_time)) {
     return;
   }
   std::lock_guard<std::mutex> lock(mtx_);
+  if (!enable_lidar_) {
+    return;
+  }
   if (last_timestamp_lidar_ >= 0.0 && header_time < last_timestamp_lidar_) {
     std::cerr << "lidar loop back, clear buffer" << std::endl;
     lidar_buffer_.clear();
-    lidar_header_time_buffer_.clear();
-    lidar_pushed_ = false;
     loopback_ = true;
   }
-  lidar_buffer_.push_back(cloud);
-  lidar_header_time_buffer_.push_back(header_time);
+  lidar_buffer_.push_back({cloud, header_time, LidarEndTime(*cloud, header_time)});
   last_timestamp_lidar_ = header_time;
   cv_.notify_all();
 }
 
 void SensorSync::PushImu(const sensor::ImuData& imu) {
-  if (!enable_imu_) {
+  if (!std::isfinite(imu.time)) {
     return;
   }
   std::lock_guard<std::mutex> lock(mtx_);
+  if (!enable_imu_) {
+    return;
+  }
   if (last_timestamp_imu_ >= 0.0 && imu.time < last_timestamp_imu_) {
     std::cerr << "imu loop back, clear buffer" << std::endl;
     imu_buffer_.clear();
-    lidar_pushed_ = false;
     loopback_ = true;
   }
   imu_buffer_.push_back(imu);
@@ -65,11 +69,33 @@ bool SensorSync::ConsumeLoopback() {
   return hit;
 }
 
+void SensorSync::SetLidarPointTimingEnabled(bool enabled) {
+  std::lock_guard<std::mutex> lock(mtx_);
+  if (lidar_point_timing_enabled_ == enabled) return;
+  lidar_point_timing_enabled_ = enabled;
+  for (auto& scan : lidar_buffer_) {
+    scan.end = LidarEndTime(*scan.cloud, scan.begin);
+  }
+  cv_.notify_all();
+}
+
+bool SensorSync::HasReadyScan() const {
+  std::lock_guard<std::mutex> lock(mtx_);
+  if (!enable_lidar_ || lidar_buffer_.empty()) return false;
+  if (slam_mode_ == kOnlyLo) return true;
+  if (slam_mode_ != kOnlyLio) return false;
+  return !enable_imu_ || (!imu_buffer_.empty() &&
+                         last_timestamp_imu_ >= lidar_buffer_.front().end);
+}
+
 bool SensorSync::Sync(LidarMeasureGroup& meas) {
-  if (lidar_buffer_.empty() && enable_lidar_) {
+  // Inspection and consumption must share one critical section: a producer
+  // can clear a queue on timestamp loopback while packaging reads its front.
+  std::lock_guard<std::mutex> lock(mtx_);
+  if (!enable_lidar_ || lidar_buffer_.empty()) {
     return false;
   }
-  if (imu_buffer_.empty() && enable_imu_) {
+  if (slam_mode_ == kOnlyLio && enable_imu_ && imu_buffer_.empty()) {
     return false;
   }
 
@@ -83,24 +109,27 @@ bool SensorSync::Sync(LidarMeasureGroup& meas) {
   }
 }
 
+double SensorSync::LidarEndTime(const sensor::PointCloudXYZI& cloud,
+                               double header_time) const {
+  if (!lidar_point_timing_enabled_) {
+    return header_time;
+  }
+  const auto last_firing = std::max_element(
+      cloud.points.begin(), cloud.points.end(),
+      [](const auto& lhs, const auto& rhs) {
+        return lhs.curvature < rhs.curvature;
+      });
+  const double span_sec = last_firing->curvature / 1000.0;
+  return header_time + (span_sec < 1e-6 ? kDefaultScanPeriodSec : span_sec);
+}
+
 bool SensorSync::SyncOnlyLio(LidarMeasureGroup& meas) {
-  if (meas.last_lio_update_time < 0.0) {
-    meas.last_lio_update_time = lidar_header_time_buffer_.front();
-  }
-  if (!lidar_pushed_) {
-    meas.lidar = lidar_buffer_.front();
-    if (meas.lidar->points.size() <= 1) {
-      return false;
-    }
-    meas.lidar_frame_beg_time = lidar_header_time_buffer_.front();
-    double span_sec = meas.lidar->points.back().curvature / 1000.0;
-    if (span_sec < 1e-6) {
-      span_sec = kDefaultScanPeriodSec;
-    }
-    meas.lidar_frame_end_time = meas.lidar_frame_beg_time + span_sec;
-    meas.cloud_proc_cur = meas.lidar;
-    lidar_pushed_ = true;
-  }
+  const auto& scan = lidar_buffer_.front();
+  if (meas.last_lio_update_time < 0.0) meas.last_lio_update_time = scan.begin;
+  meas.lidar = scan.cloud;
+  meas.lidar_frame_beg_time = scan.begin;
+  meas.lidar_frame_end_time = scan.end;
+  meas.cloud_proc_cur = meas.lidar;
 
   if (enable_imu_ && last_timestamp_imu_ < meas.lidar_frame_end_time) {
     return false;
@@ -109,50 +138,34 @@ bool SensorSync::SyncOnlyLio(LidarMeasureGroup& meas) {
   MeasureGroup m;
   m.imu.clear();
   m.lio_time = meas.lidar_frame_end_time;
-  {
-    std::lock_guard<std::mutex> lock(mtx_);
-    while (!imu_buffer_.empty()) {
-      if (imu_buffer_.front().time > meas.lidar_frame_end_time) {
-        break;
-      }
-      m.imu.push_back(imu_buffer_.front());
-      imu_buffer_.pop_front();
+  while (!imu_buffer_.empty()) {
+    if (imu_buffer_.front().time > meas.lidar_frame_end_time) {
+      break;
     }
-    lidar_buffer_.pop_front();
-    lidar_header_time_buffer_.pop_front();
+    m.imu.push_back(imu_buffer_.front());
+    imu_buffer_.pop_front();
   }
+  if (!imu_buffer_.empty()) {
+    m.imu_after_end = imu_buffer_.front();
+  }
+  lidar_buffer_.pop_front();
   cv_.notify_all();
 
   meas.ekf_phase = kLio;
   meas.measures.clear();
   meas.measures.push_back(m);
-  lidar_pushed_ = false;
   return true;
 }
 
 bool SensorSync::SyncOnlyLo(LidarMeasureGroup& meas) {
-  if (!lidar_pushed_) {
-    if (lidar_buffer_.empty()) {
-      return false;
-    }
-    meas.lidar = lidar_buffer_.front();
-    meas.lidar_frame_beg_time = lidar_header_time_buffer_.front();
-    double span_sec = meas.lidar->points.back().curvature / 1000.0;
-    if (span_sec < 1e-6) {
-      span_sec = kDefaultScanPeriodSec;
-    }
-    meas.lidar_frame_end_time = meas.lidar_frame_beg_time + span_sec;
-    lidar_pushed_ = true;
-  }
+  const auto& scan = lidar_buffer_.front();
+  meas.lidar = scan.cloud;
+  meas.lidar_frame_beg_time = scan.begin;
+  meas.lidar_frame_end_time = scan.end;
   MeasureGroup m;
   m.lio_time = meas.lidar_frame_end_time;
-  {
-    std::lock_guard<std::mutex> lock(mtx_);
-    lidar_buffer_.pop_front();
-    lidar_header_time_buffer_.pop_front();
-  }
+  lidar_buffer_.pop_front();
   cv_.notify_all();
-  lidar_pushed_ = false;
   meas.ekf_phase = kLo;
   meas.measures.clear();
   meas.measures.push_back(m);

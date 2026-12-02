@@ -95,8 +95,16 @@ public:
 
     const bool prefer_diff =
         hardware::ParseBool(params_, "prefer_differential", false);
-    drive_mode_ = jetauto::ParseDriveMode(
-        hardware::GetString(params_, "drive_mode"), prefer_diff);
+    std::string mode_str = hardware::GetString(params_, "drive_mode");
+    if (mode_str.empty()) {
+      const std::string loco = hardware::GetString(params_, "locomotion");
+      if (loco == "omni" || loco == "omnidirectional") {
+        mode_str = "mecanum";
+      } else if (loco == "differential" || loco == "diff") {
+        mode_str = "differential";
+      }
+    }
+    drive_mode_ = jetauto::ParseDriveMode(mode_str, prefer_diff);
 
     state_.set_global_frame("odom");
     state_.set_motion_enabled(true);

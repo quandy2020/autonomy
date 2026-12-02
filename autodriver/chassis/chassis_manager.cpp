@@ -21,9 +21,6 @@
 
 #include "chassis/chassis_manager.hpp"
 
-#include "chassis/jetauto/driver.hpp"
-#include "chassis/stub/driver.hpp"
-
 #include <chrono>
 
 #include "chassis/backend_registry.hpp"
@@ -123,19 +120,14 @@ bool ChassisManager::Start(autolink::Node* node, const Config& config) {
 
   (void)&CreateStubChassisDriver;
 
-  // Derive jetauto drive_mode from locomotion when params omit it.
-  // Backend itself lives in libautodriver_jetauto.so (link or DAG-load).
-  if ((options_.backend == "jetauto" || options_.backend == "hiwonder") &&
-      options_.params.count("drive_mode") == 0) {
-    if (options_.locomotion == "omni" ||
-        options_.locomotion == "omnidirectional") {
-      options_.params["drive_mode"] = "mecanum";
-    } else {
-      options_.params["drive_mode"] = "differential";
-    }
+  // Forward locomotion into params so vendor backends can derive defaults
+  // without coupling ChassisManager to any specific vendor.
+  if (!options_.locomotion.empty() && options_.params.count("locomotion") == 0) {
+    options_.params["locomotion"] = options_.locomotion;
   }
 
   capability_ = BuildCapability(options_);
+  capability_json_ = CapabilityProfileToJson(capability_);
   safety_ = std::make_unique<SafetyGate>(BuildSafetyLimits(options_));
 
   ChassisId id = capability_.chassis_id;
@@ -190,18 +182,21 @@ bool ChassisManager::Start(autolink::Node* node, const Config& config) {
         });
   }
 
-  last_cmd_ns_ = ReadSteadyTimeNanoseconds();
-  last_source_cmd_ns_ = 0;
-  command_deadline_ns_ = std::numeric_limits<std::uint64_t>::max();
-  capability_tick_ = 0;
+  std::string initial_mode_state;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    last_cmd_ns_ = ReadSteadyTimeNanoseconds();
+    last_source_cmd_ns_ = 0;
+    command_deadline_ns_ = std::numeric_limits<std::uint64_t>::max();
+    last_applied_intent_ = LocomotionIntent::kUnspecified;
+    capability_tick_ = 0;
+    initial_mode_state = modes_.ModeString() + "," + modes_.IntentString();
+  }
   running_ = true;
   publish_thread_ = std::thread([this] { RunStatePublishLoop(); });
 
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    PublishCapabilityLocked();
-    PublishModeStateLocked();
-  }
+  PublishCapability(capability_json_);
+  PublishModeState(initial_mode_state);
 
   AINFO << "ChassisManager started backend=" << options_.backend << " id=" << id
         << " locomotion=" << LocomotionTypeToString(capability_.locomotion.type)
@@ -219,64 +214,87 @@ void ChassisManager::Stop() {
   cmd_reader_.reset();
   mode_reader_.reset();
   tool_reader_.reset();
+
+  ChassisDriver::SharedPtr driver;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    driver = std::move(driver_);
+    last_applied_intent_ = LocomotionIntent::kUnspecified;
+  }
+  if (driver) {
+    if (was_running) {
+      driver->TriggerEmergencyStop();
+      std::lock_guard<std::mutex> lock(mutex_);
+      modes_.NotifyEStop();
+    }
+    driver->Stop();
+    driver.reset();
+  }
+
   state_writer_.reset();
   event_writer_.reset();
   odom_writer_.reset();
   capability_writer_.reset();
   mode_state_writer_.reset();
-  if (driver_) {
-    if (was_running) {
-      driver_->TriggerEmergencyStop();
-      modes_.NotifyEStop();
-    }
-    driver_->Stop();
-    driver_.reset();
-  }
   safety_.reset();
   node_ = nullptr;
 }
 
 void ChassisManager::HandleVelocityCommand(
     const std::shared_ptr<ChassisCommand>& msg) {
-  if (!msg || !driver_ || !safety_ || !running_.load()) {
+  if (!msg || !safety_ || !running_.load()) {
     return;
   }
 
-  ChassisCommand cmd = safety_->ClampVelocity(*msg);
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (!safety_->AllowsMotion(modes_)) {
-    ADEBUG << "ChassisManager: twist rejected (mode=" << modes_.ModeString()
-           << ")";
-    return;
-  }
-
+  const ChassisCommand cmd = safety_->ClampVelocity(*msg);
   using automsgs::msgs::builtin_interfaces::TimeNow;
   using automsgs::msgs::builtin_interfaces::TimeToNanoseconds;
   const auto received_ns = ReadSteadyTimeNanoseconds();
   const bool checks_source = safety_->limits().command_max_age_ms > 0;
-  const auto deadline = safety_->CommandDeadline(
-      *msg, checks_source ? TimeToNanoseconds(TimeNow()) : 0, received_ns,
-      last_source_cmd_ns_);
-  if (!deadline) {
-    return;
-  }
-  const bool non_zero = IsNonZeroTwist(cmd);
-  if (!driver_->ApplyVelocityCommand(cmd)) {
-    return;
-  }
-  last_cmd_ns_ = received_ns;
-  command_deadline_ns_ = *deadline;
-  if (checks_source) {
-    last_source_cmd_ns_ = TimeToNanoseconds(msg->header().stamp());
-  }
-  modes_.NotifyMotionApplied(non_zero);
+  const auto wall_ns = checks_source ? TimeToNanoseconds(TimeNow()) : 0;
 
-  MotionCommand motion;
-  motion.twist = cmd;
-  motion.intent = modes_.intent();
-  motion.has_intent = (motion.intent != LocomotionIntent::kUnspecified);
-  if (motion.has_intent) {
-    driver_->ApplyLocomotionIntent(motion.intent);
+  ChassisDriver::SharedPtr driver;
+  std::optional<std::uint64_t> deadline;
+  LocomotionIntent intent_to_apply = LocomotionIntent::kUnspecified;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!driver_ || !safety_->AllowsMotion(modes_)) {
+      ADEBUG << "ChassisManager: twist rejected (mode=" << modes_.ModeString()
+             << ")";
+      return;
+    }
+    deadline = safety_->CommandDeadline(*msg, wall_ns, received_ns,
+                                        last_source_cmd_ns_);
+    if (!deadline) {
+      return;
+    }
+    driver = driver_;
+    const LocomotionIntent current_intent = modes_.intent();
+    if (current_intent != LocomotionIntent::kUnspecified &&
+        current_intent != last_applied_intent_) {
+      intent_to_apply = current_intent;
+    }
+  }
+
+  if (!driver->ApplyVelocityCommand(cmd)) {
+    return;
+  }
+  if (intent_to_apply != LocomotionIntent::kUnspecified) {
+    if (driver->ApplyLocomotionIntent(intent_to_apply)) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      last_applied_intent_ = intent_to_apply;
+    }
+  }
+
+  const bool non_zero = IsNonZeroTwist(cmd);
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    last_cmd_ns_ = received_ns;
+    command_deadline_ns_ = *deadline;
+    if (checks_source) {
+      last_source_cmd_ns_ = TimeToNanoseconds(msg->header().stamp());
+    }
+    modes_.NotifyMotionApplied(non_zero);
   }
 }
 
@@ -285,29 +303,50 @@ void ChassisManager::HandleModeCommand(
   if (!msg || !running_.load()) {
     return;
   }
-  std::string error;
-  const bool ok = modes_.HandleModeCommand(msg->data(), &error);
-  if (!ok) {
-    AWARN << "ChassisManager: mode command rejected: " << msg->data()
-          << " (" << error << ")";
-    return;
+
+  ChassisDriver::SharedPtr driver;
+  bool trigger_estop = false;
+  LocomotionIntent intent_to_apply = LocomotionIntent::kUnspecified;
+  std::string mode_str;
+  std::string intent_str;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string error;
+    if (!modes_.HandleModeCommand(msg->data(), &error)) {
+      AWARN << "ChassisManager: mode command rejected: " << msg->data() << " ("
+            << error << ")";
+      return;
+    }
+    driver = driver_;
+    trigger_estop = (modes_.mode() == OperationalMode::kEStop);
+    if (modes_.intent() != LocomotionIntent::kUnspecified &&
+        modes_.intent() != last_applied_intent_) {
+      intent_to_apply = modes_.intent();
+    }
+    mode_str = modes_.ModeString();
+    intent_str = modes_.IntentString();
   }
 
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (modes_.mode() == OperationalMode::kEStop && driver_) {
-    driver_->TriggerEmergencyStop();
+  // Driver IO and Autolink publishing happen outside mutex_ to prevent
+  // self-deadlock when a driver emits an event synchronously inside E-stop.
+  if (driver) {
+    if (trigger_estop) {
+      driver->TriggerEmergencyStop();
+    }
+    if (intent_to_apply != LocomotionIntent::kUnspecified) {
+      if (driver->ApplyLocomotionIntent(intent_to_apply)) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        last_applied_intent_ = intent_to_apply;
+      }
+    }
   }
-  if (modes_.intent() != LocomotionIntent::kUnspecified && driver_) {
-    driver_->ApplyLocomotionIntent(modes_.intent());
-  }
-  PublishModeStateLocked();
-  AINFO << "ChassisManager: mode=" << modes_.ModeString()
-        << " intent=" << modes_.IntentString();
+  PublishModeState(mode_str + "," + intent_str);
+  AINFO << "ChassisManager: mode=" << mode_str << " intent=" << intent_str;
 }
 
 void ChassisManager::HandleToolCommand(
     const std::shared_ptr<StringMsg>& msg) {
-  if (!msg || !driver_ || !running_.load()) {
+  if (!msg || !running_.load()) {
     return;
   }
   ToolCommand tool;
@@ -315,70 +354,85 @@ void ChassisManager::HandleToolCommand(
     AWARN << "ChassisManager: bad tool command: " << msg->data();
     return;
   }
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (!driver_->ApplyToolCommand(tool)) {
+  ChassisDriver::SharedPtr driver;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    driver = driver_;
+  }
+  if (!driver) {
+    return;
+  }
+  if (!driver->ApplyToolCommand(tool)) {
     AWARN << "ChassisManager: tool unsupported by backend: " << tool.name;
   }
 }
 
 void ChassisManager::HandleDriverEvent(const ChassisEvent& event) {
-  if (event.type() ==
-          ::automsgs::msgs::vehicle_msgs::ROBOT_EVENT_EMERGENCY_STOP) {
-    modes_.NotifyEStop();
-  } else if (event.type() ==
-             ::automsgs::msgs::vehicle_msgs::ROBOT_EVENT_FAULT) {
-    modes_.NotifyFault();
+  std::string mode_state;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (event.type() ==
+        ::automsgs::msgs::vehicle_msgs::ROBOT_EVENT_EMERGENCY_STOP) {
+      modes_.NotifyEStop();
+    } else if (event.type() ==
+               ::automsgs::msgs::vehicle_msgs::ROBOT_EVENT_FAULT) {
+      modes_.NotifyFault();
+    }
+    mode_state = modes_.ModeString() + "," + modes_.IntentString();
   }
   if (event_writer_) {
     event_writer_->Write(event);
   }
-  std::lock_guard<std::mutex> lock(mutex_);
-  PublishModeStateLocked();
+  PublishModeState(mode_state);
 }
 
-void ChassisManager::ApplyCommandWatchdogLocked(std::uint64_t now_ns) {
+bool ChassisManager::CheckCommandWatchdogLocked(
+    std::uint64_t now_ns, ChassisDriver::SharedPtr* driver_out) {
   if (!safety_ || !driver_) {
-    return;
+    return false;
   }
   if (now_ns < command_deadline_ns_ &&
       !safety_->WatchdogExpired(now_ns, last_cmd_ns_)) {
-    return;
+    return false;
   }
-  ChassisCommand stop;
-  FillTimestampFromNanoseconds(stop.mutable_header()->mutable_stamp(), now_ns);
-  if (safety_->AllowsMotion(modes_)) {
-    driver_->ApplyVelocityCommand(stop);
-    modes_.NotifyMotionApplied(false);
+  if (!safety_->AllowsMotion(modes_)) {
+    return false;
   }
+  modes_.NotifyMotionApplied(false);
+  if (driver_out != nullptr) {
+    *driver_out = driver_;
+  }
+  return true;
 }
 
-void ChassisManager::PublishCapabilityLocked() {
+void ChassisManager::PublishCapability(const std::string& json) {
   if (!capability_writer_) {
     return;
   }
   StringMsg msg;
-  msg.set_data(CapabilityProfileToJson(capability_));
+  msg.set_data(json);
   capability_writer_->Write(msg);
 }
 
-void ChassisManager::PublishModeStateLocked() {
+void ChassisManager::PublishModeState(const std::string& mode_state) {
   if (!mode_state_writer_) {
     return;
   }
   StringMsg msg;
-  msg.set_data(modes_.ModeString() + "," + modes_.IntentString());
+  msg.set_data(mode_state);
   mode_state_writer_->Write(msg);
 }
 
-void ChassisManager::EnrichStateWithMode(ChassisState* state) const {
+void ChassisManager::EnrichStateWithMode(ChassisState* state,
+                                         OperationalMode mode,
+                                         const std::string& mode_name) {
   if (state == nullptr) {
     return;
   }
   // Convention: active_cmd_id carries operational mode for downstream without
   // a proto bump. Prefer mode_state_channel when available.
-  state->set_active_cmd_id(modes_.ModeString());
-  if (modes_.mode() == OperationalMode::kEStop ||
-      modes_.mode() == OperationalMode::kFault) {
+  state->set_active_cmd_id(mode_name);
+  if (mode == OperationalMode::kEStop || mode == OperationalMode::kFault) {
     state->set_motion_enabled(false);
   }
 }
@@ -386,36 +440,60 @@ void ChassisManager::EnrichStateWithMode(ChassisState* state) const {
 void ChassisManager::RunStatePublishLoop() {
   const int period_ms =
       options_.odom_period_ms > 0 ? options_.odom_period_ms : 20;
-  const int cap_period = options_.capability_period_ticks > 0
-                             ? options_.capability_period_ticks
-                             : 1;
+  const int cap_period =
+      options_.capability_period_ticks > 0 ? options_.capability_period_ticks
+                                           : 1;
   while (running_.load()) {
+    const std::uint64_t now_ns = ReadSteadyTimeNanoseconds();
+    ChassisDriver::SharedPtr driver;
+    ChassisDriver::SharedPtr watchdog_driver;
+    bool need_watchdog_stop = false;
+    bool publish_cap = false;
+    OperationalMode mode_snapshot = OperationalMode::kIdle;
+    std::string mode_name;
+    std::string mode_state;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      ApplyCommandWatchdogLocked(ReadSteadyTimeNanoseconds());
-      if (driver_) {
-        ChassisState state;
-        if (driver_->ReadChassisState(&state)) {
-          if (state.global_frame().empty()) {
-            state.set_global_frame(options_.odom_frame_id);
-          }
-          EnrichStateWithMode(&state);
-          if (state_writer_) {
-            state_writer_->Write(state);
-          }
-          if (odom_writer_) {
-            Odometry odom;
-            ConvertRobotStateToOdometry(state, options_.odom_frame_id,
-                                        options_.base_frame_id, &odom);
-            odom_writer_->Write(odom);
-          }
-        }
-      }
-      PublishModeStateLocked();
+      need_watchdog_stop = CheckCommandWatchdogLocked(now_ns, &watchdog_driver);
+      driver = driver_;
+      mode_snapshot = modes_.mode();
+      mode_name = modes_.ModeString();
+      mode_state = mode_name + "," + modes_.IntentString();
       if (++capability_tick_ >= cap_period) {
         capability_tick_ = 0;
-        PublishCapabilityLocked();
+        publish_cap = true;
       }
+    }
+
+    // All driver IO and Autolink Write() calls run outside mutex_ so slow
+    // telemetry never stalls /cmd_vel delivery.
+    if (need_watchdog_stop && watchdog_driver) {
+      ChassisCommand stop;
+      FillTimestampFromNanoseconds(stop.mutable_header()->mutable_stamp(),
+                                   now_ns);
+      watchdog_driver->ApplyVelocityCommand(stop);
+    }
+    if (driver) {
+      ChassisState state;
+      if (driver->ReadChassisState(&state)) {
+        if (state.global_frame().empty()) {
+          state.set_global_frame(options_.odom_frame_id);
+        }
+        EnrichStateWithMode(&state, mode_snapshot, mode_name);
+        if (state_writer_) {
+          state_writer_->Write(state);
+        }
+        if (odom_writer_) {
+          Odometry odom;
+          ConvertRobotStateToOdometry(state, options_.odom_frame_id,
+                                      options_.base_frame_id, &odom);
+          odom_writer_->Write(odom);
+        }
+      }
+    }
+    PublishModeState(mode_state);
+    if (publish_cap) {
+      PublishCapability(capability_json_);
     }
     autolink::Duration(static_cast<int64_t>(period_ms) * 1'000'000).Sleep();
   }

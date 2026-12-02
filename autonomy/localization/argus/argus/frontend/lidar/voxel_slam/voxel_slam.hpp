@@ -4,7 +4,7 @@
 #ifndef ARGUS_VXSLAM_ODOMETRY_HPP_
 #define ARGUS_VXSLAM_ODOMETRY_HPP_
 
-#include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -55,7 +55,7 @@ class Odometry : public ::argus::odometry::OdometryInterface {
   const frontend::StatesGroup& state() const override;
 
   void RequestFinishGba();
-  /** @brief Drain background GBA work and persist the current session. */
+  /** @brief Drain GBA and save the session; false if optimization or saving fails. */
   bool Finalize(std::string* error = nullptr);
   /** @brief Snapshot map keyframes in the world frame. */
   sensor::PointCloudXYZI GlobalMapSnapshot() const;
@@ -64,6 +64,10 @@ class Odometry : public ::argus::odometry::OdometryInterface {
 
   /** @brief Rebuild local map after loop pose correction. */
   void ApplyLoopUpdate();
+
+  /** @brief True only after successful motion initialization, until reset. */
+  bool tracking_ready() const { return system_ready_ && !motion_init_flag_; }
+  bool HasReadyScan() const { return sync_.HasReadyScan(); }
 
   ImuState x_curr() const { return x_curr_; }
 
@@ -77,10 +81,13 @@ class Odometry : public ::argus::odometry::OdometryInterface {
   frontend::StatesGroup state_mirror_;
 
   std::unordered_map<VoxelKey, SlidingOctree*> feat_map_;
-  std::vector<FrameWindow*> sw_pool_;
+  // Sequential map updates and the first recut worker share this free list.
+  // Copying it would allow two voxels to acquire the same FrameWindow.
   std::vector<std::vector<FrameWindow*>> sws_;
   std::vector<ImuState> x_buf_;
   std::deque<ImuPreintegration*> imu_pres_;
+  // Integrates from the last accepted window state across skipped scans.
+  std::unique_ptr<ImuPreintegration> pending_imu_preintegration_;
   std::vector<PointVarListPtr> pvec_buf_;
   std::unique_ptr<common::ThreadPool> local_mapping_thread_pool_;
   // Retained until the next sliding-window marginalization. Octree nodes keep
@@ -88,6 +95,7 @@ class Odometry : public ::argus::odometry::OdometryInterface {
   std::unique_ptr<LidarFactor> optimized_local_factors_;
 
   MotionInitInput init_buf_;
+  double tracking_leaf_size_ = 0.5;
   int motion_init_flag_ = 1;
   int win_count_ = 0;
   std::vector<int> mp_;
@@ -125,12 +133,14 @@ class Odometry : public ::argus::odometry::OdometryInterface {
   Eigen::Matrix<double, 6, 1> last_scan_v6_ =
       Eigen::Matrix<double, 6, 1>::Constant(1e-4);
 
-  std::atomic<bool> finish_gba_{false};
-  std::atomic<bool> stop_{false};
   std::thread gba_thread_;
   mutable std::mutex map_mutex_;
-  std::vector<ImuState> gba_poses_;
-  std::vector<std::shared_ptr<const sensor::PointCloudXYZI>> gba_clouds_;
+  std::condition_variable gba_cv_;
+  // Guarded by map_mutex_ together with the keyframe queue.
+  bool gba_finish_requested_ = false;
+  bool gba_stop_requested_ = false;
+  // The GBA worker writes this result; Finalize reads it after joining.
+  bool global_optimization_succeeded_ = true;
 
   void ApplyConfigGlobals();
   void ShutdownGba();
@@ -148,7 +158,7 @@ class Odometry : public ::argus::odometry::OdometryInterface {
   void RunOnlineLoopIsam2();
   void EnsureSessionCounters();
   void GbaWorker();
-  void RunTopDownPgo();
+  bool RunTopDownPgo();
   void SyncStateMirror();
   bool TryMotionInit(::argus::odometry::OdometryOutput* out);
   void LoadPreviousMaps();

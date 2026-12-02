@@ -22,17 +22,11 @@ void LoopUpdateMap(std::unordered_map<VoxelKey, SlidingOctree*>* feat_map,
   LOG(INFO) << "LoopUpdateMap win_count=" << win_count
             << " pool=" << sw_pool->size();
 
-  std::vector<SlidingOctree*> octos;
   for (auto& kv : *feat_map) {
-    kv.second->tras_ptr(octos);
     kv.second->clear_slwd(*sw_pool);
     delete kv.second;
   }
-  for (SlidingOctree* o : octos) {
-    delete o;
-  }
   feat_map->clear();
-  octos.clear();
 
   const int n = std::min(win_count, static_cast<int>(pvec_buf.size()));
   for (int i = 0; i < n; ++i) {

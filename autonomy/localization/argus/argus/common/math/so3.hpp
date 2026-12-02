@@ -26,9 +26,11 @@
 #ifndef ARGUS_COMMON_SO3_HPP_
 #define ARGUS_COMMON_SO3_HPP_
 
+#include <algorithm>
 #include <cmath>
 
 #include "Eigen/Core"
+#include "Eigen/Geometry"
 
 namespace argus {
 namespace math {
@@ -67,23 +69,27 @@ Eigen::Matrix<typename Derived::Scalar, 3, 3> SkewSymmetric(
  * @tparam Derived Eigen 3-vector expression type.
  * @param[in] angle Angle-axis vector (radians times unit axis). Accepts Eigen
  *                  expressions.
- * @return Rotation matrix in SO(3). Near-zero angles return identity.
+ * @return Rotation matrix in SO(3). Near-zero angles use a Taylor expansion.
  */
 template <typename Derived>
 Eigen::Matrix<typename Derived::Scalar, 3, 3> Exp(
     const Eigen::MatrixBase<Derived>& angle) {
   using T = typename Derived::Scalar;
   const Eigen::Matrix<T, 3, 1> phi = angle;
-  const T angle_norm = phi.norm();
-  const Eigen::Matrix<T, 3, 3> eye = Eigen::Matrix<T, 3, 3>::Identity();
-  if (angle_norm > T(1e-7)) {
-    const Eigen::Matrix<T, 3, 1> axis = phi / angle_norm;
-    Eigen::Matrix<T, 3, 3> K;
-    K << SKEW_SYM_MATRX(axis);
-    return eye + std::sin(angle_norm) * K +
-           (T(1) - std::cos(angle_norm)) * K * K;
+  const T squared_angle = phi.squaredNorm();
+  T a, b;
+  if (squared_angle < T(1e-8)) {
+    // Preserve the derivative at zero. Returning Identity for tiny angles
+    // discards small gyro-bias corrections while the Jacobian remains nonzero.
+    a = T(1) - squared_angle / T(6) + squared_angle * squared_angle / T(120);
+    b = T(0.5) - squared_angle / T(24) + squared_angle * squared_angle / T(720);
+  } else {
+    const T theta = std::sqrt(squared_angle);
+    a = std::sin(theta) / theta;
+    b = (T(1) - std::cos(theta)) / squared_angle;
   }
-  return eye;
+  const auto skew = SkewSymmetric(phi);
+  return Eigen::Matrix<T, 3, 3>::Identity() + a * skew + b * skew * skew;
 }
 
 /**
@@ -98,17 +104,7 @@ template <typename Derived, typename Ts>
 Eigen::Matrix<typename Derived::Scalar, 3, 3> Exp(
     const Eigen::MatrixBase<Derived>& angular_velocity, const Ts& dt) {
   using T = typename Derived::Scalar;
-  const Eigen::Matrix<T, 3, 1> omega = angular_velocity;
-  const T omega_norm = omega.norm();
-  const Eigen::Matrix<T, 3, 3> eye = Eigen::Matrix<T, 3, 3>::Identity();
-  if (omega_norm > T(1e-7)) {
-    const Eigen::Matrix<T, 3, 1> axis = omega / omega_norm;
-    Eigen::Matrix<T, 3, 3> K;
-    K << SKEW_SYM_MATRX(axis);
-    const T angle = omega_norm * static_cast<T>(dt);
-    return eye + std::sin(angle) * K + (T(1) - std::cos(angle)) * K * K;
-  }
-  return eye;
+  return Exp((angular_velocity * static_cast<T>(dt)).eval());
 }
 
 /**
@@ -122,15 +118,7 @@ Eigen::Matrix<typename Derived::Scalar, 3, 3> Exp(
  */
 template <typename T>
 Eigen::Matrix<T, 3, 3> Exp(const T& v1, const T& v2, const T& v3) {
-  const T norm = std::sqrt(v1 * v1 + v2 * v2 + v3 * v3);
-  const Eigen::Matrix<T, 3, 3> eye = Eigen::Matrix<T, 3, 3>::Identity();
-  if (norm > T(1e-5)) {
-    const T axis[3] = {v1 / norm, v2 / norm, v3 / norm};
-    Eigen::Matrix<T, 3, 3> K;
-    K << SKEW_SYM_MATRX(axis);
-    return eye + std::sin(norm) * K + (T(1) - std::cos(norm)) * K * K;
-  }
-  return eye;
+  return Exp(Eigen::Matrix<T, 3, 1>(v1, v2, v3));
 }
 
 /**
@@ -142,9 +130,18 @@ Eigen::Matrix<T, 3, 3> Exp(const T& v1, const T& v2, const T& v3) {
  */
 template <typename T>
 Eigen::Matrix<T, 3, 1> Log(const Eigen::Matrix<T, 3, 3>& rotation) {
-  const T theta = (rotation.trace() > T(3) - T(1e-6))
-                      ? T(0)
-                      : std::acos(T(0.5) * (rotation.trace() - T(1)));
+  const T trace = rotation.trace();
+  const T cosine = std::clamp(T(0.5) * (trace - T(1)), T(-1), T(1));
+  if (cosine < T(-0.999999)) {
+    // The antisymmetric part vanishes at a half turn. The quaternion keeps
+    // the rotation axis well-defined as the angle approaches pi.
+    const Eigen::Quaternion<T> q(rotation);
+    Eigen::Matrix<T, 3, 1> axis = q.vec();
+    if (q.w() < T(0)) axis = -axis;
+    const T sin_half = axis.norm();
+    return (T(2) * std::atan2(sin_half, std::abs(q.w())) / sin_half) * axis;
+  }
+  const T theta = trace > T(3) - T(1e-6) ? T(0) : std::acos(cosine);
   const Eigen::Matrix<T, 3, 1> K(rotation(2, 1) - rotation(1, 2),
                                  rotation(0, 2) - rotation(2, 0),
                                  rotation(1, 0) - rotation(0, 1));

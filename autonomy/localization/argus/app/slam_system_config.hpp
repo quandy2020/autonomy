@@ -22,6 +22,7 @@
 #ifndef ARGUS_APP_SLAM_SYSTEM_CONFIG_HPP_
 #define ARGUS_APP_SLAM_SYSTEM_CONFIG_HPP_
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -52,6 +53,9 @@ struct SlamSystemConfig {
   std::vector<ComponentSpec> components{{"lidar_frontend", "lidar_frontend"}};
 
   // Voxel-SLAM (pipeline == "voxel_slam").
+  // Rigid transform from LiDAR coordinates into IMU coordinates, row-major.
+  std::array<double, 9> voxel_extrinsic_rotation{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
+  std::array<double, 3> voxel_extrinsic_translation{{0, 0, 0}};
   int voxel_win_size = 10;
   int voxel_thread_num = 4;
   int voxel_degrade_bound = 50;
@@ -60,6 +64,9 @@ struct SlamSystemConfig {
   double voxel_min_eigen_value = 0.01;
   double voxel_imu_coef = 1e-4;
   bool voxel_points_have_timestamps = true;
+  std::array<double, 3> voxel_gyro_covariance{{.1, .1, .1}};
+  std::array<double, 3> voxel_accel_covariance{{.1, .1, .1}};
+  // Bias random walk variance per second.
   double voxel_bias_gyro_random_walk = 1e-4;
   double voxel_bias_accel_random_walk = 1e-4;
   int voxel_minimum_bundle_adjustment_points = 20;

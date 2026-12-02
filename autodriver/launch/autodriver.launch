@@ -31,7 +31,7 @@
         <!-- <AUTOLINK_DAG_PATH>/opt/autodriver/dag</AUTOLINK_DAG_PATH> -->
     </environment>
 
-    <!-- Sensors + optional joy (chassis.enable=false in autodriver_hardware.yaml) -->
+    <!-- Sensors + optional joy: binary mode (or switch to sensors.dag below) -->
     <module>
         <name>autodriver</name>
         <type>binary</type>
@@ -39,6 +39,16 @@
         <exception_handler>respawn</exception_handler>
         <respawn_limit>3</respawn_limit>
     </module>
+
+    <!-- Alternative: run sensors as an Autolink Component via mainboard
+    <module>
+        <name>autodriver_sensors</name>
+        <dag_conf>sensors.dag</dag_conf>
+        <process_name>autodriver_sensors</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+    -->
 
     <!-- ========== Chassis DAG：二选一（只启用其中一个 module） ========== -->
 

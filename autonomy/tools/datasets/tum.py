@@ -127,17 +127,17 @@ def load_tum(path: str | Path) -> list[TumPose]:
 def resolve_spires_gt(seq_root: Path, override: Path | None = None) -> Path | None:
     """Pick a ground-truth TUM file under an Oxford Spires sequence.
 
-    Preference (eval-aligned first):
-    1. ``--gt-file`` override
-    2. ``processed/vilens-slam/gt.tum``
-    3. ``processed/trajectory/gt-tum.txt``
+    Measured reference only:
+    1. ``--gt-file`` explicit override
+    2. ``processed/trajectory/gt-tum.txt``
+
+    VILENS/HBA outputs and copied gt.tum files are estimated trajectories.
     """
     if override is not None:
         p = Path(override).expanduser().resolve()
         return p if p.is_file() else None
     root = Path(seq_root).resolve()
     candidates = (
-        root / "processed" / "vilens-slam" / "gt.tum",
         root / "processed" / "trajectory" / "gt-tum.txt",
     )
     for c in candidates:

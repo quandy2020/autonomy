@@ -16,7 +16,7 @@
 
 /**
  * @file jetauto_component.hpp
- * @brief Autolink TimerComponent for Hiwonder JetAuto chassis (DAG / mainboard).
+ * @brief Autolink Component<> for Hiwonder JetAuto chassis (DAG / mainboard).
  *
  * class_name: autodriver::chassis::jetauto::JetAutoComponent
  * module_library: libautodriver_jetauto.so
@@ -26,8 +26,9 @@
 #ifndef AUTODRIVER_CHASSIS_JETAUTO_JETAUTO_COMPONENT_HPP_
 #define AUTODRIVER_CHASSIS_JETAUTO_JETAUTO_COMPONENT_HPP_
 
-#include "chassis/chassis_manager.hpp"
-#include "autolink/component/timer_component.hpp"
+#include <string>
+
+#include "chassis/chassis_component.hpp"
 
 namespace autodriver {
 namespace chassis {
@@ -37,20 +38,18 @@ namespace jetauto {
  * @class autodriver::chassis::jetauto::JetAutoComponent
  * @brief Parameterized JetAuto chassis component.
  *
- * Loads YAML via TimerComponentConfig.config_file_path, forces
+ * Loads YAML via ComponentConfig.config_file_path, forces
  * chassis.backend=jetauto, then starts ChassisManager. Tunables live in that
  * YAML (port/baud/drive_mode/wheel geometry — see config/chassis/jetauto.yaml).
  */
-class JetAutoComponent : public autolink::TimerComponent {
-public:
-  bool Init() override;
-  bool Proc() override;
-
+class JetAutoComponent : public ChassisComponent {
 protected:
-  void Clear() override;
-
-private:
-  ChassisManager manager_;
+  std::string DefaultConfigPath() const override {
+    return "chassis/jetauto.yaml";
+  }
+  void CustomizeConfig(Config* config) override;
+  void OnStarted(const Config& config) override;
+  const char* ComponentTag() const override { return "JetAutoComponent"; }
 };
 
 }  // namespace jetauto

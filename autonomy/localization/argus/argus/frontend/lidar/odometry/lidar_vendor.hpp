@@ -52,7 +52,7 @@ struct LidarVendorOptions {
 /**
  * @brief Filter / time-stamp a decoded cloud for Voxel-SLAM.
  * @param in Input cloud (sensor frame).
- * @param out Filtered cloud; curvature holds relative time (s).
+ * @param out Filtered cloud; curvature holds relative time (milliseconds).
  * @param opt Vendor options.
  */
 void ProcessLidarVendor(const sensor::PointCloudXYZI& in,

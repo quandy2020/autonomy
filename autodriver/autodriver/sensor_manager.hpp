@@ -26,9 +26,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <Eigen/Geometry>
 
@@ -112,10 +114,15 @@ public:
   /**
    * @brief Loads and starts the sensor module for @p id if not already attached.
    * @param[in] id Configured sensor identifier (must exist in config.sensors).
-   * @return true on success; false if unknown id, already attached, or
-   *         plugin/driver init fails.
+   * @return true on success; false if unknown id or plugin/driver init fails.
    */
   bool AttachSensor(const SensorId& id);
+
+  /**
+   * @brief Same as AttachSensor(id), overriding params["device"] when
+   *        @p device_override is non-empty (used by udev hotplug re-enumeration).
+   */
+  bool AttachSensor(const SensorId& id, const std::string& device_override);
 
   /**
    * @brief Stops and unloads the sensor module for @p id (no-op if not attached).
@@ -216,17 +223,19 @@ private:
   void UnloadIfUnused(const std::string& path);
 
   /**
-   * @brief Loads, initializes, and starts a sensor module; caller holds lock.
+   * @brief Loads, initializes, and starts a sensor module without holding lock_
+   *        across blocking hardware Start() IO.
    * @param[in] id Sensor identifier.
+   * @param[in] device_override Optional live device node (e.g. from udev).
    * @return false on config/plugin/driver failure.
    */
-  bool AttachSensorLocked(const SensorId& id);
+  bool AttachSensorImpl(const SensorId& id, const std::string& device_override);
 
   /**
-   * @brief Stops and removes a sensor module; caller holds lock.
+   * @brief Stops and removes a sensor module without holding lock_ during Stop().
    * @param[in] id Sensor identifier.
    */
-  void DetachSensorLocked(const SensorId& id);
+  void DetachSensorImpl(const SensorId& id);
 
   /**
    * @brief Spawns the udev monitor thread when hotplug is enabled.
@@ -269,6 +278,12 @@ private:
   // Loaded sensor module instances keyed by sensor id.
   std::unordered_map<SensorId, SensorModule::SharedPtr> modules_;
 
+  // Sensor ids currently mid-attach (outside lock_) to avoid duplicate starts.
+  std::unordered_set<SensorId> attaching_;
+
+  // Incremented on Stop() so in-flight attaches abort cleanly.
+  std::uint64_t stop_epoch_ = 0;
+
   // Shared class loaders keyed by plugin library path.
   std::unordered_map<std::string,
                      std::unique_ptr<autolink::class_loader::ClassLoader>>
@@ -276,6 +291,9 @@ private:
 
   // Protects modules_, loaders_, and attach/detach state.
   mutable autolink::base::AtomicRWLock lock_;
+
+  // Serializes SampleSink attach/detach calls during parallel sensor startup.
+  std::mutex sink_mutex_;
 
   // True after Initialize() completes successfully.
   bool initialized_ = false;

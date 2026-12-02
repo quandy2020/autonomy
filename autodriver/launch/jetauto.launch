@@ -1,0 +1,53 @@
+<!--
+  Hiwonder JetAuto full Component launch (multi-process fault isolation).
+
+  Usage:
+    export AUTODRIVER_PATH=$PWD/src/autonomy/autodriver
+    export AUTOLINK_LAUNCH_PATH=$AUTODRIVER_PATH/launch
+    export AUTOLINK_DAG_PATH=$AUTODRIVER_PATH/dag
+    export AUTOLINK_LIB_PATH=$PWD/build/autonomy/lib
+    export LD_LIBRARY_PATH=$PWD/build/autonomy/lib:$LD_LIBRARY_PATH
+    export PATH=$PWD/build/autonomy/bin:$PATH
+    autolink launch start jetauto.launch
+-->
+<autolink>
+    <module>
+        <name>chassis_jetauto</name>
+        <dag_conf>chassis_jetauto.dag</dag_conf>
+        <process_name>chassis_jetauto</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+
+    <module>
+        <name>autodriver_joy</name>
+        <dag_conf>joy.dag</dag_conf>
+        <process_name>autodriver_joy</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+
+    <module>
+        <name>autodriver_lidar</name>
+        <dag_conf>lidar.dag</dag_conf>
+        <process_name>autodriver_lidar</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+
+    <module>
+        <name>autodriver_camera</name>
+        <dag_conf>camera.dag</dag_conf>
+        <process_name>autodriver_camera</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+
+    <module>
+        <name>autodriver_peripherals</name>
+        <dag_conf>peripherals.dag</dag_conf>
+        <process_name>autodriver_peripherals</process_name>
+        <exception_handler>respawn</exception_handler>
+        <respawn_limit>3</respawn_limit>
+    </module>
+</autolink>

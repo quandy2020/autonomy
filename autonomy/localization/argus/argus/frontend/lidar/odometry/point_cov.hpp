@@ -31,6 +31,12 @@ void InitPointVars(const ImuState& extrin, const sensor::PointCloudXYZI& cloud,
                    double dept_err, double beam_err, PointVarList* out);
 
 /**
+ * @brief World covariance of a body-frame point with right-rotation pose error.
+ *        Includes rotation/translation cross covariance from the IMU state.
+ */
+Eigen::Matrix3d CalcWorldVar(const ImuState& state, const PointVar& point);
+
+/**
  * @brief Propagate body vars to world and fill world points (pvec_update).
  */
 void UpdateWorldVars(const ImuState& x, PointVarList* pvec,

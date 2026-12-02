@@ -10,22 +10,37 @@
 
 | 域 | 路径 | 做什么 |
 |---|---|---|
-| 传感 | `autodriver/{camera,lidar,…}/` | `SensorDriver` → Autolink |
-| 本体 | [`chassis/`](chassis/README.md) | `/cmd_vel` + mode/tool → `RobotState` / odom / event |
-| 手柄 | `autodriver/joy/` | DualSense → `/joy` + `/cmd_vel`（左摇杆前后，右摇杆转向） |
-| 启动 | [`launch/`](launch/autodriver.launch) · [`dag/`](dag/) | 传感 binary + 底盘 DAG **二选一** |
+| 传感 | `autodriver/{camera,lidar,…}/` | `SensorDriver` → `SensorComponent` / 按模态 Component → Autolink |
+| 本体 | [`chassis/`](chassis/README.md) | `/cmd_vel` + mode/tool → `ChassisComponent` → `RobotState` / odom / event |
+| 手柄 | `autodriver/joy/` | DualSense → `JoyComponent` → `/joy` + `/cmd_vel`（左摇杆前后，右摇杆转向） |
+| 启动 | [`launch/`](launch/) · [`dag/`](dag/) | 按整机启动 [`l1w.launch`](launch/l1w.launch) / [`jetauto.launch`](launch/jetauto.launch)（多进程 DAG 故障隔离）或单进程 `autodriver` |
 
 ## 传感（摘要）
 
-| 模态 | backend（已实现） | 备注 |
+| 模态 | backend（已实现） | 插件库 / 备注 |
 |---|---|---|
-| 相机 / 点云 | `realsense`（D455）、`orbbec`（Gemini 330） | 需厂商 SDK |
-| 2D 激光 | `rplidar` | A1/A2/A3；需 rplidar_sdk |
-| 3D 激光 | `velodyne`、`hesai`、`livox` | Hesai：XT32 自研 UDP；**JT128** 等需 HesaiLidar_SDK_2.0；Livox 需 SDK1/2 |
-| IMU / GPS | `serial` / `can` | NMEA、WitMotion 等 |
-| Radar / Mic | stub | 占位 |
+| 相机 / 点云 | `realsense`（D455）、`orbbec`（Gemini 330） | `libautodriver_{realsense,orbbec}.so`（按需 `dlopen`，可选 SDK） |
+| 2D 激光 | `rplidar`（`slamtec`） | `libautodriver_rplidar.so`（A1/A2/A3；可选 rplidar_sdk） |
+| 3D 激光 | `velodyne`、`hesai`（`pandar`）、`livox` | `libautodriver_{hesai,livox}.so`（Hesai XT32 UDP + 可选 SDK2.0；Livox SDK1/2） |
+| IMU / GPS | `serial` / `can` | 内置于 `libautodriver.so`（NMEA、WitMotion 等） |
+| Radar | `icl1122`（EVB1122 串口）、`conti`（stub） | 内置于 `libautodriver.so` |
+| Mic / Range | stub | 占位 |
 
 完整表与排障：[`docs/source/sensor/`](docs/source/sensor/index.md) · [Hesai / JT128](docs/source/sensor/lidar/hesai.md)。
+
+## Autolink Component 与 DAG
+
+所有运行时节点均基于无 Reader 的 `autolink::Component<>`（零无用定时轮询）：
+
+| Component | 库 | DAG | 职责 |
+|---|---|---|---|
+| `SensorComponent` | `libautodriver.so` | [`dag/sensors.dag`](dag/sensors.dag) | 单进程运行 YAML 中全部已启用传感 |
+| `LidarComponent` | `libautodriver.so` | [`dag/lidar.dag`](dag/lidar.dag) | 仅加载 2D/3D 激光雷达（共享同一 YAML 过滤） |
+| `CameraComponent` | `libautodriver.so` | [`dag/camera.dag`](dag/camera.dag) | 仅加载相机/点云及相机内置 IMU（同进程共享 `DeviceHub`） |
+| `PeripheralsComponent` | `libautodriver.so` | [`dag/peripherals.dag`](dag/peripherals.dag) | 独立 IMU / GPS / Radar / Mic / Range |
+| `JoyComponent` | `libautodriver.so` | [`dag/joy.dag`](dag/joy.dag) | DualSense 手柄遥操（与重型传感隔离） |
+| `JetAutoComponent` | `libautodriver_jetauto.so` | [`dag/chassis_jetauto.dag`](dag/chassis_jetauto.dag) | JetAuto 底盘控制 |
+| `L1wComponent` | `libautodriver_l1w.so` | [`dag/chassis_l1w.dag`](dag/chassis_l1w.dag) | 钢镚 ZSL-1W 底盘控制 |
 
 ## 底盘
 
@@ -84,16 +99,16 @@ bazel test //...
 
 | 方式 | 命令 | 说明 |
 |---|---|---|
-| 仅传感进程 | `autodriver` | 读 `config/autodriver_hardware.yaml`（默认 `chassis.enable: false`） |
-| Launch | `autolink launch start autodriver.launch` | 传感 + **一个**底盘 DAG |
-| 仅底盘 | `mainboard -d $AUTOLINK_DAG_PATH/chassis_l1w.dag` | JetAuto 换 `chassis_jetauto.dag` |
+| 整机 Launch（L1-W） | `autolink launch start l1w.launch` | `chassis_l1w` + `lidar` + `camera` + `peripherals` + `joy` 独立进程 |
+| 整机 Launch（JetAuto） | `autolink launch start jetauto.launch` | `chassis_jetauto` + `lidar` + `camera` + `peripherals` + `joy` 独立进程 |
+| 通用 Launch | `autolink launch start autodriver.launch` | 传感 DAG + 底盘 DAG（默认 L1-W，可按注释切换 JetAuto） |
+| 单模态 / 单底盘 | `mainboard -d $AUTOLINK_DAG_PATH/lidar.dag` | 可任选 `sensors`/`lidar`/`camera`/`peripherals`/`joy`/`chassis_*.dag` |
+| 单进程 CLI | `autodriver` | 读 `config/autodriver_hardware.yaml`（默认 `chassis.enable: false`） |
 | DualSense | `joy.enable` + `bluetooth_connect`，或 `--pair-joy` | 正常启动即可连蓝牙；`--pair-joy` 会清掉旧绑定后退出 |
 
 手柄细节：[`docs` · 使用](docs/source/guide/usage.md#21-dualsense-遥操) · [配置 · joy](docs/source/guide/configuration.md#41-手柄遥操joy默认索尼-dualsenseps5)。
 
-**底盘二选一**：编辑 [`launch/autodriver.launch`](launch/autodriver.launch)，只启用 `chassis_l1w` 或 `chassis_jetauto` 其中一个 `<module>`。
-
-不要同时跑 `autodriver` 与 launch（会抢 RealSense）。旧库路径会导致 `ChassisManager::Start` 符号缺失 → 用 `build/autonomy/lib`。
+**整机按机型选 launch**：L1-W 用 [`launch/l1w.launch`](launch/l1w.launch)，JetAuto 用 [`launch/jetauto.launch`](launch/jetauto.launch)。不要同时跑 `autodriver` 与 launch（会抢 RealSense / 串口）。旧库路径会导致符号缺失 → 用 `build/autonomy/lib`。
 
 | CMake | 作用 |
 |---|---|
@@ -123,11 +138,11 @@ autodriver --config-dir "$AUTODRIVER_PATH" --config-file examples/jt128_verify.y
 ## 目录
 
 ```text
-autodriver/     传感 + joy
-chassis/        stub · jetauto · l1w + Manager
-dag/            chassis_jetauto.dag · chassis_l1w.dag
+autodriver/     传感 HAL + joy + bridge Component + 按需插件加载器
+chassis/        stub · jetauto · l1w + ChassisManager + ChassisComponent
+dag/            sensors · lidar · camera · peripherals · joy · chassis_{jetauto,l1w}.dag
 config/         YAML（chassis/ joy/ 厂商 params）
-launch/         autodriver.launch
+launch/         l1w.launch · jetauto.launch · autodriver.launch
 docs/ test/ scripts/ examples/
 ```
 

@@ -1,0 +1,13 @@
+# mainboard -d dag/peripherals.dag
+# Runs standalone IMU / GPS / Radar / Microphone / Range from autodriver_hardware.yaml.
+
+module_config {
+  module_library : "libautodriver.so"
+  components {
+    class_name : "autodriver::bridge::PeripheralsComponent"
+    config {
+      name : "autodriver_peripherals"
+      config_file_path : "autodriver_hardware.yaml"
+    }
+  }
+}

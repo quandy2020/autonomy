@@ -144,17 +144,18 @@ void NavigationTask::CancelRemoteNavigation()
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         gate = motion_gate_;
     }
-    if (gate) {
-        gate->Revoke();
-        if (!gate->WaitForDrain(NavigationCancelTimeout())) {
-            // A single learned-controller step can overrun the first window.
-            // Revoke again and allow one more bounded drain; an actually moving
-            // robot still fails this check.
-            gate->Revoke();
-            if (!gate->WaitForDrain(NavigationCancelTimeout()))
-                throw std::runtime_error("native motion cancellation has no confirmed terminal drain");
-        }
-    }
+    if (!gate) return;
+    gate->Revoke();
+    if (gate->Drained()) return;
+    // FollowPath cancel is ACKed by the controller, but the CANCELED result
+    // often never settles the gate ticket (halt Reset + UUID/result race).
+    // Throwing here sets sticky motion_fault_ and /goal_pose never admits
+    // again. Bound the wait, then locally settle leftover motion.
+    if (gate->WaitForDrain(std::chrono::milliseconds(2000))) return;
+    gate->Revoke();
+    if (gate->WaitForDrain(std::chrono::milliseconds(500))) return;
+    AWARN << "nav cancel drain timeout; settling leftover FollowPath motion";
+    gate->SettleCompletedMotion();
 }
 
 NavigationTask::~NavigationTask()
@@ -835,29 +836,7 @@ void NavigationTask::OnTreeTick()
     }
     if (terminal) {
         if (gate) gate->Revoke();
-        try {
-            if (runner()->state() == BtRunState::kSucceeded) {
-                // GoalReached wins NavigateOrArrive while FollowPath is still
-                // RUNNING. Cancel then races the already-succeeded controller
-                // UUID; that must not sticky-fault later /goal_pose submits.
-                if (gate && !gate->Drained() &&
-                    !gate->WaitForDrain(std::chrono::milliseconds(500))) {
-                    AWARN << "nav bt succeeded; settling leftover FollowPath drain";
-                    gate->SettleCompletedMotion();
-                }
-            } else {
-                CancelRemoteNavigation();
-            }
-        } catch (...) {
-            motion_fault_.store(true);
-            ready_wake_.notify_all();
-            std::lock_guard<std::recursive_mutex> lock(mutex_);
-            if (tree_epoch_.load() == epoch) {
-                SetLifecycle(TaskLifecycle::kFailed);
-                SetProgress(progress_.progress(), "navigation terminal cancellation failed");
-            }
-            throw;
-        }
+        CancelRemoteNavigation();
         return;
     }
     float distance = 0.f;

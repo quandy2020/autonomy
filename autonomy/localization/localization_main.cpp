@@ -76,13 +76,15 @@ struct LocalizationCli {
     double atlas_ground_truth_sync_tolerance_sec = 0.05;
     double atlas_trajectory_publish_period_sec = 0.2;
     std::string argus_config =
-        "autonomy/localization/conf/argus/livo_esikf.yaml";
+        "autonomy/localization/argus/config/voxel_slam_default.yaml";
     std::string argus_imu_topic = "/imu";
     std::string argus_lidar_topic = "/points";
     std::string argus_image_topic = "/image";
     std::string argus_imu_frame = "imu_link";
     std::string argus_lidar_frame = "lidar_link";
     std::string argus_base_frame = "base_link";
+    int argus_imu_queue_depth = 2048;
+    int argus_cloud_queue_depth = 32;
 };
 
 /** @brief Bind native backend options without introducing transport message types. */
@@ -203,7 +205,7 @@ void BindLocalizationOptions(CLI::App& app, LocalizationCli& cli) {
                    "Atlas: live and ground-truth Path publish period.")
         ->capture_default_str();
     app.add_option("--argus_config", cli.argus_config,
-                   "Argus: LIVO ESIKF YAML (livo_esikf.yaml).")
+                   "Argus: Voxel-SLAM YAML; select a calibrated dataset profile.")
         ->capture_default_str();
     app.add_option("--argus_imu_topic", cli.argus_imu_topic,
                    "Argus: IMU topic.")
@@ -223,6 +225,12 @@ void BindLocalizationOptions(CLI::App& app, LocalizationCli& cli) {
     app.add_option("--argus_base_frame", cli.argus_base_frame,
                    "Argus: robot base TF frame.")
         ->capture_default_str();
+    app.add_option("--argus_imu_queue_depth", cli.argus_imu_queue_depth,
+                   "Argus: bounded FIFO depth for IMU messages.")
+        ->check(CLI::Range(1, 4096))->capture_default_str();
+    app.add_option("--argus_cloud_queue_depth", cli.argus_cloud_queue_depth,
+                   "Argus: bounded FIFO depth for point cloud messages.")
+        ->check(CLI::Range(1, 4096))->capture_default_str();
 }
 
 /** @brief Forward CLI settings to the selected backend, including every Atlas output. */
@@ -287,6 +295,8 @@ LocalizationOptions BuildOptions(const LocalizationCli& cli) {
     options.argus_imu_frame = cli.argus_imu_frame;
     options.argus_lidar_frame = cli.argus_lidar_frame;
     options.argus_base_frame = cli.argus_base_frame;
+    options.argus_imu_queue_depth = cli.argus_imu_queue_depth;
+    options.argus_cloud_queue_depth = cli.argus_cloud_queue_depth;
     return options;
 }
 

@@ -60,12 +60,13 @@ struct TrajectoryEvalSummary {
  * error is `‖t‖` of `T_gt^{-1} T_est`; rotation error is the angle of that
  * relative transform.
  * @param[in] estimate      Estimated trajectory (need not be sorted).
- * @param[in] ground_truth  Ground-truth trajectory (scanned forward in time).
+ * @param[in] ground_truth  Ground-truth trajectory sorted by timestamp.
  * @param[in] max_dt_sec    Maximum |t_est - t_gt| in seconds to accept a pair
  *                          (default 0.05).
  * @return Filled @ref TrajectoryEvalSummary. @c ok is false and @c error is
- *         set when either trajectory is empty or no pairs survive the time
- *         gate.
+ *         set when either input is invalid or no pairs survive the time gate.
+ * Both trajectories must already share a reference frame. This function does
+ * not spatially align them.
  */
 TrajectoryEvalSummary EvaluateTrajectories(
     const std::vector<TimedPose>& estimate,

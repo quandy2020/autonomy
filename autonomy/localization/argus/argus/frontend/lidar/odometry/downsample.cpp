@@ -4,6 +4,8 @@
 #include "frontend/lidar/odometry/downsample.hpp"
 
 #include <Eigen/Core>
+#include <algorithm>
+#include <cmath>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -18,40 +20,47 @@ using map::voxel::VoxelKey;
 double imu_coef = 1e-4;
 
 void DownsampleVoxel(sensor::PointCloudXYZI* cloud, double voxel_size) {
-  if (cloud == nullptr || voxel_size < 0.001) {
+  if (cloud != nullptr) DownsampleVoxel(*cloud, voxel_size, cloud);
+}
+
+void DownsampleVoxel(const sensor::PointCloudXYZI& input, double voxel_size,
+                     sensor::PointCloudXYZI* output) {
+  if (output == nullptr) return;
+  if (!std::isfinite(voxel_size) || voxel_size < 0.001) {
+    if (&input != output) *output = input;
     return;
   }
-  std::unordered_map<VoxelKey, sensor::PointType> feat_map;
-  for (const sensor::PointType& p_c : cloud->points) {
-    float loc[3] = {p_c.x / static_cast<float>(voxel_size),
-                    p_c.y / static_cast<float>(voxel_size),
-                    p_c.z / static_cast<float>(voxel_size)};
-    for (int j = 0; j < 3; ++j) {
-      if (loc[j] < 0) {
-        loc[j] -= 1.0f;
-      }
-    }
-    const VoxelKey key(static_cast<int64_t>(loc[0]),
-                       static_cast<int64_t>(loc[1]),
-                       static_cast<int64_t>(loc[2]));
-    auto it = feat_map.find(key);
-    if (it == feat_map.end()) {
-      sensor::PointType pp = p_c;
-      pp.curvature = 1.f;
-      feat_map[key] = pp;
+  // Curvature carries per-point acquisition time. Keep the aggregation count
+  // separate; using curvature as a count corrupts downstream scan deskew.
+  struct Aggregate {
+    sensor::PointType point;
+    std::size_t count = 0;
+  };
+  std::unordered_map<VoxelKey, Aggregate> voxels;
+  for (const sensor::PointType& point : input.points) {
+    const VoxelKey key(
+        static_cast<int64_t>(std::floor(point.x / voxel_size)),
+        static_cast<int64_t>(std::floor(point.y / voxel_size)),
+        static_cast<int64_t>(std::floor(point.z / voxel_size)));
+    auto& aggregate = voxels[key];
+    if (aggregate.count == 0) {
+      aggregate.point = point;
     } else {
-      sensor::PointType& pp = it->second;
-      pp.x = (pp.x * pp.curvature + p_c.x) / (pp.curvature + 1.f);
-      pp.y = (pp.y * pp.curvature + p_c.y) / (pp.curvature + 1.f);
-      pp.z = (pp.z * pp.curvature + p_c.z) / (pp.curvature + 1.f);
-      pp.curvature += 1.f;
+      const double weight = 1.0 / static_cast<double>(aggregate.count + 1);
+      auto& mean = aggregate.point;
+      mean.x += static_cast<float>((point.x - mean.x) * weight);
+      mean.y += static_cast<float>((point.y - mean.y) * weight);
+      mean.z += static_cast<float>((point.z - mean.z) * weight);
+      mean.intensity += static_cast<float>((point.intensity - mean.intensity) * weight);
+      mean.curvature += static_cast<float>((point.curvature - mean.curvature) * weight);
     }
+    ++aggregate.count;
   }
-  cloud->clear();
-  cloud->reserve(feat_map.size());
-  for (auto& kv : feat_map) {
-    cloud->push_back(kv.second);
-  }
+  output->clear();
+  output->reserve(voxels.size());
+  for (const auto& entry : voxels) output->push_back(entry.second.point);
+  std::sort(output->points.begin(), output->points.end(),
+            [](const auto& a, const auto& b) { return a.curvature < b.curvature; });
 }
 
 void DownsampleClose(sensor::PointCloudXYZI* cloud, double voxel_size) {

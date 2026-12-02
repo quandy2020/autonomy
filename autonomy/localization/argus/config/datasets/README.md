@@ -41,8 +41,10 @@ Each scan file contains:
 ```
 
 The relative time is measured from the scan start and must be non-negative.
-Set `voxel.points_have_timestamps: false` only for sensors or prepared datasets
-that do not provide meaningful per-point timing.
+Set `voxel.points_have_timestamps: false` when cloud coordinates already share a
+single reference frame at the message timestamp, such as deskewed AutoSim
+clouds. Argus uses that timestamp directly and does not add a sweep duration.
+Keep this option enabled for raw sweeps with offsets from the scan start.
 
 Blank lines and lines beginning with `#` are ignored. `FileReplaySource`
 sorts IMU samples and scan references by timestamp and rejects malformed rows

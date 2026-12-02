@@ -63,6 +63,7 @@ void MarginalizeSlidingVoxelMap(
       ++iterator;
     } else {
       iterator->second->clear_slwd(*frame_window_pool);
+      delete iterator->second;
       iterator = feature_map->erase(iterator);
     }
   }

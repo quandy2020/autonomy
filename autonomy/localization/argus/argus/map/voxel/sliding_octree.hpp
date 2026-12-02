@@ -312,6 +312,9 @@ class SlidingOctree {
         plane.is_plane = plane_judge(eig_value);
 
         if (plane.is_plane) {
+          // Matching consumes the fitted model on the next scan. Previously
+          // recut only set is_plane, leaving normal/center/covariance stale.
+          plane_update();
           return;
         } else if (layer >= max_layer)
           return;
@@ -335,11 +338,28 @@ class SlidingOctree {
       if (leaves[i] != nullptr) leaves[i]->Recut(win_count, x_buf, sws);
   }
 
+  void CommitOptimizedModel(const LidarFactor& factors) {
+    if (octo_state != 0) {
+      for (auto* child : leaves) {
+        if (child != nullptr) child->CommitOptimizedModel(factors);
+      }
+      return;
+    }
+    if (!isexist || !plane.is_plane || opt_state < 0 ||
+        static_cast<std::size_t>(opt_state) >= factors.pcr_adds.size()) return;
+    // BA accepted new window poses. Matching must consume their fitted plane
+    // before the next scan, independently of marginalization timing.
+    pcr_add = factors.pcr_adds[opt_state];
+    eig_value = factors.eig_values[opt_state];
+    eig_vector = factors.eig_vectors[opt_state];
+    plane_update();
+  }
+
   void Marginalize(int win_count, int mgsize, std::vector<ImuState>& x_buf,
                    const LidarFactor& vox_opt) {
     if (octo_state == 0 && layer >= 0) {
       if (!isexist || sw == nullptr) return;
-      mVox.lock();
+      std::lock_guard<std::mutex> lock(mVox);
       std::vector<PointCluster> pcrs_world(wdsize);
       // pcr_add = pcr_fix;
       // for(int i=0; i<win_count; i++)
@@ -414,7 +434,6 @@ class SlidingOctree {
       else
         isexist = true;
 
-      mVox.unlock();
     } else {
       isexist = false;
       for (int i = 0; i < 8; i++)
@@ -497,25 +516,14 @@ class SlidingOctree {
     return flag;
   }
 
-  void tras_ptr(std::vector<SlidingOctree*>& octos_release) {
-    if (octo_state == 1) {
-      for (int i = 0; i < 8; i++)
-        if (leaves[i] != nullptr) {
-          octos_release.push_back(leaves[i]);
-          leaves[i]->tras_ptr(octos_release);
-        }
+  // The root owns its children and any attached frame window. Windows
+  // returned by clear_slwd belong to the caller's pool instead.
+  ~SlidingOctree() {
+    for (SlidingOctree* child : leaves) {
+      delete child;
     }
+    delete sw;
   }
-
-  // ~SlidingOctree()
-  // {
-  //   for(int i=0; i<8; i++)
-  //   if(leaves[i] != nullptr)
-  //   {
-  //     delete leaves[i];
-  //     leaves[i] = nullptr;
-  //   }
-  // }
 
   // Extract the point cloud map for debug
   void tras_display(int win_count, PointCloud& pl_fixd, PointCloud& pl_wind,

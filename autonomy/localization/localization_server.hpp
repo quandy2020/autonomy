@@ -83,7 +83,7 @@ struct LocalizationOptions {
     double atlas_ground_truth_sync_tolerance_sec = 0.05;
     double atlas_trajectory_publish_period_sec = 0.2;
 
-    // --- Argus (FAST-LIVO2 ESIKF LIO / LIVO) ---
+    // --- Argus Voxel-SLAM ---
     std::string argus_config_path;
     std::string argus_imu_topic = "/imu";
     std::string argus_lidar_topic = "/points";
@@ -91,6 +91,8 @@ struct LocalizationOptions {
     std::string argus_imu_frame = "imu_link";
     std::string argus_lidar_frame = "lidar_link";
     std::string argus_base_frame = "base_link";
+    int argus_imu_queue_depth = 2048;
+    int argus_cloud_queue_depth = 32;
 };
 
 LocalizationBackend ParseLocalizationBackend(const std::string& name);

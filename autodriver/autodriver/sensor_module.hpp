@@ -120,6 +120,16 @@ protected:
     SensorModule() = default;
 };
 
+/**
+ * @brief Direct factory for built-in SensorModule modalities compiled into
+ *        libautodriver.so (works both when linked directly and when dlopen'd
+ *        by autolink mainboard).
+ * @param[in] module_name Module class name (e.g. "ImuModule", "RadarModule").
+ * @return Owning shared_ptr, or nullptr if @p module_name is not built-in.
+ */
+SensorModule::SharedPtr CreateBuiltinSensorModule(
+    const std::string& module_name);
+
 }  // namespace autodriver
 
 #endif  // AUTODRIVER_SENSOR_MODULE_HPP_

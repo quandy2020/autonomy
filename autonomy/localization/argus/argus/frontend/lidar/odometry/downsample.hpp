@@ -13,6 +13,10 @@ namespace vxslam {
 /** @brief Voxel-average downsample of an XYZINormal cloud. */
 void DownsampleVoxel(sensor::PointCloudXYZI* cloud, double voxel_size);
 
+/** @brief Voxel-average into a separate cloud, preserving the input. */
+void DownsampleVoxel(const sensor::PointCloudXYZI& input, double voxel_size,
+                     sensor::PointCloudXYZI* output);
+
 /**
  * @brief Keep the point nearest to each voxel centroid
  *        (Voxel-SLAM down_sampling_close).

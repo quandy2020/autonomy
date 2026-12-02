@@ -41,14 +41,16 @@
 
 | 层 | 代码 | 职责 | 谁改 |
 |---|---|---|---|
-| 配置 | `config_loader` | YAML → `Config`；`params_file`；`camera` 折叠 | 新字段 / 折叠语法 |
-| 编排 | `SensorManager`、`SensorHub`、udev | Attach/Detach、对齐旁路、热插拔 | 一般不改 |
-| 模态 | `modules.cpp` 中 `*Module` | 按 `SensorType` 调对应 Registry | **通常不改** |
+| 配置 | `config_loader*.cpp`（核心 + `sensor`/`chassis`/`joy` 域解析） | YAML → `Config`；`params_file`；`camera` 折叠（无全局状态，线程安全） | 新字段 / 折叠语法 |
+| 插件加载 | `backend_plugin_loader.{hpp,cpp}` | 按 YAML `backend` 按需 `dlopen` 厂商插件 `.so`（`libautodriver.so` 零重型 SDK 依赖） | 新厂商插件库 |
+| 编排 | `SensorManager`、`SensorHub`、udev | 并行 Attach / 无阻塞锁热插拔、动态设备节点注入、对齐旁路 | 一般不改 |
+| Component | `bridge/sensor_component.*`、`joy/joy_component.*`、`chassis/*_component.*` | 基于 `autolink::Component<>` 的 `mainboard` 运行时与按模态共享 YAML 过滤 | 新增部署模态 |
+| 模态 | `modules.cpp` 中 `*Module` | 按 `SensorType` 调对应 Registry（含 `CreateBuiltinSensorModule` 快速路径） | **通常不改** |
 | 工厂 | `BackendRegistry`（`common/backend_registry.hpp`）+ Policy | `backend` 名 → Creator | 加宏注册即可 |
 | 驱动 | `…/<vendor>/`、`chassis/<vendor>/` | 实现 `SensorDriver` / `ChassisDriver` | **加厂商在此** |
-| 传输 | `common::Stream`、`SerialByteDriverBase` / `CanSensorDriverBase`、`canbus`、厂商 SDK | 字节 / 帧 | 复用 |
-| 传感发布 | `SampleSink` / `bridge::Publisher` | 样本 → Autolink Writer | 可换自定义 Sink |
-| 本体 IO | `ChassisManager` | cmd_vel / state / odom / event | 一般不改 |
+| 传输 | `common::Stream`、`SerialByteDriverBase` / `CanSensorDriverBase`、`canbus`、厂商 SDK | 字节 / 帧 / 自动重连（重连后回调 `AfterConnect()`） | 复用 |
+| 传感发布 | `SampleSink` / `bridge::Publisher` | 双通道（低延迟/高带宽）+ 按传感器有界队列 + 丢帧统计（上报 `/diagnostics`） | 可换自定义 Sink |
+| 本体 IO | `ChassisManager` | cmd_vel / mode / tool / state / odom / event（驱动调用与写盘均在锁外执行） | 一般不改 |
 
 ### 3.1 传感路径
 
@@ -72,9 +74,9 @@ flowchart LR
 | 热路径 | Driver → Module → Sink → Publisher（**不经** Hub） |
 | 对齐旁路 | `alignment.enable` 时额外 `hub.PushSample`；`publish_raw` / `publish_aligned` 见 [数据流 §2.2](dataflow.md#22-对齐旁路可选) |
 | 采集线程 | 样本回调在驱动采集线程 |
-| 发布线程 | `Publisher` 有界异步队列独立 `Write`（满则丢最旧） |
+| 双通道发布线程 | `Publisher` 分 `kLowLatencyLane`（IMU/GPS/2D 雷达/Radar/Range/Odom/Mic）与 `kHighBandwidthLane`（相机/3D 激光）两个独立发布线程，每传感器独立有界 FIFO 轮询消费（避免大点云/RGB 图像阻塞高频 IMU）；满队丢最旧并计入 `dropped_samples` 上报 `/diagnostics` |
+| 并行启动与无阻塞锁 | `SensorManager::Start()` 对多传感器并发 `AttachSensor`，硬件 `Init`/`Start`/`Stop` 全程不持全局 `WriteLock`（仅用 `attaching_` 与 `stop_epoch_` 协调）；udev 热插拔将动态 `/dev/...` 节点注入 `params["device"]` |
 | 所有权 | Creator 返回 owning `Product*`；Registry `CreateDriver` 收成 `SharedPtr` |
-| 锁 | `SensorManager` 用读写锁保护 Attach/Detach 与 module 表 |
 
 ### 3.2 本体路径（消息体 = `vehicle_msgs`）
 
@@ -119,12 +121,14 @@ Create 时空串默认：imu/gps→`serial`，camera/point_cloud→`realsense`�
 
 封装头：`common/named_factory.hpp`。GPS **语句解析**另有 `GnssParserRegistry`（`NamedProductFactory0`），与 `GpsBackendRegistry`（传输后端）正交。
 
-### 4.1 外置插件
+### 4.1 厂商插件与外置模块
 
 | 类型 | 规则 |
 |---|---|
-| 内置 | `modules.cpp` 编入 `libautodriver`，`CLASS_LOADER_REGISTER_CLASS` |
-| 外置 | YAML `library` 非空时加载 `.so`；搜索 `plugin_dir` / `AUTODRIVER_PLUGIN_DIR` |
+| 内置模块 | `modules.cpp` 编入 `libautodriver.so`（`CreateBuiltinSensorModule` + `CLASS_LOADER_REGISTER_CLASS`） |
+| 厂商后端插件 | `libautodriver_{orbbec,realsense,rplidar,livox,hesai}.so` 独立构建，仅各自链接对应厂商 SDK；`SensorManager` 在 `AttachSensor` 时经 `EnsureBackendPluginLoaded()` 按需 `dlopen`，保证 `libautodriver.so` 与底盘/手柄进程零重型 SDK 依赖 |
+| 底盘插件 | `libautodriver_jetauto.so`、`libautodriver_l1w.so`，由对应 DAG 加载 |
+| 外置自定义模块 | YAML `library` 非空时通过 `ClassLoader` 加载 `.so`；搜索 `plugin_dir` / `AUTODRIVER_PLUGIN_DIR` |
 
 见 [生命周期](lifecycle.md) · [FAQ](../faq.md)。
 
@@ -238,7 +242,24 @@ SetEventCallback(optional)           // RobotEvent
 
 ---
 
-## 10. 进程启动顺序
+## 10. 进程与 Component 启动模型
+
+### 10.1 Autolink Component / 多进程 Launch（推荐）
+
+面向实机部署，传感、手柄与底盘均封装为零 Reader `autolink::Component<>`，按故障域拆分为独立 `mainboard` 进程，并共享同一份设备 YAML：
+
+| Component | DAG | 进程隔离要点 |
+|---|---|---|
+| `ChassisComponent` / `JetAutoComponent` / `L1wComponent` | `dag/chassis_*.dag` | 最高优先级控制面；传感或相机 SDK 异常不影响 `/cmd_vel` 与看门狗 |
+| `JoyComponent` | `dag/joy.dag` | 独立遥操进程；雷达初始化阻塞时仍可立即发 `/cmd_vel` |
+| `LidarComponent` | `dag/lidar.dag` | 仅挂载 2D/3D 激光与 `PoseFeeder` |
+| `CameraComponent` | `dag/camera.dag` | 挂载相机、点云及相机板载 IMU（`realsense`/`orbbec`），同进程共享 `DeviceHub` |
+| `PeripheralsComponent` | `dag/peripherals.dag` | 独立串口/CAN IMU、GPS、Radar、Mic、Range |
+| `SensorComponent` | `dag/sensors.dag` | 单进程汇总全部已启用传感（适合小机型/调试） |
+
+按机型直接启动整机：`autolink launch start l1w.launch` 或 `autolink launch start jetauto.launch`。
+
+### 10.2 单进程 CLI 启动顺序（`main.cpp`）
 
 与 `main.cpp` 一致：
 
@@ -247,7 +268,7 @@ LoadConfig
   → Publisher::Initialize
   → ChassisManager::Start(node)    // chassis.enable=false → no-op
   → JoyTeleop::Start(node)         // 先于传感，避免雷达 SDK 阻塞时无 /cmd_vel
-  → SensorManager::{SetSampleSink, Initialize, Start}
+  → SensorManager::{SetSampleSink, Initialize, Start}  // 多传感并发 Attach
   → PoseFeeder::Start              // compensator.pose_channel 空 → no-op
   → 等待信号
   → Stop：PoseFeeder → SensorManager → JoyTeleop → Chassis
@@ -265,12 +286,21 @@ CLI 一次性手柄配对（`--pair-joy`，蓝牙或 USB）在 `Run()` 之前分
 
 ```text
 autodriver/
-  autodriver/                 # 传感 HAL + joy + bridge
-    config_loader.*  sensor_manager.*  modules.cpp
+  autodriver/                 # 传感 HAL + joy + bridge + 插件加载器
+    config_loader{,_sensor,_chassis,_joy}.cpp
+    backend_plugin_loader.{hpp,cpp}
+    sensor_manager.*  modules.cpp
+    bridge/                   # Publisher（双通道）· PoseFeeder · SensorComponent / 模态 Component
+    joy/                      # DualSense · JoyComponent
     camera/  lidar/  imu/  gps/  radar/  microphone/ …
-  chassis/                    # stub · jetauto · l1w + Manager
-  dag/                        # chassis_jetauto.dag · chassis_l1w.dag
-  config/  launch/  docs/ test/
+  chassis/                    # stub · jetauto · l1w + ChassisManager + ChassisComponent
+  dag/                        # sensors · lidar · camera · peripherals · joy · chassis_{jetauto,l1w}.dag
+  launch/                     # l1w.launch · jetauto.launch · autodriver.launch
+  config/  docs/  test/
 ```
 
-产物：`libautodriver`、`libautodriver_jetauto`、`libautodriver_l1w`；进程 `autodriver`；底盘亦可 `mainboard -d dag/…`。见 [本体](chassis.md)。
+产物：
+- 核心库：`libautodriver.so`（无重型厂商 SDK 依赖）
+- 传感插件：`libautodriver_{orbbec,realsense,rplidar,livox,hesai}.so`（按需 `dlopen`）
+- 底盘插件：`libautodriver_jetauto.so`、`libautodriver_l1w.so`
+- 进程与 DAG：`autodriver` CLI 或 `mainboard -d dag/…` / `autolink launch start {l1w,jetauto}.launch`。见 [本体](chassis.md)。

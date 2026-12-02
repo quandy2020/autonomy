@@ -1,0 +1,13 @@
+# mainboard -d dag/lidar.dag
+# Runs only 2D/3D lidar entries (+ PoseFeeder) from autodriver_hardware.yaml.
+
+module_config {
+  module_library : "libautodriver.so"
+  components {
+    class_name : "autodriver::bridge::LidarComponent"
+    config {
+      name : "autodriver_lidar"
+      config_file_path : "autodriver_hardware.yaml"
+    }
+  }
+}

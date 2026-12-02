@@ -138,17 +138,17 @@ public:
      * @brief Disconnect Stream, join the worker, then Derived::OnStopped.
      */
     void Stop() override {
-        if (!running_.exchange(false)) {
-            return;
-        }
+        const bool was_running = running_.exchange(false);
         if (stream_) {
             stream_->Disconnect();
         }
         if (worker_.joinable()) {
             worker_.join();
         }
-        stream_.reset();
-        self().OnStopped();
+        if (was_running || stream_) {
+            stream_.reset();
+            self().OnStopped();
+        }
     }
 
     /**
@@ -231,12 +231,22 @@ private:
         std::uint8_t chunk[256];
         while (running_.load()) {
             if (!stream_) {
+                running_.store(false);
                 break;
             }
             if (stream_->status() == common::Stream::Status::kError) {
                 if (!common::ReconnectStream(stream_.get(), 3, 200)) {
+                    AERROR << id_ << " serial reconnect failed; stopping reader";
+                    running_.store(false);
                     break;
                 }
+                if (!self().AfterConnect()) {
+                    AERROR << id_
+                           << " AfterConnect failed after reconnect; stopping reader";
+                    running_.store(false);
+                    break;
+                }
+                AINFO << id_ << " serial reconnected";
             }
             const std::size_t n =
                 stream_->Read(chunk, sizeof(chunk), read_timeout_ms_);

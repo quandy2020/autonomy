@@ -226,3 +226,42 @@ protected:
 
 CLASS_LOADER_REGISTER_CLASS(RadarModule, autodriver::SensorModule)
 CLASS_LOADER_REGISTER_CLASS(MicrophoneModule, autodriver::SensorModule)
+
+namespace autodriver {
+
+SensorModule::SharedPtr CreateBuiltinSensorModule(
+    const std::string& module_name) {
+    if (module_name == "ImuModule") {
+        return std::make_shared<ImuModule>();
+    }
+    if (module_name == "GpsModule") {
+        return std::make_shared<GpsModule>();
+    }
+    if (module_name == "CameraModule") {
+        return std::make_shared<CameraModule>();
+    }
+    if (module_name == "Lidar2dModule") {
+        return std::make_shared<Lidar2dModule>();
+    }
+    if (module_name == "Lidar3dModule") {
+        return std::make_shared<Lidar3dModule>();
+    }
+    if (module_name == "PointCloudModule") {
+        return std::make_shared<PointCloudModule>();
+    }
+    if (module_name == "LidarModule") {
+        return std::make_shared<LidarModule>();
+    }
+    if (module_name == "RangeModule") {
+        return std::make_shared<RangeModule>();
+    }
+    if (module_name == "RadarModule") {
+        return std::make_shared<RadarModule>();
+    }
+    if (module_name == "MicrophoneModule") {
+        return std::make_shared<MicrophoneModule>();
+    }
+    return nullptr;
+}
+
+}  // namespace autodriver

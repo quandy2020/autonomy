@@ -82,12 +82,13 @@ if(NOT TARGET automsgs)
   find_package(automsgs REQUIRED)
 endif()
 
-# RealSense imu/camera/pointcloud drivers are added below when the SDK
-# is found. device_hub and camera_info stay in this list.
+# Vendor SDK drivers are built as separate optional plugin .so libraries below
+# (libautodriver_{orbbec,realsense,rplidar,livox,hesai}.so) and loaded on demand
+# by SensorManager so libautodriver.so stays free of heavy vendor SDK linkage.
 file(GLOB_RECURSE AUTODRIVER_SOURCES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/autodriver/*.cpp")
 list(FILTER AUTODRIVER_SOURCES EXCLUDE REGEX
-  "/camera/realsense/(imu_driver|camera_driver|pointcloud_driver)\\.cpp$")
+  "/(camera/(realsense|orbbec)|lidar/(rplidar|livox|hesai))/.*\\.cpp$")
 
 # When embedded under autonomy, skip export sets (siblings are not exported).
 if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -128,8 +129,23 @@ if(UDEV_LIBRARY)
   target_link_libraries(autodriver PRIVATE ${UDEV_LIBRARY})
   target_compile_definitions(autodriver PRIVATE AUTODRIVER_HAVE_UDEV)
 endif()
+target_link_libraries(autodriver PRIVATE ${CMAKE_DL_LIBS})
 
-# Orbbec SDK
+# ------------------------------------------------------------------------------
+# Optional vendor sensor backend plugin libraries
+# Loaded on demand by backend_plugin_loader.cpp (same pattern as chassis plugins).
+# ------------------------------------------------------------------------------
+
+# Orbbec plugin
+autocmake_library(autodriver_orbbec SHARED ${_AUTODRIVER_NO_EXPORT}
+  SOURCES
+    autodriver/camera/orbbec/camera_info.cpp
+    autodriver/camera/orbbec/device_hub.cpp
+    autodriver/camera/orbbec/camera_driver.cpp
+    autodriver/camera/orbbec/pointcloud_driver.cpp
+  DEPENDENCIES autodriver)
+target_link_libraries(autodriver_orbbec PRIVATE autolink)
+set_target_properties(autodriver_orbbec PROPERTIES SOVERSION "${AUTODRIVER_SOVERSION}")
 if(AUTODRIVER_WITH_ORBBEC)
   autocmake_find(OrbbecSDK)
   if(OrbbecSDK_FOUND OR TARGET OrbbecSDK::OrbbecSDK)
@@ -137,57 +153,89 @@ if(AUTODRIVER_WITH_ORBBEC)
     if(NOT OrbbecSDK_LIBRARIES AND OrbbecSDK_LIBRARY)
       set(OrbbecSDK_LIBRARIES "${OrbbecSDK_LIBRARY}")
     endif()
-    autocmake_link(autodriver OrbbecSDK)
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_ORBBEC)
+    autocmake_link(autodriver_orbbec OrbbecSDK)
+    target_compile_definitions(autodriver_orbbec PUBLIC AUTODRIVER_HAVE_ORBBEC)
   endif()
 endif()
 
-# RealSense SDK 
+# RealSense plugin
+autocmake_library(autodriver_realsense SHARED ${_AUTODRIVER_NO_EXPORT}
+  SOURCES
+    autodriver/camera/realsense/camera_info.cpp
+    autodriver/camera/realsense/device_hub.cpp
+  DEPENDENCIES autodriver)
+target_link_libraries(autodriver_realsense PRIVATE autolink)
+set_target_properties(autodriver_realsense PROPERTIES SOVERSION "${AUTODRIVER_SOVERSION}")
 if(AUTODRIVER_WITH_REALSENSE)
   autocmake_find(realsense2)
   if(realsense2_FOUND)
-    target_sources(autodriver PRIVATE
+    target_sources(autodriver_realsense PRIVATE
       autodriver/camera/realsense/imu_driver.cpp
       autodriver/camera/realsense/camera_driver.cpp
       autodriver/camera/realsense/pointcloud_driver.cpp)
-    autocmake_link(autodriver realsense2)
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_REALSENSE)
+    autocmake_link(autodriver_realsense realsense2)
+    target_compile_definitions(autodriver_realsense PUBLIC AUTODRIVER_HAVE_REALSENSE)
   endif()
 endif()
 
-# RPLidar SDK
+# RPLidar 2D plugin
+autocmake_library(autodriver_rplidar SHARED ${_AUTODRIVER_NO_EXPORT}
+  SOURCES
+    autodriver/lidar/rplidar/serial_driver.cpp
+    autodriver/lidar/rplidar/convert.cpp
+  DEPENDENCIES autodriver)
+target_link_libraries(autodriver_rplidar PRIVATE autolink)
+set_target_properties(autodriver_rplidar PROPERTIES SOVERSION "${AUTODRIVER_SOVERSION}")
 if(AUTODRIVER_WITH_RPLIDAR)
   autocmake_find(RplidarSDK PRIVATE)
   if(RplidarSDK_FOUND)
-    autocmake_link(autodriver PRIVATE RplidarSDK)
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_RPLIDAR)
+    autocmake_link(autodriver_rplidar PRIVATE RplidarSDK)
+    target_compile_definitions(autodriver_rplidar PUBLIC AUTODRIVER_HAVE_RPLIDAR)
   endif()
 endif()
 
-# Livox SDK
+# Livox 3D plugin
+autocmake_library(autodriver_livox SHARED ${_AUTODRIVER_NO_EXPORT}
+  SOURCES
+    autodriver/lidar/livox/driver.cpp
+    autodriver/lidar/livox/sdk1_driver.cpp
+    autodriver/lidar/livox/sdk2_driver.cpp
+    autodriver/lidar/livox/convert.cpp
+  DEPENDENCIES autodriver)
+target_link_libraries(autodriver_livox PRIVATE autolink)
+set_target_properties(autodriver_livox PROPERTIES SOVERSION "${AUTODRIVER_SOVERSION}")
 if(AUTODRIVER_WITH_LIVOX)
   autocmake_find(LivoxSDK2 PRIVATE)
   if(LivoxSDK2_FOUND)
-    autocmake_link(autodriver PRIVATE LivoxSDK2)
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_LIVOX_SDK2)
+    autocmake_link(autodriver_livox PRIVATE LivoxSDK2)
+    target_compile_definitions(autodriver_livox PUBLIC AUTODRIVER_HAVE_LIVOX_SDK2)
   endif()
   autocmake_find(LivoxSDK PRIVATE)
   if(LivoxSDK_FOUND)
-    autocmake_link(autodriver PRIVATE LivoxSDK)
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_LIVOX_SDK1)
+    autocmake_link(autodriver_livox PRIVATE LivoxSDK)
+    target_compile_definitions(autodriver_livox PUBLIC AUTODRIVER_HAVE_LIVOX_SDK1)
   endif()
 endif()
 
-# HesaiLidar_SDK_2.0 (optional; XT32 UDP path does not need it)
+# Hesai 3D plugin (XT32 UDP + optional HesaiLidar_SDK_2.0)
+autocmake_library(autodriver_hesai SHARED ${_AUTODRIVER_NO_EXPORT}
+  SOURCES
+    autodriver/lidar/hesai/calibration.cpp
+    autodriver/lidar/hesai/convert.cpp
+    autodriver/lidar/hesai/udp_driver.cpp
+    autodriver/lidar/hesai/sdk_driver.cpp
+  DEPENDENCIES autodriver)
+target_link_libraries(autodriver_hesai PRIVATE autolink)
+set_target_properties(autodriver_hesai PROPERTIES SOVERSION "${AUTODRIVER_SOVERSION}")
 if(AUTODRIVER_WITH_HESAI_SDK)
   autocmake_find(HesaiLidarSDK PRIVATE)
   if(HesaiLidarSDK_FOUND OR TARGET HesaiLidarSDK::hesai_sdk)
     if(TARGET HesaiLidarSDK::hesai_sdk)
-      target_link_libraries(autodriver PRIVATE HesaiLidarSDK::hesai_sdk)
+      target_link_libraries(autodriver_hesai PRIVATE HesaiLidarSDK::hesai_sdk)
     else()
-      autocmake_link(autodriver PRIVATE HesaiLidarSDK)
+      autocmake_link(autodriver_hesai PRIVATE HesaiLidarSDK)
     endif()
-    target_compile_definitions(autodriver PUBLIC AUTODRIVER_HAVE_HESAI_SDK)
+    target_compile_definitions(autodriver_hesai PUBLIC AUTODRIVER_HAVE_HESAI_SDK)
   endif()
 endif()
 
@@ -199,6 +247,12 @@ autocmake_binary(autodriver_main
   SOURCES main.cpp options.cpp
   DEPENDENCIES autodriver)
 set_target_properties(autodriver_main PROPERTIES OUTPUT_NAME autodriver)
+add_dependencies(autodriver_main
+  autodriver_orbbec
+  autodriver_realsense
+  autodriver_rplidar
+  autodriver_livox
+  autodriver_hesai)
 target_include_directories(autodriver_main PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../autolink/thirdparty/CLI11/include)
 
@@ -215,16 +269,19 @@ if(AUTODRIVER_BUILD_TEST)
   autocmake_test(test_hub SOURCES test/test_hub.cpp DEPENDENCIES autodriver)
   autocmake_test(test_nmea0183 SOURCES test/test_nmea0183.cpp DEPENDENCIES autodriver)
   autocmake_test(test_wit_motion SOURCES test/test_wit_motion.cpp DEPENDENCIES autodriver)
-  autocmake_test(test_realsense SOURCES test/test_realsense.cpp DEPENDENCIES autodriver)
+  autocmake_test(test_realsense SOURCES test/test_realsense.cpp DEPENDENCIES autodriver autodriver_realsense)
   autocmake_test(test_config SOURCES test/test_config.cpp DEPENDENCIES autodriver)
   autocmake_test(test_config_loader SOURCES test/test_config_loader.cpp DEPENDENCIES autodriver)
   autocmake_test(test_manager SOURCES test/test_manager.cpp DEPENDENCIES autodriver)
-  autocmake_test(test_stream_lidar_base SOURCES test/test_stream_lidar_base.cpp DEPENDENCIES autodriver)
-  autocmake_test(test_hesai_sdk_dispatch SOURCES test/test_hesai_sdk_dispatch.cpp DEPENDENCIES autodriver)
+  add_dependencies(test_manager autodriver_hesai)
+  autocmake_test(test_stream_lidar_base SOURCES test/test_stream_lidar_base.cpp DEPENDENCIES autodriver autodriver_hesai autodriver_livox)
+  target_link_options(test_stream_lidar_base PRIVATE -Wl,--no-as-needed)
+  autocmake_test(test_hesai_sdk_dispatch SOURCES test/test_hesai_sdk_dispatch.cpp DEPENDENCIES autodriver autodriver_hesai)
   autocmake_test(test_pose_feeder SOURCES test/test_pose_feeder.cpp DEPENDENCIES autodriver)
-  autocmake_test(test_compensator_calibration SOURCES test/test_compensator_calibration.cpp DEPENDENCIES autodriver)
+  autocmake_test(test_compensator_calibration SOURCES test/test_compensator_calibration.cpp DEPENDENCIES autodriver autodriver_hesai)
   autocmake_test(test_lidar_backend_registry SOURCES test/test_lidar_backend_registry.cpp DEPENDENCIES autodriver)
-  autocmake_test(test_camera_backend_registry SOURCES test/test_camera_backend_registry.cpp DEPENDENCIES autodriver)
+  autocmake_test(test_camera_backend_registry SOURCES test/test_camera_backend_registry.cpp DEPENDENCIES autodriver autodriver_orbbec autodriver_realsense)
+  target_link_options(test_camera_backend_registry PRIVATE -Wl,--no-as-needed)
   autocmake_test(test_chassis_backend_registry SOURCES test/test_chassis_backend_registry.cpp DEPENDENCIES autodriver)
   autocmake_test(test_chassis_abstractions SOURCES test/test_chassis_abstractions.cpp DEPENDENCIES autodriver)
   autocmake_test(test_jetauto_kinematics SOURCES test/test_jetauto_kinematics.cpp DEPENDENCIES autodriver autodriver_jetauto)

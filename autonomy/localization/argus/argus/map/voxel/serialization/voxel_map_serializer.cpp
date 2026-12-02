@@ -64,6 +64,7 @@ bool SaveTrajectoryTum(const std::string& path,
     ofs << x.t << " " << x.p.x() << " " << x.p.y() << " " << x.p.z() << " "
         << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << "\n";
   }
+  ofs.close();
   return static_cast<bool>(ofs);
 }
 
@@ -77,6 +78,7 @@ bool SaveMapXyz(const std::string& path, const sensor::PointCloudXYZI& cloud) {
   for (const auto& p : cloud.points) {
     ofs << p.x << " " << p.y << " " << p.z << "\n";
   }
+  ofs.close();
   return static_cast<bool>(ofs);
 }
 
@@ -127,6 +129,7 @@ bool SaveSessionPoses(const std::string& path,
     }
     ofs << "\n";
   }
+  ofs.close();
   return static_cast<bool>(ofs);
 }
 
@@ -189,6 +192,7 @@ bool SaveCloudBin(const std::string& path, const PointVarList& pvec) {
                           static_cast<float>(pv.pnt[2]), 0.f};
     ofs.write(reinterpret_cast<const char*>(xyz), sizeof(xyz));
   }
+  ofs.close();
   return static_cast<bool>(ofs);
 }
 
@@ -242,6 +246,7 @@ bool SaveCloudBin(const std::string& path,
     const float xyz[4] = {p.x, p.y, p.z, p.intensity};
     ofs.write(reinterpret_cast<const char*>(xyz), sizeof(xyz));
   }
+  ofs.close();
   return static_cast<bool>(ofs);
 }
 

@@ -6,21 +6,169 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
+#include "common/math/kdtree.hpp"
+#include "common/math/so3.hpp"
 #include "common/transform/rigid_transform.hpp"
 #include "frontend/lidar/local_mapping/lidar_factor.hpp"
+#include "frontend/lidar/odometry/normal_icp.hpp"
+#include "glog/logging.h"
 #include "map/voxel/global_bundle_adjustment_octree.hpp"
 
 namespace argus {
 namespace vxslam {
 namespace {
+
+constexpr double kRevisitRadius = 1.5;
+constexpr double kMinRevisitTime = 30.0;
+constexpr double kMaxSeedAngle = 0.8;
+constexpr std::size_t kMaxRevisitCandidates = 3;
+// Consecutive level-2 submaps share half their input frames.
+constexpr std::size_t kRevisitStride = 2;
+using RevisitTransform = std::pair<Eigen::Vector3d, Eigen::Matrix3d>;
+using RevisitCandidate = std::pair<double, std::size_t>;
+
+struct RevisitPlaneSet {
+  sensor::PointCloudXYZI cloud;
+  math::KdTree index;
+};
+
+map::voxel::VoxelKey RevisitCell(const Eigen::Vector3d& point, double width) {
+  return {static_cast<int64_t>(std::floor(point.x() / width)),
+          static_cast<int64_t>(std::floor(point.y() / width)),
+          static_cast<int64_t>(std::floor(point.z() / width))};
+}
+
+std::unique_ptr<RevisitPlaneSet> BuildRevisitPlanes(const Keyframe& frame) {
+  auto planes = std::make_unique<RevisitPlaneSet>();
+  if (!frame.plptr) return planes;
+  std::unordered_map<map::voxel::VoxelKey, PointCluster> moments;
+  for (const auto& sample : frame.plptr->points) {
+    const Eigen::Vector3d point(sample.x, sample.y, sample.z);
+    if (point.allFinite()) {
+      moments[RevisitCell(point, 1.0)].push(point);
+    }
+  }
+  std::vector<Eigen::Vector3d> centers;
+  for (const auto& entry : moments) {
+    const auto& cluster = entry.second;
+    if (cluster.N < 8) continue;
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eigen(cluster.cov());
+    if (eigen.info() != Eigen::Success || eigen.eigenvalues()[1] < 0.004 ||
+        eigen.eigenvalues()[0] > std::min(0.01, 0.18 * eigen.eigenvalues()[1])) {
+      continue;
+    }
+    const Eigen::Vector3d center = cluster.v / cluster.N;
+    const Eigen::Vector3d normal = eigen.eigenvectors().col(0);
+    sensor::PointType point{};
+    point.x = static_cast<float>(center.x());
+    point.y = static_cast<float>(center.y());
+    point.z = static_cast<float>(center.z());
+    point.normal_x = static_cast<float>(normal.x());
+    point.normal_y = static_cast<float>(normal.y());
+    point.normal_z = static_cast<float>(normal.z());
+    planes->cloud.push_back(point);
+    centers.emplace_back(point.x, point.y, point.z);
+  }
+  if (!centers.empty()) planes->index.SetInput(centers);
+  return planes;
+}
+
+struct PlaneOverlap {
+  double fraction = 0.0;
+  double rmse = std::numeric_limits<double>::infinity();
+  double weakest_normal_count = 0.0;
+};
+
+PlaneOverlap ScoreRevisit(const RevisitPlaneSet& source,
+                          const RevisitPlaneSet& target,
+                          const RevisitTransform& fit) {
+  PlaneOverlap overlap;
+  if (source.cloud.empty() || target.cloud.empty()) return overlap;
+  Eigen::Matrix3d normal_information = Eigen::Matrix3d::Zero();
+  std::vector<int> indices(1);
+  std::vector<float> distances(1);
+  double squared_error = 0.0;
+  int count = 0;
+  for (const auto& point : source.cloud.points) {
+    const Eigen::Vector3d local(point.x, point.y, point.z);
+    const Eigen::Vector3d query = fit.second * local + fit.first;
+    if (target.index.NearestKSearch(query, 1, &indices, &distances) <= 0 ||
+        distances.front() > 0.75 * 0.75) {
+      continue;
+    }
+    const auto& match = target.cloud.points[indices.front()];
+    const Eigen::Vector3d n(match.normal_x, match.normal_y, match.normal_z);
+    const Eigen::Vector3d src_normal =
+        fit.second * Eigen::Vector3d(point.normal_x, point.normal_y,
+                                     point.normal_z);
+    if (std::abs(src_normal.dot(n)) < 0.97) continue;
+    const Eigen::Vector3d center(match.x, match.y, match.z);
+    const double residual = n.dot(query - center);
+    if (std::abs(residual) > 0.12) continue;
+    normal_information.noalias() += n * n.transpose();
+    squared_error += residual * residual;
+    ++count;
+  }
+  if (count < 30) return overlap;
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eigen(
+      normal_information, Eigen::EigenvaluesOnly);
+  if (eigen.info() != Eigen::Success) return overlap;
+  overlap.fraction = static_cast<double>(count) / source.cloud.size();
+  overlap.rmse = std::sqrt(squared_error / count);
+  overlap.weakest_normal_count = eigen.eigenvalues()[0];
+  return overlap;
+}
+
+RevisitTransform InverseRevisitTransform(const RevisitTransform& transform) {
+  const Eigen::Matrix3d rotation = transform.second.transpose();
+  return {Eigen::Vector3d(-rotation * transform.first), rotation};
+}
+
+std::optional<std::pair<double, RevisitTransform>> VerifyRevisit(
+    const RevisitPlaneSet& source, const RevisitPlaneSet& target,
+    const RevisitTransform& seed) {
+  if (source.cloud.size() < 45 || target.cloud.size() < 45) {
+    return std::nullopt;
+  }
+  auto fit = seed;
+  auto reverse_fit = InverseRevisitTransform(seed);
+  if (!NormalIcp(source.cloud, target.cloud, &fit, 0.01) ||
+      !NormalIcp(target.cloud, source.cloud, &reverse_fit, 0.01) ||
+      !fit.first.allFinite() || !fit.second.allFinite() ||
+      !reverse_fit.first.allFinite() || !reverse_fit.second.allFinite()) {
+    return std::nullopt;
+  }
+  const Eigen::Vector3d round_trip =
+      reverse_fit.second * fit.first + reverse_fit.first;
+  const double round_angle = math::Log(
+      Eigen::Matrix3d(reverse_fit.second * fit.second)).norm();
+  const double seed_angle = math::Log(
+      Eigen::Matrix3d(seed.second.transpose() * fit.second)).norm();
+  // Reject a fit that moves too far from the seed or disagrees with its
+  // independently solved reverse registration.
+  if ((fit.first - seed.first).norm() > 0.5 || seed_angle > 0.1 ||
+      round_trip.norm() > 0.045 || round_angle > 0.02) {
+    return std::nullopt;
+  }
+  const auto fwd = ScoreRevisit(source, target, fit);
+  const auto rev = ScoreRevisit(target, source, InverseRevisitTransform(fit));
+  const double score = std::min(fwd.fraction, rev.fraction);
+  if (score < 0.28 || std::max(fwd.rmse, rev.rmse) > 0.063 ||
+      std::min(fwd.weakest_normal_count, rev.weakest_normal_count) < 2.5) {
+    return std::nullopt;
+  }
+  return std::pair<double, RevisitTransform>(score, std::move(fit));
+}
 
 GlobalBundleAdjustmentOctreeConfiguration MakeOctreeConfiguration(
     const GlobalBundleAdjustmentConfiguration& configuration) {
@@ -39,15 +187,34 @@ GlobalBundleAdjustmentOctreeConfiguration MakeOctreeConfiguration(
   return octree_configuration;
 }
 
-template <typename CloudAccessor>
 double OptimizeClouds(const GlobalBundleAdjustmentConfiguration& configuration,
                       common::ThreadPoolInterface* thread_pool,
                       std::vector<ImuState>* poses,
-                      CloudAccessor cloud_accessor) {
+                      const std::function<const sensor::PointCloudXYZI&(std::size_t)>& cloud_accessor) {
   if (thread_pool == nullptr || poses == nullptr || poses->empty() ||
       poses->size() >
           static_cast<std::size_t>(std::numeric_limits<int>::max() / 6)) {
     return -1.0;
+  }
+  const auto limit = static_cast<std::size_t>(configuration.maximum_dense_window_size);
+  if (poses->size() > limit) {
+    std::vector<ImuState> refined = *poses;
+    double residual = 0;
+    const std::size_t stride = std::max<std::size_t>(1, limit / 2);
+    for (std::size_t begin = 0; begin < refined.size(); begin += stride) {
+      const auto end = std::min(begin + limit, refined.size());
+      std::vector<ImuState> window(refined.begin() + begin, refined.begin() + end);
+      const double value = OptimizeClouds(configuration, thread_pool, &window,
+          [&](std::size_t index) -> const sensor::PointCloudXYZI& {
+            return cloud_accessor(begin + index);
+          });
+      if (!std::isfinite(value) || value < 0) return -1.0;
+      residual += value;
+      std::copy(window.begin(), window.end(), refined.begin() + begin);
+      if (end == refined.size()) break;
+    }
+    *poses = std::move(refined);
+    return residual;
   }
   const auto octree_configuration =
       std::make_shared<const GlobalBundleAdjustmentOctreeConfiguration>(
@@ -95,7 +262,9 @@ GlobalBundleAdjustmentConfiguration ValidateConfiguration(
       configuration.minimum_eigenvalue < 0.0 ||
       configuration.maximum_octree_layer < 0 ||
       configuration.maximum_iteration_count < 0 ||
-      configuration.worker_thread_count <= 0) {
+      configuration.worker_thread_count <= 0 ||
+      configuration.maximum_dense_window_size < 2 ||
+      configuration.maximum_dense_window_size > 256) {
     throw std::invalid_argument("invalid hierarchical BA configuration");
   }
   for (double threshold : configuration.eigenvalue_thresholds) {
@@ -179,6 +348,23 @@ void HierarchicalBundleAdjustment::AddEdgesFromHierarchicalBundleAdjustment(
   }
   const int window_size = static_cast<int>(selected_keyframes.size());
   if (window_size < 2) {
+    return;
+  }
+
+  const auto limit = static_cast<std::size_t>(configuration_.maximum_dense_window_size);
+  if (selected_keyframes.size() > limit) {
+    const auto stride = std::max<std::size_t>(1, limit / 2);
+    for (std::size_t begin = 0; begin < selected_keyframes.size(); begin += stride) {
+      const auto end = std::min(begin + limit, selected_keyframes.size());
+      std::vector<ImuState> window(selected_poses.begin() + begin, selected_poses.begin() + end);
+      std::vector<Keyframe*> keys(selected_keyframes.begin() + begin, selected_keyframes.begin() + end);
+      AddEdgesFromHierarchicalBundleAdjustment(&window, keys, bundle_adjustment_edges,
+          session_ids, maximum_iteration_count, worker_thread_count);
+      std::copy(window.begin(), window.end(), selected_poses.begin() + begin);
+      if (end == selected_keyframes.size()) break;
+    }
+    for (std::size_t i = 0; i < selected_pose_indices.size(); ++i)
+      (*poses)[selected_pose_indices[i]] = selected_poses[i];
     return;
   }
 
@@ -284,6 +470,112 @@ void HierarchicalBundleAdjustment::AddEdgesFromHierarchicalBundleAdjustment(
     (*poses)[selected_pose_indices[selected_index]] =
         selected_poses[selected_index];
   }
+}
+
+HierarchicalBundleAdjustment::SpatialRevisitStats
+HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
+    const std::vector<Keyframe*>& submaps, PgoEdges* edges) {
+  SpatialRevisitStats stats;
+  if (edges == nullptr) return stats;
+
+  std::unordered_map<map::voxel::VoxelKey, std::vector<std::size_t>> visited;
+  std::vector<std::unique_ptr<RevisitPlaneSet>> cache(submaps.size());
+  const auto get = [&](std::size_t index) -> const RevisitPlaneSet& {
+    if (!cache[index]) cache[index] = BuildRevisitPlanes(*submaps[index]);
+    return *cache[index];
+  };
+  for (std::size_t i = 0; i < submaps.size(); i += kRevisitStride) {
+    const Keyframe* source = submaps[i];
+    if (source == nullptr || source->id < 0 || source->mp < 0 ||
+        !source->x0.p.allFinite() || !source->x0.R.allFinite() ||
+        !std::isfinite(source->x0.t)) {
+      continue;
+    }
+    const auto cell = RevisitCell(source->x0.p, kRevisitRadius);
+    std::vector<RevisitCandidate> near;
+    near.reserve(kMaxRevisitCandidates);
+    for (int dx = -1; dx <= 1; ++dx) {
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dz = -1; dz <= 1; ++dz) {
+          const auto bin = visited.find({cell.x + dx, cell.y + dy, cell.z + dz});
+          if (bin == visited.end()) continue;
+          for (const std::size_t j : bin->second) {
+            const Keyframe& target = *submaps[j];
+            if (source->mp != target.mp ||
+                source->x0.t - target.x0.t < kMinRevisitTime) {
+              continue;
+            }
+            const double distance = (source->x0.p - target.x0.p).squaredNorm();
+            if (distance > kRevisitRadius * kRevisitRadius ||
+                math::Log(Eigen::Matrix3d(target.x0.R.transpose() *
+                                          source->x0.R)).norm() > kMaxSeedAngle) {
+              continue;
+            }
+            const RevisitCandidate candidate(distance, j);
+            const std::size_t rank = std::lower_bound(near.begin(), near.end(),
+                                                      candidate) - near.begin();
+            if (rank >= kMaxRevisitCandidates) continue;
+            if (near.size() == kMaxRevisitCandidates) near.pop_back();
+            near.insert(near.begin() + rank, candidate);
+          }
+        }
+      }
+    }
+    visited[cell].push_back(i);
+    double best_score = 0.0;
+    std::size_t best_j = i;
+    RevisitTransform best_transform;
+    for (const auto& entry : near) {
+      const std::size_t j = entry.second;
+      ++stats.candidates;
+      const Keyframe& target = *submaps[j];
+      const RevisitTransform seed{
+          target.x0.R.transpose() * (source->x0.p - target.x0.p),
+          target.x0.R.transpose() * source->x0.R};
+      const auto verified = VerifyRevisit(get(i), get(j), seed);
+      if (verified && verified->first > best_score) {
+        best_score = verified->first;
+        best_j = j;
+        best_transform = verified->second;
+      }
+    }
+    if (best_j == i) continue;
+    const Keyframe& target = *submaps[best_j];
+    // Conservative diagonal variances: radians squared, then metres squared.
+    Eigen::Matrix<double, 6, 1> variances;
+    variances << 0.0002, 0.0002, 0.0002, 0.001, 0.001, 0.001;
+    edges->Push(target.mp, source->mp, target.id, source->id,
+                best_transform.second, best_transform.first, variances);
+    ++stats.accepted;
+    VLOG(1) << "GBA spatial revisit source=" << source->id
+            << " reference=" << target.id << " overlap=" << best_score;
+  }
+  return stats;
+}
+
+sensor::PointCloudXYZI HierarchicalBundleAdjustment::MergeKeyframeClouds(
+    const std::vector<ImuState>& poses, const std::vector<Keyframe*>& keyframes) {
+  if (poses.size() != keyframes.size())
+    throw std::invalid_argument("keyframe merge needs one pose per cloud");
+  sensor::PointCloudXYZI result;
+  if (poses.empty()) return result;
+  const auto& origin = poses.front();
+  for (std::size_t i = 0; i < poses.size(); ++i) {
+    if (!keyframes[i] || !keyframes[i]->plptr) continue;
+    const Eigen::Matrix3d rotation = origin.R.transpose() * poses[i].R;
+    const Eigen::Vector3d translation = origin.R.transpose() * (poses[i].p - origin.p);
+    for (const auto& point : keyframes[i]->plptr->points) {
+      const Eigen::Vector3d merged =
+          rotation * Eigen::Vector3d(point.x, point.y, point.z) + translation;
+      if (!merged.allFinite()) continue;
+      auto output = point;
+      output.x = static_cast<float>(merged.x());
+      output.y = static_cast<float>(merged.y());
+      output.z = static_cast<float>(merged.z());
+      result.push_back(output);
+    }
+  }
+  return result;
 }
 
 void HierarchicalBundleAdjustment::TopDownApplyEdges(

@@ -16,6 +16,10 @@ struct PointVar {
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   Eigen::Vector3d pnt = Eigen::Vector3d::Zero();
   Eigen::Matrix3d var = Eigen::Matrix3d::Identity();
+  // Preserve measurement uncertainty in the IMU body frame when var is
+  // projected into the world map, including across loop-map rebuilds.
+  Eigen::Matrix3d body_var = Eigen::Matrix3d::Zero();
+  bool has_body_var = false;
 };
 
 using PointVarList = std::vector<PointVar, Eigen::aligned_allocator<PointVar>>;

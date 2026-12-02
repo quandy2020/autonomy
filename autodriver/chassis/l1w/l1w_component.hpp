@@ -16,7 +16,7 @@
 
 /**
  * @file l1w_component.hpp
- * @brief Autolink TimerComponent for GENISOM 钢镚 L1-W (DAG / mainboard).
+ * @brief Autolink Component<> for GENISOM 钢镚 L1-W (DAG / mainboard).
  *
  * class_name: autodriver::chassis::l1w::L1wComponent
  * module_library: libautodriver_l1w.so
@@ -25,8 +25,9 @@
 #ifndef AUTODRIVER_CHASSIS_L1W_L1W_COMPONENT_HPP_
 #define AUTODRIVER_CHASSIS_L1W_L1W_COMPONENT_HPP_
 
-#include "chassis/chassis_manager.hpp"
-#include "autolink/component/timer_component.hpp"
+#include <string>
+
+#include "chassis/chassis_component.hpp"
 
 namespace autodriver {
 namespace chassis {
@@ -38,16 +39,14 @@ namespace l1w {
  *
  * YAML: config/chassis/l1w.yaml (host / gait / tools / simulate …).
  */
-class L1wComponent : public autolink::TimerComponent {
-public:
-  bool Init() override;
-  bool Proc() override;
-
+class L1wComponent : public ChassisComponent {
 protected:
-  void Clear() override;
-
-private:
-  ChassisManager manager_;
+  std::string DefaultConfigPath() const override {
+    return "chassis/l1w.yaml";
+  }
+  void CustomizeConfig(Config* config) override;
+  void OnStarted(const Config& config) override;
+  const char* ComponentTag() const override { return "L1wComponent"; }
 };
 
 }  // namespace l1w

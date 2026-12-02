@@ -1,0 +1,13 @@
+# mainboard -d dag/joy.dag
+# Runs JoyTeleop independently so /cmd_vel stays alive across sensor restarts.
+
+module_config {
+  module_library : "libautodriver.so"
+  components {
+    class_name : "autodriver::joy::JoyComponent"
+    config {
+      name : "autodriver_joy"
+      config_file_path : "autodriver_hardware.yaml"
+    }
+  }
+}

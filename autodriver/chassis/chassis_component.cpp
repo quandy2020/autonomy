@@ -23,19 +23,21 @@
 
 #include "autodriver/config_loader.hpp"
 #include "autolink/common/log.hpp"
-#include "autolink/component/component.hpp"
 
 namespace autodriver {
 namespace chassis {
 namespace {
 
-Config LoadComponentConfig(const std::string& config_path) {
-  if (config_path.empty()) {
+Config LoadComponentConfig(const std::string& config_path,
+                           const std::string& fallback_path) {
+  const std::string& chosen =
+      config_path.empty() ? fallback_path : config_path;
+  if (chosen.empty()) {
     return LoadConfig();
   }
   // Absolute file path, or basename under AUTODRIVER_PATH/config/
   // (e.g. "chassis/jetauto.yaml").
-  return LoadConfig({}, config_path);
+  return LoadConfig({}, chosen);
 }
 
 }  // namespace
@@ -43,23 +45,20 @@ Config LoadComponentConfig(const std::string& config_path) {
 bool ChassisComponent::Init() {
   Config config;
   try {
-    config = LoadComponentConfig(ConfigFilePath());
+    config = LoadComponentConfig(ConfigFilePath(), DefaultConfigPath());
   } catch (const std::exception& ex) {
-    AERROR << "ChassisComponent: load config failed: " << ex.what();
+    AERROR << ComponentTag() << ": load config failed: " << ex.what();
     return false;
   }
+  CustomizeConfig(&config);
   if (!manager_.Start(node_.get(), config)) {
-    AERROR << "ChassisComponent: ChassisManager::Start failed";
+    AERROR << ComponentTag() << ": ChassisManager::Start failed";
     return false;
   }
-  AINFO << "ChassisComponent init ok backend=" << config.chassis.backend
-        << " enable=" << (config.chassis.enable ? "true" : "false");
-  return true;
-}
-
-bool ChassisComponent::Proc() {
-  // Manager owns cmd_vel readers and the state publish thread; timer is
-  // only required so mainboard keeps the component alive.
+  OnStarted(config);
+  AINFO << ComponentTag() << " init ok backend=" << config.chassis.backend
+        << " enable=" << (config.chassis.enable ? "true" : "false")
+        << " cmd=" << config.chassis.cmd_vel_channel;
   return true;
 }
 

@@ -8,7 +8,7 @@ Autolink 节点 `ArgusNode` 把 `/imu`、`/points` 交给 Voxel-SLAM。当前两
 |--|--|--|
 | 数据 | record / raw 发布器 | Habitat `BACKEND=habitat MODE=slam |
 | Argus | `localization_argus.launch` | `localization_argus_autosim.launch`（**只起定位**） |
-| Voxel-SLAM | `voxel_slam_default.yaml` | `voxel_slam_autosim.yaml` |
+| Voxel-SLAM | `config/datasets/voxel_slam_oxford.yaml` | `voxel_slam_autosim.yaml` |
 | `/points` 坐标系 | `lidar_link` | `laser_link` |
 | cwd（数据 / Autoviz） | 仓库根 `/workspace/autonomy` | 同左 |
 | cwd（Argus launch） | 源码包根 `/workspace/autonomy/src/autonomy` | 同左 |
@@ -87,7 +87,7 @@ autolink recorder play -a -r 1.0 -f \
 
 冒烟：raw 用 `--max-frames 400`；record 用 `-r 2.0`。`--rate 1.0` 为数据集实时；keble-02 约三千帧 / 5 min。不要 `--loop`。再播前先停播放器，然后 `autolink launch stop localization_argus.launch` 再 start。
 
-raw 发布默认 `/gt/odometry` 与 `/gt/path`（`--no-gt` 可关）。record 真值是 `/gt`。文件优先 `processed/vilens-slam/gt.tum`，否则 `processed/trajectory/vilens-slam-tum.txt`。
+raw 发布默认 `/gt/odometry` 与 `/gt/path`（`--no-gt` 可关）。record 真值是 `/gt`。真值使用 `processed/trajectory/gt-tum.txt`。`vilens-slam-tum.txt`、`hba-tum.txt` 及其副本属于估计参考轨迹，不能作为 `/gt` 或精度验收真值。旧 record 的 `/gt` 若来自这些文件，需要重新转换后再评估。
 
 ### 1.3 Autoviz
 
@@ -108,7 +108,7 @@ cd /workspace/autonomy
 | ArgusOdometry | `/argus/odometry` | 当前位姿 |
 | LidarScan | `/points` | 原始雷达（Oxford：`lidar_link`；AutoSim：`laser_link`） |
 
-ATE：估计从原点起步，GT 在测绘系，必须做 SE3 对齐后再报 RMSE。keble-02 离线 LIO 对官方 `gt-tum` 约 **10 cm** RMSE。
+ATE：估计从原点起步，GT 在测绘系，必须做 SE3 对齐后再报 RMSE。历史约 10 cm 的结果不能代替当前代码验收；须记录真值路径、数据覆盖范围、是否发生重置，以及实际 ATE RMSE。
 
 ### 1.4 离线文本 replay（不经 Autolink）
 
@@ -125,6 +125,49 @@ dataset/
 ./build/app/replay --config config/voxel_slam_default.yaml \
   --dataset /path/to/dataset --output /path/to/output
 ```
+
+### 1.5 HILTI：bag 转 record 与回放
+
+HILTI 的原始话题为 `/hesai/pandar` 与 `/alphasense/imu`，使用同一套
+`autonomy.tools.rosbag` 工具及 `hilti` 预设转成 `/points`、`/imu`。
+转换在宿主机执行，估计与 record 回放使用 Autolink，不依赖 ROS 节点。
+
+```bash
+cd /home/quandy/workspace/github/autonomy/src/autonomy
+export PYTHONPATH="${PWD}:${PYTHONPATH:-}"
+hilti_data=/media/quandy/0d708864-2623-44e1-8e26-435b41edea212/datasets/slam/HILTI
+hilti_records=/path/to/writable/hilti_records
+mkdir -p "$hilti_records"
+/usr/bin/python3.12 -m autonomy.tools.rosbag convert \
+  "$hilti_data/site3_handheld_1.bag" \
+  "$hilti_data/site1_handheld_4.bag" \
+  --preset hilti --compress lz4 -o "$hilti_records"
+/usr/bin/python3.12 -m autonomy.tools.rosbag info \
+  "$hilti_records/site3_handheld_1.record" \
+  "$hilti_records/site1_handheld_4.record"
+```
+
+`info` 必须显示 `complete: True`。完整输入的参考计数为：site3_handheld_1
+有 972 条点云和 38,811 条 IMU；site1_handheld_4 有 2,955 条点云和
+117,989 条 IMU。`--max-messages` 生成的冒烟片段不能用于全序列验收。
+容器需挂载转换后的目录，回放时使用对应的容器路径。
+
+HILTI 使用 `argus/config/datasets/voxel_slam_hilti.yaml`，将该配置路径传给
+`autonomy.localization --localization_mode=argus --argus_config=...`，并设置
+`--argus_imu_topic=/imu --argus_lidar_topic=/points`。根据实际 bag 的 TF 设置
+`--argus_lidar_frame=PandarXT-32 --argus_imu_frame=imu_sensor_frame`；不同设备
+或安装批次应重新核对 LiDAR 到 IMU 的外参，不能仅凭文件名复用。
+
+```bash
+# Argus 启动后，在独立终端回放，使用实际挂载路径。
+autolink recorder play -f /path/in/container/site3_handheld_1.record \
+  -c /imu /points -r 1.0
+```
+
+HILTI 的测量真值可能仅包含离散检查点。评估应使用 IMU 到
+`measurement_tip` 的标定杆臂，将估计位置转换到测量点后进行一次 SE3 对齐。
+检查点 RMSE 与连续轨迹 ATE 分开报告；没有连续真值时，不能声明全轨迹
+达到 5 cm。还应检查 TXT 是否实际下载成 HTML 错误页面。
 
 ---
 
@@ -187,3 +230,57 @@ autolink launch stop localization_argus_autosim.launch
 ```
 
 输入 `/imu`、`/points`（可选 `/camera/rgb/image_raw`，当前不估计）。输出 `/argus/odometry`、`/argus/trajectory`、`/argus/cloud_map`、`/argus/cloud_registered`、`/tf`（`map → odom`、`map → imu_link`、`imu_link → laser_link`）。
+
+完整轨迹应写到配置 `trajectory_path` 指定的现有输出目录，使用绝对路径。
+正常关闭 Argus 后再评估该文件；`/argus/trajectory` 的显示缓冲有长度上限，
+订阅捕获也可能丢消息，二者都不能直接替代完整轨迹。报告记录传感器参考系、
+时间关联阈值、全序列输入计数、初始化/重置次数以及 SE3 对齐方式；禁止尺度
+拟合、为降低误差选择片段或调整时间偏移。
+
+
+## 3. 完整输入与参考系验收
+
+Argus 的传感器读取使用 FIFO。命令行支持 `--argus_imu_queue_depth` 与
+`--argus_cloud_queue_depth`，取值范围为 1–4096。较大的有界缓冲可用于完整
+record 回放，但不能代替计算吞吐验证。结束回放后要等待已入队数据处理完，
+再正常停止节点；核对日志中的 `imu_received`、`clouds_received` 与转换工具
+给出的计数，并检查初始化、重置和轨迹时间覆盖。
+
+Oxford 的官方 GT 位姿定义在 base frame，Argus 估计状态定义在 IMU frame。
+评估前使用官方 `configs/sensor.yaml` 中的固定标定进行转换：
+
+```text
+T_imu_lidar = inverse(T_cam_imu) * T_cam_lidar
+T_imu_base = T_imu_lidar * inverse(T_base_lidar)
+T_world_base = T_world_imu * T_imu_base
+```
+
+官方 `T_base_lidar` 的平移为 `[0,0,0.124]`，四元数 xyzw 为 `[0,0,1,0]`。
+GT 来自 LiDAR 点云向独立 TLS 地图的配准，不能将估计参考轨迹冒充为 GT。
+固定标定转换后进行一次 SE3 对齐；不拟合尺度、外参或时间偏移。
+时间关联阈值必须写入报告；严格 0.01 s 与诊断 0.05 s 的结果应分别标明。
+
+运行时，扫描等待最后一个 IMU 样本。如果 IMU 先完成同步，节点会唤醒扫描处理，
+不再等待下一帧点云。核对 `odometry_published`、`odometry_write_failures`、
+`trajectory_poses` 和实际订阅数量。`imu_drained_poses` 是由 IMU 唤醒后处理的位姿数。
+端到端延迟应从点云及覆盖扫描尾部的 IMU 均已发布时计起，记录启动阶段的例外。
+
+HILTI 场景仍以配置的 `voxel/down_size` 初始化。起始窗口几何可用、但独立平面
+较少时，跟踪阶段会选择更细的体素采样，重置时恢复配置值并重新判断。可从
+`MotionInit selected tracking leaf` 日志核对实际尺寸；细采样会增加点数和内存。
+
+如果全局优化没有产生有效的位姿图，回放应返回失败，原生节点不会写入最终轨迹。
+实时订阅记录用于诊断，不能将未优化的在线轨迹当作收尾结果验收。
+
+验收时区分逐帧发布的因果位姿、使用滑窗后续帧重估的归档位姿，以及正常停止后
+的全局优化位姿。单文件即使在停止前导出，也可能叠加当前归档中的修正；检查
+在线精度应保存节点实时发布的里程计并单独评分。最终 ATE 达标不能替代在线验收。
+
+归档的关键帧和分层子图将现有下采样的结果直接写入空容器，避免长期保留采样前
+的容量。Oxford Keble 02 与 HILTI `site3_handheld_2` 的 x86 对照均验证了归档
+点字段等价和在线轨迹一致；这是内存优化，不改变采样密度。落盘函数在文件
+关闭后检查写入状态，设备满时不得把未完成的轨迹或地图报告为保存成功。
+
+完整回环与全局优化验证需要构建时找到 GTSAM，并确认编译定义
+`ARGUS_HAS_GTSAM=1`；仅配置 `enable_loop` 不证明对应求解路径已执行。
+使用独立安装目录时，运行环境还需包含 GTSAM 及其依赖库所在目录。

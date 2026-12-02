@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <string>
 
 #include <Eigen/Geometry>
@@ -126,7 +127,8 @@ TEST(MotionCompensator, PureTranslationToScanEnd) {
     compensator.SetPoseLookup(autodriver::lidar::MakeLinearPoseLookup(
         t0, t1, pose_min, pose_max));
 
-    // Point at t0 should move by ~1m toward scan-end frame.
+    // Point measured at t0 (0,0,0) while lidar translates +1m along +X by t1
+    // sits at (-1,0,0) when expressed in the scan-end (t1) lidar frame.
     auto in = MakeCloudWithTimestamps(0.0f, 0.0f, static_cast<double>(t0),
                                       static_cast<double>(t1));
     automsgs::msgs::sensor_msgs::PointCloud2 out;
@@ -135,7 +137,7 @@ TEST(MotionCompensator, PureTranslationToScanEnd) {
     float x1 = 0;
     std::memcpy(&x0, out.data().data(), 4);
     std::memcpy(&x1, out.data().data() + 24, 4);
-    EXPECT_NEAR(x0, 1.0f, 1e-3f);
+    EXPECT_NEAR(x0, -1.0f, 1e-3f);
     EXPECT_NEAR(x1, 0.0f, 1e-3f);
 }
 
@@ -200,6 +202,7 @@ TEST(HesaiCalibration, LoadBeamYamlRadiansFlag) {
     {
         std::ofstream ofs(path);
         ASSERT_TRUE(ofs.is_open());
+        ofs << std::setprecision(15);
         ofs << "unit: rad\nlasers:\n";
         for (int i = 0; i < 32; ++i) {
             const double deg = static_cast<double>(15 - i);

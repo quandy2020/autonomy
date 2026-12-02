@@ -1,0 +1,13 @@
+{
+  "topics": [
+    "/hesai/pandar",
+    "/alphasense/imu",
+    "/tf_static"
+  ],
+  "topic_remap": {
+    "/hesai/pandar": "/points",
+    "/alphasense/imu": "/imu"
+  },
+  "leading_slash": true,
+  "skip_unsupported": false
+}

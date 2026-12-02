@@ -20,6 +20,15 @@
 namespace argus {
 namespace vxslam {
 
+namespace initialization_internal {
+
+// Validate all pose directions when the plane count alone is inconclusive.
+bool HasIndependentPlaneSupport(const LidarFactor& factors,
+                                const Eigen::Vector3d& center,
+                                const Eigen::Vector3d& normal_eigenvalues);
+
+}  // namespace initialization_internal
+
 /** @brief Seed gravity from mean accel (simple IMU align). */
 bool AlignGravity(const std::deque<sensor::ImuData>& imus, ImuState* x,
                   double scale_gravity = 1.0);
@@ -32,6 +41,8 @@ void AlignGravityStates(std::vector<ImuState>* xs);
 
 /**
  * @brief Init-time motion undistortion into PointVar list (motion_blur).
+ * @param pl Scan ordered by firing offset in seconds when point timing is used.
+ * @param imus Measurements ordered from the prior to the current scan end.
  * @param point_notime If true, skip time-based undistortion.
  */
 void MotionBlur(const sensor::PointCloudXYZI& pl, PointVarList* pvec,
@@ -47,6 +58,7 @@ struct MotionInitInput {
   double dept_err = 0.05;
   double beam_err = 0.2;
   bool point_notime = false;
+  double gravity_magnitude = 9.81;
 };
 
 /**

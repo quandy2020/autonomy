@@ -153,23 +153,29 @@ private:
   void RunStatePublishLoop();
 
   /**
-   * @brief If the last cmd_vel is older than watchdog_ms, apply zero twist.
+   * @brief Check if the last cmd_vel expired watchdog / source lease.
    * @param[in] now_ns Steady-clock timestamp in nanoseconds.
+   * @param[out] driver_out Populated with driver if a zero-twist stop is needed.
+   * @return true when caller must apply a zero-twist stop outside mutex_.
    * @pre Caller holds mutex_.
    */
-  void ApplyCommandWatchdogLocked(std::uint64_t now_ns);
+  bool CheckCommandWatchdogLocked(std::uint64_t now_ns,
+                                  ChassisDriver::SharedPtr* driver_out);
 
-  /** @brief Publish capability JSON; @pre holds mutex_. */
-  void PublishCapabilityLocked();
+  /** @brief Publish capability JSON (call outside mutex_). */
+  void PublishCapability(const std::string& json);
 
-  /** @brief Publish mode,intent string; @pre holds mutex_. */
-  void PublishModeStateLocked();
+  /** @brief Publish mode,intent string (call outside mutex_). */
+  void PublishModeState(const std::string& mode_state);
 
   /**
    * @brief Write operational mode into RobotState.active_cmd_id / motion flags.
    * @param[in,out] state Driver sample to enrich.
+   * @param[in] mode Operational mode snapshot.
+   * @param[in] mode_name String name of @p mode.
    */
-  void EnrichStateWithMode(ChassisState* state) const;
+  static void EnrichStateWithMode(ChassisState* state, OperationalMode mode,
+                                  const std::string& mode_name);
 
   /**
    * @brief Build CapabilityProfile from YAML chassis block.
@@ -187,7 +193,8 @@ private:
   Config::Chassis options_;        ///< Cached chassis YAML block.
   ChassisDriver::SharedPtr driver_{nullptr};  ///< Vendor driver from registry.
   CapabilityProfile capability_;   ///< Advertised once / periodically.
-  OperationalModeController modes_;  ///< Shared mode FSM.
+  std::string capability_json_;    ///< Pre-serialized capability JSON.
+  OperationalModeController modes_;  ///< Shared mode FSM (guarded by mutex_).
   std::unique_ptr<SafetyGate> safety_;  ///< Clamp + watchdog + mode gate.
 
   std::shared_ptr<autolink::Reader<ChassisCommand>> cmd_reader_{nullptr};
@@ -200,11 +207,13 @@ private:
   std::shared_ptr<autolink::Writer<StringMsg>> capability_writer_{nullptr};
   std::shared_ptr<autolink::Writer<StringMsg>> mode_state_writer_{nullptr};
 
-  std::mutex mutex_;                 ///< Guards last_cmd_ns_ and driver IO.
+  mutable std::mutex mutex_;         ///< Guards modes_, watchdog timers, driver_.
   std::uint64_t last_cmd_ns_ = 0;    ///< Steady-clock ns of last cmd_vel.
   std::uint64_t last_source_cmd_ns_ = 0;  ///< Last accepted Unix stamp.
   std::uint64_t command_deadline_ns_ =
       std::numeric_limits<std::uint64_t>::max();  ///< Steady source expiry.
+  LocomotionIntent last_applied_intent_{
+      LocomotionIntent::kUnspecified};  ///< Deduplicates driver intent calls.
   int capability_tick_ = 0;         ///< Republish capability every N ticks.
   std::atomic<bool> running_{false}; ///< Publish loop active.
   std::thread publish_thread_;       ///< RunStatePublishLoop worker.

@@ -7,6 +7,8 @@
 #include <Eigen/Geometry>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <utility>
 #include <unordered_map>
 
 #include "common/math/kdtree.hpp"
@@ -208,159 +210,113 @@ void ExtractBinary(const Eigen::Vector3d& project_center,
     return;
   }
 
-  const size_t nx = static_cast<size_t>(x_axis_len);
-  const size_t ny = static_cast<size_t>(y_axis_len);
-  std::vector<std::vector<std::vector<double>>> dis_container(
-      nx, std::vector<std::vector<double>>(ny));
-  std::vector<std::vector<BinaryDescriptor>> binary_container(
-      nx, std::vector<BinaryDescriptor>(ny));
-  std::vector<std::vector<double>> img_count(nx, std::vector<double>(ny, 0));
-  std::vector<std::vector<double>> dis_array(nx, std::vector<double>(ny, 0));
-  std::vector<std::vector<double>> mean_x(nx, std::vector<double>(ny, 0));
-  std::vector<std::vector<double>> mean_y(nx, std::vector<double>(ny, 0));
-
-  for (size_t i = 0; i < point_list_2d.size(); ++i) {
-    int x_index = static_cast<int>((point_list_2d[i][0] - min_x) / resolution);
-    int y_index = static_cast<int>((point_list_2d[i][1] - min_y) / resolution);
-    x_index = std::max(0, std::min(x_axis_len - 1, x_index));
-    y_index = std::max(0, std::min(y_axis_len - 1, y_index));
-    mean_x[static_cast<size_t>(x_index)][static_cast<size_t>(y_index)] +=
-        point_list_2d[i][0];
-    mean_y[static_cast<size_t>(x_index)][static_cast<size_t>(y_index)] +=
-        point_list_2d[i][1];
-    img_count[static_cast<size_t>(x_index)][static_cast<size_t>(y_index)]++;
-    dis_container[static_cast<size_t>(x_index)][static_cast<size_t>(y_index)]
-        .push_back(dis_list_2d[i]);
-  }
-
-  const int cut_num = static_cast<int>((dis_threshold_max - dis_threshold_min) /
-                                       std::max(high_inc, 1e-6));
-  for (int x = 0; x < x_axis_len; ++x) {
-    for (int y = 0; y < y_axis_len; ++y) {
-      if (img_count[static_cast<size_t>(x)][static_cast<size_t>(y)] <= 0) {
-        continue;
-      }
-      std::vector<double> cnt_list(static_cast<size_t>(std::max(cut_num, 1)),
-                                   0.0);
-      std::vector<bool> occup_list(cnt_list.size(), false);
-      for (double d :
-           dis_container[static_cast<size_t>(x)][static_cast<size_t>(y)]) {
-        int cnt_index = static_cast<int>((d - dis_threshold_min) /
-                                         std::max(high_inc, 1e-6));
-        cnt_index = std::max(
-            0, std::min(static_cast<int>(cnt_list.size()) - 1, cnt_index));
-        cnt_list[static_cast<size_t>(cnt_index)]++;
-      }
-      double segmnt_dis = 0;
-      for (size_t i = 0; i < cnt_list.size(); ++i) {
-        if (cnt_list[i] >= 1) {
-          segmnt_dis++;
-          occup_list[i] = true;
-        }
-      }
-      dis_array[static_cast<size_t>(x)][static_cast<size_t>(y)] = segmnt_dis;
-      BinaryDescriptor single_binary;
-      single_binary.occupy_array = occup_list;
-      single_binary.summary =
-          static_cast<unsigned char>(std::min(255.0, segmnt_dis));
-      binary_container[static_cast<size_t>(x)][static_cast<size_t>(y)] =
-          single_binary;
+  const std::size_t ny = static_cast<std::size_t>(y_axis_len);
+  const double bin_height = std::max(high_inc, 1e-6);
+  const int bin_count = std::max(
+      1, static_cast<int>((dis_threshold_max - dis_threshold_min) / bin_height));
+  struct ProjectionCell {
+    std::vector<bool> occupied_bins;
+    int summary = 0;
+    std::size_t points = 0;
+    double sum_x = 0.0;
+    double sum_y = 0.0;
+  };
+  const auto index = [ny](int x, int y) {
+    return static_cast<std::size_t>(x) * ny + static_cast<std::size_t>(y);
+  };
+  // Allocate only for cells touched by the cloud. Empty projected space can
+  // span the full grid when the scene contains a few distant returns.
+  std::unordered_map<std::size_t, ProjectionCell> cells;
+  cells.reserve(std::min(point_list_2d.size(),
+                         static_cast<std::size_t>(x_axis_len) * ny));
+  for (std::size_t i = 0; i < point_list_2d.size(); ++i) {
+    const auto& point = point_list_2d[i];
+    const int x = std::clamp(static_cast<int>((point.x() - min_x) / resolution),
+                             0, x_axis_len - 1);
+    const int y = std::clamp(static_cast<int>((point.y() - min_y) / resolution),
+                             0, y_axis_len - 1);
+    auto [it, inserted] = cells.try_emplace(index(x, y));
+    auto& cell = it->second;
+    if (inserted) {
+      cell.occupied_bins.resize(static_cast<std::size_t>(bin_count));
     }
+    const auto bin = static_cast<std::size_t>(std::clamp(
+        static_cast<int>((dis_list_2d[i] - dis_threshold_min) / bin_height),
+        0, bin_count - 1));
+    if (!cell.occupied_bins[bin]) {
+      cell.occupied_bins[bin] = true;
+      ++cell.summary;
+    }
+    ++cell.points;
+    cell.sum_x += point.x();
+    cell.sum_y += point.y();
   }
 
-  std::vector<double> max_dis_list;
-  std::vector<int> max_dis_x_index_list;
-  std::vector<int> max_dis_y_index_list;
-  for (int xs = 0; xs < x_segment_num; ++xs) {
-    for (int ys = 0; ys < y_segment_num; ++ys) {
-      double max_dis = 0;
-      int max_dis_x_index = -10;
-      int max_dis_y_index = -10;
-      for (int x = xs * kSegBase; x < (xs + 1) * kSegBase && x < x_axis_len;
-           ++x) {
-        for (int y = ys * kSegBase; y < (ys + 1) * kSegBase && y < y_axis_len;
-             ++y) {
-          if (dis_array[static_cast<size_t>(x)][static_cast<size_t>(y)] >
-              max_dis) {
-            max_dis = dis_array[static_cast<size_t>(x)][static_cast<size_t>(y)];
-            max_dis_x_index = x;
-            max_dis_y_index = y;
-          }
-        }
-      }
-      if (max_dis >= binary_min_dis && max_dis_x_index >= 0) {
-        bool is_touch = true;
-        if (cfg.touch_filter_enable) {
-          const auto& arr =
-              binary_container[static_cast<size_t>(max_dis_x_index)]
-                              [static_cast<size_t>(max_dis_y_index)]
-                                  .occupy_array;
-          is_touch = false;
-          for (int k = 0; k < 4 && k < static_cast<int>(arr.size()); ++k) {
-            if (arr[static_cast<size_t>(k)]) {
-              is_touch = true;
-              break;
-            }
-          }
-        }
-        if (is_touch) {
-          max_dis_list.push_back(max_dis);
-          max_dis_x_index_list.push_back(max_dis_x_index);
-          max_dis_y_index_list.push_back(max_dis_y_index);
-        }
+  std::map<std::size_t, std::size_t> strongest_cell;
+  for (const auto& [key, cell] : cells) {
+    if (cell.summary < binary_min_dis) {
+      continue;
+    }
+    const int sx = static_cast<int>(key / ny) / kSegBase;
+    const int sy = static_cast<int>(key % ny) / kSegBase;
+    if (sx >= x_segment_num || sy >= y_segment_num) {
+      continue;
+    }
+    const auto segment = static_cast<std::size_t>(sx) * y_segment_num + sy;
+    auto [best, inserted] = strongest_cell.try_emplace(segment, key);
+    if (!inserted) {
+      const int other = cells.at(best->second).summary;
+      if (cell.summary > other || (cell.summary == other && key < best->second)) {
+        best->second = key;
       }
     }
   }
 
-  const Eigen::Vector2i dirs[4] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
-  for (size_t i = 0; i < max_dis_list.size(); ++i) {
-    const int px = max_dis_x_index_list[i];
-    const int py = max_dis_y_index_list[i];
+  const auto summary_at = [&](int x, int y) -> double {
+    const auto it = cells.find(index(x, y));
+    return it == cells.end() ? 0.0 : it->second.summary;
+  };
+  const Eigen::Vector2i directions[] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+  for (const auto& entry : strongest_cell) {
+    const auto key = entry.second;
+    const int px = static_cast<int>(key / ny);
+    const int py = static_cast<int>(key % ny);
     if (px <= 0 || px >= x_axis_len - 1 || py <= 0 || py >= y_axis_len - 1) {
       continue;
     }
-    bool is_add = true;
-    if (line_filter_enable) {
-      for (int j = 0; j < 4; ++j) {
-        const int p1x = px + dirs[j][0];
-        const int p1y = py + dirs[j][1];
-        const int p2x = px - dirs[j][0];
-        const int p2y = py - dirs[j][1];
-        if (p1x < 0 || p1x >= x_axis_len || p1y < 0 || p1y >= y_axis_len ||
-            p2x < 0 || p2x >= x_axis_len || p2y < 0 || p2y >= y_axis_len) {
-          continue;
-        }
-        const double center =
-            dis_array[static_cast<size_t>(px)][static_cast<size_t>(py)];
-        const double threshold = center - 3;
-        const double d1 =
-            dis_array[static_cast<size_t>(p1x)][static_cast<size_t>(p1y)];
-        const double d2 =
-            dis_array[static_cast<size_t>(p2x)][static_cast<size_t>(p2y)];
-        if (d1 >= threshold && d2 >= 0.5 * center) {
-          is_add = false;
-        }
-        if (d2 >= threshold && d1 >= 0.5 * center) {
-          is_add = false;
-        }
-        if (d1 >= threshold && d2 >= threshold) {
-          is_add = false;
-        }
+    auto& cell = cells.at(key);
+    if (cfg.touch_filter_enable) {
+      const auto touch_end = cell.occupied_bins.begin() +
+          std::min<std::size_t>(4, cell.occupied_bins.size());
+      if (std::find(cell.occupied_bins.begin(), touch_end, true) == touch_end) {
+        continue;
       }
     }
-    if (!is_add) {
-      continue;
+    if (line_filter_enable) {
+      const double center = cell.summary;
+      const double threshold = center - 3.0;
+      bool is_line = false;
+      for (const auto& direction : directions) {
+        const double d1 = summary_at(px + direction.x(), py + direction.y());
+        const double d2 = summary_at(px - direction.x(), py - direction.y());
+        if ((d1 >= threshold && d2 >= 0.5 * center) ||
+            (d2 >= threshold && d1 >= 0.5 * center) ||
+            (d1 >= threshold && d2 >= threshold)) {
+          is_line = true;
+          break;
+        }
+      }
+      if (is_line) {
+        continue;
+      }
     }
-    const double cnt =
-        img_count[static_cast<size_t>(px)][static_cast<size_t>(py)];
-    const double mx =
-        mean_x[static_cast<size_t>(px)][static_cast<size_t>(py)] / cnt;
-    const double my =
-        mean_y[static_cast<size_t>(px)][static_cast<size_t>(py)] / cnt;
-    BinaryDescriptor single =
-        binary_container[static_cast<size_t>(px)][static_cast<size_t>(py)];
-    single.location = my * x_axis + mx * y_axis + project_center;
-    binary_list->push_back(single);
+    const double count = static_cast<double>(cell.points);
+    BinaryDescriptor descriptor;
+    descriptor.location = (cell.sum_y / count) * x_axis +
+                          (cell.sum_x / count) * y_axis + project_center;
+    descriptor.summary = static_cast<unsigned char>(std::min(255, cell.summary));
+    descriptor.occupy_array = std::move(cell.occupied_bins);
+    binary_list->push_back(std::move(descriptor));
   }
 }
 

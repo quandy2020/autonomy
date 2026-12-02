@@ -78,6 +78,7 @@ cc_library(
         exclude = ["**/test/**"],
         allow_empty = True,
     ),
+    linkopts = ["-ldl"],
     deps = [
         ":conf",
         "//tools/bazel:eigen",

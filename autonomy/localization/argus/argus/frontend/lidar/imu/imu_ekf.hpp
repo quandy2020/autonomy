@@ -44,6 +44,7 @@ class ImuEkf {
 
   Eigen::Vector3d cov_acc = Eigen::Vector3d::Ones() * 0.1;
   Eigen::Vector3d cov_gyr = Eigen::Vector3d::Ones() * 0.1;
+  // Bias random walk: variance added per second, also used by preintegration.
   Eigen::Vector3d cov_bias_gyr = Eigen::Vector3d::Ones() * 0.0001;
   Eigen::Vector3d cov_bias_acc = Eigen::Vector3d::Ones() * 0.0001;
 
@@ -57,15 +58,19 @@ class ImuEkf {
   std::vector<ImuState> imu_poses;
 
   void MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
-                  std::deque<sensor::ImuData>* imus);
+                  std::deque<sensor::ImuData>* imus,
+                  const sensor::ImuData* imu_after_end = nullptr);
   void ImuInit(const std::deque<sensor::ImuData>& imus);
 
   /**
    * @brief Init or undistort one LiDAR package.
-   * @return 0 initializing, 1 ready.
+   * @param imus Consumed sensor samples; on success, bounded at both scan times.
+   * @param imu_after_end First sample after the scan, retained by SensorSync.
+   * @return 0 no update, 1 propagated to the scan end.
    */
   int Process(ImuState* x_curr, sensor::PointCloudXYZI* pcl_in,
-              std::deque<sensor::ImuData>* imus);
+              std::deque<sensor::ImuData>* imus,
+              const sensor::ImuData* imu_after_end = nullptr);
 };
 
 }  // namespace vxslam

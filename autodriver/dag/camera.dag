@@ -1,0 +1,13 @@
+# mainboard -d dag/camera.dag
+# Runs only camera / point-cloud / camera-embedded IMU from autodriver_hardware.yaml.
+
+module_config {
+  module_library : "libautodriver.so"
+  components {
+    class_name : "autodriver::bridge::CameraComponent"
+    config {
+      name : "autodriver_camera"
+      config_file_path : "autodriver_hardware.yaml"
+    }
+  }
+}

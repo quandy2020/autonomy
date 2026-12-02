@@ -117,6 +117,10 @@ int main(int argc, char** argv) {
                 << "\n";
       return 1;
     }
+    if (!arguments.dataset.empty() && !system.initialized()) {
+      std::cerr << "dataset consumed but motion initialization is not ready\n";
+      return 1;
+    }
     return 0;
   }
 

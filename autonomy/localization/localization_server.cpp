@@ -321,7 +321,16 @@ public:
         node_opts.image_topic = options_.argus_image_topic;
         node_opts.imu_frame = options_.argus_imu_frame;
         node_opts.lidar_frame = options_.argus_lidar_frame;
+        if (options_.argus_imu_queue_depth < 1 ||
+            options_.argus_imu_queue_depth > 4096 ||
+            options_.argus_cloud_queue_depth < 1 ||
+            options_.argus_cloud_queue_depth > 4096) {
+            AERROR << "Argus reader queue depths must be in [1, 4096]";
+            return false;
+        }
         node_opts.base_frame = options_.argus_base_frame;
+        node_opts.imu_queue_depth = options_.argus_imu_queue_depth;
+        node_opts.cloud_queue_depth = options_.argus_cloud_queue_depth;
         node_ = std::make_unique<ArgusNode>(std::move(node_opts));
         if (!node_->Start()) {
             AERROR << "ArgusNode::Start failed.";

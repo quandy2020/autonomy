@@ -27,6 +27,10 @@ TEST(SlamSystemConfig, RoundTripKeepsNestedFields) {
   config.gravity_magnitude = 9.81;
   config.max_accel_variance = 0.2;
   config.window_size = 3;
+  config.voxel_extrinsic_rotation = {{0, -1, 0, 1, 0, 0, 0, 0, 1}};
+  config.voxel_extrinsic_translation = {{.01, -.02, .08}};
+  config.voxel_gyro_covariance = {{1e-5, 2e-5, 3e-5}};
+  config.voxel_accel_covariance = {{1e-3, 2e-3, 3e-3}};
   config.voxel_bias_gyro_random_walk = 2e-4;
   config.voxel_bias_accel_random_walk = 3e-4;
   config.voxel_minimum_bundle_adjustment_points = 24;
@@ -47,6 +51,10 @@ TEST(SlamSystemConfig, RoundTripKeepsNestedFields) {
   EXPECT_DOUBLE_EQ(loaded.gravity_magnitude, config.gravity_magnitude);
   EXPECT_DOUBLE_EQ(loaded.max_accel_variance, config.max_accel_variance);
   EXPECT_EQ(loaded.window_size, 3u);
+  EXPECT_EQ(loaded.voxel_extrinsic_rotation, config.voxel_extrinsic_rotation);
+  EXPECT_EQ(loaded.voxel_extrinsic_translation, config.voxel_extrinsic_translation);
+  EXPECT_EQ(loaded.voxel_gyro_covariance, config.voxel_gyro_covariance);
+  EXPECT_EQ(loaded.voxel_accel_covariance, config.voxel_accel_covariance);
   EXPECT_DOUBLE_EQ(loaded.voxel_bias_gyro_random_walk, 2e-4);
   EXPECT_DOUBLE_EQ(loaded.voxel_bias_accel_random_walk, 3e-4);
   EXPECT_EQ(loaded.voxel_minimum_bundle_adjustment_points, 24);
@@ -58,6 +66,15 @@ TEST(SlamSystemConfig, RoundTripKeepsNestedFields) {
   ASSERT_EQ(loaded.components.size(), 2u);
   EXPECT_EQ(loaded.components[1].name, "vision");
   EXPECT_EQ(loaded.components[1].type, "visual_frontend");
+}
+
+TEST(SlamSystemConfig, RejectsNonRigidExtrinsics) {
+  auto config = DefaultSlamSystemConfig();
+  config.voxel_extrinsic_rotation[0] = 2.0;
+  EXPECT_FALSE(ValidateSlamSystemConfig(config));
+  config = DefaultSlamSystemConfig();
+  config.voxel_extrinsic_rotation[8] = -1.0;  // reflection
+  EXPECT_FALSE(ValidateSlamSystemConfig(config));
 }
 
 TEST(SlamSystemConfig, RejectsUnknownKeyAndDuplicateName) {

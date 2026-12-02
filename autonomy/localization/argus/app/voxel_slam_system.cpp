@@ -31,6 +31,14 @@ namespace {
 
 vxslam::OdometryConfig MakeVoxelConfig(const SlamSystemConfig& config) {
   vxslam::OdometryConfig voxel;
+  voxel.gravity_magnitude = config.gravity_magnitude;
+  for (int row = 0; row < 3; ++row) {
+    for (int col = 0; col < 3; ++col)
+      voxel.extrinsic_R(row, col) = config.voxel_extrinsic_rotation[3 * row + col];
+    voxel.extrinsic_t[row] = config.voxel_extrinsic_translation[row];
+    voxel.cov_gyr[row] = config.voxel_gyro_covariance[row];
+    voxel.cov_acc[row] = config.voxel_accel_covariance[row];
+  }
   voxel.win_size = config.voxel_win_size;
   voxel.worker_thread_count = config.voxel_thread_num;
   voxel.degrade_bound = config.voxel_degrade_bound;
@@ -70,16 +78,24 @@ vxslam::OdometryConfig MakeVoxelConfig(const SlamSystemConfig& config) {
 VoxelSlamSystem::VoxelSlamSystem(const SlamSystemConfig& config)
     : config_(config), odometry_(MakeVoxelConfig(config)) {}
 
+void VoxelSlamSystem::SetPoseObserver(std::function<void()> observer) {
+  pose_observer_ = std::move(observer);
+}
+
 bool VoxelSlamSystem::Start() {
   if (!ValidateSlamSystemConfig(config_)) {
     return false;
   }
   odometry_.Initialize();
+  deskewed_scan_.reset();
   started_ = true;
   return true;
 }
 
 bool VoxelSlamSystem::Stop(std::string* error) {
+  // After input has stopped, a final sweep may now have its tail IMU even
+  // though there was no subsequent LiDAR callback to retry synchronization.
+  if (started_) DrainAvailableMeasurements();
   const bool saved = odometry_.Finalize(error);
   started_ = false;
   return saved;
@@ -107,20 +123,38 @@ bool VoxelSlamSystem::AddScan(const sensor::PointCloudXYZI& cloud,
     return false;
   }
   odometry_.AddLidar(std::make_shared<sensor::PointCloudXYZI>(cloud), time);
-  ::argus::odometry::OdometryOutput output;
-  while (odometry_.Process(&output)) {
-    if (output.status == ::argus::odometry::ProcessStatus::kOk ||
-        output.status == ::argus::odometry::ProcessStatus::kPropagateOnly) {
-      const vxslam::ImuState state = odometry_.x_curr();
-      if (std::isfinite(state.t) && state.t > 0.0 && state.p.allFinite()) {
-        trajectory_.push_back(state);
-      }
-    }
-  }
+  DrainAvailableMeasurements();
   return true;
 }
 
-bool VoxelSlamSystem::initialized() const { return !trajectory_.empty(); }
+void VoxelSlamSystem::DrainAvailableMeasurements() {
+  ::argus::odometry::OdometryOutput output;
+  while (odometry_.Process(&output)) {
+    if (odometry_.tracking_ready() &&
+        (output.status == ::argus::odometry::ProcessStatus::kOk ||
+         output.status == ::argus::odometry::ProcessStatus::kPropagateOnly)) {
+      const vxslam::ImuState state = odometry_.x_curr();
+      if (std::isfinite(state.t) && state.t > 0.0 && state.p.allFinite() &&
+          (trajectory_.empty() || state.t > trajectory_.back().t)) {
+        trajectory_.push_back(state);
+        if (output.status == ::argus::odometry::ProcessStatus::kOk &&
+            output.timestamp == state.t && output.undistorted) {
+          deskewed_scan_ = std::move(output.undistorted);
+          deskewed_scan_time_ = state.t;
+        }
+        if (pose_observer_) pose_observer_();
+      }
+    }
+  }
+}
+
+bool VoxelSlamSystem::initialized() const {
+  return odometry_.tracking_ready() && !trajectory_.empty();
+}
+
+const sensor::PointCloudXYZI* VoxelSlamSystem::DeskewedScanAt(double time) const {
+  return deskewed_scan_time_ == time ? deskewed_scan_.get() : nullptr;
+}
 
 sensor::PointCloudXYZI VoxelSlamSystem::GlobalMapSnapshot() const {
   return odometry_.GlobalMapSnapshot();
@@ -155,7 +189,7 @@ bool VoxelSlamSystem::WriteTrajectory(const std::string& path) const {
       *nearest = corrected;
     }
   }
-  output.precision(12);
+  output.precision(17);
   for (const vxslam::ImuState& state : trajectory) {
     const Eigen::Quaterniond quaternion(state.R);
     output << state.t << ' ' << state.p.x() << ' ' << state.p.y() << ' '
@@ -175,16 +209,20 @@ int ReplayVoxelDataset(VoxelSlamSystem* system,
   for (std::size_t scan_index = 0; scan_index < source.scans().size();
        ++scan_index) {
     const ScanRef& scan = source.scans()[scan_index];
-    while (imu_index < source.imu().size() &&
-           source.imu()[imu_index].time <= scan.time) {
-      system->AddImu(source.imu()[imu_index]);
-      ++imu_index;
-    }
     sensor::PointCloudXYZI cloud;
     std::string error;
-    if (!source.LoadScan(scan_index, &cloud, &error)) {
-      return -1;
+    if (!source.LoadScan(scan_index, &cloud, &error)) return -1;
+    double span = cloud.empty() ? 0.0 : cloud.points.back().curvature * 1e-3;
+    if (span < 1e-6) span = 0.1;
+    const double end_time = scan.time + span;
+    while (imu_index < source.imu().size() &&
+           source.imu()[imu_index].time <= end_time) {
+      system->AddImu(source.imu()[imu_index++]);
     }
+    // Include the first bracketing IMU sample so the final scan is processed
+    // in this call instead of waiting for a subsequent, nonexistent scan.
+    if (imu_index < source.imu().size())
+      system->AddImu(source.imu()[imu_index++]);
     if (!system->AddScan(cloud, scan.time)) {
       return -1;
     }

@@ -23,6 +23,8 @@
 #define ARGUS_APP_VOXEL_SLAM_SYSTEM_HPP_
 
 #include <deque>
+#include <functional>
+#include <memory>
 #include <string>
 
 #include "frontend/lidar/voxel_slam/voxel_slam.hpp"
@@ -44,6 +46,13 @@ class VoxelSlamSystem {
  public:
   explicit VoxelSlamSystem(const SlamSystemConfig& config);
 
+  /**
+   * @brief Observe every state appended by the measurement drain.
+   * Runs synchronously, with the new state and any matching deskewed scan
+   * available to read. Set before ingesting input; do not reenter the driver.
+   */
+  void SetPoseObserver(std::function<void()> observer);
+
   bool Start();
   bool Stop(std::string* error = nullptr);
 
@@ -56,9 +65,22 @@ class VoxelSlamSystem {
    */
   bool AddScan(const sensor::PointCloudXYZI& cloud, double time);
 
+  /** @brief Thread-safe sensor readiness check while lifetime is serialized. */
+  bool HasReadyScan() const { return odometry_.HasReadyScan(); }
+
+  /** @brief Process ready scans on the owner thread or under its scan lock. */
+  void DrainAvailableMeasurements();
+
   bool started() const { return started_; }
   bool initialized() const;
   sensor::PointCloudXYZI GlobalMapSnapshot() const;
+
+  /**
+   * @brief Latest accepted, deskewed scan when its state time equals @p time.
+   * Coordinates are in the LiDAR frame at the end of the scan. A propagate-only
+   * pose has no matching cloud. Use the estimator's time before serialization.
+   */
+  const sensor::PointCloudXYZI* DeskewedScanAt(double time) const;
 
   const std::deque<vxslam::ImuState>& trajectory() const { return trajectory_; }
   vxslam::Odometry& odometry() { return odometry_; }
@@ -68,9 +90,13 @@ class VoxelSlamSystem {
   bool WriteTrajectory(const std::string& path) const;
 
  private:
+
   SlamSystemConfig config_;
   vxslam::Odometry odometry_;
   std::deque<vxslam::ImuState> trajectory_;
+  std::shared_ptr<const sensor::PointCloudXYZI> deskewed_scan_;
+  double deskewed_scan_time_ = 0.0;
+  std::function<void()> pose_observer_;
   bool started_ = false;
 };
 

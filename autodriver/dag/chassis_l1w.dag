@@ -3,11 +3,10 @@
 
 module_config {
   module_library : "libautodriver_l1w.so"
-  timer_components {
+  components {
     class_name : "autodriver::chassis::l1w::L1wComponent"
     config {
       name : "l1w"
-      interval : 50
       config_file_path : "chassis/l1w.yaml"
     }
   }

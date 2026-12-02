@@ -16,33 +16,50 @@
 
 /**
  * @file chassis_component.hpp
- * @brief Autolink TimerComponent wrapping ChassisManager (DAG / mainboard).
+ * @brief Autolink Component<> wrapping ChassisManager (DAG / mainboard).
  */
 
 #ifndef AUTODRIVER_CHASSIS_CHASSIS_COMPONENT_HPP_
 #define AUTODRIVER_CHASSIS_CHASSIS_COMPONENT_HPP_
 
+#include <string>
+
 #include "chassis/chassis_manager.hpp"
-#include "autolink/component/timer_component.hpp"
+#include "autolink/component/component.hpp"
 
 namespace autodriver {
 namespace chassis {
 
 /**
  * @class autodriver::chassis::ChassisComponent
- * @brief Loads autodriver YAML and starts ChassisManager on Init().
+ * @brief Zero-reader Autolink Component<> that loads YAML and starts ChassisManager.
  *
- * DAG timer_components class_name: "autodriver::chassis::ChassisComponent"
- * config_file_path: YAML with chassis: block (e.g. config/chassis/jetauto.yaml).
- * Proc() is a heartbeat; Manager owns cmd_vel / state publish threads.
+ * DAG components class_name: "autodriver::chassis::ChassisComponent"
+ * config_file_path: YAML with chassis: block (e.g. chassis/jetauto.yaml).
+ * Vendor chassis components (JetAutoComponent, L1wComponent) subclass this
+ * and override DefaultConfigPath() / CustomizeConfig() / OnStarted().
  */
-class ChassisComponent : public autolink::TimerComponent {
+class ChassisComponent : public autolink::Component<> {
 public:
   bool Init() override;
-  bool Proc() override;
 
 protected:
   void Clear() override;
+
+  /** @brief Fallback YAML basename when DAG config_file_path is empty. */
+  virtual std::string DefaultConfigPath() const { return {}; }
+
+  /** @brief Optional hook to link backend factory and apply vendor defaults. */
+  virtual void CustomizeConfig(Config* /*config*/) {}
+
+  /** @brief Optional hook called after ChassisManager::Start succeeds. */
+  virtual void OnStarted(const Config& /*config*/) {}
+
+  /** @brief Human-readable component tag for logs. */
+  virtual const char* ComponentTag() const { return "ChassisComponent"; }
+
+  ChassisManager& manager() { return manager_; }
+  const ChassisManager& manager() const { return manager_; }
 
 private:
   ChassisManager manager_;

@@ -174,7 +174,9 @@ bool FileReplaySource::LoadScan(std::size_t index,
     point.y = static_cast<float>(values[1]);
     point.z = static_cast<float>(values[2]);
     point.intensity = static_cast<float>(values[3]);
-    point.curvature = static_cast<float>(values[4]);
+    // The replay file stores seconds; the shared Argus point type stores
+    // milliseconds, matching native PointCloud2 decoding and SensorSync.
+    point.curvature = static_cast<float>(values[4] * 1000.0);
     loaded.push_back(point);
   }
   std::sort(loaded.points.begin(), loaded.points.end(),
@@ -264,7 +266,7 @@ bool SlamSystem::WriteTrajectory(const std::string& path) const {
     return false;
   }
   output.setf(std::ios::fixed);
-  output.precision(9);
+  output.precision(17);
   for (const frontend::lidar::State& state : trajectory_) {
     const Eigen::Vector3d& translation = state.pose.translation();
     const Eigen::Quaterniond& rotation = state.pose.rotation();

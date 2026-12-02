@@ -17,8 +17,11 @@
 #include "optimization/voxel/pose_graph.hpp"
 
 #include <Eigen/Dense>
+#include <Eigen/Sparse>
+#include <Eigen/SparseCholesky>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <queue>
 #include <unordered_map>
 #include <unordered_set>
@@ -147,11 +150,48 @@ OptimizeResult OptimizeGaussNewton(
     }
   }
 
+  std::vector<bool> fixed(static_cast<std::size_t>(node_count), false);
+  for (int anchor : anchors) fixed[static_cast<std::size_t>(anchor)] = true;
   constexpr double kEps = 1e-6;
+  const auto objective = [&](const std::vector<transform::Rigid3d>& candidate) {
+    for (const auto& pose : candidate) {
+      if (!pose.translation().allFinite() ||
+          !pose.rotation().coeffs().allFinite()) {
+        return std::numeric_limits<double>::infinity();
+      }
+    }
+    double cost = 0.0;
+    for (const auto& edge : edges) {
+      if (!id_to_index.count(edge.from_id) || !id_to_index.count(edge.to_id) ||
+          edge.from_id == edge.to_id || !std::isfinite(edge.information) ||
+          edge.information <= 0.0 || !edge.T_i_j.translation().allFinite() ||
+          !edge.T_i_j.rotation().coeffs().allFinite() ||
+          edge.T_i_j.rotation().norm() < 1e-12) {
+        continue;
+      }
+      const Eigen::Matrix<double, 6, 1> residual = RelativeError(
+          candidate[id_to_index.at(edge.from_id)],
+          candidate[id_to_index.at(edge.to_id)], edge.T_i_j);
+      cost += edge.information * residual.squaredNorm();
+    }
+    return cost;
+  };
+  double accepted_cost = objective(work);
+  if (!std::isfinite(accepted_cost)) return result;
   int iters = 0;
   for (; iters < max_iterations; ++iters) {
     const int dim = 6 * node_count;
-    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(dim, dim);
+    // Each binary factor touches two 6D poses. Preserve that sparsity rather
+    // than allocating (6*N)^2 storage for full-sequence finalization.
+    Eigen::SparseMatrix<double> H(dim, dim);
+    std::vector<Eigen::Triplet<double>> coefficients;
+    coefficients.reserve(static_cast<std::size_t>(usable_edges) * 144 + anchors.size() * 6);
+    const auto add_block = [&](int from, int to, const Eigen::Matrix<double, 6, 6>& block) {
+      if (fixed[from] || fixed[to]) return;
+      for (int row = 0; row < 6; ++row) for (int col = 0; col < 6; ++col)
+        if (block(row, col) != 0.0)
+          coefficients.emplace_back(6 * from + row, 6 * to + col, block(row, col));
+    };
     Eigen::VectorXd b = Eigen::VectorXd::Zero(dim);
     for (const auto& edge : edges) {
       if (!id_to_index.count(edge.from_id) || !id_to_index.count(edge.to_id) ||
@@ -171,35 +211,46 @@ OptimizeResult OptimizeGaussNewton(
       Eigen::Matrix<double, 6, 6> Jj;
       FiniteDiffJacobians(Ti, Tj, edge.T_i_j, kEps, &Ji, &Jj);
       const double w = edge.information;
-      H.block<6, 6>(6 * fi, 6 * fi) += w * Ji.transpose() * Ji;
-      H.block<6, 6>(6 * ti, 6 * ti) += w * Jj.transpose() * Jj;
-      H.block<6, 6>(6 * fi, 6 * ti) += w * Ji.transpose() * Jj;
-      H.block<6, 6>(6 * ti, 6 * fi) += w * Jj.transpose() * Ji;
-      b.segment<6>(6 * fi) += w * Ji.transpose() * residual;
-      b.segment<6>(6 * ti) += w * Jj.transpose() * residual;
+      add_block(fi, fi, w * Ji.transpose() * Ji);
+      add_block(ti, ti, w * Jj.transpose() * Jj);
+      add_block(fi, ti, w * Ji.transpose() * Jj);
+      add_block(ti, fi, w * Jj.transpose() * Ji);
+      if (!fixed[fi]) b.segment<6>(6 * fi) += w * Ji.transpose() * residual;
+      if (!fixed[ti]) b.segment<6>(6 * ti) += w * Jj.transpose() * residual;
     }
-    for (int anchor : anchors) {
-      for (int k = 0; k < 6; ++k) {
-        const int index = 6 * anchor + k;
-        H.row(index).setZero();
-        H.col(index).setZero();
-        H(index, index) = 1.0;
-        b(index) = 0.0;
+    for (int anchor : anchors)
+      for (int k = 0; k < 6; ++k)
+        coefficients.emplace_back(6 * anchor + k, 6 * anchor + k, 1.0);
+    H.setFromTriplets(coefficients.begin(), coefficients.end());
+    Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver;
+    solver.compute(H);
+    if (solver.info() != Eigen::Success) return result;
+    const Eigen::VectorXd dx = solver.solve(-b);
+    if (solver.info() != Eigen::Success || !dx.allFinite()) return result;
+    const double increment_norm = dx.norm();
+    if (!std::isfinite(increment_norm)) return result;
+    // The tangent-space least-squares step can increase the nonlinear SE(3)
+    // objective. Commit only a finite descent step, keeping each component's
+    // anchor and every edge unchanged while backtracking the step length.
+    bool accepted = false;
+    double step = 1.0;
+    for (int attempt = 0; attempt < 20; ++attempt, step *= 0.5) {
+      std::vector<transform::Rigid3d> candidate = work;
+      for (int k = 0; k < node_count; ++k) {
+        if (fixed[static_cast<std::size_t>(k)]) continue;
+        candidate[static_cast<std::size_t>(k)] = RightPlus(
+            work[static_cast<std::size_t>(k)], step * dx.segment<6>(6 * k));
+      }
+      const double cost = objective(candidate);
+      if (std::isfinite(cost) && cost <= accepted_cost) {
+        work = std::move(candidate);
+        accepted_cost = cost;
+        accepted = true;
+        break;
       }
     }
-    const Eigen::VectorXd dx = H.ldlt().solve(-b);
-    if (!dx.allFinite()) {
-      return result;
-    }
-    for (int k = 0; k < node_count; ++k) {
-      work[static_cast<std::size_t>(k)] =
-          RightPlus(work[static_cast<std::size_t>(k)], dx.segment<6>(6 * k));
-      if (!work[static_cast<std::size_t>(k)].translation().allFinite() ||
-          !work[static_cast<std::size_t>(k)].rotation().coeffs().allFinite()) {
-        return result;
-      }
-    }
-    if (dx.norm() < 1e-6) {
+    if (!accepted) break;
+    if (step * increment_norm < 1e-6) {
       ++iters;
       break;
     }

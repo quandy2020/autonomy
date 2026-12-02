@@ -22,10 +22,12 @@
 #define AUTONOMY_LOCALIZATION_ARGUS_NODE_HPP_
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 
 #include "sensor/point_types.hpp"
@@ -63,6 +65,8 @@ public:
         std::string cloud_map_topic = "/argus/cloud_map";
         std::string cloud_registered_topic = "/argus/cloud_registered";
         std::string tf_topic = "/tf";
+        std::uint32_t imu_queue_depth = 2048;
+        std::uint32_t cloud_queue_depth = 32;
         int trajectory_max_poses = 800;
         double map_period_sec = 0.5;
         float map_leaf_m = 0.25f;
@@ -88,12 +92,14 @@ private:
 
     void OnImu(const std::shared_ptr<ImuMsg>& msg);
     void OnCloud(const std::shared_ptr<CloudMsg>& msg);
-    void PublishOutputs(const CloudMsg& cloud);
+    void DrainOnImuReady();
+    void PublishOutputs();
     void PublishTf(double time_sec, const OdomMsg& odometry);
-    void AccumulateWorldMap(const CloudMsg& cloud,
-                            const automsgs::msgs::geometry_msgs::Pose& pose);
-    void PublishWorldCloud(const CloudMsg& lidar,
-                           const automsgs::msgs::geometry_msgs::Pose& pose,
+    argus::sensor::PointCloudXYZI TransformWorldCloud(
+        const argus::sensor::PointCloudXYZI& cloud,
+        const automsgs::msgs::geometry_msgs::Pose& pose) const;
+    void AccumulateWorldMap(const argus::sensor::PointCloudXYZI& world);
+    void PublishWorldCloud(const argus::sensor::PointCloudXYZI& world,
                            double time_sec);
 
     Options options_;
@@ -109,9 +115,29 @@ private:
     transform::Buffer* tf_buffer_ = nullptr;
     PathMsg trajectory_;
     std::unordered_map<std::uint64_t, argus::sensor::PointType> world_voxels_;
+    std::mutex lifecycle_mutex_;
     std::mutex mutex_;
+    // IMU callbacks only enqueue into SensorSync's protected queue. They must
+    // remain independent of scan estimation and output serialization.
+    std::mutex imu_mutex_;
+    // A ready-scan notification is coalesced; the worker owns no sensor queues.
+    std::mutex scan_wakeup_mutex_;
+    std::condition_variable scan_wakeup_;
+    std::thread ready_scan_worker_;
+    bool scan_wakeup_pending_ = false;
+    bool stop_scan_worker_ = true;
+    std::uint64_t imu_drained_poses_ = 0;
+    std::uint64_t imu_received_ = 0;
+    std::uint64_t imu_accepted_ = 0;
+    std::uint64_t clouds_received_ = 0;
+    std::uint64_t clouds_accepted_ = 0;
+    std::uint64_t odometry_published_ = 0;
+    std::uint64_t odometry_write_failures_ = 0;
+    double cloud_processing_seconds_ = 0.0;
+    double maximum_cloud_processing_seconds_ = 0.0;
     std::atomic<bool> running_{false};
     double last_map_pub_sec_ = -1.0;
+    double last_odometry_stamp_ = -1.0;
     bool have_last_pub_pose_ = false;
     double last_pub_x_ = 0.0;
     double last_pub_y_ = 0.0;

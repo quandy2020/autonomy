@@ -24,6 +24,9 @@ struct GlobalBundleAdjustmentConfiguration {
   int maximum_octree_layer = 2;
   int maximum_iteration_count = 3;
   int worker_thread_count = 4;
+  // Dense plane factors are solved in overlapping windows; all poses remain
+  // in the hierarchy and emitted pose graph. Bounds quadratic/cubic memory.
+  int maximum_dense_window_size = 32;
 };
 
 /**
@@ -55,6 +58,23 @@ class HierarchicalBundleAdjustment {
       std::vector<ImuState>* poses, const std::vector<Keyframe*>& keyframes,
       PgoEdges* bundle_adjustment_edges, const std::vector<int>& session_ids,
       int maximum_iteration_count, int worker_thread_count);
+
+  struct SpatialRevisitStats {
+    int candidates = 0;
+    int accepted = 0;
+  };
+
+  /**
+   * @brief Add geometrically verified edges between nonadjacent submaps.
+   * @param submaps Time-ordered level-2 submaps; each pose anchors its cloud.
+   * @param edges Graph edges to append to. Local odometry is not changed here.
+   */
+  static SpatialRevisitStats AddSpatialRevisitEdges(
+      const std::vector<Keyframe*>& submaps, PgoEdges* edges);
+
+  /** @brief Merge calibrated body clouds into the first keyframe's body frame. */
+  static sensor::PointCloudXYZI MergeKeyframeClouds(
+      const std::vector<ImuState>& poses, const std::vector<Keyframe*>& keyframes);
 
   /**
    * @brief Apply local and global constraints to connected sessions.

@@ -5,6 +5,7 @@
 #define ARGUS_VXSLAM_LI_BA_OPTIMIZER_HPP_
 
 #include <Eigen/Core>
+#include <Eigen/Cholesky>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -58,6 +59,7 @@ class LiBaOptimizer {
   double divide_thread(std::vector<ImuState>& x_stats, LidarFactor& voxhess,
                        std::deque<ImuPreintegration*>& imus_factor,
                        Eigen::MatrixXd& Hess, Eigen::VectorXd& JacT) {
+    voxhess.UpdateModels(x_stats);
     int thd_num = 5;
     double residual = 0;
     Hess.setZero();
@@ -94,6 +96,13 @@ class LiBaOptimizer {
           imus_factor[i]->Evaluate(x_stats[i], x_stats[i + 1], jtj, gg, true);
       Hess.block<DIM * 2, DIM * 2>(i * DIM, i * DIM) += jtj;
       JacT.block<DIM * 2, 1>(i * DIM, 0) += gg;
+    }
+
+    if (use_initial_prior_) {
+      const auto difference = InitialPriorResidual(x_stats.front());
+      Hess.block<9, 9>(6, 6) += initial_information_;
+      JacT.segment<9>(6) += initial_information_ * difference;
+      residual += difference.dot(initial_information_ * difference);
     }
 
     Eigen::Matrix<double, DIM, DIM> joc;
@@ -145,6 +154,10 @@ class LiBaOptimizer {
     for (int i = 0; i < win_size - 1; i++)
       residual1 +=
           imus_factor[i]->Evaluate(x_stats[i], x_stats[i + 1], jtj, gg, false);
+    if (use_initial_prior_) {
+      const auto difference = InitialPriorResidual(x_stats.front());
+      residual1 += difference.dot(initial_information_ * difference);
+    }
     residual1 *= (imu_coef * 0.5);
 
     for (int i = 0; i < thd_num; i++) {
@@ -170,6 +183,28 @@ class LiBaOptimizer {
     Eigen::MatrixXd D(imu_leng, imu_leng), Hess(imu_leng, imu_leng);
     Eigen::VectorXd JacT(imu_leng), dxi(imu_leng);
     hess->resize(imu_leng, imu_leng);
+    use_initial_prior_ = false;
+    if (x_stats.empty()) return;
+    initial_mean_.head<3>() = x_stats.front().v;
+    initial_mean_.segment<3>(3) = x_stats.front().bg;
+    initial_mean_.tail<3>() = x_stats.front().ba;
+    Eigen::Matrix<double, 9, 9> covariance =
+        x_stats.front().cov.block<9, 9>(6, 6);
+    covariance = (0.5 * (covariance + covariance.transpose())).eval();
+    covariance.diagonal().array() += 1e-12;
+    Eigen::LDLT<Eigen::Matrix<double, 9, 9>> prior_solver(covariance);
+    if (!covariance.allFinite() || prior_solver.info() != Eigen::Success ||
+        !prior_solver.isPositive()) {
+      hess->resize(0, 0);
+      return;
+    }
+    initial_information_ = prior_solver.solve(
+        Eigen::Matrix<double, 9, 9>::Identity());
+    if (!initial_information_.allFinite()) {
+      hess->resize(0, 0);
+      return;
+    }
+    use_initial_prior_ = true;
 
     D.setIdentity();
     double residual1, residual2, q;
@@ -193,10 +228,10 @@ class LiBaOptimizer {
         *hess = Hess;
       }
 
-      Hess.topRows(DIM).setZero();
-      Hess.leftCols(DIM).setZero();
-      Hess.block<DIM, DIM>(0, 0).setIdentity();
-      JacT.head(DIM).setZero();
+      Hess.topRows(6).setZero();
+      Hess.leftCols(6).setZero();
+      Hess.block<6, 6>(0, 0).setIdentity();
+      JacT.head(6).setZero();
 
       D.diagonal() = Hess.diagonal();
       dxi = (Hess + u * D).ldlt().solve(-JacT);
@@ -251,14 +286,35 @@ class LiBaOptimizer {
       if (fabs((residual1 - residual2) / residual1) < 1e-6) break;
     }
 
+    voxhess.UpdateModels(x_stats);
+
     // printf("ba: %lf %lf %zu\n", hesstime, resitime,
     // voxhess.plvec_voxels.size());
   }
+
+ private:
+  // Only the first pose fixes the gauge. Velocity and biases retain their
+  // incoming covariance instead of being frozen by an exact constraint.
+  Eigen::Matrix<double, 9, 1> InitialPriorResidual(const ImuState& state) const {
+    Eigen::Matrix<double, 9, 1> residual;
+    residual.head<3>() = state.v;
+    residual.segment<3>(3) = state.bg;
+    residual.tail<3>() = state.ba;
+    return residual - initial_mean_;
+  }
+  Eigen::Matrix<double, 9, 9> initial_information_ =
+      Eigen::Matrix<double, 9, 9>::Zero();
+  Eigen::Matrix<double, 9, 1> initial_mean_ =
+      Eigen::Matrix<double, 9, 1>::Zero();
+  bool use_initial_prior_ = false;
 };
 
 // The LiDAR-Inertial BA optimizer with gravity optimization
 class GravityLiBaOptimizer {
  public:
+  // Zero keeps unconstrained global refinement. Motion initialization uses the
+  // known physical magnitude and optimizes direction on the gravity sphere.
+  double fixed_gravity_magnitude = 0.0;
   int win_size, jac_leng, imu_leng;
 
   void hess_plus(Eigen::MatrixXd& Hess, Eigen::VectorXd& JacT,
@@ -274,6 +330,7 @@ class GravityLiBaOptimizer {
   double divide_thread(std::vector<ImuState>& x_stats, LidarFactor& voxhess,
                        std::deque<ImuPreintegration*>& imus_factor,
                        Eigen::MatrixXd& Hess, Eigen::VectorXd& JacT) {
+    voxhess.UpdateModels(x_stats);
     int thd_num = 5;
     double residual = 0;
     Hess.setZero();
@@ -422,7 +479,14 @@ class GravityLiBaOptimizer {
       D.diagonal() = Hess.diagonal();
       dxi = (Hess + u * D).ldlt().solve(-JacT);
 
-      x_stats_temp[0].g += dxi.tail(3);
+      // Each LM trial starts from the accepted state. A rejected trial must
+      // not accumulate its gravity increment into the next candidate.
+      x_stats_temp[0].g = x_stats[0].g + dxi.tail(3);
+      if (fixed_gravity_magnitude > 0.0) {
+        const double norm = x_stats_temp[0].g.norm();
+        if (std::isfinite(norm) && norm > 1e-12)
+          x_stats_temp[0].g *= fixed_gravity_magnitude / norm;
+      }
       for (int j = 0; j < win_size; j++) {
         x_stats_temp[j].R = x_stats[j].R * Exp(dxi.block<3, 1>(DIM * j, 0));
         x_stats_temp[j].p = x_stats[j].p + dxi.block<3, 1>(DIM * j + 3, 0);
@@ -463,6 +527,7 @@ class GravityLiBaOptimizer {
 
       if (fabs((residual1 - residual2) / residual1) < 1e-6) break;
     }
+    voxhess.UpdateModels(x_stats);
     resis.push_back(residual2);
   }
 };

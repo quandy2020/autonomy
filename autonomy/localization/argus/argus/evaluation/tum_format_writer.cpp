@@ -79,7 +79,8 @@ bool WriteTumTrajectory(const std::string& path,
             << ' ' << q.x() << ' ' << q.y() << ' ' << q.z() << ' ' << q.w()
             << '\n';
     }
-    return true;
+    out.close();
+    return static_cast<bool>(out);
 }
 
 }  // namespace evaluation

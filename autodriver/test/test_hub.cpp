@@ -63,12 +63,12 @@ TEST(SensorHub, AlignsNImusBySensorId) {
                 .size(),
             2u);
     });
-    ASSERT_TRUE(hub.Start());
     const autolink::Time now = autolink::Time::Now();
     hub.PushSample(std::make_unique<autodriver::ImuSample>(
         "imu/a", now, automsgs::msgs::sensor_msgs::Imu{}));
     hub.PushSample(std::make_unique<autodriver::ImuSample>(
         "imu/b", now, automsgs::msgs::sensor_msgs::Imu{}));
+    ASSERT_TRUE(hub.Start());
     autolink::Duration(80'000'000).Sleep();
     hub.Stop();
     EXPECT_GT(n.load(), 0);

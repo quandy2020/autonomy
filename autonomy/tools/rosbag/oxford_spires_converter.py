@@ -128,9 +128,11 @@ def _raw_dir(sequence_dir: Path) -> Path:
 
 
 def _gt_path(sequence_dir: Path) -> Path | None:
+    # Only measured ground truth may be published on /gt. VILENS and HBA
+    # outputs are estimated reference trajectories, even if a copied file
+    # happens to be named gt.tum.
     candidates = [
-        sequence_dir / "processed" / "trajectory" / "vilens-slam-tum.txt",
-        sequence_dir / "processed" / "vilens-slam" / "gt.tum",
+        sequence_dir / "processed" / "trajectory" / "gt-tum.txt",
     ]
     for path in candidates:
         if path.is_file():

@@ -67,7 +67,7 @@ TEST(FileReplaySource, ReplaysDatasetIntoTrajectory) {
     std::ofstream scan0(directory / "scans" / "000000.txt");
     scan0 << "0 0 0 0 0\n";
     std::ofstream scan1(directory / "scans" / "000001.txt");
-    scan1 << "1 0 0 0 0\n";
+    scan1 << "1 0 0 0 0.1\n";
   }
 
   FileReplaySource source;
@@ -75,6 +75,12 @@ TEST(FileReplaySource, ReplaysDatasetIntoTrajectory) {
   ASSERT_EQ(source.imu().size(), 3u);
   ASSERT_EQ(source.scans().size(), 2u);
   EXPECT_EQ(source.scans()[0].path, "scans/000000.txt");
+
+  sensor::PointCloudXYZI timed_cloud;
+  ASSERT_TRUE(source.LoadScan(1, &timed_cloud, nullptr));
+  ASSERT_EQ(timed_cloud.size(), 1u);
+  // 0.1 seconds in the file must equal 100 ms in native Argus points.
+  EXPECT_FLOAT_EQ(timed_cloud.points.front().curvature, 100.0f);
 
   SlamSystem system(TestConfig());
   EXPECT_EQ(ReplayDataset(&system, source), -1);

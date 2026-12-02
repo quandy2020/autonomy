@@ -117,6 +117,10 @@ int main(int argc, char** argv) {
                 << "\n";
       return 1;
     }
+    if (!system.initialized()) {
+      std::cerr << "replay consumed input but motion initialization is not ready\n";
+      return 1;
+    }
     std::cout << "replayed " << scans << " scans (voxel_slam), initialized="
               << (system.initialized() ? "yes" : "no") << "\n";
     return 0;

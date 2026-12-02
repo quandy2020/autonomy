@@ -19,7 +19,11 @@
  * @brief Unit tests for locomotion / mode / safety / tool / capability.
  */
 
+#include "chassis/backend_register.hpp"
 #include "chassis/capability.hpp"
+#include "chassis/chassis_component.hpp"
+#include "chassis/chassis_driver.hpp"
+#include "chassis/chassis_manager.hpp"
 #include "chassis/locomotion_model.hpp"
 #include "chassis/operational_mode.hpp"
 #include "chassis/safety_gate.hpp"
@@ -27,7 +31,15 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <thread>
+
+#include "autolink/autolink.hpp"
+#include "autolink/init.hpp"
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
+#include <automsgs/msgs/std_msgs/string.pb.h>
 
 namespace {
 
@@ -112,6 +124,156 @@ TEST(ChassisToolCommand, ParseEnableDisable) {
   ASSERT_TRUE(autodriver::chassis::ParseToolCommand("blade=off", &cmd));
   EXPECT_EQ(cmd.name, "blade");
   EXPECT_FALSE(cmd.enable);
+}
+
+class CountingChassisDriver final : public autodriver::chassis::ChassisDriver {
+public:
+  explicit CountingChassisDriver(autodriver::chassis::ChassisId id)
+      : id_(std::move(id)) {}
+
+  const autodriver::chassis::ChassisId& GetChassisId() const override {
+    return id_;
+  }
+  bool Start() override {
+    running_.store(true);
+    return true;
+  }
+  void Stop() override { running_.store(false); }
+  bool IsRunning() const override { return running_.load(); }
+
+  bool ApplyVelocityCommand(
+      const autodriver::chassis::ChassisCommand&) override {
+    vel_calls_.fetch_add(1);
+    return true;
+  }
+  bool ApplyLocomotionIntent(
+      autodriver::chassis::LocomotionIntent intent) override {
+    last_intent_ = intent;
+    intent_calls_.fetch_add(1);
+    return true;
+  }
+  bool ReadChassisState(autodriver::chassis::ChassisState* state) override {
+    if (state == nullptr) {
+      return false;
+    }
+    state->set_global_frame("odom");
+    state->set_motion_enabled(true);
+    return true;
+  }
+  bool TriggerEmergencyStop() override {
+    autodriver::chassis::ChassisEvent ev;
+    ev.set_type(
+        ::automsgs::msgs::vehicle_msgs::ROBOT_EVENT_EMERGENCY_STOP);
+    EmitChassisEvent(ev);
+    return true;
+  }
+
+  std::atomic<int> vel_calls_{0};
+  std::atomic<int> intent_calls_{0};
+  autodriver::chassis::LocomotionIntent last_intent_{
+      autodriver::chassis::LocomotionIntent::kUnspecified};
+
+private:
+  autodriver::chassis::ChassisId id_;
+  std::atomic<bool> running_{false};
+};
+
+autodriver::chassis::ChassisDriver* CreateCountingChassisDriver(
+    const autodriver::chassis::ChassisId& id,
+    const autodriver::hardware::DriverParams&) {
+  return new CountingChassisDriver(id);
+}
+
+REGISTER_CHASSIS_BACKEND(counting_test, "counting_test",
+                         CreateCountingChassisDriver);
+
+TEST(ChassisManagerRuntime, ModeEStopNoDeadlockAndIntentDeduplicated) {
+  static const bool kInit = []() {
+    autolink::Init("test_chassis_abstractions");
+    return true;
+  }();
+  (void)kInit;
+
+  auto node = autolink::CreateNode("test_chassis_mgr_node");
+  ASSERT_NE(node, nullptr);
+
+  autodriver::Config cfg;
+  cfg.chassis.enable = true;
+  cfg.chassis.backend = "counting_test";
+  cfg.chassis.cmd_vel_channel = "/test/chassis/cmd_vel";
+  cfg.chassis.mode_cmd_channel = "/test/chassis/mode";
+  cfg.chassis.mode_state_channel = "/test/chassis/mode_state";
+  cfg.chassis.state_channel = "/test/chassis/state";
+  cfg.chassis.odom_channel = "/test/chassis/odom";
+  cfg.chassis.event_channel = "/test/chassis/event";
+  cfg.chassis.capability_channel = "/test/chassis/capability";
+  cfg.chassis.watchdog_ms = 5000;
+  cfg.chassis.odom_period_ms = 20;
+
+  autodriver::chassis::ChassisManager mgr;
+  ASSERT_TRUE(mgr.Start(node.get(), cfg));
+  auto* drv = dynamic_cast<CountingChassisDriver*>(mgr.GetDriver());
+  ASSERT_NE(drv, nullptr);
+
+  auto mode_writer =
+      node->CreateWriter<automsgs::msgs::std_msgs::String>("/test/chassis/mode");
+  auto cmd_writer =
+      node->CreateWriter<autodriver::chassis::ChassisCommand>(
+          "/test/chassis/cmd_vel");
+  ASSERT_NE(mode_writer, nullptr);
+  ASSERT_NE(cmd_writer, nullptr);
+
+  // Set intent once, then publish multiple twists — intent must not spam.
+  automsgs::msgs::std_msgs::String walk_msg;
+  walk_msg.set_data("walk");
+  mode_writer->Write(walk_msg);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  for (int i = 0; i < 5; ++i) {
+    autodriver::chassis::ChassisCommand tw;
+    tw.mutable_twist()->mutable_linear()->set_x(0.2);
+    cmd_writer->Write(tw);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  EXPECT_GE(drv->vel_calls_.load(), 1);
+  EXPECT_EQ(drv->intent_calls_.load(), 1);
+
+  // Synchronous event emission inside TriggerEmergencyStop must not deadlock.
+  automsgs::msgs::std_msgs::String estop_msg;
+  estop_msg.set_data("estop");
+  mode_writer->Write(estop_msg);
+  std::this_thread::sleep_for(std::chrono::milliseconds(80));
+  EXPECT_EQ(mgr.modes().mode(), autodriver::chassis::OperationalMode::kEStop);
+
+  mgr.Stop();
+}
+
+TEST(ChassisComponentRuntime, ComponentZeroReaderInitAndShutdown) {
+  static const bool kInit = []() {
+    autolink::Init("test_chassis_abstractions");
+    return true;
+  }();
+  (void)kInit;
+
+  const std::string yaml_path = "/tmp/test_autodriver_chassis_comp.yaml";
+  {
+    std::ofstream out(yaml_path);
+    out << "chassis:\n"
+        << "  enable: true\n"
+        << "  backend: stub\n"
+        << "  cmd_vel_channel: /test/comp/cmd_vel\n"
+        << "  state_channel: /test/comp/state\n"
+        << "  odom_channel: /test/comp/odom\n";
+  }
+
+  autolink::proto::ComponentConfig cfg;
+  cfg.set_name("test_chassis_comp_node");
+  cfg.set_config_file_path(yaml_path);
+
+  auto comp = std::make_shared<autodriver::chassis::ChassisComponent>();
+  ASSERT_TRUE(comp->Initialize(cfg));
+  comp->Shutdown();
 }
 
 }  // namespace

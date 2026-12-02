@@ -28,6 +28,55 @@ struct ScopedFrontendVoxelParameters {
 
 }  // namespace
 
+namespace initialization_internal {
+
+// Check the pose directions supported by distinct plane voxels. Rotational
+// columns are scaled by the RMS lever arm so metres and radians do not make
+// the relative spectrum depend on the units or the depth of this scene.
+bool HasIndependentPlaneSupport(const LidarFactor& factors,
+                                const Eigen::Vector3d& center,
+                                const Eigen::Vector3d& normal_eigenvalues) {
+  constexpr std::size_t kMinPlaneVoxels = 30;
+  constexpr double kMinNormalCount = 6.0;
+  constexpr double kMinNormalRatio = 0.15;
+  constexpr double kMinPoseRatio = 0.015;
+  if (factors.pcr_adds.size() != factors.eig_vectors.size() ||
+      factors.pcr_adds.size() < kMinPlaneVoxels ||
+      !normal_eigenvalues.allFinite() ||
+      normal_eigenvalues[0] < kMinNormalCount ||
+      normal_eigenvalues[0] < kMinNormalRatio * normal_eigenvalues[2]) {
+    return false;
+  }
+  using PoseMatrix = Eigen::Matrix<double, 6, 6>;
+  using PoseJacobian = Eigen::Matrix<double, 6, 1>;
+  PoseMatrix information = PoseMatrix::Zero();
+  double sum_r2 = 0.0;
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < factors.pcr_adds.size(); ++i) {
+    const auto& cluster = factors.pcr_adds[i];
+    if (cluster.N <= 0) continue;
+    const Eigen::Vector3d normal = factors.eig_vectors[i].col(0);
+    const Eigen::Vector3d lever = cluster.v / cluster.N - center;
+    if (!normal.allFinite() || !lever.allFinite()) continue;
+    PoseJacobian j;
+    j << lever.cross(normal), normal;
+    information.noalias() += j * j.transpose();
+    sum_r2 += lever.squaredNorm();
+    ++count;
+  }
+  if (count < kMinPlaneVoxels || !std::isfinite(sum_r2)) return false;
+  PoseJacobian scales = PoseJacobian::Ones();
+  scales.head<3>().setConstant(1.0 / std::max(0.5, std::sqrt(sum_r2 / count)));
+  information = (scales.asDiagonal() * information * scales.asDiagonal()).eval();
+  const Eigen::SelfAdjointEigenSolver<PoseMatrix> eigen(
+      information, Eigen::EigenvaluesOnly);
+  return eigen.info() == Eigen::Success && eigen.eigenvalues().allFinite() &&
+         eigen.eigenvalues()[5] > 0.0 &&
+         eigen.eigenvalues()[0] / eigen.eigenvalues()[5] >= kMinPoseRatio;
+}
+
+}  // namespace initialization_internal
+
 bool AlignGravity(const std::deque<sensor::ImuData>& imus, ImuState* x,
                   double scale_gravity) {
   if (x == nullptr || imus.size() < 10) {
@@ -83,76 +132,68 @@ void MotionBlur(const sensor::PointCloudXYZI& pl, PointVarList* pvec,
     return;
   }
   pvec->clear();
-  xc.bg = xl.bg;
-  xc.ba = xl.ba;
-  Eigen::Vector3d acc_imu;
-  Eigen::Vector3d angvel_avr;
-  Eigen::Vector3d acc_avr;
-  Eigen::Vector3d vel_imu(xc.v);
-  Eigen::Vector3d pos_imu(xc.p);
-  Eigen::Matrix3d R_imu(xc.R);
-  std::vector<ImuState> imu_poses;
-
-  if (imus.size() < 2) {
-    PointVar pv;
-    pv.var.setIdentity();
-    for (const sensor::PointType& ap : pl.points) {
-      pv.pnt << ap.x, ap.y, ap.z;
-      pv.pnt = extrin.R * pv.pnt + extrin.p;
-      pvec->push_back(pv);
-    }
+  pvec->reserve(pl.size());
+  if (pl.empty()) {
     return;
-  }
-
-  for (auto it = imus.end() - 1; it != imus.begin(); --it) {
-    const sensor::ImuData& head = *(it - 1);
-    const sensor::ImuData& tail = *it;
-    angvel_avr = 0.5 * (head.angular_velocity + tail.angular_velocity);
-    acc_avr = 0.5 * (head.linear_acceleration + tail.linear_acceleration);
-    angvel_avr -= xc.bg;
-    acc_avr = acc_avr * g_scale_gravity - xc.ba;
-    const double dt = head.time - tail.time;
-    const Eigen::Matrix3d Exp_f = math::Exp(angvel_avr, dt);
-    acc_imu = R_imu * acc_avr + xc.g;
-    pos_imu = pos_imu + vel_imu * dt + 0.5 * acc_imu * dt * dt;
-    vel_imu = vel_imu + acc_imu * dt;
-    R_imu = R_imu * Exp_f;
-    const double offt = head.time - pcl_beg_time;
-    imu_poses.emplace_back(offt, R_imu, pos_imu, vel_imu, angvel_avr, acc_imu);
   }
 
   PointVar pv;
   pv.var.setIdentity();
-  if (point_notime) {
-    for (const sensor::PointType& ap : pl.points) {
-      pv.pnt << ap.x, ap.y, ap.z;
-      pv.pnt = extrin.R * pv.pnt + extrin.p;
+  if (point_notime || imus.size() < 2) {
+    for (const sensor::PointType& point : pl.points) {
+      pv.pnt = extrin.R * Eigen::Vector3d(point.x, point.y, point.z) + extrin.p;
       pvec->push_back(pv);
     }
     return;
   }
-  if (pl.empty() || imu_poses.empty()) {
-    return;
+
+  Eigen::Vector3d vel_imu(xc.v);
+  Eigen::Vector3d pos_imu(xc.p);
+  Eigen::Matrix3d R_imu(xc.R);
+  std::vector<ImuState> imu_poses;
+  imu_poses.reserve(imus.size() - 1);
+  for (auto it = imus.end() - 1; it != imus.begin(); --it) {
+    const sensor::ImuData& head = *(it - 1);
+    const sensor::ImuData& tail = *it;
+    const Eigen::Vector3d angvel =
+        0.5 * (head.angular_velocity + tail.angular_velocity) - xl.bg;
+    const Eigen::Vector3d body_acc =
+        0.5 * g_scale_gravity *
+            (head.linear_acceleration + tail.linear_acceleration) - xl.ba;
+    const double dt = head.time - tail.time;
+    const Eigen::Vector3d world_acc = R_imu * body_acc + xc.g;
+    pos_imu += vel_imu * dt + 0.5 * world_acc * dt * dt;
+    vel_imu += world_acc * dt;
+    R_imu *= math::Exp(angvel, dt);
+    imu_poses.emplace_back(head.time - pcl_beg_time, R_imu, pos_imu, vel_imu,
+                           angvel, world_acc);
   }
-  auto it_pcl = pl.points.end() - 1;
-  for (ImuState& head : imu_poses) {
-    R_imu = head.R;
-    acc_imu = head.ba;
-    vel_imu = head.v;
-    pos_imu = head.p;
-    angvel_avr = head.bg;
-    for (; it_pcl->curvature > head.t; --it_pcl) {
-      const double dt = it_pcl->curvature - head.t;
-      const Eigen::Matrix3d R_i = R_imu * math::Exp(angvel_avr, dt);
-      const Eigen::Vector3d T_ei =
-          pos_imu + vel_imu * dt + 0.5 * acc_imu * dt * dt - xc.p;
-      const Eigen::Vector3d P_i(it_pcl->x, it_pcl->y, it_pcl->z);
-      pv.pnt = xc.R.transpose() * (R_i * (extrin.R * P_i + extrin.p) + T_ei);
-      pvec->push_back(pv);
-      if (it_pcl == pl.points.begin()) {
-        break;
-      }
+
+  const auto append = [&](const sensor::PointType& point, const ImuState& head,
+                          double dt) {
+    const Eigen::Matrix3d rotation = head.R * math::Exp(head.bg, dt);
+    const Eigen::Vector3d translation =
+        head.p + head.v * dt + 0.5 * head.ba * dt * dt - xc.p;
+    const Eigen::Vector3d lidar_point(point.x, point.y, point.z);
+    pv.pnt = xc.R.transpose() *
+             (rotation * (extrin.R * lidar_point + extrin.p) + translation);
+    pvec->push_back(pv);
+  };
+  std::size_t remaining = pl.points.size();
+  double tail_offset = imus.back().time - pcl_beg_time;
+  for (const ImuState& head : imu_poses) {
+    while (remaining > 0 && pl.points[remaining - 1].curvature >= head.t) {
+      const auto& point = pl.points[--remaining];
+      append(point, head, std::min<double>(point.curvature, tail_offset) - head.t);
     }
+    if (remaining == 0) {
+      return;
+    }
+    tail_offset = head.t;
+  }
+  // Uncovered early firings use the oldest available pose rather than being lost.
+  while (remaining > 0) {
+    append(pl.points[--remaining], imu_poses.back(), 0.0);
   }
 }
 
@@ -192,18 +233,12 @@ int MotionInit(MotionInitInput* input, Eigen::MatrixXd* hess,
       plane_eigenvalue_thresholds = original_parameters.plane_thresholds;
     }
 
-    std::vector<SlidingOctree*> octos;
     for (auto& kv : *surf_map) {
-      kv.second->tras_ptr(octos);
       kv.second->clear_slwd((*sws)[0]);
       delete kv.second;
     }
-    for (SlidingOctree* o : octos) {
-      delete o;
-    }
     surf_map->clear();
     surf_map_slide->clear();
-    octos.clear();
 
     for (int i = 0; i < win_size; ++i) {
       pwld.clear();
@@ -248,6 +283,7 @@ int MotionInit(MotionInitInput* input, Eigen::MatrixXd* hess,
     }
 
     GravityLiBaOptimizer opt_lsv;
+    opt_lsv.fixed_gravity_magnitude = input->gravity_magnitude;
     std::vector<double> resis;
     opt_lsv.DampingIter(*x_buf, *voxhess, *imu_pre_buf, resis, hess, 3);
 
@@ -274,7 +310,13 @@ int MotionInit(MotionInitInput* input, Eigen::MatrixXd* hess,
       }
       const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> saes(nnt);
       eigvalue = saes.eigenvalues();
-      is_degrade = eigvalue[0] < 15.0;
+      is_degrade = eigvalue[0] < 15.0 &&
+                   !initialization_internal::HasIndependentPlaneSupport(
+                       *voxhess, x_buf->front().p, eigvalue);
+      if (!is_degrade && eigvalue[0] < 15.0) {
+        VLOG(1) << "MotionInit accepted independent plane support; normal eig="
+                << eigvalue.transpose();
+      }
       converge_thre = 0.01;
       if (converge_flag == 0) {
         AlignGravityStates(x_buf);
@@ -291,21 +333,17 @@ int MotionInit(MotionInitInput* input, Eigen::MatrixXd* hess,
     converge_flag = 0;
   }
   if (converge_flag == 0) {
-    std::vector<SlidingOctree*> octos;
     for (auto& kv : *surf_map) {
-      kv.second->tras_ptr(octos);
       kv.second->clear_slwd((*sws)[0]);
       delete kv.second;
-    }
-    for (SlidingOctree* o : octos) {
-      delete o;
     }
     surf_map->clear();
     surf_map_slide->clear();
   }
 
   VLOG(1) << "motion_init eig=" << eigvalue.transpose()
-          << " flag=" << converge_flag;
+          << " flag=" << converge_flag << " gravity=" << gnm
+          << " plane_factors=" << voxhess->plvec_voxels.size();
   input->clouds.clear();
   input->imus.clear();
   input->beg_times.clear();

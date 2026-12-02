@@ -82,9 +82,14 @@ double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,
   Eigen::Matrix<double, kStateDim, 1> rr =
       Eigen::Matrix<double, kStateDim, 1>::Zero();
 
-  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * dbg);
-  const Eigen::Vector3d t_correct = p_delta + p_bg * dbg + p_ba * dba;
-  const Eigen::Vector3d v_correct = v_delta + v_bg * dbg + v_ba * dba;
+  // Bias corrections must come from the factor's current starting state.
+  // Cached LM deltas omit changes made by EKF/window updates and can drift
+  // away from the bias at which this measurement was preintegrated.
+  const Eigen::Vector3d delta_bg = st1.bg - bg;
+  const Eigen::Vector3d delta_ba = st1.ba - ba;
+  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * delta_bg);
+  const Eigen::Vector3d t_correct = p_delta + p_bg * delta_bg + p_ba * delta_ba;
+  const Eigen::Vector3d v_correct = v_delta + v_bg * delta_bg + v_ba * delta_ba;
 
   const Eigen::Matrix3d res_r =
       R_correct.transpose() * st1.R.transpose() * st2.R;
@@ -110,7 +115,7 @@ double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,
     joca.block<3, 3>(0, 0) = -JR_inv * st2.R.transpose() * st1.R;
     jocb.block<3, 3>(0, 0) = JR_inv;
     joca.block<3, 3>(0, 9) =
-        -JR_inv * res_r.transpose() * Jr(R_bg * dbg) * R_bg;
+        -JR_inv * res_r.transpose() * Jr(R_bg * delta_bg) * R_bg;
 
     joca.block<3, 3>(3, 0) = math::SkewSymmetric(exp_t);
     joca.block<3, 3>(3, 3) = -st1.R.transpose();
@@ -152,9 +157,14 @@ double ImuPreintegration::EvaluateGravity(ImuState& st1, ImuState& st2,
   Eigen::Matrix<double, kStateDim, 3> jocg =
       Eigen::Matrix<double, kStateDim, 3>::Zero();
 
-  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * dbg);
-  const Eigen::Vector3d t_correct = p_delta + p_bg * dbg + p_ba * dba;
-  const Eigen::Vector3d v_correct = v_delta + v_bg * dbg + v_ba * dba;
+  // Bias corrections must come from the factor's current starting state.
+  // Cached LM deltas omit changes made by EKF/window updates and can drift
+  // away from the bias at which this measurement was preintegrated.
+  const Eigen::Vector3d delta_bg = st1.bg - bg;
+  const Eigen::Vector3d delta_ba = st1.ba - ba;
+  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * delta_bg);
+  const Eigen::Vector3d t_correct = p_delta + p_bg * delta_bg + p_ba * delta_ba;
+  const Eigen::Vector3d v_correct = v_delta + v_bg * delta_bg + v_ba * delta_ba;
   const Eigen::Matrix3d res_r =
       R_correct.transpose() * st1.R.transpose() * st2.R;
   const Eigen::Vector3d exp_v =
@@ -175,7 +185,7 @@ double ImuPreintegration::EvaluateGravity(ImuState& st1, ImuState& st2,
     joca.block<3, 3>(0, 0) = -JR_inv * st2.R.transpose() * st1.R;
     jocb.block<3, 3>(0, 0) = JR_inv;
     joca.block<3, 3>(0, 9) =
-        -JR_inv * res_r.transpose() * Jr(R_bg * dbg) * R_bg;
+        -JR_inv * res_r.transpose() * Jr(R_bg * delta_bg) * R_bg;
     joca.block<3, 3>(3, 0) = math::SkewSymmetric(exp_t);
     joca.block<3, 3>(3, 3) = -st1.R.transpose();
     joca.block<3, 3>(3, 6) = -st1.R.transpose() * dtime;

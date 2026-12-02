@@ -26,6 +26,7 @@
 #include <Eigen/Dense>
 #include <deque>
 #include <memory>
+#include <optional>
 
 #include "common/math/so3.hpp"
 #include "sensor/imu_types.hpp"
@@ -105,6 +106,8 @@ struct Pose6D {
 struct MeasureGroup {
   double lio_time = 0.0;
   std::deque<sensor::ImuData> imu;
+  // Borrowed sample for scan-end interpolation; stays queued for the next scan.
+  std::optional<sensor::ImuData> imu_after_end;
 };
 
 /**

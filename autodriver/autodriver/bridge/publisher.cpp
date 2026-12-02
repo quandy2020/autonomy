@@ -83,64 +83,116 @@ Publisher::Publisher(std::string node_name, std::size_t async_queue_capacity)
     : node_name_(std::move(node_name)),
       async_capacity_(async_queue_capacity == 0 ? 1 : async_queue_capacity) {}
 
+Publisher::Publisher(std::shared_ptr<autolink::Node> external_node,
+                     std::size_t async_queue_capacity)
+    : node_name_(external_node ? external_node->Name() : "autodriver"),
+      node_(std::move(external_node)),
+      async_capacity_(async_queue_capacity == 0 ? 1 : async_queue_capacity) {}
+
 Publisher::~Publisher() {
-    StopPublishThread();
+    StopPublishThreads();
     WriteLock lock(lock_);
     writers_.clear();
     diagnostics_writer_.reset();
     node_.reset();
 }
 
+Publisher::LaneIndex Publisher::LaneForSensorType(SensorType type) {
+    switch (type) {
+        case SensorType::kCamera:
+        case SensorType::kLidar3d:
+            return kHighBandwidthLane;
+        default:
+            return kLowLatencyLane;
+    }
+}
+
 bool Publisher::Initialize() {
-    if (node_) {
-        return true;
-    }
-    node_ = autolink::CreateNode(node_name_);
     if (!node_) {
-        AERROR << "CreateNode failed: " << node_name_;
-        return false;
+        node_ = autolink::CreateNode(node_name_);
+        if (!node_) {
+            AERROR << "CreateNode failed: " << node_name_;
+            return false;
+        }
     }
-    EnsurePublishThread();
+    EnsurePublishThreads();
     return true;
 }
 
-void Publisher::EnsurePublishThread() {
-    if (publish_running_.exchange(true)) {
-        return;
+void Publisher::EnsurePublishThreads() {
+    for (std::size_t i = 0; i < kLaneCount; ++i) {
+        PublishLane& lane = lanes_[i];
+        if (lane.running.exchange(true)) {
+            continue;
+        }
+        lane.worker = std::thread([this, i]() { PublishLoop(i); });
     }
-    publish_thread_ = std::thread([this]() { PublishLoop(); });
 }
 
-void Publisher::StopPublishThread() {
-    if (!publish_running_.exchange(false)) {
-        return;
+void Publisher::StopPublishThreads() {
+    for (std::size_t i = 0; i < kLaneCount; ++i) {
+        PublishLane& lane = lanes_[i];
+        if (!lane.running.exchange(false)) {
+            continue;
+        }
+        lane.cv.notify_all();
+        if (lane.worker.joinable()) {
+            lane.worker.join();
+        }
+        std::lock_guard<std::mutex> lock(lane.mutex);
+        lane.slots.clear();
+        lane.ready_ids.clear();
     }
-    queue_cv_.notify_all();
-    if (publish_thread_.joinable()) {
-        publish_thread_.join();
-    }
-    std::lock_guard<std::mutex> lock(queue_mutex_);
-    queue_.clear();
 }
 
-void Publisher::PublishLoop() {
-    while (publish_running_.load()) {
+void Publisher::PublishLoop(std::size_t lane_idx) {
+    PublishLane& lane = lanes_[lane_idx];
+    while (lane.running.load()) {
         PendingSample pending;
         {
-            std::unique_lock<std::mutex> lock(queue_mutex_);
-            queue_cv_.wait(lock, [this]() {
-                return !queue_.empty() || !publish_running_.load();
+            std::unique_lock<std::mutex> lock(lane.mutex);
+            lane.cv.wait(lock, [&lane]() {
+                return !lane.ready_ids.empty() || !lane.running.load();
             });
-            if (queue_.empty()) {
+            if (lane.ready_ids.empty()) {
                 continue;
             }
-            pending = std::move(queue_.front());
-            queue_.pop_front();
+            // Round-robin across ready sensors so one high-rate sensor never
+            // starves others sharing the same lane.
+            const SensorId sensor_id = std::move(lane.ready_ids.front());
+            lane.ready_ids.pop_front();
+            auto slot_it = lane.slots.find(sensor_id);
+            if (slot_it == lane.slots.end() || slot_it->second.queue.empty()) {
+                if (slot_it != lane.slots.end()) {
+                    slot_it->second.in_ready_list = false;
+                }
+                continue;
+            }
+            SensorSlot& slot = slot_it->second;
+            pending = std::move(slot.queue.front());
+            slot.queue.pop_front();
+            if (!slot.queue.empty()) {
+                lane.ready_ids.push_back(sensor_id);
+            } else {
+                slot.in_ready_list = false;
+            }
         }
         if (pending.write && pending.sample) {
             pending.write(pending.sample);
         }
     }
+}
+
+void Publisher::RegisterWriter(const SensorId& id, SensorType type,
+                               WriteFn fanout) {
+    const LaneIndex lane_idx = LaneForSensorType(type);
+    {
+        WriteLock lock(lock_);
+        writers_[id] = WriterEntry{std::move(fanout), lane_idx};
+    }
+    PublishLane& lane = lanes_[lane_idx];
+    std::lock_guard<std::mutex> lock(lane.mutex);
+    lane.slots[id];
 }
 
 bool Publisher::HandleSensorAttach(const Config::Sensor& sensor, SensorType type) {
@@ -172,32 +224,77 @@ bool Publisher::HandleSensorAttach(const Config::Sensor& sensor, SensorType type
 }
 
 void Publisher::HandleSensorDetach(const SensorId& id) {
-    WriteLock lock(lock_);
-    writers_.erase(id);
+    LaneIndex lane_idx = kLowLatencyLane;
+    bool found = false;
+    {
+        WriteLock lock(lock_);
+        const auto it = writers_.find(id);
+        if (it != writers_.end()) {
+            lane_idx = it->second.lane;
+            found = true;
+            writers_.erase(it);
+        }
+    }
+    if (found) {
+        PublishLane& lane = lanes_[lane_idx];
+        std::lock_guard<std::mutex> lock(lane.mutex);
+        lane.slots.erase(id);
+    }
 }
 
 void Publisher::HandleSensorSample(std::shared_ptr<SensorSample> sample) {
     if (!sample) {
         return;
     }
-    // Resolve WriteFn under a short read lock; enqueue for the publish thread.
+    // Resolve WriteFn + lane under a short read lock; enqueue per-sensor.
     WriteFn write;
+    LaneIndex lane_idx = kLowLatencyLane;
+    const SensorId id = sample->id();
     {
         ReadLock lock(lock_);
-        const auto it = writers_.find(sample->id());
+        const auto it = writers_.find(id);
         if (it == writers_.end()) {
             return;
         }
-        write = it->second;
+        write = it->second.write;
+        lane_idx = it->second.lane;
     }
+
+    std::uint64_t sensor_drops = 0;
+    PublishLane& lane = lanes_[lane_idx];
     {
-        std::lock_guard<std::mutex> lock(queue_mutex_);
-        if (queue_.size() >= async_capacity_) {
-            queue_.pop_front();
+        std::lock_guard<std::mutex> lock(lane.mutex);
+        SensorSlot& slot = lane.slots[id];
+        if (slot.queue.size() >= async_capacity_) {
+            slot.queue.pop_front();
+            ++slot.dropped_count;
+            sensor_drops = slot.dropped_count;
+            total_dropped_.fetch_add(1, std::memory_order_relaxed);
         }
-        queue_.push_back(PendingSample{std::move(write), std::move(sample)});
+        slot.queue.push_back(PendingSample{std::move(write), std::move(sample)});
+        if (!slot.in_ready_list) {
+            slot.in_ready_list = true;
+            lane.ready_ids.push_back(id);
+        }
     }
-    queue_cv_.notify_one();
+    lane.cv.notify_one();
+
+    if (sensor_drops == 1 || (sensor_drops > 0 && sensor_drops % 100 == 0)) {
+        AWARN << "publisher queue overflow for " << id
+              << " (capacity=" << async_capacity_
+              << ", dropped=" << sensor_drops << ")";
+    }
+}
+
+std::uint64_t Publisher::DroppedCount(const SensorId& id) const {
+    for (const PublishLane& lane : lanes_) {
+        std::lock_guard<std::mutex> lock(lane.mutex);
+        const auto it = lane.slots.find(id);
+        if (it != lane.slots.end()) {
+            return it->second.dropped_count;
+        }
+    }
+    return 0;
 }
 
 void Publisher::SetDiagnosticsChannel(std::string channel) {
@@ -211,6 +308,9 @@ void Publisher::HandleDiagnostic(
     if (!Initialize()) {
         return;
     }
+    std::shared_ptr<
+        autolink::Writer<automsgs::msgs::diagnostic_msgs::DiagnosticArray>>
+        writer;
     {
         WriteLock lock(lock_);
         if (!diagnostics_writer_) {
@@ -222,6 +322,7 @@ void Publisher::HandleDiagnostic(
                 return;
             }
         }
+        writer = diagnostics_writer_;
     }
     auto array =
         std::make_shared<automsgs::msgs::diagnostic_msgs::DiagnosticArray>();
@@ -248,7 +349,15 @@ void Publisher::HandleDiagnostic(
         kv->set_key("sample_count");
         kv->set_value(std::to_string(snapshot.sample_count));
     }
-    diagnostics_writer_->Write(array);
+    const std::uint64_t dropped = DroppedCount(snapshot.id);
+    if (dropped > 0) {
+        auto* kv = status->add_values();
+        kv->set_key("dropped_samples");
+        kv->set_value(std::to_string(dropped));
+    }
+    if (writer) {
+        writer->Write(array);
+    }
 }
 
 bool Publisher::OpenCameraWriters(const Config::Sensor& sensor) {
@@ -324,8 +433,7 @@ bool Publisher::OpenCameraWriters(const Config::Sensor& sensor) {
             }
         };
 
-    WriteLock lock(lock_);
-    writers_[sensor.id] = std::move(fanout);
+    RegisterWriter(sensor.id, SensorType::kCamera, std::move(fanout));
     AINFO << "writer " << sensor.id << " -> " << joined;
     return true;
 }
@@ -404,8 +512,7 @@ bool Publisher::OpenLidar3dWriters(const Config::Sensor& sensor) {
             }
         };
 
-    WriteLock lock(lock_);
-    writers_[sensor.id] = std::move(fanout);
+    RegisterWriter(sensor.id, SensorType::kLidar3d, std::move(fanout));
     AINFO << "writer " << sensor.id << " -> " << joined;
     return true;
 }
@@ -508,8 +615,7 @@ bool Publisher::OpenRadarWriters(const Config::Sensor& sensor) {
             }
         };
 
-    WriteLock lock(lock_);
-    writers_[sensor.id] = std::move(fanout);
+    RegisterWriter(sensor.id, SensorType::kRadar, std::move(fanout));
     AINFO << "writer " << sensor.id << " -> " << joined;
     return true;
 }
@@ -560,8 +666,7 @@ bool Publisher::OpenTypedWriter(const Config::Sensor& sensor) {
             write(sample);
         }
     };
-    WriteLock lock(lock_);
-    writers_[sensor.id] = std::move(fanout);
+    RegisterWriter(sensor.id, kType, std::move(fanout));
     AINFO << "writer " << sensor.id << " -> " << joined;
     return true;
 }

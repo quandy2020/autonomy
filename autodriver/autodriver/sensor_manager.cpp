@@ -21,10 +21,12 @@
 
 #include "autodriver/sensor_manager.hpp"
 
+#include <future>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "autodriver/backend_plugin_loader.hpp"
 #include "autodriver/lidar/motion_pose_sink.hpp"
 #include "autolink/class_loader/class_loader.hpp"
 #include "autolink/class_loader/class_loader_manager.hpp"
@@ -98,6 +100,7 @@ bool SensorManager::Start() {
     if (!initialized_ && !Initialize()) {
         return false;
     }
+    std::vector<SensorId> autostart_ids;
     {
         WriteLock lock(lock_);
         running_ = true;
@@ -105,10 +108,29 @@ bool SensorManager::Start() {
         if (config_.alignment.enable) {
             hub_.Start();
         }
+        autostart_ids.reserve(config_.sensors.size());
         for (const Config::Sensor& sensor : config_.sensors) {
             if (sensor.autostart) {
-                AttachSensorLocked(sensor.id);
+                autostart_ids.push_back(sensor.id);
             }
+        }
+    }
+    // Attach in parallel without holding the global write lock across blocking
+    // hardware Start() calls (e.g. Hesai PTC or slow USB camera enumeration).
+    if (autostart_ids.size() <= 1) {
+        for (const SensorId& id : autostart_ids) {
+            AttachSensorImpl(id, {});
+        }
+    } else {
+        std::vector<std::future<bool>> futures;
+        futures.reserve(autostart_ids.size());
+        for (const SensorId& id : autostart_ids) {
+            futures.push_back(std::async(std::launch::async, [this, id]() {
+                return AttachSensorImpl(id, {});
+            }));
+        }
+        for (auto& fut : futures) {
+            fut.get();
         }
     }
     StartUdev();
@@ -118,31 +140,54 @@ bool SensorManager::Start() {
 void SensorManager::Stop() {
     running_ = false;
     StopUdev();
-    WriteLock lock(lock_);
 
-    // Detached sensor ids collected before releasing modules.
-    std::vector<SensorId> ids;
-    ids.reserve(modules_.size());
-    for (const auto& entry : modules_) {
-        ids.push_back(entry.first);
+    std::vector<std::pair<SensorId, SensorModule::SharedPtr>> to_stop;
+    SampleSink* sink = nullptr;
+    {
+        WriteLock lock(lock_);
+        ++stop_epoch_;
+        sink = sink_;
+        to_stop.reserve(modules_.size());
+        for (auto& entry : modules_) {
+            to_stop.emplace_back(entry.first, std::move(entry.second));
+        }
+        modules_.clear();
     }
-    for (const SensorId& id : ids) {
-        DetachSensorLocked(id);
+
+    for (auto& entry : to_stop) {
+        if (entry.second) {
+            entry.second->Stop();
+            entry.second.reset();
+        }
+        if (sink != nullptr) {
+            sink->HandleSensorDetach(entry.first);
+        }
+        hub_.DropSampleBuffer(entry.first);
+        AINFO << "detached " << entry.first;
+        ReportDiagnostic({entry.first, diagnostics::DeviceStatus::kDisconnected,
+                          "detached", 0});
+    }
+    {
+        WriteLock lock(lock_);
+        loaders_.clear();
     }
     hub_.Stop();
 }
 
 bool SensorManager::AttachSensor(const SensorId& id) {
+    return AttachSensor(id, {});
+}
+
+bool SensorManager::AttachSensor(const SensorId& id,
+                                 const std::string& device_override) {
     if (!initialized_ && !Initialize()) {
         return false;
     }
-    WriteLock lock(lock_);
-    return AttachSensorLocked(id);
+    return AttachSensorImpl(id, device_override);
 }
 
 void SensorManager::DetachSensor(const SensorId& id) {
-    WriteLock lock(lock_);
-    DetachSensorLocked(id);
+    DetachSensorImpl(id);
 }
 
 void SensorManager::HandleDeviceEvent(bool added, const DeviceMatch& device) {
@@ -151,7 +196,7 @@ void SensorManager::HandleDeviceEvent(bool added, const DeviceMatch& device) {
         return;
     }
     if (added) {
-        AttachSensor(id);
+        AttachSensor(id, device.device);
     } else {
         DetachSensor(id);
     }
@@ -285,92 +330,173 @@ void SensorManager::UnloadIfUnused(const std::string& path) {
     loaders_.erase(path);
 }
 
-bool SensorManager::AttachSensorLocked(const SensorId& id) {
-    if (modules_.count(id) != 0) {
-        return true;
-    }
-    const Config::Sensor* sensor = FindSensorConfig(id);
-    if (sensor == nullptr) {
-        AERROR << "unknown id: " << id;
-        return false;
-    }
-
+bool SensorManager::AttachSensorImpl(const SensorId& id,
+                                     const std::string& device_override) {
+    Config::Sensor effective_sensor;
     SensorModule::SharedPtr instance;
     std::string path;
-    if (sensor->library.empty()) {
-        autolink::class_loader::ClassLoaderManager manager;
-        instance = manager.CreateClassObj<SensorModule>(sensor->module);
-    } else {
-        path = ResolveLibraryPath(*sensor);
-        auto& loader = loaders_[path];
-        if (!loader) {
-            loader = std::make_unique<autolink::class_loader::ClassLoader>(path);
+    SampleSink* sink = nullptr;
+    std::uint64_t epoch = 0;
+
+    {
+        WriteLock lock(lock_);
+        if (modules_.count(id) != 0 || attaching_.count(id) != 0) {
+            return true;
         }
-        instance = loader->CreateClassObj<SensorModule>(sensor->module);
-    }
-    if (!instance) {
-        AERROR << "CreateClassObj failed: " << sensor->module;
-        UnloadIfUnused(path);
-        ReportDiagnostic({id, diagnostics::DeviceStatus::kError,
-                          "CreateClassObj failed: " + sensor->module, 0});
-        return false;
+        const Config::Sensor* sensor = FindSensorConfig(id);
+        if (sensor == nullptr) {
+            AERROR << "unknown id: " << id;
+            return false;
+        }
+        effective_sensor = *sensor;
+        if (!device_override.empty()) {
+            effective_sensor.params["device"] = device_override;
+            const auto port_it = effective_sensor.params.find("port");
+            if (port_it != effective_sensor.params.end() &&
+                port_it->second.rfind("/dev/", 0) == 0) {
+                port_it->second = device_override;
+            }
+        }
+        sink = sink_;
+        epoch = stop_epoch_;
+
+        if (effective_sensor.library.empty()) {
+            // Fast direct path for built-in modalities (also works when
+            // libautodriver.so is dlopen'd by autolink mainboard).
+            instance = CreateBuiltinSensorModule(effective_sensor.module);
+            if (!instance) {
+                autolink::class_loader::ClassLoaderManager manager;
+                instance = manager.CreateClassObj<SensorModule>(
+                    effective_sensor.module);
+            }
+        } else {
+            path = ResolveLibraryPath(effective_sensor);
+            auto& loader = loaders_[path];
+            if (!loader) {
+                loader =
+                    std::make_unique<autolink::class_loader::ClassLoader>(path);
+            }
+            instance = loader->CreateClassObj<SensorModule>(
+                effective_sensor.module);
+        }
+        if (!instance) {
+            AERROR << "CreateClassObj failed: " << effective_sensor.module;
+            UnloadIfUnused(path);
+            ReportDiagnostic({id, diagnostics::DeviceStatus::kError,
+                              "CreateClassObj failed: " +
+                                  effective_sensor.module,
+                              0});
+            return false;
+        }
+        attaching_.insert(id);
     }
 
+    auto cleanup_failed = [&](const std::string& reason, bool detach_sink) {
+        if (detach_sink && sink != nullptr) {
+            std::lock_guard<std::mutex> sink_lock(sink_mutex_);
+            sink->HandleSensorDetach(id);
+        }
+        if (instance) {
+            instance->Stop();
+            instance.reset();
+        }
+        {
+            WriteLock lock(lock_);
+            attaching_.erase(id);
+            UnloadIfUnused(path);
+        }
+        ReportDiagnostic({id, diagnostics::DeviceStatus::kError, reason, 0});
+    };
+
     SensorModule::Context context;
-    context.sensor = *sensor;
+    context.sensor = effective_sensor;
     context.hook = [this](std::shared_ptr<SensorSample> sample) {
         DispatchSensorSample(std::move(sample));
     };
+    // Dynamically load optional vendor backend plugin (e.g. libautodriver_hesai.so)
+    // before module Init() queries its backend registry.
+    (void)EnsureBackendPluginLoaded(effective_sensor.backend, config_.plugins);
     if (!instance->Init(context)) {
         AERROR << "module Init failed: " << id;
-        instance.reset();
-        UnloadIfUnused(path);
-        ReportDiagnostic(
-            {id, diagnostics::DeviceStatus::kError, "Init failed", 0});
+        cleanup_failed("Init failed", false);
         return false;
     }
-    if (sink_ != nullptr && !sink_->HandleSensorAttach(*sensor, instance->GetSensorType())) {
-        AERROR << "sink HandleSensorAttach failed: " << id;
-        instance->Stop();
-        instance.reset();
-        UnloadIfUnused(path);
-        ReportDiagnostic(
-            {id, diagnostics::DeviceStatus::kError, "HandleSensorAttach failed", 0});
-        return false;
+    if (sink != nullptr) {
+        std::lock_guard<std::mutex> sink_lock(sink_mutex_);
+        if (!sink->HandleSensorAttach(effective_sensor,
+                                      instance->GetSensorType())) {
+            AERROR << "sink HandleSensorAttach failed: " << id;
+            cleanup_failed("HandleSensorAttach failed", false);
+            return false;
+        }
     }
     if (!instance->Start()) {
         AERROR << "module Start failed: " << id;
-        if (sink_ != nullptr) {
-            sink_->HandleSensorDetach(id);
-        }
-        instance->Stop();
-        instance.reset();
-        UnloadIfUnused(path);
-        ReportDiagnostic(
-            {id, diagnostics::DeviceStatus::kError, "Start failed", 0});
+        cleanup_failed("Start failed", true);
         return false;
     }
-    modules_[id] = std::move(instance);
-    AINFO << "attached " << id;
+
+    bool aborted_by_stop = false;
+    {
+        WriteLock lock(lock_);
+        attaching_.erase(id);
+        if (stop_epoch_ != epoch) {
+            aborted_by_stop = true;
+        } else {
+            modules_[id] = std::move(instance);
+        }
+    }
+    if (aborted_by_stop) {
+        if (instance) {
+            instance->Stop();
+            instance.reset();
+        }
+        if (sink != nullptr) {
+            std::lock_guard<std::mutex> sink_lock(sink_mutex_);
+            sink->HandleSensorDetach(id);
+        }
+        WriteLock lock(lock_);
+        UnloadIfUnused(path);
+        return false;
+    }
+
+    AINFO << "attached " << id
+          << (device_override.empty() ? "" : (" device=" + device_override));
     ReportDiagnostic({id, diagnostics::DeviceStatus::kOk, "attached", 0});
     return true;
 }
 
-void SensorManager::DetachSensorLocked(const SensorId& id) {
-    auto it = modules_.find(id);
-    if (it == modules_.end()) {
-        return;
+void SensorManager::DetachSensorImpl(const SensorId& id) {
+    SensorModule::SharedPtr instance;
+    SampleSink* sink = nullptr;
+    std::string lib_path;
+    {
+        WriteLock lock(lock_);
+        auto it = modules_.find(id);
+        if (it == modules_.end()) {
+            return;
+        }
+        const Config::Sensor* sensor = FindSensorConfig(id);
+        if (sensor != nullptr && !sensor->library.empty()) {
+            lib_path = ResolveLibraryPath(*sensor);
+        }
+        sink = sink_;
+        instance = std::move(it->second);
+        modules_.erase(it);
     }
-    const Config::Sensor* sensor = FindSensorConfig(id);
-    it->second->Stop();
-    it->second.reset();
-    modules_.erase(it);
-    if (sink_ != nullptr) {
-        sink_->HandleSensorDetach(id);
+
+    if (instance) {
+        instance->Stop();
+        instance.reset();
+    }
+    if (sink != nullptr) {
+        std::lock_guard<std::mutex> sink_lock(sink_mutex_);
+        sink->HandleSensorDetach(id);
     }
     hub_.DropSampleBuffer(id);
-    if (sensor != nullptr && !sensor->library.empty()) {
-        UnloadIfUnused(ResolveLibraryPath(*sensor));
+    if (!lib_path.empty()) {
+        WriteLock lock(lock_);
+        UnloadIfUnused(lib_path);
     }
     AINFO << "detached " << id;
     ReportDiagnostic({id, diagnostics::DeviceStatus::kDisconnected,

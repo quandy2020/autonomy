@@ -1,0 +1,15 @@
+# mainboard -d dag/sensors.dag
+# Combine with chassis in the same process:
+#   mainboard -d dag/sensors.dag -d dag/chassis_l1w.dag
+# Or isolate in separate processes via autolink launch (see launch/autodriver.launch).
+
+module_config {
+  module_library : "libautodriver.so"
+  components {
+    class_name : "autodriver::bridge::SensorComponent"
+    config {
+      name : "autodriver_sensors"
+      config_file_path : "autodriver_hardware.yaml"
+    }
+  }
+}

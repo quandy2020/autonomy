@@ -25,6 +25,7 @@ struct OdometryConfig {
   std::string pipeline = "voxel_slam";
 
   LidarVendorOptions lidar;
+  double gravity_magnitude = 9.81;
   Eigen::Matrix3d extrinsic_R = Eigen::Matrix3d::Identity();
   Eigen::Vector3d extrinsic_t = Eigen::Vector3d::Zero();
 
@@ -35,6 +36,7 @@ struct OdometryConfig {
   int max_layer = 2;
   int win_size = 10;
   double imu_coef = 1e-4;
+  // Bias random walk variance per second, not per IMU sample.
   double bias_gyro_random_walk = 1e-4;
   double bias_accel_random_walk = 1e-4;
   int minimum_bundle_adjustment_points = 20;

@@ -102,58 +102,9 @@ void TriangleDetector::GenerateDescriptors(
   }
   std::vector<BinaryDescriptor> corners;
   ExtractCorners(planes, cloud, config_, &corners);
-  if (corners.size() < 3) {
-    if (planes.size() < 3) {
-      return;
-    }
-    const int n = static_cast<int>(planes.size());
-    const int near =
-        std::min(n - 1, static_cast<int>(config_.descriptor_near_num));
-    for (int i = 0; i < n; ++i) {
-      std::vector<std::pair<double, int>> dist;
-      for (int j = 0; j < n; ++j) {
-        if (i == j) {
-          continue;
-        }
-        dist.emplace_back((planes[static_cast<size_t>(i)].center -
-                           planes[static_cast<size_t>(j)].center)
-                              .norm(),
-                          j);
-      }
-      std::partial_sort(
-          dist.begin(),
-          dist.begin() + std::min(near, static_cast<int>(dist.size())),
-          dist.end(),
-          [](const auto& a, const auto& b) { return a.first < b.first; });
-      const int use = std::min(near, static_cast<int>(dist.size()));
-      for (int a = 0; a < use; ++a) {
-        for (int b = a + 1; b < use; ++b) {
-          const Eigen::Vector3d& A = planes[static_cast<size_t>(i)].center;
-          const Eigen::Vector3d& B =
-              planes[static_cast<size_t>(dist[static_cast<size_t>(a)].second)]
-                  .center;
-          const Eigen::Vector3d& C =
-              planes[static_cast<size_t>(dist[static_cast<size_t>(b)].second)]
-                  .center;
-          Eigen::Vector3d sides((A - B).norm(), (B - C).norm(), (C - A).norm());
-          if (sides.minCoeff() < config_.descriptor_min_len ||
-              sides.maxCoeff() > config_.descriptor_max_len) {
-            continue;
-          }
-          std::sort(sides.data(), sides.data() + 3);
-          TriangleDescriptor s;
-          s.triangle = sides;
-          s.center = (A + B + C) / 3.0;
-          s.frame_number = frame_id;
-          s.binary_a.location = A;
-          s.binary_b.location = B;
-          s.binary_c.location = C;
-          stds->push_back(s);
-        }
-      }
-    }
-    return;
-  }
+  // A triangle without binary corners has zero similarity and cannot vote
+  // for a loop. Keep the extracted planes for geometric verification, but
+  // do not add shape-only triangles to the descriptor database.
   GenerateStdFromBinary(corners, frame_id, config_, stds);
 }
 
