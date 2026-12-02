@@ -50,6 +50,8 @@ class Odometry : public ::argus::odometry::OdometryInterface {
 
   void AddLidar(const sensor::PointCloudXYZI::Ptr& cloud,
                 double header_time) override;
+  // Read the input synchronously. The sensor queue owns the filtered scan.
+  void AddLidar(const sensor::PointCloudXYZI& cloud, double header_time);
   void AddImu(const sensor::ImuData& imu) override;
   bool Process(::argus::odometry::OdometryOutput* out) override;
   const frontend::StatesGroup& state() const override;

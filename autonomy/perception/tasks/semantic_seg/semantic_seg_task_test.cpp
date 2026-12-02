@@ -45,6 +45,18 @@ TEST(SemanticResizeTest, AnInteriorClassCanWinWithoutWinningAnyCorner) {
     EXPECT_EQ(cv::countNonZero(actual != Dense(logits, 4, grid, source)), 0);
 }
 
+TEST(SemanticResizeTest, LargeDecodeMatchesDenseAcrossRowBands) {
+    // The production SegFormer dimensions exercise all parallel row bands.
+    const cv::Size grid(128, 128), source(397, 513);
+    constexpr int classes = 150;
+    std::vector<float> logits(classes * grid.area());
+    std::mt19937 random(4927);
+    std::uniform_real_distribution<float> distribution(-4.0f, 4.0f);
+    for (auto& value : logits) value = distribution(random);
+    const auto actual = ResizeStretchLogits(logits.data(), classes, grid, source);
+    EXPECT_EQ(cv::countNonZero(actual != Dense(logits, classes, grid, source)), 0);
+}
+
 TEST(SemanticResizeTest, NonFiniteValuesKeepDenseBehaviour) {
     const cv::Size grid(2, 2), source(11, 15);
     const float nan = std::numeric_limits<float>::quiet_NaN();

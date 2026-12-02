@@ -495,16 +495,6 @@ class ImagePanel : public QWidget {
   void handlePointCloudPayload(int index, const std::string& payload);
 
   /**
-   * @brief Decode a payload into an RGB @c QImage (raw, compressed, or video).
-   *
-   * @param message_type Schema type name for the channel.
-   * @param payload Serialized bytes.
-   * @return Decoded image, or a null image on failure.
-   */
-  QImage decodePayload(const std::string& message_type,
-                       const std::string& payload);
-
-  /**
    * @brief Looks up the message type string for a channel via the manager.
    *
    * @param channel Channel name.

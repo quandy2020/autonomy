@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -113,12 +114,17 @@ bool ParseHeader(std::ifstream& ifs, std::vector<FieldDesc>* fields,
   int offset = 0;
   fields->resize(names.size());
   for (std::size_t i = 0; i < names.size(); ++i) {
+    const int size = TypeSize(types[i], sizes[i]);
+    if (size <= 0 || counts[i] <= 0 ||
+        size > (std::numeric_limits<int>::max() - offset) / counts[i]) {
+      return false;
+    }
     (*fields)[i].name = names[i];
     (*fields)[i].size = sizes[i];
     (*fields)[i].type = types[i];
     (*fields)[i].count = counts[i];
     (*fields)[i].offset = offset;
-    offset += TypeSize(types[i], sizes[i]) * counts[i];
+    offset += size * counts[i];
   }
   return true;
 }
@@ -208,7 +214,6 @@ sensor::PointCloudXYZI::Ptr LoadPcdXYZI(const std::string& path) {
     return cloud;
   }
 
-  cloud->reserve(npts);
   for (char& c : data_mode) {
     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   }
@@ -239,20 +244,38 @@ sensor::PointCloudXYZI::Ptr LoadPcdXYZI(const std::string& path) {
       cloud->push_back(p);
       ++i;
     }
+    if (i != npts) cloud->clear();
     return cloud;
   }
 
-  if (data_mode == "binary_compressed") {
-    // LZF-compressed PCD not supported in dataset.
+  if (data_mode != "binary") {
+    // LZF-compressed and unrecognized modes are not supported.
     return cloud;
   }
 
-  // binary
-  std::vector<char> buf(static_cast<std::size_t>(point_step) * npts);
+  // The header is untrusted until the stream can supply all declared bytes.
+  const auto step = static_cast<std::size_t>(point_step);
+  if (npts > std::numeric_limits<std::size_t>::max() / step) return cloud;
+  const std::size_t payload = step * npts;
+  if (payload > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()) ||
+      npts > cloud->points.max_size()) {
+    return cloud;
+  }
+  const auto data_start = ifs.tellg();
+  ifs.seekg(0, std::ios::end);
+  const auto data_end = ifs.tellg();
+  if (data_start < 0 || data_end < data_start ||
+      static_cast<std::uintmax_t>(data_end - data_start) < payload) {
+    return cloud;
+  }
+  ifs.seekg(data_start);
+  if (!ifs) return cloud;
+  std::vector<char> buf(payload);
   ifs.read(buf.data(), static_cast<std::streamsize>(buf.size()));
   if (static_cast<std::size_t>(ifs.gcount()) < buf.size()) {
     return cloud;
   }
+  cloud->reserve(npts);
   double t0 = 0.0;
   bool have_t0 = false;
   if (ft != nullptr) {

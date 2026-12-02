@@ -25,6 +25,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <opencv2/core/utility.hpp>
 #include <opencv2/imgproc.hpp>
 #include <vector>
 
@@ -114,57 +115,68 @@ cv::Mat ResizeStretchLogits(const float* logits, int classes, cv::Size grid, cv:
         float tl, tr, bl, br;
         uint8_t id;
     };
-    std::array<float, 255> upper{};
-    std::array<Candidate, 255> candidates{};
-    for (const auto& y : ys) {
-        for (const auto& x : xs) {
-            const auto* tl = interleaved.ptr<float>(y.lo * grid.width + x.lo);
-            const auto* tr = interleaved.ptr<float>(y.lo * grid.width + x.hi);
-            const auto* bl = interleaved.ptr<float>(y.hi * grid.width + x.lo);
-            const auto* br = interleaved.ptr<float>(y.hi * grid.width + x.hi);
-            float best_lower = -std::numeric_limits<float>::infinity();
-            float magnitude = 0.0F;
-            for (int c = 0; c < classes; ++c) {
-                const float lo = std::min(std::min(tl[c], tr[c]), std::min(bl[c], br[c]));
-                const float hi = std::max(std::max(tl[c], tr[c]), std::max(bl[c], br[c]));
-                best_lower = std::max(best_lower, lo);
-                magnitude = std::max(magnitude, std::max(std::abs(lo), std::abs(hi)));
-                upper[c] = hi;
-            }
-            // A bilinear score lies between its four corners. If a class's
-            // upper bound is below another's lower bound it cannot win. Keep
-            // a margin around the bound for float rounding (including ties).
-            const float threshold = best_lower - 8.0F * std::numeric_limits<float>::epsilon() *
-                                                     std::max(1.0F, magnitude);
-            size_t n = 0;
-            for (int c = 0; c < classes; ++c) {
-                if (upper[c] >= threshold)
-                    candidates[n++] = {tl[c], tr[c], bl[c], br[c], static_cast<uint8_t>(c)};
-            }
-            for (int row = y.begin; row < y.end; ++row) {
-                auto* out = labels.ptr<uint8_t>(row);
-                if (n == 1) {
-                    std::fill(out + x.begin, out + x.end, candidates[0].id);
-                    continue;
+    const auto render_rows = [&](const cv::Range& range) {
+        std::array<float, 255> upper{};
+        std::array<Candidate, 255> candidates{};
+        for (int band = range.start; band < range.end; ++band) {
+            const auto& y = ys[band];
+            for (const auto& x : xs) {
+                const auto* tl = interleaved.ptr<float>(y.lo * grid.width + x.lo);
+                const auto* tr = interleaved.ptr<float>(y.lo * grid.width + x.hi);
+                const auto* bl = interleaved.ptr<float>(y.hi * grid.width + x.lo);
+                const auto* br = interleaved.ptr<float>(y.hi * grid.width + x.hi);
+                float best_lower = -std::numeric_limits<float>::infinity();
+                float magnitude = 0.0F;
+                for (int c = 0; c < classes; ++c) {
+                    const float lo = std::min(std::min(tl[c], tr[c]), std::min(bl[c], br[c]));
+                    const float hi = std::max(std::max(tl[c], tr[c]), std::max(bl[c], br[c]));
+                    best_lower = std::max(best_lower, lo);
+                    magnitude = std::max(magnitude, std::max(std::abs(lo), std::abs(hi)));
+                    upper[c] = hi;
                 }
-                for (int col = x.begin; col < x.end; ++col) {
-                    float best = -std::numeric_limits<float>::infinity();
-                    uint8_t id = 255;
-                    for (size_t i = 0; i < n; ++i) {
-                        const auto& value = candidates[i];
-                        const float top = value.tl * (1.0F - wx[col]) + value.tr * wx[col];
-                        const float bottom = value.bl * (1.0F - wx[col]) + value.br * wx[col];
-                        const float score = top * (1.0F - wy[row]) + bottom * wy[row];
-                        if (score > best) {
-                            best = score;
-                            id = value.id;
-                        }
+                // A bilinear score lies between its four corners. If a class's
+                // upper bound is below another's lower bound it cannot win. Keep
+                // a margin around the bound for float rounding (including ties).
+                const float threshold = best_lower - 8.0F * std::numeric_limits<float>::epsilon() *
+                                                         std::max(1.0F, magnitude);
+                size_t n = 0;
+                for (int c = 0; c < classes; ++c) {
+                    if (upper[c] >= threshold)
+                        candidates[n++] = {tl[c], tr[c], bl[c], br[c], static_cast<uint8_t>(c)};
+                }
+                for (int row = y.begin; row < y.end; ++row) {
+                    auto* out = labels.ptr<uint8_t>(row);
+                    if (n == 1) {
+                        std::fill(out + x.begin, out + x.end, candidates[0].id);
+                        continue;
                     }
-                    out[col] = id;
+                    for (int col = x.begin; col < x.end; ++col) {
+                        float best = -std::numeric_limits<float>::infinity();
+                        uint8_t id = 255;
+                        for (size_t i = 0; i < n; ++i) {
+                            const auto& value = candidates[i];
+                            const float top = value.tl * (1.0F - wx[col]) + value.tr * wx[col];
+                            const float bottom = value.bl * (1.0F - wx[col]) + value.br * wx[col];
+                            const float score = top * (1.0F - wy[row]) + bottom * wy[row];
+                            if (score > best) {
+                                best = score;
+                                id = value.id;
+                            }
+                        }
+                        out[col] = id;
+                    }
                 }
             }
         }
-    }
+    };
+    const cv::Range bands(0, static_cast<int>(ys.size()));
+    // Each band owns disjoint output rows and its own candidate scratch.
+    // Cap the work at four stripes so this decoder does not fan out across
+    // all cores while the other perception heads are running.
+    if (static_cast<int64_t>(grid.area()) * classes >= 256 * 1024 && bands.size() >= 4)
+        cv::parallel_for_(bands, render_rows, 4);
+    else
+        render_rows(bands);
     return labels;
 }
 

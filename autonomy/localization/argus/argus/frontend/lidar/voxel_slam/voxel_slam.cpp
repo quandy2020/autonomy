@@ -24,6 +24,39 @@ namespace argus {
 namespace vxslam {
 namespace {
 
+// Translational IMU residuals contain R_i^T g and the accelerometer
+// bias in the same frame. Information in the mean body Jacobian can be
+// absorbed by a constant bias. Test the centered Jacobians on the tangent
+// plane of the fixed gravity magnitude before solving for its direction.
+bool IsGravityDirectionObservable(const std::vector<ImuState>& window) {
+  if (window.size() < 2 || !window.back().g.allFinite() ||
+      window.back().g.squaredNorm() < 1.0) {
+    return false;
+  }
+  const Eigen::Vector3d direction = window.back().g.normalized();
+  Eigen::Matrix<double, 3, 2> tangent;
+  tangent.col(0) = direction.unitOrthogonal();
+  tangent.col(1) = direction.cross(tangent.col(0));
+  Eigen::Matrix<double, 3, 2> mean = Eigen::Matrix<double, 3, 2>::Zero();
+  for (const auto& state : window) {
+    if (!state.R.allFinite()) return false;
+    mean.noalias() += state.R.transpose() * tangent;
+  }
+  mean /= static_cast<double>(window.size());
+  Eigen::Matrix2d information = Eigen::Matrix2d::Zero();
+  for (const auto& state : window) {
+    const Eigen::Matrix<double, 3, 2> centered = state.R.transpose() * tangent - mean;
+    information.noalias() += centered.transpose() * centered;
+  }
+  information /= static_cast<double>(window.size());
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d> spectrum(
+      information, Eigen::EigenvaluesOnly);
+  constexpr double kMinimumIndependentRmsRotation = 0.017453292519943295;  // 1 deg
+  return spectrum.info() == Eigen::Success && spectrum.eigenvalues().allFinite() &&
+         spectrum.eigenvalues()[0] >=
+             kMinimumIndependentRmsRotation * kMinimumIndependentRmsRotation;
+}
+
 void ReleaseWindowPools(std::vector<std::vector<FrameWindow*>>& pools) {
   for (auto& pool : pools) {
     for (FrameWindow* window : pool) {
@@ -271,13 +304,14 @@ void Odometry::EnsureSessionCounters() {
 
 void Odometry::AddLidar(const sensor::PointCloudXYZI::Ptr& cloud,
                         double header_time) {
-  if (!cloud) {
-    return;
-  }
-  sensor::PointCloudXYZI filtered;
-  ProcessLidarVendor(*cloud, &filtered, config_.lidar);
-  auto ptr = std::make_shared<sensor::PointCloudXYZI>(std::move(filtered));
-  sync_.PushLidar(ptr, header_time);
+  if (cloud) AddLidar(*cloud, header_time);
+}
+
+void Odometry::AddLidar(const sensor::PointCloudXYZI& cloud,
+                        double header_time) {
+  auto filtered = std::make_shared<sensor::PointCloudXYZI>();
+  ProcessLidarVendor(cloud, filtered.get(), config_.lidar);
+  sync_.PushLidar(filtered, header_time);
 }
 
 void Odometry::AddImu(const sensor::ImuData& imu) { sync_.PushImu(imu); }
@@ -388,11 +422,48 @@ void Odometry::LocalBaIfReady() {
     return;
   }
   Eigen::MatrixXd hess;
+  // Re-estimate the inertial direction at most once per completed scan
+  // window, and only while distinct LiDAR planes support all axes. Keep
+  // the established dense-tracking mode for sparse bootstrap geometry;
+  // estimating acceleration bias and gravity together there is ambiguous.
+  bool periodic_gravity = false;
+  if (config_.enable_gravity_ba && g_update_ != 2 &&
+      keyframe_id_ % config_.win_size == 0 &&
+      tracking_leaf_size_ >= config_.down_size) {
+    Eigen::Matrix3d normal_support = Eigen::Matrix3d::Zero();
+    for (std::size_t i = 0; i < local_factors->plvec_voxels.size(); ++i) {
+      const auto& clusters = local_factors->plvec_voxels[i];
+      const auto live_frames = std::count_if(
+          clusters.begin(), clusters.end(), [](const auto& c) { return c.N > 0; });
+      if (live_frames < 2) continue;
+      const Eigen::Vector3d normal = local_factors->eig_vectors[i].col(0);
+      if (normal.allFinite()) normal_support.noalias() += normal * normal.transpose();
+    }
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> support(
+        normal_support, Eigen::EigenvaluesOnly);
+    constexpr double kMinimumNormalSupport = 15.0;
+    periodic_gravity = support.info() == Eigen::Success &&
+        support.eigenvalues().allFinite() &&
+        support.eigenvalues()[0] >= kMinimumNormalSupport &&
+        IsGravityDirectionObservable(x_buf_);
+  }
   // Voxel-SLAM: g_update==2 forces Gravity LI-BA after cross-session loop.
-  if (g_update_ == 2 || config_.enable_gravity_ba) {
+  if (g_update_ == 2 || periodic_gravity) {
     GravityLiBaOptimizer opt;
+    if (periodic_gravity) {
+      opt.fixed_gravity_magnitude = config_.gravity_magnitude;
+      opt.anchor_initial_motion = true;
+    }
     std::vector<double> resis;
-    opt.DampingIter(x_buf_, *local_factors, imu_pres_, resis, &hess, 5);
+    opt.DampingIter(x_buf_, *local_factors, imu_pres_, resis, &hess,
+                   g_update_ == 2 ? 5 : 3);
+    if (periodic_gravity && !resis.empty()) {
+      VLOG(1) << "Periodic gravity refinement at keyframe " << keyframe_id_;
+    }
+    if (resis.empty()) {
+      LiBaOptimizer fallback;
+      fallback.DampingIter(x_buf_, *local_factors, imu_pres_, &hess);
+    }
     if (g_update_ == 2) {
       g_update_ = 0;
       LOG(INFO) << "g_update Gravity LI-BA g.norm=" << x_buf_[0].g.norm();
@@ -1292,9 +1363,13 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
     std::unordered_map<VoxelKey, SlidingOctree*> feat_tem;
     CutVoxel(feat_map_, pvec, win_count_, feat_tem, config_.win_size, pwld,
              sws_.front());
-    for (auto& kv : feat_tem) {
-      if (kv.second) {
-        kv.second->Recut(win_count_ + 1, x_buf_, sws_.front());
+    // A full local BA window recuts all voxels before collecting factors.
+    // Recut the touched voxels here only when that pass will not run.
+    if (!config_.enable_local_ba || win_count_ + 1 < config_.win_size) {
+      for (auto& kv : feat_tem) {
+        if (kv.second) {
+          kv.second->Recut(win_count_ + 1, x_buf_, sws_.front());
+        }
       }
     }
   }

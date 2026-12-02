@@ -47,6 +47,16 @@ if(AUTOVIZ_BUILD_CORE_TESTS)
     COMMAND autoviz_channel_payload_test)
   set_tests_properties(autoviz_channel_payload_test PROPERTIES TIMEOUT 30)
 
+  # Raw / compressed image decoding, channel order and frame timestamps.
+  add_executable(autoviz_image_payload_test ui/image_payload_test.cpp)
+  target_include_directories(autoviz_image_payload_test
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+  target_link_libraries(autoviz_image_payload_test
+    PRIVATE autoviz automsgs autolink Qt6::Gui)
+  target_compile_features(autoviz_image_payload_test PRIVATE cxx_std_17)
+  add_test(NAME autoviz_image_payload_test COMMAND autoviz_image_payload_test)
+  set_tests_properties(autoviz_image_payload_test PROPERTIES TIMEOUT 30)
+
   # WebSocket binary frame: opcode + channel id + timestamp layout.
   add_executable(autoviz_ws_frame_test core/ws_frame_test.cpp)
   target_include_directories(autoviz_ws_frame_test

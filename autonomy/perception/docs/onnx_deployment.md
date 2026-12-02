@@ -4,12 +4,21 @@
 
 ## 任务与部署资产
 
-- YOLO26n：检测、实例分割、分类、姿态、旋转框、Cityscapes 语义分割、单目深度。使用 [Ultralytics v8.4.0 ONNX 资产](https://github.com/ultralytics/assets/releases/tag/v8.4.0)，名称和哈希见安装目录的 `models/yolo/yolo26.sha256`。跟踪复用检测模型和 C++ 关联器，不需要第八个 YOLO26 图；现有关联器在相邻输入时间戳间隔超过 0.5 s 时会分配新 ID。
+- YOLO26n：检测、实例分割、分类、姿态、旋转框、Cityscapes 语义分割、单目深度。使用 [Ultralytics v8.4.0 ONNX 资产](https://github.com/ultralytics/assets/releases/tag/v8.4.0)，源图和兼容图的名称与哈希见安装目录的 `models/yolo/yolo26.sha256`。跟踪复用检测模型和 C++ 关联器，不需要第八个 YOLO26 图；现有关联器在相邻输入时间戳间隔超过 0.5 s 时会分配新 ID。
 - SegFormer-B0：使用 [NVIDIA ADE20K checkpoint](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512/tree/489d5cd81a0b59fab9b7ea758d3548ebe99677da)，固定 NCHW `1×3×512×512`、FP32、ONNX opset 17，输入 `pixel_values`，输出 `logits`。在线按 ImageNet 参数归一化；将 logits 双线性插值至原图大小后取类别 ID。
 - 原始输入为 `sensor_msgs.Image` (`rgb8` 或 `bgr8`)。检测类输出为 `vision_msgs.Detection2DArray`，分类为 `vision_msgs.Classification`，两路语义为 `mono8` 类别 ID，深度为对齐原图的 `32FC1`（模型预测米制深度，不是实测距离）。预览为 `<原始结果通道>/preview`。语义 ID 分别对应模型的 Cityscapes 训练 ID 和 ADE20K 的 `id2label`，不是两表之间的互换 ID。若需要独立二值实例掩码或姿态关键点，可使用既有的 `instance_masks_topic` 和 `keypoints_topic` 配置；相机部署默认不启用这两个附加通道。
 - 使用官方端到端 YOLO26 导出。实例分割支持 `output0=[1,N,38]`、`output1=[1,32,160,160]` 的 mask 系数/原型组合，也保留旧的框+独立概率掩码模式。旋转框默认采用 `[cx,cy,w,h,conf,cls,angle]`、角为弧度；旧模型可单独启用 `obb_angle_first`。分类和旋转框的类别表与 COCO 检测类别表不同，应通过 `models[].class_names_file` 或 `class_names` 分别设置。
 
-在 SpaceHero 中，已部署资产保存在 `/workspace/autonomy/data/perception_onnx`。查找模型时以进程工作目录为准；运行下面命令前切换到资产根目录。目录中应有 `models/` 和 `labels/`。复制模型到其他机器后，在 `models/` 下运行 `sha256sum -c <感知目录>/models/yolo/yolo26.sha256` 验证官方图；类别文件按照 ONNX `names` 元数据的连续索引顺序，每行一个名称，不含索引和空行。预设使用 `yolo26n.txt`（检测、实例分割、跟踪共享）和单独的 `yolo26n-cls.txt`、`yolo26n-obb.txt`、`yolo26n-pose.txt`。
+在 SpaceHero 中，已部署资产保存在 `/workspace/autonomy/data/perception_onnx`。查找模型时以进程工作目录为准；运行下面命令前切换到资产根目录。目录中应有 `models/` 和 `labels/`。准备好全部资产（包括下面的语义兼容图）后，在 `models/` 下运行 `sha256sum -c <感知目录>/models/yolo/yolo26.sha256` 验证；类别文件按照 ONNX `names` 元数据的连续索引顺序，每行一个名称，不含索引和空行。预设使用 `yolo26n.txt`（检测、实例分割、跟踪共享）和单独的 `yolo26n-cls.txt`、`yolo26n-obb.txt`、`yolo26n-pose.txt`。
+
+YOLO26 语义预设加载 `models/yolo26n-sem-opset18.onnx`。对当前锁定的官方 opset 20 文件，旧配置在 ORT 1.23.2 CUDA 中会把三处 `Resize` 分配给 CPU；兼容图仅把该特定图的默认 opset 声明改为 18，不改节点、权重、输入分辨率或输出协议。保留官方原图，此操作仅适用于哈希匹配的那一版，不可用来通用降级其他 ONNX。迁移时可直接复制带校验和的兼容图，或安装 `onnx==1.17.0` 后离线生成一次：
+
+```bash
+python3 <感知目录>/models/yolo/prepare_semantic_opset18.py \
+  models/yolo26n-sem.onnx models/yolo26n-sem-opset18.onnx
+```
+
+从源码树或安装目录均可运行上述准备脚本，不是部署运行依赖。需要继续使用原图时，在配置副本里把 `cityscapes` 模型的路径改回 `models/yolo26n-sem.onnx`。
 
 SegFormer 的一次性离线导出可以使用 PyTorch/Transformers（这不是运行依赖）。从上面的固定 revision 下载 `config.json`、`model.safetensors` 和 `preprocessor_config.json` 到 `models/segformer-checkpoint/`，在资产根目录导出：
 

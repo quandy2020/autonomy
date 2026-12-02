@@ -122,7 +122,7 @@ bool VoxelSlamSystem::AddScan(const sensor::PointCloudXYZI& cloud,
                   })) {
     return false;
   }
-  odometry_.AddLidar(std::make_shared<sensor::PointCloudXYZI>(cloud), time);
+  odometry_.AddLidar(cloud, time);
   DrainAvailableMeasurements();
   return true;
 }

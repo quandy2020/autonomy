@@ -21,6 +21,7 @@
 #include "autonomy/perception/proto/perception.pb.h"
 
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
+#include <opencv2/core.hpp>
 
 #include <string>
 
@@ -35,10 +36,11 @@ namespace perception {
 namespace base {
 namespace depth {
 
-/**
- * @brief Decode RGB-to-metric depth. Not a built-in YOLO26 task; shares the
- *        same engine loader and preprocess.
- */
+// Bilinear resize of a CV_32FC1 plane with aligned corner pixels.
+// The source is read-only, including the identity-size case.
+cv::Mat ResizeDepthAlignCorners(const cv::Mat& input, cv::Size size);
+
+/** @brief Decode metric depth using the configured depth model. */
 bool Decode(const common::network::Engine& engine,
             const proto::BaseOptions& options,
             const automsgs::msgs::sensor_msgs::Image& rgb, Outputs* outputs,

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 #include "autonomy/perception/tasks/task_base.hpp"
 #include "autonomy/perception/engine/options.hpp"
 
@@ -32,29 +33,83 @@ namespace base {
 namespace depth {
 namespace {
 
-// YOLO26's reference depth predictor upsamples with align_corners=true.
-cv::Mat ResizeDepth(const cv::Mat& input, cv::Size size) {
+struct ColumnSample {
+    int left;
+    int right;
+    double weight;
+};
+
+void InterpolateRow(const float* source, const std::vector<ColumnSample>& columns,
+                    double* output) {
+    for (size_t x = 0; x < columns.size(); ++x) {
+        const auto& p = columns[x];
+        output[x] = std::lerp(source[p.left], source[p.right], p.weight);
+    }
+}
+
+}  // namespace
+
+cv::Mat ResizeDepthAlignCorners(const cv::Mat& input, cv::Size size) {
     if (input.size() == size)
         return input.clone();
     cv::Mat output(size, CV_32FC1);
     const double sy = size.height > 1 ? (input.rows - 1.0) / (size.height - 1) : 0.0;
     const double sx = size.width > 1 ? (input.cols - 1.0) / (size.width - 1) : 0.0;
+    std::vector<ColumnSample> columns;
+    columns.reserve(size.width);
+    for (int x = 0; x < size.width; ++x) {
+        const double fx = x * sx;
+        const int x0 = static_cast<int>(fx);
+        columns.push_back({x0, std::min(x0 + 1, input.cols - 1), fx - x0});
+    }
+    if (size.height <= input.rows) {
+        // Downsampling rarely reuses a source row pair; avoid the scratch buffers.
+        for (int y = 0; y < size.height; ++y) {
+            const double fy = y * sy;
+            const int y0 = static_cast<int>(fy);
+            const auto* top = input.ptr<float>(y0);
+            const auto* bottom = input.ptr<float>(std::min(y0 + 1, input.rows - 1));
+            auto* row = output.ptr<float>(y);
+            for (int x = 0; x < size.width; ++x) {
+                const auto& p = columns[x];
+                row[x] = static_cast<float>(std::lerp(std::lerp(top[p.left], top[p.right], p.weight),
+                                                    std::lerp(bottom[p.left], bottom[p.right], p.weight),
+                                                    fy - y0));
+            }
+        }
+        return output;
+    }
+
+    // During upsampling consecutive rows share source rows. Keep the same
+    // double-precision lerps but interpolate each source row only once.
+    std::vector<double> top(size.width), bottom(size.width);
+    int cached_top = -1, cached_bottom = -1;
     for (int y = 0; y < size.height; ++y) {
         const double fy = y * sy;
         const int y0 = static_cast<int>(fy);
-        const auto* top = input.ptr<float>(y0);
-        const auto* bottom = input.ptr<float>(std::min(y0 + 1, input.rows - 1));
-        auto* row = output.ptr<float>(y);
-        for (int x = 0; x < size.width; ++x) {
-            const double fx = x * sx;
-            const int x0 = static_cast<int>(fx);
-            const int x1 = std::min(x0 + 1, input.cols - 1);
-            row[x] = static_cast<float>(std::lerp(std::lerp(top[x0], top[x1], fx - x0),
-                                                std::lerp(bottom[x0], bottom[x1], fx - x0), fy - y0));
+        const int y1 = std::min(y0 + 1, input.rows - 1);
+        if (cached_top != y0) {
+            if (cached_bottom == y0) {
+                top.swap(bottom);
+                std::swap(cached_top, cached_bottom);
+            } else {
+                InterpolateRow(input.ptr<float>(y0), columns, top.data());
+                cached_top = y0;
+            }
         }
+        if (y1 != y0 && cached_bottom != y1) {
+            InterpolateRow(input.ptr<float>(y1), columns, bottom.data());
+            cached_bottom = y1;
+        }
+        const auto& next = y1 == y0 ? top : bottom;
+        auto* row = output.ptr<float>(y);
+        for (int x = 0; x < size.width; ++x)
+            row[x] = static_cast<float>(std::lerp(top[x], next[x], fy - y0));
     }
     return output;
 }
+
+namespace {
 
 bool DecodeYolo(const common::network::Engine& engine, const proto::BaseOptions& options,
                 const automsgs::msgs::sensor_msgs::Image& rgb, Outputs* outputs,
@@ -79,11 +134,13 @@ bool DecodeYolo(const common::network::Engine& engine, const proto::BaseOptions&
     }
     const cv::Mat raw(static_cast<int>(shape[shape.size() - 2]), static_cast<int>(shape.back()),
                       CV_32FC1, const_cast<float*>(data));
-    auto depth = ResizeDepth(ResizeDepth(raw, {result.meta.input_width, result.meta.input_height}),
-                             {result.meta.source_width, result.meta.source_height});
+    const cv::Size model_size(result.meta.input_width, result.meta.input_height);
+    const auto network_depth = raw.size() == model_size ? raw : ResizeDepthAlignCorners(raw, model_size);
+    auto depth = ResizeDepthAlignCorners(network_depth, {result.meta.source_width, result.meta.source_height});
     auto* pixels = depth.ptr<float>();
+    const size_t pixel_count = depth.total();
     bool has_valid_depth = false;
-    for (size_t i = 0; i < depth.total(); ++i) {
+    for (size_t i = 0; i < pixel_count; ++i) {
         if (!std::isfinite(pixels[i]) || pixels[i] <= 0) {
             pixels[i] = std::numeric_limits<float>::quiet_NaN();
         } else {
@@ -100,7 +157,7 @@ bool DecodeYolo(const common::network::Engine& engine, const proto::BaseOptions&
     message.set_width(rgb.width());
     message.set_height(rgb.height());
     message.set_step(rgb.width() * sizeof(float));
-    message.set_data(reinterpret_cast<const char*>(pixels), depth.total() * sizeof(float));
+    message.set_data(reinterpret_cast<const char*>(pixels), pixel_count * sizeof(float));
     return true;
 }
 

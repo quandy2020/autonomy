@@ -30,9 +30,7 @@ namespace {
 
 bool CopyFile(const fs::path& from, const fs::path& to) {
     std::error_code ec;
-    fs::create_directories(to.parent_path(), ec);
-    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
-    return !ec;
+    return fs::copy_file(from, to, fs::copy_options::none, ec) && !ec;
 }
 
 void PrintHelp() {
@@ -87,13 +85,28 @@ int RunKittiSlice(int argc, char** argv) {
         std::cerr << "bad --start\n";
         return 1;
     }
+    if (frames <= 0 || dst.empty()) {
+        std::cerr << "Expected positive --frames and a new --dst directory\n";
+        return 2;
+    }
     const int n = std::min(frames, static_cast<int>(ds.size()) - start);
 
-    fs::remove_all(dst);
-    fs::create_directories(fs::path(dst) / "velodyne");
-    fs::create_directories(fs::path(dst) / "image_2");
+    std::error_code error;
+    if (!fs::create_directories(dst, error)) {
+        std::cerr << "Cannot create new output directory " << dst;
+        if (error) std::cerr << ": " << error.message();
+        else std::cerr << ": destination already exists";
+        std::cerr << '\n';
+        return 1;
+    }
+    if (!fs::create_directory(fs::path(dst) / "velodyne", error) ||
+        !fs::create_directory(fs::path(dst) / "image_2", error)) {
+        std::cerr << "Cannot create KITTI output subdirectories: " << error.message() << '\n';
+        return 1;
+    }
 
     std::ofstream times((fs::path(dst) / "times.txt").string());
+    if (!times) return 1;
     for (int i = 0; i < n; ++i) {
         argus::datasets::KittiFrame fr;
         if (!ds.Read(static_cast<std::size_t>(start + i), &fr, true, false)) {
@@ -114,6 +127,11 @@ int RunKittiSlice(int argc, char** argv) {
                 const float xyz[4] = {p.x, p.y, p.z, p.intensity};
                 bin.write(reinterpret_cast<const char*>(xyz), sizeof(xyz));
             }
+            bin.close();
+            if (!bin) {
+                std::cerr << "Writing KITTI cloud failed at frame " << i << '\n';
+                return 1;
+            }
         }
         if (!fr.image.empty()) {
             const fs::path img =
@@ -125,8 +143,14 @@ int RunKittiSlice(int argc, char** argv) {
         }
     }
 
+    times.close();
+    if (!times) return 1;
     if (ds.layout() == argus::datasets::KittiLayout::kOdometry) {
-        CopyFile(fs::path(src) / "calib.txt", fs::path(dst) / "calib.txt");
+        const auto calibration = fs::path(src) / "calib.txt";
+        if (fs::exists(calibration) && !CopyFile(calibration, fs::path(dst) / "calib.txt")) {
+            std::cerr << "Copying KITTI calibration failed\n";
+            return 1;
+        }
     } else {
         const auto& c = ds.calib();
         std::ofstream cal((fs::path(dst) / "calib.txt").string());
@@ -143,10 +167,12 @@ int RunKittiSlice(int argc, char** argv) {
             }
         }
         cal << '\n';
+        cal.close();
+        if (!cal) return 1;
     }
 
-    std::ofstream((fs::path(dst) / "README.md").string())
-        << "# Real KITTI slice\n\n"
+    std::ofstream readme((fs::path(dst) / "README.md").string());
+    readme << "# Real KITTI slice\n\n"
            "Copied from `"
         << src << "` frames [" << start << ", " << (start + n) << ").\n"
         << "Source layout: "
@@ -154,6 +180,8 @@ int RunKittiSlice(int argc, char** argv) {
                 ? "odometry"
                 : "raw_sync")
         << "\n\nVerify: `verify_kitti " << dst << "`\n";
+    readme.close();
+    if (!readme) return 1;
 
     std::cout << "[kitti_slice] copied " << n << " real frames → " << dst
               << "\n";

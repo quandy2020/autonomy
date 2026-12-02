@@ -21,8 +21,6 @@
 namespace argus {
 namespace vxslam {
 
-/** @brief Global gravity scale for preintegration (Voxel-SLAM imupre_scale). */
-extern double g_scale_gravity;
 /** @brief Measurement noise 6×6 (gyro, acc). */
 extern Eigen::Matrix<double, 6, 6> g_noise_meas;
 /** @brief Bias random-walk noise 6×6. */
@@ -39,6 +37,7 @@ class ImuPreintegration {
       const Eigen::Vector3d& bg1 = Eigen::Vector3d::Zero(),
       const Eigen::Vector3d& ba1 = Eigen::Vector3d::Zero());
 
+  /** @brief Integrate SI samples (accelerations in m/s², gyro in rad/s). */
   void PushImu(const std::deque<sensor::ImuData>& imus);
   void AddImu(Eigen::Vector3d cur_gyr, Eigen::Vector3d cur_acc, double dt);
 
@@ -71,6 +70,11 @@ class ImuPreintegration {
       Eigen::Matrix<double, kStateDim, kStateDim>::Zero();
 
   std::deque<sensor::ImuData> imus;
+
+ private:
+  void AddImuInterval(const Eigen::Vector3d& angular_rate,
+                      const Eigen::Vector3d& first_force,
+                      const Eigen::Vector3d& last_force, double dt);
 };
 
 }  // namespace vxslam

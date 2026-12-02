@@ -32,7 +32,7 @@ namespace datasets {
 /**
  * @brief Load XYZ (+ intensity if present) from a PCD v0.7 file.
  * @param path Filesystem path to the PCD file.
- * @return Shared cloud on success; null pointer if the file cannot be read.
+ * @return Shared cloud; empty if the file is unreadable, truncated or unsupported.
  */
 sensor::PointCloudXYZI::Ptr LoadPcdXYZI(const std::string& path);
 

@@ -56,7 +56,8 @@ engine {
   models {
     id: "cityscapes"
     family: MODEL_FAMILY_YOLO
-    path: "models/yolo26n-sem.onnx"
+    # Unchanged official graph with an opset that ORT CUDA supports for Resize.
+    path: "models/yolo26n-sem-opset18.onnx"
     input_width: 1024
     input_height: 1024
   }

@@ -5,10 +5,11 @@
 #include "frontend/lidar/imu/imu_ekf.hpp"
 
 #include <algorithm>
-
 #include <cmath>
+#include <iterator>
 
 #include "common/math/so3.hpp"
+#include "frontend/lidar/imu/imu_step.hpp"
 #include "glog/logging.h"
 
 namespace argus {
@@ -29,6 +30,38 @@ sensor::ImuData SampleAt(const sensor::ImuData& left,
   }
   sample.time = time;
   return sample;
+}
+
+// Keep only IMU intervals that can cover the overlapping prefix. The
+// previous end state was propagated before LiDAR and local BA corrected it.
+// Reanchor the retained motion at the corrected state before deskewing.
+void RetainOverlap(double scan_begin, double previous_end,
+                   const ImuState& corrected, std::vector<ImuState>* poses) {
+  if (scan_begin >= previous_end || poses->size() < 2 ||
+      poses->back().t != previous_end) {
+    poses->clear();
+    return;
+  }
+  const Eigen::Matrix3d correction = corrected.R * poses->back().R.transpose();
+  const Eigen::Vector3d old_position = poses->back().p;
+  const Eigen::Vector3d velocity_delta = corrected.v - correction * poses->back().v;
+  const auto terminal = std::prev(poses->end());
+  auto first = terminal;
+  while (first != poses->begin()) {
+    const auto previous = std::prev(first);
+    if (first->t - previous->t > kMaxImuStepSec) break;
+    first = previous;
+    if (first->t <= scan_begin) break;
+  }
+  poses->erase(poses->begin(), first);
+  poses->pop_back();
+  for (auto& head : *poses) {
+    head.p = (corrected.p + correction * (head.p - old_position) +
+              velocity_delta * (head.t - previous_end)).eval();
+    head.v = (correction * head.v + velocity_delta).eval();
+    head.R = (correction * head.R).eval();
+    head.ba = (correction * head.ba).eval();
+  }
 }
 
 }  // namespace
@@ -82,15 +115,21 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
                  << " last_end=" << last_pcl_end_time;
   }
 
-  imu_poses.clear();
+  if (point_notime) {
+    imu_poses.clear();
+  } else {
+    RetainOverlap(pcl_beg_time, last_pcl_end_time, *xc, &imu_poses);
+  }
+  const std::size_t overlap_count = imu_poses.size();
   Eigen::Vector3d acc_imu = Eigen::Vector3d::Zero();
   Eigen::Vector3d angvel_avr = Eigen::Vector3d::Zero();
-  Eigen::Vector3d acc_avr = Eigen::Vector3d::Zero();
   Eigen::Vector3d vel_imu(xc->v);
   Eigen::Vector3d pos_imu(xc->p);
   Eigen::Matrix3d R_imu(xc->R);
   Eigen::Matrix<double, kStateDim, kStateDim> F_x;
   Eigen::Matrix<double, kStateDim, kStateDim> cov_w;
+  Eigen::Matrix<double, 6, 1> sample_variances;
+  sample_variances << cov_gyr, cov_acc;
 
   for (auto it = imus->begin(); it + 1 != imus->end(); ++it) {
     const sensor::ImuData& head = *it;
@@ -100,24 +139,23 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
       continue;
     }
     angvel_avr = 0.5 * (head.angular_velocity + tail.angular_velocity) - xc->bg;
-    acc_avr = 0.5 * (head.linear_acceleration + tail.linear_acceleration) *
-                  scale_gravity - xc->ba;
-    acc_imu = R_imu * acc_avr + xc->g;
-    const double offt = head.time - pcl_beg_time;
-    imu_poses.emplace_back(offt, R_imu, pos_imu, vel_imu, angvel_avr, acc_imu);
+    const Eigen::Vector3d first_force = head.linear_acceleration * scale_gravity - xc->ba;
+    const Eigen::Vector3d last_force = tail.linear_acceleration * scale_gravity - xc->ba;
+    const auto step = imu_internal::ProjectImuEndpoints(angvel_avr, first_force,
+                                                       last_force, dt);
+    acc_imu = R_imu * step.average_body_force + xc->g;
+    if (!point_notime) {
+      imu_poses.emplace_back(head.time, R_imu, pos_imu, vel_imu, angvel_avr,
+                             acc_imu);
+    }
 
-    const Eigen::Matrix3d acc_avr_skew = math::SkewSymmetric(acc_avr);
-    const Eigen::Matrix3d Exp_f = math::Exp(angvel_avr, dt);
+    const auto model = imu_internal::LinearizeImuStep(step, R_imu, last_force, dt);
     F_x.setIdentity();
     cov_w.setZero();
-    F_x.block<3, 3>(0, 0) = math::Exp(Eigen::Vector3d(-angvel_avr * dt));
-    F_x.block<3, 3>(0, 9) = -Eigen::Matrix3d::Identity() * dt;
-    F_x.block<3, 3>(3, 6) = Eigen::Matrix3d::Identity() * dt;
-    F_x.block<3, 3>(6, 0) = -R_imu * acc_avr_skew * dt;
-    F_x.block<3, 3>(6, 12) = -R_imu * dt;
-    cov_w.block<3, 3>(0, 0).diagonal() = cov_gyr * dt * dt;
-    cov_w.block<3, 3>(6, 6) =
-        R_imu * cov_acc.asDiagonal() * R_imu.transpose() * dt * dt;
+    F_x.topLeftCorner<9, 9>() = model.motion;
+    F_x.topRightCorner<9, 6>() = -model.measurement;
+    cov_w.topLeftCorner<9, 9>().noalias() =
+        model.measurement * sample_variances.asDiagonal() * model.measurement.transpose();
     // Both the EKF and the BA preintegrator model bias as a continuous
     // random walk. Its variance accumulates with elapsed time.
     cov_w.block<3, 3>(9, 9).diagonal() = cov_bias_gyr * dt;
@@ -126,7 +164,7 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
 
     pos_imu = pos_imu + vel_imu * dt + 0.5 * acc_imu * dt * dt;
     vel_imu = vel_imu + acc_imu * dt;
-    R_imu = R_imu * Exp_f;
+    R_imu = R_imu * step.rotation;
   }
 
   xc->v = vel_imu;
@@ -136,10 +174,22 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
   // Use the same end measurement at the start of the next scan and in BA.
   last_imu = imus->back();
   last_pcl_end_time = pcl_end_time;
+  // Keep the endpoint for the next packet in the sensor's units. The caller
+  // hands this owned packet to the initializer and preintegration in SI.
+  if (scale_gravity != 1.0) {
+    for (auto& imu : *imus) imu.linear_acceleration *= scale_gravity;
+  }
 
-  if (point_notime || pcl_in->empty() || imu_poses.empty()) {
+  if (point_notime || imu_poses.size() == overlap_count) {
+    imu_poses.clear();
     return;
   }
+  // Store the propagated end pose separately from interval heads. Do not
+  // return old IMU samples in `imus`: preintegration still starts at the
+  // previous scan end, and its covariance must advance exactly once.
+  imu_poses.emplace_back(pcl_end_time, xc->R, xc->p, xc->v,
+                         Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
+  if (pcl_in->empty()) return;
 
   const auto earlier = [](const auto& lhs, const auto& rhs) {
     return lhs.curvature < rhs.curvature;
@@ -148,18 +198,18 @@ void ImuEkf::MotionBlur(ImuState* xc, sensor::PointCloudXYZI* pcl_in,
     std::stable_sort(pcl_in->points.begin(), pcl_in->points.end(), earlier);
   }
   std::size_t remaining = pcl_in->points.size();
-  for (int i = static_cast<int>(imu_poses.size()) - 1;
-       i >= 0 && remaining > 0; --i) {
-    const ImuState& head = imu_poses[static_cast<size_t>(i)];
+  for (std::size_t i = imu_poses.size() - 1; i > 0 && remaining > 0;) {
+    const ImuState& head = imu_poses[--i];
+    const double head_offset = head.t - pcl_beg_time;
     R_imu = head.R;
     acc_imu = head.ba;
     vel_imu = head.v;
     pos_imu = head.p;
     angvel_avr = head.bg;
     while (remaining > 0 &&
-           pcl_in->points[remaining - 1].curvature >= head.t) {
+           pcl_in->points[remaining - 1].curvature >= head_offset) {
       auto& point = pcl_in->points[--remaining];
-      const double dtp = point.curvature - head.t;
+      const double dtp = point.curvature - head_offset;
       const Eigen::Matrix3d R_i = R_imu * math::Exp(angvel_avr, dtp);
       const Eigen::Vector3d T_ei =
           pos_imu + vel_imu * dtp + 0.5 * acc_imu * dtp * dtp - xc->p;
@@ -181,10 +231,10 @@ int ImuEkf::Process(ImuState* x_curr, sensor::PointCloudXYZI* pcl_in,
                     const sensor::ImuData* imu_after_end) {
   CHECK(x_curr != nullptr && pcl_in != nullptr && imus != nullptr);
   if (!init_flag) {
+    imu_poses.clear();
     ImuInit(*imus);
-    if (mean_acc.norm() < 2.0 && livox_imu_scale) {
-      scale_gravity = kGravityMs2;
-    }
+    scale_gravity = livox_imu_scale && mean_acc.norm() < 2.0
+                        ? kGravityMs2 : 1.0;
     x_curr->g = -mean_acc * scale_gravity;
     x_curr->t = pcl_end_time;
     if (init_num > min_init_num) {

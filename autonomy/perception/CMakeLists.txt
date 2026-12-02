@@ -102,6 +102,7 @@ if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features OR
       SOURCES engine/engine_component_test.cpp engine/options_test.cpp engine/task_preview_test.cpp
         engine/object_image_adapters_test.cpp models/sam2/sam2_image.cpp
         tasks/room_segmentation/rrce_image.cpp tasks/semantic_seg/semantic_seg_task_test.cpp
+        tasks/depth/depth_task_test.cpp
       DEPENDENCIES perception_core autonomy_proto autolink automsgs autonomy_opencv)
     set(BUILD_TESTING ${_perception_saved_build_testing})
   endif()
@@ -118,7 +119,8 @@ if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features OR
     install(FILES conf/onnx_perception.autoviz conf/onnx_moge.autoviz conf/onnx_models_review.autoviz
       conf/perception_all_models.autoviz
       DESTINATION share/${PROJECT_NAME}/perception/conf)
-    install(FILES models/yolo/yolo26.sha256 DESTINATION share/${PROJECT_NAME}/perception/models/yolo)
+    install(FILES models/yolo/yolo26.sha256 models/yolo/prepare_semantic_opset18.py
+      DESTINATION share/${PROJECT_NAME}/perception/models/yolo)
   endif()
 endif()
 

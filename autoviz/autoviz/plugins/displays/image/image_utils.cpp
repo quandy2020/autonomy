@@ -20,33 +20,47 @@ namespace autoviz {
 namespace display {
 namespace {
 
-QImage decodeRgb8(const automsgs::msgs::sensor_msgs::Image& image) {
+QImage decodeRgb8(const automsgs::msgs::sensor_msgs::Image& image,
+                 bool bgr) {
+  constexpr auto kMaxInt = std::numeric_limits<int>::max();
+  if (image.width() == 0 || image.width() > kMaxInt / 3 || image.height() == 0 ||
+      image.height() > kMaxInt || image.step() > kMaxInt || image.data().empty()) {
+    return {};
+  }
   const int width = static_cast<int>(image.width());
   const int height = static_cast<int>(image.height());
-  if (width <= 0 || height <= 0 || image.data().empty()) {
-    return {};
-  }
-  const int step =
-      image.step() > 0 ? static_cast<int>(image.step()) : width * 3;
-  if (step < width * 3) {
-    return {};
-  }
-  // 32-bit RGB: Qt's raster engine (and QPixmap/X11) drops tiles for
-  // packed 24-bit Format_RGB888, which shows up as solid color blocks.
-  QImage qimage(width, height, QImage::Format_RGB32);
-  qimage.fill(qRgb(0, 0, 0));
-  const std::string& data = image.data();
   const int row_bytes = width * 3;
+  const int step = image.step() > 0 ? static_cast<int>(image.step()) : row_bytes;
+  if (step < row_bytes) {
+    return {};
+  }
+  const auto* bytes = reinterpret_cast<const uchar*>(image.data().data());
+  const auto length = image.data().size();
+  if (length / step >= static_cast<size_t>(height)) {
+    // Use Qt's packed-to-RGB32 conversion directly (including BGR swizzle).
+    // The read-only view only lives until Qt creates the owning RGB32 image.
+    // Do not hand packed RGB888/BGR888 to the X11 paint path.
+    const QImage pixels(bytes, width, height, step,
+                        bgr ? QImage::Format_BGR888 : QImage::Format_RGB888);
+    return pixels.convertToFormat(QImage::Format_RGB32);
+  }
+
+  // Preserve the previous behaviour for messages with missing row padding or
+  // trailing rows: decode only the complete rows and leave the rest black.
+  QImage qimage(width, height, QImage::Format_RGB32);
+  if (qimage.isNull()) {
+    return {};
+  }
+  qimage.fill(qRgb(0, 0, 0));
   for (int y = 0; y < height; ++y) {
-    const size_t offset = static_cast<size_t>(y) * static_cast<size_t>(step);
-    if (offset + static_cast<size_t>(row_bytes) > data.size()) {
+    const size_t offset = static_cast<size_t>(y) * step;
+    if (offset + row_bytes > length) {
       break;
     }
-    const auto* src =
-        reinterpret_cast<const unsigned char*>(data.data() + offset);
+    const auto* src = bytes + offset;
     auto* dst = reinterpret_cast<QRgb*>(qimage.scanLine(y));
     for (int x = 0; x < width; ++x) {
-      dst[x] = qRgb(src[0], src[1], src[2]);
+      dst[x] = bgr ? qRgb(src[2], src[1], src[0]) : qRgb(src[0], src[1], src[2]);
       src += 3;
     }
   }
@@ -267,10 +281,7 @@ QImage imageFromProto(const automsgs::msgs::sensor_msgs::Image& image) {
   const std::string encoding = lowerCopy(image.encoding());
   QImage decoded;
   if (encoding == "rgb8" || encoding == "bgr8") {
-    decoded = decodeRgb8(image);
-    if (encoding == "bgr8" && !decoded.isNull()) {
-      decoded = decoded.rgbSwapped();
-    }
+    decoded = decodeRgb8(image, encoding == "bgr8");
   } else if (encoding == "rgba8" || encoding == "bgra8") {
     decoded = decodeRgba8(image);
     if (encoding == "bgra8" && !decoded.isNull()) {

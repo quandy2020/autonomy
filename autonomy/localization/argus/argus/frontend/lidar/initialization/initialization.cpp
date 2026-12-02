@@ -9,6 +9,7 @@
 
 #include "common/math/so3.hpp"
 #include "frontend/lidar/local_mapping/li_ba_optimizer.hpp"
+#include "frontend/lidar/imu/imu_step.hpp"
 #include "frontend/lidar/odometry/point_cov.hpp"
 #include "glog/logging.h"
 
@@ -157,14 +158,14 @@ void MotionBlur(const sensor::PointCloudXYZI& pl, PointVarList* pvec,
     const sensor::ImuData& tail = *it;
     const Eigen::Vector3d angvel =
         0.5 * (head.angular_velocity + tail.angular_velocity) - xl.bg;
-    const Eigen::Vector3d body_acc =
-        0.5 * g_scale_gravity *
-            (head.linear_acceleration + tail.linear_acceleration) - xl.ba;
+    const Eigen::Vector3d tail_force = tail.linear_acceleration - xl.ba;
+    const Eigen::Vector3d head_force = head.linear_acceleration - xl.ba;
     const double dt = head.time - tail.time;
-    const Eigen::Vector3d world_acc = R_imu * body_acc + xc.g;
+    const auto step = imu_internal::ProjectImuEndpoints(angvel, tail_force, head_force, dt);
+    const Eigen::Vector3d world_acc = R_imu * step.average_body_force + xc.g;
     pos_imu += vel_imu * dt + 0.5 * world_acc * dt * dt;
     vel_imu += world_acc * dt;
-    R_imu *= math::Exp(angvel, dt);
+    R_imu *= step.rotation;
     imu_poses.emplace_back(head.time - pcl_beg_time, R_imu, pos_imu, vel_imu,
                            angvel, world_acc);
   }

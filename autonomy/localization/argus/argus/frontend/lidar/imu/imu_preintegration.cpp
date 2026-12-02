@@ -5,11 +5,11 @@
 #include "frontend/lidar/imu/imu_preintegration.hpp"
 
 #include "common/math/so3.hpp"
+#include "frontend/lidar/imu/imu_step.hpp"
 
 namespace argus {
 namespace vxslam {
 
-double g_scale_gravity = 1.0;
 Eigen::Matrix<double, 6, 6> g_noise_meas =
     Eigen::Matrix<double, 6, 6>::Identity();
 Eigen::Matrix<double, 6, 6> g_noise_walk =
@@ -28,48 +28,52 @@ void ImuPreintegration::PushImu(const std::deque<sensor::ImuData>& imu_batch) {
     const sensor::ImuData& imu1 = imu_batch[i - 1];
     const sensor::ImuData& imu2 = imu_batch[i];
     const double dt = imu2.time - imu1.time;
-    Eigen::Vector3d cur_gyr =
-        0.5 * (imu1.angular_velocity + imu2.angular_velocity);
-    Eigen::Vector3d cur_acc =
-        0.5 * (imu1.linear_acceleration + imu2.linear_acceleration);
-    cur_gyr = cur_gyr - bg;
-    cur_acc = cur_acc * g_scale_gravity - ba;
-    AddImu(cur_gyr, cur_acc, dt);
+    const Eigen::Vector3d angular_rate =
+        0.5 * (imu1.angular_velocity + imu2.angular_velocity) - bg;
+    const Eigen::Vector3d first_force = imu1.linear_acceleration - ba;
+    const Eigen::Vector3d last_force = imu2.linear_acceleration - ba;
+    AddImuInterval(angular_rate, first_force, last_force, dt);
   }
 }
 
 void ImuPreintegration::AddImu(Eigen::Vector3d cur_gyr, Eigen::Vector3d cur_acc,
                                double dt) {
+  AddImuInterval(cur_gyr, cur_acc, cur_acc, dt);
+}
+
+void ImuPreintegration::AddImuInterval(const Eigen::Vector3d& angular_rate,
+                                       const Eigen::Vector3d& first_force,
+                                       const Eigen::Vector3d& last_force,
+                                       double dt) {
+  if (!(dt > 0.0) || !std::isfinite(dt)) return;
   dtime += dt;
-  const Eigen::Matrix3d R_inc = math::Exp(cur_gyr, dt);
-  const Eigen::Matrix3d R_jr(Jr(cur_gyr * dt));
-  const Eigen::Matrix3d R_dt = dt * R_delta;
-  const Eigen::Matrix3d R_dt2_2 = 0.5 * dt * dt * R_delta;
-  const Eigen::Matrix3d acc_skew = math::SkewSymmetric(cur_acc);
+  const auto step = imu_internal::ProjectImuEndpoints(angular_rate, first_force,
+                                                     last_force, dt);
+  const auto model = imu_internal::LinearizeImuStep(step, R_delta, last_force, dt);
+  Eigen::Matrix<double, 9, 6> prior_bias;
+  prior_bias.topLeftCorner<3, 3>() = R_bg;
+  prior_bias.topRightCorner<3, 3>().setZero();
+  prior_bias.block<3, 3>(3, 0) = p_bg;
+  prior_bias.block<3, 3>(3, 3) = p_ba;
+  prior_bias.bottomLeftCorner<3, 3>() = v_bg;
+  prior_bias.bottomRightCorner<3, 3>() = v_ba;
+  const Eigen::Matrix<double, 9, 6> bias =
+      model.motion * prior_bias - model.measurement;
+  R_bg = bias.topLeftCorner<3, 3>();
+  p_bg = bias.block<3, 3>(3, 0);
+  p_ba = bias.block<3, 3>(3, 3);
+  v_bg = bias.bottomLeftCorner<3, 3>();
+  v_ba = bias.bottomRightCorner<3, 3>();
 
-  p_ba = p_ba + v_ba * dt - R_dt2_2;
-  p_bg = p_bg + v_bg * dt - R_dt2_2 * acc_skew * R_bg;
-  v_ba = v_ba - R_dt;
-  v_bg = v_bg - R_dt * acc_skew * R_bg;
-  R_bg = R_inc.transpose() * R_bg - R_jr * dt;
+  cov.topLeftCorner<9, 9>() =
+      (model.motion * cov.topLeftCorner<9, 9>() * model.motion.transpose() +
+       model.measurement * g_noise_meas * model.measurement.transpose()).eval();
+  cov.bottomRightCorner<6, 6>() += g_noise_walk * dt;
 
-  Eigen::Matrix<double, 9, 9> A = Eigen::Matrix<double, 9, 9>::Identity();
-  Eigen::Matrix<double, 9, 6> B = Eigen::Matrix<double, 9, 6>::Zero();
-  A.block<3, 3>(0, 0) = R_inc.transpose();
-  A.block<3, 3>(3, 0) = -R_dt2_2 * acc_skew;
-  A.block<3, 3>(3, 6) = Eigen::Matrix3d::Identity() * dt;
-  A.block<3, 3>(6, 0) = -R_dt * acc_skew;
-  B.block<3, 3>(0, 0) = R_jr * dt;
-  B.block<3, 3>(3, 3) = R_dt2_2;
-  B.block<3, 3>(6, 3) = R_dt;
-
-  cov.block<9, 9>(0, 0) = A * cov.block<9, 9>(0, 0) * A.transpose() +
-                          B * g_noise_meas * B.transpose();
-  cov.block<6, 6>(9, 9) += g_noise_walk * dt;
-
-  p_delta += v_delta * dt + R_dt2_2 * cur_acc;
-  v_delta += R_dt * cur_acc;
-  R_delta = R_delta * R_inc;
+  const Eigen::Vector3d acceleration = R_delta * step.average_body_force;
+  p_delta += v_delta * dt + 0.5 * dt * dt * acceleration;
+  v_delta += dt * acceleration;
+  R_delta = R_delta * step.rotation;
 }
 
 double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,

@@ -315,6 +315,9 @@ class GravityLiBaOptimizer {
   // Zero keeps unconstrained global refinement. Motion initialization uses the
   // known physical magnitude and optimizes direction on the gravity sphere.
   double fixed_gravity_magnitude = 0.0;
+  // Retain the same entering-window velocity/bias information as regular
+  // LiBA. Motion initialization deliberately leaves this disabled.
+  bool anchor_initial_motion = false;
   int win_size, jac_leng, imu_leng;
 
   void hess_plus(Eigen::MatrixXd& Hess, Eigen::VectorXd& JacT,
@@ -378,6 +381,14 @@ class GravityLiBaOptimizer {
       JacT.tail(3) += gg.tail(3);
     }
 
+    if (anchor_initial_motion) {
+      const Eigen::Matrix<double, 9, 1> residual_prior =
+          Motion(x_stats.front()) - initial_motion_;
+      Hess.block<9, 9>(6, 6) += motion_information_;
+      JacT.segment<9>(6) += motion_information_ * residual_prior;
+      residual += residual_prior.dot(motion_information_ * residual_prior);
+    }
+
     Eigen::Matrix<double, DIM, DIM> joc;
     Eigen::Matrix<double, DIM, 1> rr;
     joc.setIdentity();
@@ -427,6 +438,11 @@ class GravityLiBaOptimizer {
     for (int i = 0; i < win_size - 1; i++)
       residual1 += imus_factor[i]->EvaluateGravity(x_stats[i], x_stats[i + 1],
                                                    jtj, gg, false);
+    if (anchor_initial_motion) {
+      const Eigen::Matrix<double, 9, 1> residual_prior =
+          Motion(x_stats.front()) - initial_motion_;
+      residual1 += residual_prior.dot(motion_information_ * residual_prior);
+    }
     residual1 *= (imu_coef * 0.5);
 
     for (int i = 0; i < thd_num; i++) {
@@ -449,6 +465,31 @@ class GravityLiBaOptimizer {
     win_size = voxhess.win_size;
     jac_leng = win_size * 6;
     imu_leng = win_size * DIM + 3;
+    if (anchor_initial_motion) {
+      if (x_stats.empty()) {
+        hess->resize(0, 0);
+        return;
+      }
+      Eigen::Matrix<double, 9, 9> covariance =
+          x_stats.front().cov.block<9, 9>(6, 6);
+      covariance = (0.5 * (covariance + covariance.transpose())).eval();
+      covariance.diagonal().array() += 1e-12;
+      if (!covariance.allFinite()) {
+        hess->resize(0, 0);
+        return;
+      }
+      const Eigen::LDLT<Eigen::Matrix<double, 9, 9>> prior(covariance);
+      if (prior.info() != Eigen::Success || !prior.isPositive()) {
+        hess->resize(0, 0);
+        return;
+      }
+      initial_motion_ = Motion(x_stats.front());
+      motion_information_ = prior.solve(Eigen::Matrix<double, 9, 9>::Identity());
+      if (!initial_motion_.allFinite() || !motion_information_.allFinite()) {
+        hess->resize(0, 0);
+        return;
+      }
+    }
     double u = 0.01, v = 2;
     Eigen::MatrixXd D(imu_leng, imu_leng), Hess(imu_leng, imu_leng);
     Eigen::VectorXd JacT(imu_leng), dxi(imu_leng);
@@ -530,6 +571,15 @@ class GravityLiBaOptimizer {
     voxhess.UpdateModels(x_stats);
     resis.push_back(residual2);
   }
+
+ private:
+  static Eigen::Matrix<double, 9, 1> Motion(const ImuState& state) {
+    Eigen::Matrix<double, 9, 1> motion;
+    motion << state.v, state.bg, state.ba;
+    return motion;
+  }
+  Eigen::Matrix<double, 9, 1> initial_motion_;
+  Eigen::Matrix<double, 9, 9> motion_information_;
 };
 
 // 10 scans merge into a keyframe

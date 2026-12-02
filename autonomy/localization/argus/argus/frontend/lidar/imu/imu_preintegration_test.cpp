@@ -112,6 +112,41 @@ TEST(ImuPreintegration, UsesCurrentStartingStateBias) {
   EXPECT_NEAR(pre.Evaluate(a, b, hessian, gradient, true), 0, 1e-12);
 }
 
+TEST(ImuPreintegration, RotationInPlaceDoesNotInventTranslation) {
+  const Eigen::Vector3d omega(0.8, -0.4, 0.3);
+  const Eigen::Vector3d opposite_gravity(0.0, 0.0, 9.81);
+  std::deque<sensor::ImuData> samples;
+  for (int i = 0; i <= 100; ++i) {
+    sensor::ImuData sample;
+    sample.time = i * 0.01;
+    sample.linear_acceleration =
+        math::Exp(omega, sample.time).transpose() * opposite_gravity;
+    sample.angular_velocity = omega;
+    samples.push_back(sample);
+  }
+  ImuPreintegration pre;
+  pre.PushImu(samples);
+  ASSERT_NEAR(pre.dtime, 1.0, 1e-12);
+  EXPECT_TRUE(pre.R_delta.isApprox(math::Exp(omega, 1.0), 1e-12));
+  EXPECT_LT((pre.v_delta - opposite_gravity).norm(), 1e-10);
+  EXPECT_LT((pre.p_delta - 0.5 * opposite_gravity).norm(), 1e-10);
+
+  // A change to the starting gyro/accelerometer bias must predict the
+  // variation of a completely re-integrated trajectory, including the
+  // endpoint rotation used by the specific-force projection.
+  const Eigen::Vector3d perturb_gyro(0.2, -0.3, 0.6);
+  const Eigen::Vector3d perturb_accel(-0.4, 0.2, 0.7);
+  constexpr double kStep = 1e-6;
+  ImuPreintegration plus(kStep * perturb_gyro, kStep * perturb_accel);
+  ImuPreintegration minus(-kStep * perturb_gyro, -kStep * perturb_accel);
+  plus.PushImu(samples);
+  minus.PushImu(samples);
+  const Eigen::Vector3d analytic_v = pre.v_bg * perturb_gyro + pre.v_ba * perturb_accel;
+  const Eigen::Vector3d analytic_p = pre.p_bg * perturb_gyro + pre.p_ba * perturb_accel;
+  EXPECT_LT(((plus.v_delta - minus.v_delta) / (2 * kStep) - analytic_v).norm(), 2e-7);
+  EXPECT_LT(((plus.p_delta - minus.p_delta) / (2 * kStep) - analytic_p).norm(), 2e-7);
+}
+
 TEST(ImuPreintegration, MergeCombinesDeltas) {
   ImuPreintegration first;
   ImuPreintegration second;

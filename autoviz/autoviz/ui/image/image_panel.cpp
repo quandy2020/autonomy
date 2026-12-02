@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QAbstractSpinBox>
@@ -24,10 +25,6 @@
 #include <QKeyEvent>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonValue>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMimeData>
@@ -42,8 +39,6 @@
 #include "autolink/message/raw_message.hpp"
 #include "automsgs/msgs/geometry_msgs/point.pb.h"
 #include <automsgs/msgs/sensor_msgs/camera_info.pb.h>
-#include <automsgs/msgs/sensor_msgs/compressed_image.pb.h>
-#include <automsgs/msgs/sensor_msgs/image.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
 #include <automsgs/msgs/visualization_msgs/marker.pb.h>
 #include <automsgs/msgs/visualization_msgs/marker_array.pb.h>
@@ -62,6 +57,7 @@
 #include "autoviz/ui/image/image_histogram_widget.hpp"
 #include "autoviz/ui/image/image_marker_projection.hpp"
 #include "autoviz/ui/image/image_point_cloud_projection.hpp"
+#include "autoviz/ui/image/image_payload.hpp"
 #include "autoviz/ui/image/image_processing.hpp"
 #include "autoviz/ui/image/image_profile_widget.hpp"
 #include "autoviz/ui/image/image_settings_widget.hpp"
@@ -197,36 +193,6 @@ QMatrix4x4 TransformToMatrix(
                   static_cast<float>(transform.rotation().y()),
                   static_cast<float>(transform.rotation().z())));
   return matrix;
-}
-
-QImage DecodeCompressedVideoJson(const std::string& payload,
-                                 VideoStreamDecoder* decoder) {
-  if (decoder == nullptr || payload.empty()) {
-    return {};
-  }
-  const QJsonDocument document =
-      QJsonDocument::fromJson(QByteArray::fromStdString(payload));
-  if (!document.isObject()) {
-    return {};
-  }
-  const QJsonObject root = document.object();
-  const QString format = root.value(QStringLiteral("format")).toString();
-  QByteArray data;
-  const QJsonValue data_value = root.value(QStringLiteral("data"));
-  if (data_value.isString()) {
-    data = QByteArray::fromBase64(data_value.toString().toUtf8());
-  } else if (data_value.isArray()) {
-    data.reserve(data_value.toArray().size());
-    for (const QJsonValue& byte_value : data_value.toArray()) {
-      data.append(static_cast<char>(byte_value.toInt()));
-    }
-  }
-  if (data.isEmpty()) {
-    return {};
-  }
-  return decoder->decodePacket(
-      format, reinterpret_cast<const std::byte*>(data.constData()),
-      static_cast<std::size_t>(data.size()));
 }
 
 }  // namespace
@@ -916,110 +882,14 @@ std::string ImagePanel::messageTypeForChannel(const std::string& channel) const 
   return {};
 }
 
-QImage ImagePanel::decodePayload(const std::string& message_type,
-                                 const std::string& payload) {
-  const std::string decoded = integration::DecodeChannelPayload(payload);
-  const auto try_parse_image = [&](const std::string& bytes) -> QImage {
-    if (bytes.empty()) {
-      return {};
-    }
-    automsgs::msgs::sensor_msgs::Image message;
-    if (!message.ParseFromString(bytes) || message.width() == 0 ||
-        message.height() == 0 || message.data().empty()) {
-      return {};
-    }
-    return display::imageFromProto(message);
-  };
-  const auto try_parse_compressed = [&](const std::string& bytes) -> QImage {
-    automsgs::msgs::sensor_msgs::CompressedImage message;
-    if (!message.ParseFromString(bytes) && !message.ParseFromString(payload)) {
-      return {};
-    }
-    const QString format =
-        QString::fromStdString(message.format()).trimmed().toLower();
-    if (isVideoFormat(format)) {
-      return video_decoder_.decodePacket(
-          format, reinterpret_cast<const std::byte*>(message.data().data()),
-          message.data().size());
-    }
-    return display::compressedImageFromProto(message);
-  };
-
-  if (isVideoMessageType(message_type)) {
-    if (!decoded.empty() && decoded.front() == '{') {
-      return DecodeCompressedVideoJson(decoded, &video_decoder_);
-    }
-    return video_decoder_.decodePacket(
-        QStringLiteral("h264"),
-        reinterpret_cast<const std::byte*>(decoded.data()), decoded.size());
-  }
-  if (message_type.empty() ||
-      commsgs::MessageTypesCompatible(
-          message_type, "automsgs.msgs.sensor_msgs.Image") ||
-      message_type == "sensor_msgs/Image") {
-    for (const std::string& bytes : {decoded, payload}) {
-      if (QImage image = try_parse_image(bytes); !image.isNull()) {
-        return image;
-      }
-    }
-    if (!message_type.empty()) {
-      return {};
-    }
-  }
-  if (message_type.empty() ||
-      commsgs::MessageTypesCompatible(
-          message_type, "automsgs.msgs.sensor_msgs.CompressedImage") ||
-      message_type == "sensor_msgs/CompressedImage") {
-    return try_parse_compressed(decoded);
-  }
-  return {};
-}
-
 void ImagePanel::handleMainPayload(const std::string& payload) {
-  const std::string channel = config_.image_channel.toStdString();
-  const std::string message_type = messageTypeForChannel(channel);
-  const std::string decoded = integration::DecodeChannelPayload(payload);
-  QImage image_q = decodePayload(message_type, payload);
-  if (image_q.isNull()) {
+  const auto message_type = messageTypeForChannel(config_.image_channel.toStdString());
+  auto frame = DecodeImagePayload(message_type, payload, &video_decoder_);
+  if (frame.image.isNull()) {
     return;
   }
-  if (message_type.empty() ||
-      commsgs::MessageTypesCompatible(
-          message_type, "automsgs.msgs.sensor_msgs.Image") ||
-      message_type == "sensor_msgs/Image") {
-    automsgs::msgs::sensor_msgs::Image message;
-    if (message.ParseFromString(decoded) || message.ParseFromString(payload)) {
-      base_timestamp_ns_ = HeaderTimestampNs(message.header());
-    }
-  } else if (commsgs::MessageTypesCompatible(
-                 message_type, "automsgs.msgs.sensor_msgs.CompressedImage") ||
-             message_type == "sensor_msgs/CompressedImage") {
-    automsgs::msgs::sensor_msgs::CompressedImage message;
-    if (message.ParseFromString(decoded) || message.ParseFromString(payload)) {
-      base_timestamp_ns_ = HeaderTimestampNs(message.header());
-    }
-  } else if (isVideoMessageType(message_type) && !payload.empty() &&
-             payload.front() == '{') {
-    const QJsonDocument document =
-        QJsonDocument::fromJson(QByteArray::fromStdString(payload));
-    if (document.isObject()) {
-      base_timestamp_ns_ =
-          static_cast<qint64>(document.object()
-                                  .value(QStringLiteral("timestamp"))
-                                  .toObject()
-                                  .value(QStringLiteral("sec"))
-                                  .toVariant()
-                                  .toLongLong()) *
-              1000000000LL +
-          document.object()
-              .value(QStringLiteral("timestamp"))
-              .toObject()
-              .value(QStringLiteral("nsec"))
-              .toVariant()
-              .toLongLong();
-    }
-  }
-  base_image_ = image_q;
+  base_timestamp_ns_ = frame.timestamp_ns;
+  base_image_ = std::move(frame.image);
   noteFrameArrival();
   updateRenderedFrame();
 }
@@ -1129,14 +999,9 @@ void ImagePanel::handleOverlayPayload(int index, const std::string& payload) {
   }
   OverlayRuntime& runtime = overlay_runtime_[index];
   const std::string message_type = messageTypeForChannel(runtime.config.channel.toStdString());
-  runtime.image = decodePayload(message_type, payload);
-  if (message_type == "automsgs.msgs.sensor_msgs.Image" ||
-      message_type == "sensor_msgs/Image") {
-    automsgs::msgs::sensor_msgs::Image message;
-    if (message.ParseFromString(payload)) {
-      runtime.timestamp_ns = HeaderTimestampNs(message.header());
-    }
-  }
+  auto frame = DecodeImagePayload(message_type, payload, &video_decoder_);
+  runtime.timestamp_ns = frame.timestamp_ns;
+  runtime.image = std::move(frame.image);
   updateRenderedFrame();
 }
 

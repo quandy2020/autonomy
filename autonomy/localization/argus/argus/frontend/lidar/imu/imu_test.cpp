@@ -20,6 +20,7 @@
 #include <deque>
 
 #include "frontend/lidar/imu/imu_ekf.hpp"
+#include "frontend/lidar/imu/imu_preintegration.hpp"
 #include "frontend/lidar/imu/imu_state.hpp"
 #include "frontend/lidar/odometry/lidar_vendor.hpp"
 #include "map/voxel/point_cluster.hpp"
@@ -231,6 +232,117 @@ TEST(ImuEkf, DeskewsNonmonotonicPacketTimes) {
   for (const auto& point : cloud.points) {
     EXPECT_NEAR((Eigen::Vector3d(point.x, point.y, point.z) - expected).norm(),
                 0, 1e-4);
+  }
+}
+
+TEST(ImuEkf, DeskewsAnOverlappingSweepAfterTheLastPoseWasCorrected) {
+  const Eigen::Vector3d gravity(0, 0, 9.81);
+  const Eigen::Vector3d velocity(0.9, 0.1, 0);
+  const Eigen::Vector3d angular_velocity(0, 0, 0.7);
+  const Eigen::Vector3d landmark(2, -0.7, 0.2);
+  const auto measurement = [&](double time) {
+    auto imu = MakeImu(time, gravity);
+    imu.angular_velocity = angular_velocity;
+    return imu;
+  };
+  ImuEkf ekf;
+  ekf.init_flag = true;
+  ekf.last_imu = measurement(0.0);
+  ekf.pcl_end_time = 0.1;
+  ImuState state;
+  state.g = -gravity;
+  state.v = velocity;
+  sensor::PointCloudXYZI cloud;
+  std::deque<sensor::ImuData> imu;
+  for (int i = 1; i <= 20; ++i) imu.push_back(measurement(i * 0.005));
+  ASSERT_EQ(ekf.Process(&state, &cloud, &imu), 1);
+
+  // A correction of the last body pose must also move the saved history.
+  const Eigen::Matrix3d rotation = math::Exp(Eigen::Vector3d(0, 0, 0.4));
+  state.R = (rotation * state.R).eval();
+  state.p = (rotation * state.p + Eigen::Vector3d(1.3, -0.8, 0.5)).eval();
+  state.v = (rotation * state.v).eval();
+  ekf.pcl_beg_time = 0.0975;
+  ekf.pcl_end_time = 0.2;
+  imu.clear();
+  for (int i = 21; i <= 40; ++i) imu.push_back(measurement(i * 0.005));
+  for (double t : {0.098, 0.105, 0.155, 0.1975}) {
+    const Eigen::Vector3d raw = math::Exp(angular_velocity, t).transpose() *
+                                (landmark - velocity * t);
+    sensor::PointType point{};
+    point.x = raw.x(); point.y = raw.y(); point.z = raw.z();
+    point.curvature = t - ekf.pcl_beg_time;
+    cloud.push_back(point);
+  }
+  ASSERT_EQ(ekf.Process(&state, &cloud, &imu), 1);
+  ASSERT_EQ(cloud.size(), 4u);
+  EXPECT_DOUBLE_EQ(imu.front().time, 0.1);
+  EXPECT_DOUBLE_EQ(imu.back().time, 0.2);
+  const Eigen::Vector3d expected = math::Exp(angular_velocity, 0.2).transpose() *
+                                   (landmark - velocity * 0.2);
+  for (const auto& point : cloud.points) {
+    EXPECT_NEAR((Eigen::Vector3d(point.x, point.y, point.z) - expected).norm(),
+                0, 1e-6);
+  }
+}
+
+TEST(ImuEkf, RotationInPlaceDoesNotInventTranslation) {
+  ImuEkf ekf;
+  ekf.init_flag = true;
+  ekf.point_notime = true;
+  ekf.pcl_end_time = 1.0;
+  const Eigen::Vector3d omega(0.8, -0.4, 0.3);
+  const Eigen::Vector3d opposite_gravity(0.0, 0.0, 9.81);
+  const auto sample = [&](double time) {
+    auto m = MakeImu(time, math::Exp(omega, time).transpose() * opposite_gravity);
+    m.angular_velocity = omega;
+    return m;
+  };
+  ekf.last_imu = sample(0.0);
+  ImuState state;
+  state.g = -opposite_gravity;
+  std::deque<sensor::ImuData> samples;
+  for (int i = 1; i <= 100; ++i) samples.push_back(sample(i * 0.01));
+  sensor::PointCloudXYZI cloud;
+  ASSERT_EQ(ekf.Process(&state, &cloud, &samples), 1);
+  EXPECT_TRUE(state.R.isApprox(math::Exp(omega, 1.0), 1e-12));
+  EXPECT_LT(state.v.norm(), 1e-10);
+  EXPECT_LT(state.p.norm(), 1e-10);
+}
+
+TEST(ImuEkf, PreintegratesEquivalentPacketsFromGAndSiSensors) {
+  ImuEkf ekf_g, ekf_si;
+  ekf_g.livox_imu_scale = true;
+  ekf_si.livox_imu_scale = true;
+  ImuState state_g, state_si;
+  sensor::PointCloudXYZI a, b;
+  ImuPreintegration pre_g, pre_si;
+  for (int frame = 0; frame < 3; ++frame) {
+    std::deque<sensor::ImuData> from_g, from_si;
+    for (int i = 1; i <= 10; ++i) {
+      const double t = (frame * 10 + i) * 0.005;
+      const Eigen::Vector3d acceleration(frame == 0 ? 0.0 : 0.25,
+                                        0.0, kGravityMs2);
+      from_si.push_back(MakeImu(t, acceleration));
+      from_g.push_back(MakeImu(t, acceleration / kGravityMs2));
+    }
+    ekf_g.min_init_num = ekf_si.min_init_num = 3;
+    ekf_g.point_notime = ekf_si.point_notime = true;
+    ekf_g.pcl_end_time = ekf_si.pcl_end_time = (frame + 1) * 0.05;
+    ekf_g.pcl_beg_time = ekf_si.pcl_beg_time = frame * 0.05;
+    const int expected = frame == 0 ? 0 : 1;
+    ASSERT_EQ(ekf_g.Process(&state_g, &a, &from_g), expected);
+    ASSERT_EQ(ekf_si.Process(&state_si, &b, &from_si), expected);
+    EXPECT_TRUE(state_g.g.isApprox(state_si.g, 1e-12));
+    EXPECT_LT((state_g.p - state_si.p).norm(), 1e-12);
+    EXPECT_LT((state_g.v - state_si.v).norm(), 1e-12);
+    if (frame != 0) {
+      pre_g.PushImu(from_g);
+      pre_si.PushImu(from_si);
+      EXPECT_NEAR(pre_g.dtime, pre_si.dtime, 1e-12);
+      EXPECT_TRUE(pre_g.v_delta.isApprox(pre_si.v_delta, 1e-12));
+      EXPECT_TRUE(pre_g.p_delta.isApprox(pre_si.p_delta, 1e-12));
+    }
   }
 }
 

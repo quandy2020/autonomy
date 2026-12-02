@@ -64,7 +64,8 @@ class ImuEkf {
 
   /**
    * @brief Init or undistort one LiDAR package.
-   * @param imus Consumed sensor samples; on success, bounded at both scan times.
+   * @param imus Consumed sensor samples. On success, bounded at both scan times
+   *             with acceleration converted to m/s² for preintegration.
    * @param imu_after_end First sample after the scan, retained by SensorSync.
    * @return 0 no update, 1 propagated to the scan end.
    */
