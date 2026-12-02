@@ -55,12 +55,21 @@ if [[ ! -d BehaviorTree.CPP ]]; then
 fi
 
 pushd BehaviorTree.CPP >/dev/null
+# 4.7.2: ament missing (ros-base not sourced) → cmake/conan_build.cmake,
+# which REQUIRES ZeroMQ unless Groot is off. Groot/SQLite are optional
+# loggers; autonomy/task only needs bt_factory + blackboard.
+rm -rf build
 mkdir -p build && cd build
 cmake \
     -DCMAKE_INSTALL_PREFIX="${INSTALL_PREFIX}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_STANDARD=17 \
     -DBUILD_SHARED_LIBS=ON \
+    -DBTCPP_GROOT_INTERFACE=OFF \
+    -DBTCPP_SQLITE_LOGGING=OFF \
+    -DBTCPP_EXAMPLES=OFF \
+    -DBTCPP_BUILD_TOOLS=OFF \
+    -DBUILD_TESTING=OFF \
     ..
 
 make -j"${THREAD_NUM}"

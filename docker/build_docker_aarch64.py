@@ -138,10 +138,23 @@ class DockerBuilder:
         print_info(f"  Dockerfile: {self.dockerfile}")
         print_info(f"  Context: {self.script_dir}")
 
+        ubuntu_mirror = os.environ.get(
+            "AUTONOMY_UBUNTU_MIRROR",
+            "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports",
+        )
+        ros2_mirror = os.environ.get(
+            "AUTONOMY_ROS2_MIRROR",
+            "https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu",
+        )
+        print_info(f"  Ubuntu-ports: {ubuntu_mirror}")
+        print_info(f"  ROS2 apt: {ros2_mirror}")
+
         cmd = [
             "docker", "build",
             f"--platform={DOCKER_PLATFORM}",
             "--build-arg", f"BASE_IMAGE={from_image}",
+            "--build-arg", f"UBUNTU_PORTS_MIRROR={ubuntu_mirror}",
+            "--build-arg", f"ROS2_MIRROR={ros2_mirror}",
             *extra_args,
             "-t", self.tag, "-f", self.dockerfile, str(self.script_dir),
         ]
