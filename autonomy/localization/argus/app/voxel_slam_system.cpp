@@ -40,6 +40,7 @@ vxslam::OdometryConfig MakeVoxelConfig(const SlamSystemConfig& config) {
     voxel.cov_acc[row] = config.voxel_accel_covariance[row];
   }
   voxel.win_size = config.voxel_win_size;
+  voxel.min_imu_samples = config.min_imu_samples;
   voxel.worker_thread_count = config.voxel_thread_num;
   voxel.degrade_bound = config.voxel_degrade_bound;
   voxel.down_size = config.voxel_down_size;

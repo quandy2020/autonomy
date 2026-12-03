@@ -3237,6 +3237,8 @@ class Simulator:
             and n_h > 1
             and (abs(float(linear)) + abs(float(angular))) > 1e-9
         )
+        if use_motion:
+            origin_e, rotation_e = self.laser_pose_at(x_e, y_e, yaw_e)
         for col, yaw_offset in enumerate(h_angles):
             if use_motion:
                 fraction = float(col) / float(max(n_h - 1, 1))
@@ -3245,15 +3247,28 @@ class Simulator:
                 )
             else:
                 x_i, y_i, yaw_i = x_e, y_e, yaw_e
+            if use_motion:
+                # Resolve the URDF chain once per azimuth column; the previous
+                # per-ray solve dominated the scan time on 32-ring sensors.
+                origin_i, rotation_i = self.laser_pose_at(x_i, y_i, yaw_i)
             for ring_id, pitch in enumerate(v_angles):
                 if use_motion:
-                    hit = self.cast_range_at(
-                        x_i, y_i, yaw_i, float(yaw_offset), float(pitch), float(range_max)
+                    cos_p = math.cos(float(pitch))
+                    local = np.array(
+                        [
+                            math.cos(float(yaw_offset)) * cos_p,
+                            math.sin(float(yaw_offset)) * cos_p,
+                            math.sin(float(pitch)),
+                        ],
+                        dtype=float,
                     )
-                    if hit is None:
+                    direction = rotation_i @ local
+                    distance = self.cast_direction(origin_i, direction, float(range_max))
+                    if distance is None:
                         continue
-                    # Deskew: express capture-time hit in the scan-end lidar frame.
-                    point = self.map_hit_to_sensor(hit, x_e, y_e, yaw_e)
+                    hit = origin_i + distance * direction
+                    # Deskew: express the capture-time hit in the scan-end frame.
+                    point = tuple(float(value) for value in rotation_e.T @ (hit - origin_e))
                 else:
                     distance = self.cast_range(
                         float(yaw_offset), float(pitch), float(range_max)

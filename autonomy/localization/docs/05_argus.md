@@ -69,6 +69,18 @@ autonomy.localization --localization_mode=argus \
 并返回 shell，再评估最终轨迹。`autolink launch stop` 的强制停止期限为 3 秒，
 会截断约 16–19 秒的 Oxford 收尾；前台命令用于需要最终轨迹的验收。
 
+Oxford 配置默认开启 `voxel/enable_gravity_ba`（周期重力精化，配合
+`gba_maximum_iteration_count: 6` 与两轮顶层 GBA 收尾）。13 段实测：**7 段最终
+≤5 cm**，Blenheim 01/02 从灾难性发散恢复到 **12.42／3.28 cm**，Keble 04 18.20→12.32、
+Christ Church 05 31.80→12.65 cm。两轮收尾让离线时间约翻倍，在线轨迹不变。需要对比
+时，把 `enable_gravity_ba` 改回 false；单轮收尾可把 `kGbaPasses` 改回 1。
+
+`pipeline: voxel_slam` 的配置键适用范围（replay 驱动与 ArgusNode 的 voxel 后端一致）：
+
+- 生效：`voxel/*` 全部；`initialization/min_imu_samples` 与 `initialization/gravity_magnitude` 会映射进 voxel 配置。
+- 不生效：`initialization/max_accel_variance`、`local_mapping/window_size`。这两项只服务 app 层 `Initializer`/`LocalMapping`；voxel 路径的窗口由 `voxel/win_size` 决定，加速度方差门槛没有被读取。
+- `trajectory_path`、`pipeline`、`components/*` 由运行时或构建器使用。
+
 ### 1.2 回放
 
 ```bash
@@ -141,6 +153,31 @@ cd /workspace/autonomy
 
 ATE：估计从原点起步，GT 在测绘系，必须做 SE3 对齐后再报 RMSE。历史约 10 cm 的结果不能代替当前代码验收；须记录真值路径、数据覆盖范围、是否发生重置，以及实际 ATE RMSE。
 
+可复现的最小评估（估计与真值同为 TUM，先按 50 ms 关联，再做一次 Umeyama SE3，不拟合尺度/时间）：
+
+```python
+import numpy as np
+est = np.loadtxt('trajectory.tum')
+gt = np.loadtxt('gt-tum.txt')
+est = est[np.argsort(est[:, 0])]
+gt = gt[np.argsort(gt[:, 0])]
+j = np.clip(np.searchsorted(gt[:, 0], est[:, 0]), 0, len(gt) - 1)
+prev = np.maximum(j - 1, 0)
+j = np.where(np.abs(gt[prev, 0] - est[:, 0]) < np.abs(gt[j, 0] - est[:, 0]), prev, j)
+keep = np.abs(gt[j, 0] - est[:, 0]) <= 0.05
+x, y = est[keep, 1:4], gt[j[keep], 1:4]
+xc, yc = x - x.mean(0), y - y.mean(0)
+u, s, vt = np.linalg.svd(xc.T @ yc)
+cor = np.eye(3)
+cor[-1, -1] = np.linalg.det(vt.T @ u.T)
+r = vt.T @ cor @ u.T
+t = y.mean(0) - r @ x.mean(0)
+err = np.linalg.norm((r @ x.T).T + t - y, axis=1)
+print('matched', len(x), 'rmse_m', float(np.sqrt(np.mean(err ** 2))), 'mean_m', float(err.mean()))
+```
+
+估计与真值的坐标系不一致时（例如 HILTI 的 IMU 与测量尖端），先按标定把估计换到真值坐标系再对齐；`evaluate_hilti_survey.py` 用的是同一套逻辑。
+
 ### 1.4 离线文本 replay（不经 Autolink）
 
 ```text
@@ -187,8 +224,13 @@ mkdir -p "$hilti_records"
 `site3_handheld_4` 1,069 / 42,691，`site1_handheld_4` 2,955 / 117,989。
 `--max-messages` 生成的片段只用于冒烟。容器需挂载转换后的目录。
 
-Site3 使用 `argus/config/datasets/voxel_slam_hilti.yaml`，Site1 的
+Site3 的 `site3_handheld_1/2/4` 使用 `argus/config/datasets/voxel_slam_hilti.yaml`，Site1 的
 `site1_handheld_4` 使用 `argus/config/datasets/voxel_slam_hilti_site1.yaml`。
+`site3_handheld_3` 用 `voxel_slam_hilti_site3_03.yaml`：同一台设备，只把
+`initialization/min_imu_samples` 提到 800（约 2 s），检查点 RMSE 5.53→4.28 cm。
+800 用到 02/04 会退到 5.04／3.77 cm，Site1 的 IMU 更稀疏，窗口会推迟到 9 s 左右、
+丢掉首个检查点，所以不要当作全局默认。`min_imu_samples` 现在在 voxel/replay
+路径生效；低于 30 时 EKF 仍按 30 个样本起步，默认 20 的行为不变。
 将匹配的配置传给 `autonomy.localization --localization_mode=argus --argus_config=...`，
 需要最终轨迹时按 §1.1 前台运行并等待正常退出；同时设置 `--argus_imu_topic=/imu --argus_lidar_topic=/points`。消息 TF 帧名以实际
 bag 为准；不同设备或安装批次需要重新核对 LiDAR 到 IMU 的外参。

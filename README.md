@@ -88,6 +88,22 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
 
 <table>
   <tr>
+    <td align="center" width="100%" valign="top">
+      <a href="https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c">
+        <img src="docs/assets/autolink/autolink-cover.png" alt="Autolink vs DDS" width="100%"/>
+      </a>
+      <p>
+        <a href="https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c"><b>▶ Autolink</b></a>
+        ·
+        <a href="autolink/README.md">Guide</a>
+      </p>
+      <sub>IPC · vs DDS · latency · throughput</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td align="center" width="50%" valign="top">
       <a href="https://www.bilibili.com/video/BV1wnWe6cEDX/">
         <img src="docs/assets/navigation/nav-1.png" alt="Navigation · AutoViz" width="100%"/>

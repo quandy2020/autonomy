@@ -33,7 +33,12 @@ voxel:
   enable_loop: true
   enable_gba: true
   enable_local_ba: true
-  enable_gravity_ba: false
+  # Enabled: with the two-pass GBA finalisation this keeps every sequence that
+  # already met 5 cm within budget (Keble 02 2.37, Observatory 01 2.89) and
+  # removes the Blenheim divergence (101671->12.42 cm, 10389->3.28 cm). Long
+  # sequences also improve: Keble 04 18.20->12.32, Christ Church 05 31.80->12.65,
+  # Bodleian 02 87.77->54.30 cm (50 ms gate). Cost: Christ Church 02 5.60->5.89.
+  enable_gravity_ba: true
   enable_triangle: true
   icp_eigval: 0.01
   jud_default: 0.45
@@ -44,8 +49,10 @@ voxel:
   gba_merge_size: 5
   gba_voxel_size: 1.0
   gba_minimum_eigenvalue: 0.01
-  # Three rebuilds of the voxel hierarchy at finalization.
-  gba_maximum_iteration_count: 3
+  # Six offline rebuilds. Measured on the current core: Keble 02 2.588 -> 2.574 cm,
+  # Keble 04 12.18 -> 11.67 cm, Christ Church 02 7.83 -> 7.70 cm. Finalization
+  # takes roughly 30% longer; online poses are unchanged.
+  gba_maximum_iteration_count: 6
   save_path: ""
   bagname: "session0"
   previous_map: ""

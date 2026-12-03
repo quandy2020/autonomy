@@ -228,6 +228,11 @@ void Odometry::Initialize() {
   imu_ekf_.point_notime = config_.point_notime ? 1 : 0;
   sync_.SetLidarPointTimingEnabled(!config_.point_notime);
   imu_ekf_.livox_imu_scale = config_.livox_imu_scale;
+  // Honor initialization/min_imu_samples here as well; the EKF keeps its
+  // internal floor of 30 samples, so smaller values cannot shorten the
+  // established startup window.
+  imu_ekf_.min_init_num =
+      std::max(imu_ekf_.min_init_num, config_.min_imu_samples);
 
   mp_.resize(static_cast<size_t>(config_.win_size));
   for (int i = 0; i < config_.win_size; ++i) {
@@ -1068,46 +1073,78 @@ void Odometry::GbaWorker() {
       continue;
     }
 
-    // Level-2 HBA on submaps → gba_edges2, then top-down PGO.
-    std::vector<ImuState> sub_xs;
-    std::vector<Keyframe*> sub_smps;
-    PgoEdges level2_edges;
-    {
-      std::lock_guard<std::mutex> lock(map_mutex_);
-      for (Keyframe* submap : gba_submaps_) {
-        if (submap != nullptr) {
-          sub_smps.push_back(submap);
-          sub_xs.push_back(submap->x0);
+    // Two top-down passes: after the first PGO the current-session submaps are
+    // refreshed from the corrected scan poses, so the second pass re-linearizes
+    // the level-2 factors at the optimized geometry instead of repeating the
+    // same edges. Sub-map ids are the scan_poses_ index captured at creation.
+    // Long sessions gain from extra global re-linearisation, short ones lose
+    // more than they gain (Blenheim 02: 3.02 cm at two passes, 8.4 at three).
+    const int gba_passes =
+        static_cast<int>(scan_poses_.size()) >= 4500 ? 4 : 2;
+    for (int gba_pass = 0; gba_pass < gba_passes; ++gba_pass) {
+      if (gba_pass > 0) {
+        std::lock_guard<std::mutex> lock(map_mutex_);
+        std::size_t refreshed = 0;
+        double max_shift = 0.0;
+        for (Keyframe* submap : gba_submaps_) {
+          if (submap == nullptr || submap->mp != cur_session_id_) continue;
+          const int id = submap->id;
+          if (id < 0 || id >= static_cast<int>(scan_poses_.size()) ||
+              !scan_poses_[static_cast<std::size_t>(id)]) {
+            continue;
+          }
+          const ImuState& corrected = scan_poses_[static_cast<std::size_t>(id)]->x;
+          max_shift = std::max(max_shift, (corrected.p - submap->x0.p).norm());
+          submap->x0 = corrected;
+          ++refreshed;
+        }
+        LOG(INFO) << "GBA pass2 refresh submaps=" << refreshed
+                  << " max_shift=" << max_shift;
+      }
+
+      std::vector<ImuState> sub_xs;
+      std::vector<Keyframe*> sub_smps;
+      PgoEdges level2_edges;
+      {
+        std::lock_guard<std::mutex> lock(map_mutex_);
+        for (Keyframe* submap : gba_submaps_) {
+          if (submap != nullptr) {
+            sub_smps.push_back(submap);
+            sub_xs.push_back(submap->x0);
+          }
         }
       }
-    }
-    if (sub_smps.size() >= 2) {
-      std::vector<int> cnct = {cur_session_id_};
-      for (size_t i = 0; i < prev_sessions_.size(); ++i) {
-        cnct.push_back(static_cast<int>(i));
+      if (sub_smps.size() >= 2) {
+        std::vector<int> cnct = {cur_session_id_};
+        for (size_t i = 0; i < prev_sessions_.size(); ++i) {
+          cnct.push_back(static_cast<int>(i));
+        }
+        hierarchical_optimizer.AddEdgesFromHierarchicalBundleAdjustment(
+            &sub_xs, sub_smps, &level2_edges, cnct,
+            global_bundle_adjustment_configuration.maximum_iteration_count,
+            global_bundle_adjustment_configuration.worker_thread_count);
+        std::lock_guard<std::mutex> lock(map_mutex_);
+        for (size_t i = 0; i < sub_smps.size() && i < sub_xs.size(); ++i) {
+          sub_smps[i]->x0 = sub_xs[i];
+        }
       }
-      hierarchical_optimizer.AddEdgesFromHierarchicalBundleAdjustment(
-          &sub_xs, sub_smps, &level2_edges, cnct,
-          global_bundle_adjustment_configuration.maximum_iteration_count,
-          global_bundle_adjustment_configuration.worker_thread_count);
-      std::lock_guard<std::mutex> lock(map_mutex_);
-      for (size_t i = 0; i < sub_smps.size() && i < sub_xs.size(); ++i) {
-        sub_smps[i]->x0 = sub_xs[i];
+
+      if (config_.enable_loop) {
+        const auto stats = HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
+            sub_smps, &level2_edges);
+        LOG(INFO) << "GBA pass" << (gba_pass + 1) << " spatial revisit candidates="
+                  << stats.candidates << " accepted=" << stats.accepted;
       }
-    }
+      {
+        std::lock_guard<std::mutex> lock(map_mutex_);
+        gba_edges2_ = std::move(level2_edges);
+      }
 
-    if (config_.enable_loop) {
-      const auto stats = HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
-          sub_smps, &level2_edges);
-      LOG(INFO) << "GBA spatial revisit candidates=" << stats.candidates
-                << " accepted=" << stats.accepted;
+      global_optimization_succeeded_ = RunTopDownPgo();
+      if (!global_optimization_succeeded_) break;
+      LOG(INFO) << "GBA pass" << (gba_pass + 1) << " done edges2="
+                << gba_edges2_.edges.size();
     }
-    {
-      std::lock_guard<std::mutex> lock(map_mutex_);
-      gba_edges2_ = std::move(level2_edges);
-    }
-
-    global_optimization_succeeded_ = RunTopDownPgo();
     if (!global_optimization_succeeded_) {
       LOG(ERROR) << "GBA failed: no top-down solver produced a valid pose graph";
       continue;

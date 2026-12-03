@@ -79,6 +79,9 @@ struct OdometryConfig {
   std::string previous_map;
 
   loop_closure::triangle::TriangleConfig triangle;
+
+  /** @brief IMU samples required before the EKF may initialise. */
+  int min_imu_samples = 20;
 };
 
 }  // namespace vxslam
