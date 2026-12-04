@@ -1,7 +1,0 @@
-<autolink>
-  <module>
-    <name>perception_moge_onnx</name>
-    <dag_conf>dag/onnx_moge.dag</dag_conf>
-    <process_name>perception_moge_onnx</process_name>
-  </module>
-</autolink>

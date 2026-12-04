@@ -1,0 +1,7 @@
+<autolink>
+  <module>
+    <name>perception_minicpm</name>
+    <dag_conf>dag/minicpm_tracker.dag</dag_conf>
+    <process_name>perception_minicpm</process_name>
+  </module>
+</autolink>

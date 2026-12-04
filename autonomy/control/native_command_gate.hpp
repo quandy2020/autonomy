@@ -6,7 +6,7 @@
 
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
 #include <automsgs/msgs/nav_msgs/odometry.pb.h>
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 #include "autonomy/common/navigation/safety.hpp"
 
 namespace autonomy::control {

@@ -1,22 +1,34 @@
 # 5. Argus 激光–惯性 Voxel-SLAM
 
-Autolink 节点 `ArgusNode` 把 `/imu`、`/points` 交给 Voxel-SLAM。这里使用纯 LIO，图像不参与估计。
+`ArgusNode` 订阅 `/imu` 与 `/points`，交给 Voxel-SLAM 做纯 LIO；图像不参与估计，`--argus_image_topic` 仍被接受但不消费。后端开关为 `--localization_mode=argus`，配置固定写 `pipeline: voxel_slam`。
 
-**每个模块单独起**，不要写进同一条 launch。两条 Argus launch 不要同时开。KITTI 双目不要接 Argus。环境见 [02_setup.md](02_setup.md)；下载见 [03_datasets.md](03_datasets.md)。库与离线 replay：[Argus README](../argus/README.md)、[Voxel-SLAM](../argus/docs/13_voxel_slam.md)。
+三条硬约束：
 
-| | 数据集（Oxford Spires） | AutoSim 仿真 |
-|--|--|--|
-| 数据 | record / raw 发布器 | Habitat `BACKEND=habitat MODE=slam` |
-| Argus | `autonomy.localization` 前台运行（见 §1.1） | `localization_argus_autosim.launch`（**只起定位**） |
-| Voxel-SLAM | `config/datasets/voxel_slam_oxford.yaml` | `voxel_slam_autosim.yaml` |
-| `/points` 坐标系 | `lidar_link` | `laser_link` |
-| cwd（数据 / Autoviz） | 仓库根 `/workspace/autonomy` | 同左 |
-| cwd（Argus launch） | 源码包根 `/workspace/autonomy/src/autonomy` | 同左 |
+- **每个模块单独起**，不要合进同一条 launch。
+- `localization_argus.launch` 与 `localization_argus_autosim.launch` **不要同时开**。
+- **KITTI 双目不要接 Argus**。
 
-路径约定：
+本页覆盖 Oxford Spires、HILTI 与 AutoSim 三条链路。环境见 [02_setup.md](02_setup.md)，数据下载见 [03_datasets.md](03_datasets.md)；库与离线 replay 见 [Argus README](../argus/README.md)、[Voxel-SLAM](../argus/docs/13_voxel_slam.md)。
 
-- **仓库根** `/workspace/autonomy`：AutoSim、`run.sh`、`autoviz`、相对 `src/autonomy/...` 的配置。
-- **源码包根** `/workspace/autonomy/src/autonomy`：`autolink launch start xxx.launch`。在仓库根直接 start 会 `Cannot find launch file`，除非设了下面的 `AUTOLINK_LAUNCH_PATH`。
+## 0. 速查
+
+### 0.1 三条链路
+
+| | Oxford Spires | HILTI | AutoSim |
+|--|--|--|--|
+| 数据 | record / raw 发布器 | bag 转 record | Habitat `BACKEND=habitat MODE=slam` |
+| 启动 | `autonomy.localization` 前台（§1.1） | 同左（§2.3） | `localization_argus_autosim.launch`（只起定位） |
+| 配置 | `config/datasets/voxel_slam_oxford.yaml` | `config/datasets/voxel_slam_hilti*.yaml` | `config/voxel_slam_autosim.yaml` |
+| `/points` 坐标系 | `lidar_link` | 以 bag 为准 | `laser_link` |
+| 真值 | `/gt`（50 ms 关联） | 离散检查点 | 仿真真值 |
+| 典型时长 | 数百秒到数分钟 | 数十秒到数分钟 | 视遥控而定 |
+
+### 0.2 路径约定
+
+- **仓库根** `/workspace/autonomy`：AutoSim、`run.sh`、`autoviz`，以及相对 `src/autonomy/...` 的配置路径。
+- **源码包根** `/workspace/autonomy/src/autonomy`：`autolink launch start xxx.launch` 的工作目录。在仓库根直接 start 会报 `Cannot find launch file`，除非设置 `AUTOLINK_LAUNCH_PATH`。
+
+### 0.3 Argus 终端环境
 
 `SpaceHero` 里 **Argus 那个终端**先做：
 
@@ -31,15 +43,23 @@ export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
 
 `LD_LIBRARY_PATH` 必须 **build 在前**。install 里的旧 `libautonomy_localization.so` 会在选 Argus 后端时 `free(): invalid size`。
 
-留在仓库根起 launch 时：
+留在仓库根起 launch 时，单独指定 launch 目录：
 
 ```bash
 export AUTOLINK_LAUNCH_PATH=/workspace/autonomy/src/autonomy/autonomy/localization/launch
 ```
 
----
+### 0.4 启动前检查
 
-## 1. 跑数据集
+| 检查项 | 判据 |
+|--|--|
+| 库顺序 | `LD_LIBRARY_PATH` 中 build 在 install 之前 |
+| 配置存在 | `--argus_config` 指向具体 yaml，不用目录 |
+| 话题 | `/imu`、`/points` 有数据；帧名与 yaml 外参一致 |
+| 输出目录 | `trajectory_path` 指向已存在的目录，用绝对路径 |
+| 上一轮已退 | 上一轮回放结束、定位正常退出后再开新目录 |
+
+## 1. 跑 Oxford Spires
 
 Oxford Spires：IMU + 3D 激光。优先播已转换的 sibling `.record`（`/points`、`/imu`、`/gt` PoseStamped）。容器 `/data` 须挂到宿主机 Oxford 根（`.../datasets/Oxford/sequences/`）；若 `/data` 不是这块盘，用仓库副本（相对仓库根）`src/autonomy/data/records/oxford/`。
 
@@ -49,9 +69,9 @@ Oxford Spires：IMU + 3D 激光。优先播已转换的 sibling `.record`（`/po
 | 回放 | 2 | 见命令 | `autolink recorder play` 或 `python3 -m autonomy.tools.datasets publish` |
 | Autoviz | 3 | 仓库根 | `./build/autonomy/bin/autoviz --config src/autonomy/autoviz/config/argus.autoviz` |
 
-### 1.1 Argus
+### 1.1 启动定位
 
-按前文设置库路径，在独立输出目录中前台启动定位。看到 `ArgusNode started` 后再播：
+按 §0.3 设置库路径，在独立输出目录中前台启动定位。看到 `ArgusNode started` 后再播：
 
 ```bash
 pkg=/workspace/autonomy/src/autonomy
@@ -65,23 +85,9 @@ autonomy.localization --localization_mode=argus \
   --argus_imu_topic=/imu --argus_lidar_topic=/points
 ```
 
-回放结束并排空队列后，在定位终端按一次 Ctrl-C。等 `GBA finish`、写入 `trajectory.tum`
-并返回 shell，再评估最终轨迹。`autolink launch stop` 的强制停止期限为 3 秒，
-会截断约 16–19 秒的 Oxford 收尾；前台命令用于需要最终轨迹的验收。
+回放结束并排空队列后，在定位终端按一次 Ctrl-C。等 `GBA finish`、写入 `trajectory.tum` 并返回 shell，再评估最终轨迹。`autolink launch stop` 的强制停止期限约 3 秒，会截断十几秒起的 Oxford 收尾；需要最终轨迹的验收一律用前台命令。
 
-Oxford 配置默认开启 `voxel/enable_gravity_ba`（周期重力精化，配合
-`gba_maximum_iteration_count: 6` 与两轮顶层 GBA 收尾）。13 段实测：**7 段最终
-≤5 cm**，Blenheim 01/02 从灾难性发散恢复到 **12.42／3.28 cm**，Keble 04 18.20→12.32、
-Christ Church 05 31.80→12.65 cm。两轮收尾让离线时间约翻倍，在线轨迹不变。需要对比
-时，把 `enable_gravity_ba` 改回 false；单轮收尾可把 `kGbaPasses` 改回 1。
-
-`pipeline: voxel_slam` 的配置键适用范围（replay 驱动与 ArgusNode 的 voxel 后端一致）：
-
-- 生效：`voxel/*` 全部；`initialization/min_imu_samples` 与 `initialization/gravity_magnitude` 会映射进 voxel 配置。
-- 不生效：`initialization/max_accel_variance`、`local_mapping/window_size`。这两项只服务 app 层 `Initializer`/`LocalMapping`；voxel 路径的窗口由 `voxel/win_size` 决定，加速度方差门槛没有被读取。
-- `trajectory_path`、`pipeline`、`components/*` 由运行时或构建器使用。
-
-### 1.2 回放
+### 1.2 回放 record
 
 ```bash
 # /data 已挂 Oxford：
@@ -94,7 +100,11 @@ autolink recorder play -a -r 1.0 -f \
   src/autonomy/data/records/oxford/2024-03-12-keble-college-02.record
 ```
 
-没有 record 时从 raw 发布（`--no-image` 与当前 LIO 一致）：
+`--rate 1.0` 为数据集实时；Keble 02 约三千帧、5 min。不要 `--loop`。冒烟时 record 用 `-r 2.0`。
+
+### 1.3 从 raw 发布
+
+没有 record 时直接发布原始数据（`--no-image` 与当前 LIO 一致）：
 
 ```bash
 /usr/bin/python3 -m autonomy.tools.datasets info \
@@ -108,11 +118,13 @@ autolink recorder play -a -r 1.0 -f \
   --no-image
 ```
 
-冒烟：raw 用 `--max-frames 400`；record 用 `-r 2.0`。`--rate 1.0` 为数据集实时；keble-02 约三千帧 / 5 min。不要 `--loop`。开始下一次验收前先停止上一轮播放器，等待定位正常退出，再使用新目录启动定位。
+冒烟加 `--max-frames 400`。raw 发布默认带 `/gt/odometry` 与 `/gt/path`（`--no-gt` 可关）；record 真值是 `/gt`。
 
-raw 发布默认 `/gt/odometry` 与 `/gt/path`（`--no-gt` 可关）。record 真值是 `/gt`。真值使用 `processed/trajectory/gt-tum.txt`。`vilens-slam-tum.txt`、`hba-tum.txt` 及其副本属于估计参考轨迹，不能作为 `/gt` 或精度验收真值。旧 record 的 `/gt` 若来自这些文件，需要重新转换后再评估。
+真值使用 `processed/trajectory/gt-tum.txt`。`vilens-slam-tum.txt`、`hba-tum.txt` 及其副本是估计参考轨迹，不能作为 `/gt` 或精度验收真值；旧 record 的 `/gt` 若来自这些文件，需要重新转换后再评估。
 
-需要重新生成 Oxford record 时，在源码包根执行，输出到已存在的独立目录：
+### 1.4 重建 record
+
+在源码包根执行，输出到已存在的独立目录：
 
 ```bash
 sequence=/data/Oxford/sequences/2024-03-12-keble-college-02
@@ -128,18 +140,16 @@ PYTHON
 python3 -m autonomy.tools.rosbag info "$record"
 ```
 
-对照 `raw/lidar-clouds` 和 `raw/imu.csv` 的输入数，检查 record 的 `/points`、
-`/imu` 与 `complete: True`。输入截断或写入失败时，不发布本次新 record；已有
-转换结果仍保留。序列无 `processed/trajectory/gt-tum.txt` 时，只验证回放完整性。
+对照 `raw/lidar-clouds` 和 `raw/imu.csv` 的输入数，检查 record 的 `/points`、`/imu` 与 `complete: True`。输入截断或写入失败时，不发布本次新 record；已有转换结果仍保留。序列无 `processed/trajectory/gt-tum.txt` 时，只验证回放完整性。
 
-### 1.3 Autoviz
+### 1.5 可视化
 
 ```bash
 cd /workspace/autonomy
 ./build/autonomy/bin/autoviz --config src/autonomy/autoviz/config/argus.autoviz
 ```
 
-若提示没有该文件，多半是系统 Qt 低于 6.4 跳过了编译；二进制应在 `build/autonomy/bin/autoviz`。Fixed Frame 用 `map`。校园尺度把视距拉大；原始 `/points` 会盖住地图，核轨迹时关掉 LidarScan。开头若干帧做 IMU / MotionInit。
+若提示没有该文件，多半是系统 Qt 低于 6.4 跳过了编译；二进制应在 `build/autonomy/bin/autoviz`。Fixed Frame 用 `map`；校园尺度把视距拉大；原始 `/points` 会盖住地图，核轨迹时关掉 LidarScan。开头若干帧做 IMU / MotionInit。
 
 | 显示 | 话题 | 含义 |
 |------|------|------|
@@ -151,7 +161,9 @@ cd /workspace/autonomy
 | ArgusOdometry | `/argus/odometry` | 当前位姿 |
 | LidarScan | `/points` | 原始雷达（Oxford：`lidar_link`；AutoSim：`laser_link`） |
 
-ATE：估计从原点起步，GT 在测绘系，必须做 SE3 对齐后再报 RMSE。历史约 10 cm 的结果不能代替当前代码验收；须记录真值路径、数据覆盖范围、是否发生重置，以及实际 ATE RMSE。
+### 1.6 精度评估
+
+估计从原点起步，GT 在测绘系，必须先做 SE3 对齐再报 RMSE。历史结果不能代替当前代码验收；报告须记录真值路径、覆盖范围、重置次数与关联阈值。
 
 可复现的最小评估（估计与真值同为 TUM，先按 50 ms 关联，再做一次 Umeyama SE3，不拟合尺度/时间）：
 
@@ -176,9 +188,9 @@ err = np.linalg.norm((r @ x.T).T + t - y, axis=1)
 print('matched', len(x), 'rmse_m', float(np.sqrt(np.mean(err ** 2))), 'mean_m', float(err.mean()))
 ```
 
-估计与真值的坐标系不一致时（例如 HILTI 的 IMU 与测量尖端），先按标定把估计换到真值坐标系再对齐；`evaluate_hilti_survey.py` 用的是同一套逻辑。
+估计与真值坐标系不一致时（例如 HILTI 的 IMU 与测量尖端），先按标定把估计换到真值坐标系再对齐；`evaluate_hilti_survey.py` 用的是同一套逻辑。
 
-### 1.4 离线文本 replay（不经 Autolink）
+### 1.7 离线文本 replay（不经 Autolink）
 
 ```text
 dataset/
@@ -194,11 +206,11 @@ dataset/
   --dataset /path/to/dataset --output /path/to/output
 ```
 
-### 1.5 HILTI：bag 转 record 与回放
+## 2. 跑 HILTI
 
-HILTI 的原始话题为 `/hesai/pandar` 与 `/alphasense/imu`，使用同一套
-`autonomy.tools.rosbag` 工具及 `hilti` 预设转成 `/points`、`/imu`。
-转换在宿主机执行，估计与 record 回放使用 Autolink，不依赖 ROS 节点。
+HILTI 原始话题为 `/hesai/pandar` 与 `/alphasense/imu`，用同一套 `autonomy.tools.rosbag` 工具及 `hilti` 预设转成 `/points`、`/imu`。转换在宿主机执行；估计与 record 回放使用 Autolink，不依赖 ROS 节点。
+
+### 2.1 bag 转 record
 
 ```bash
 cd /home/quandy/workspace/github/autonomy/src/autonomy
@@ -219,21 +231,26 @@ mkdir -p "$hilti_records"
   "$hilti_records/site1_handheld_4.record"
 ```
 
-`info` 必须显示 `complete: True`。四条实录的点云 / IMU 计数分别为：
+`info` 必须显示 `complete: True`。四条实录的点云 / IMU 计数：
 `site3_handheld_1` 972 / 38,811，`site3_handheld_2` 1,482 / 58,940，
 `site3_handheld_4` 1,069 / 42,691，`site1_handheld_4` 2,955 / 117,989。
 `--max-messages` 生成的片段只用于冒烟。容器需挂载转换后的目录。
 
-Site3 的 `site3_handheld_1/2/4` 使用 `argus/config/datasets/voxel_slam_hilti.yaml`，Site1 的
-`site1_handheld_4` 使用 `argus/config/datasets/voxel_slam_hilti_site1.yaml`。
-`site3_handheld_3` 用 `voxel_slam_hilti_site3_03.yaml`：同一台设备，只把
-`initialization/min_imu_samples` 提到 800（约 2 s），检查点 RMSE 5.53→4.28 cm。
-800 用到 02/04 会退到 5.04／3.77 cm，Site1 的 IMU 更稀疏，窗口会推迟到 9 s 左右、
-丢掉首个检查点，所以不要当作全局默认。`min_imu_samples` 现在在 voxel/replay
-路径生效；低于 30 时 EKF 仍按 30 个样本起步，默认 20 的行为不变。
-将匹配的配置传给 `autonomy.localization --localization_mode=argus --argus_config=...`，
-需要最终轨迹时按 §1.1 前台运行并等待正常退出；同时设置 `--argus_imu_topic=/imu --argus_lidar_topic=/points`。消息 TF 帧名以实际
-bag 为准；不同设备或安装批次需要重新核对 LiDAR 到 IMU 的外参。
+### 2.2 选择 profile
+
+| 序列 | 配置 | 关键差异 | 检查点 RMSE |
+|--|--|--|--:|
+| `site3_handheld_1` | `voxel_slam_hilti.yaml` | 默认 | 2.38 cm |
+| `site3_handheld_2` | `voxel_slam_hilti.yaml` | 默认 | 4.95 cm |
+| `site3_handheld_3` | `voxel_slam_hilti_site3_03.yaml` | `min_imu_samples: 800`（约 2 s） | 4.28 cm |
+| `site3_handheld_4` | `voxel_slam_hilti.yaml` | 默认 | 2.07 cm |
+| `site1_handheld_4` | `voxel_slam_hilti_site1.yaml` | Site1 标定与稀疏 IMU | 2.06 cm |
+
+Site3-03 用 800 个样本把检查点 RMSE 从 5.53 降到 4.28 cm；但这不能当全局默认：用到 02/04 会退到 5.04／3.77 cm；Site1 的 IMU 更稀疏，窗口会推迟到 9 s 左右并丢掉首个检查点。`min_imu_samples` 在 voxel/replay 路径生效；低于 30 时 EKF 仍按 30 个样本起步，默认 20 的行为不变。
+
+### 2.3 回放
+
+把匹配的配置传给 `autonomy.localization --localization_mode=argus --argus_config=...`，同时设置 `--argus_imu_topic=/imu --argus_lidar_topic=/points`。需要最终轨迹时按 §1.1 前台运行并等待正常退出。消息 TF 帧名以实际 bag 为准；不同设备或安装批次需要重新核对 LiDAR 到 IMU 的外参。
 
 ```bash
 # Argus 启动后，在独立终端回放，使用实际挂载路径。
@@ -241,28 +258,24 @@ autolink recorder play -f /path/in/container/site3_handheld_1.record \
   -c /imu /points -r 1.0
 ```
 
-HILTI 的测量真值可能仅包含离散检查点。评估应使用 IMU 到
-`measurement_tip` 的标定杆臂，将估计位置转换到测量点后进行一次 SE3 对齐。
-检查点 RMSE 与连续轨迹 ATE 分开报告；没有连续真值时，不能声明全轨迹
-达到 5 cm。还应检查 TXT 是否实际下载成 HTML 错误页面。
+### 2.4 评估口径
 
----
+HILTI 的测量真值可能仅包含离散检查点。评估使用 IMU 到 `measurement_tip` 的标定杆臂，把估计位置转换到测量点后做一次 SE3 对齐。检查点 RMSE 与连续轨迹 ATE 分开报告；没有连续真值时，不能声明全轨迹达到 5 cm。还应检查 TXT 是否实际下载成 HTML 错误页面。
 
-## 2. 跑 AutoSim 仿真
+## 3. 跑 AutoSim 仿真
 
 TurtleBot3 Habitat：`/imu`（`imu_link`）+ `/points`（`laser_link`）。`localization_argus_autosim.launch` **只起 Argus**，不拉仿真。
 
 | 模块 | 终端 | cwd | 命令 |
 |------|------|-----|------|
-| AutoSim | 1 | 仓库根 | `BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
-  src/autonomy/autosim/scripts/run.py sim` |
+| AutoSim | 1 | 仓库根 | `BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy src/autonomy/autosim/scripts/run.py sim` |
 | Argus | 2 | 源码包根 | `autolink launch start localization_argus_autosim.launch` |
 | Autoviz | 3 | 仓库根 | `./build/autonomy/bin/autoviz --config src/autonomy/autoviz/config/argus.autoviz` |
 | 遥控（可选） | 4 | 仓库根 | `BACKEND=habitat MODE=slam src/autonomy/autosim/scripts/teleop.py` |
 
 不要在仓库根执行 `autosim/scripts/run.py`：脚本在 `src/autonomy/autosim/scripts/run.py`。
 
-### 2.1 AutoSim
+### 3.1 启动
 
 ```bash
 cd /workspace/autonomy
@@ -272,33 +285,16 @@ BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
 
 场景是室内 MP3D `17DRP5sb8fy`，spawn `[-4.0, 0.18, 0.0]`。等 Habitat 窗口起来、SHM 写出 `/imu` 和 `/points` 再起 Argus。
 
-### 2.2 Argus
-
 ```bash
 cd /workspace/autonomy/src/autonomy
 autolink launch start localization_argus_autosim.launch
 ```
 
-`--argus_config=.../voxel_slam_autosim.yaml --argus_lidar_frame=laser_link`。日志顺序：`Odometry initialized` → 一次 `vxslam scale_gravity=... init_num=` → `MotionInit success`。之后 Voxel-SLAM 默认不再每帧打 INFO。
+Argus 侧使用 `--argus_config=autonomy/localization/argus/config/voxel_slam_autosim.yaml --argus_lidar_frame=laser_link`。日志顺序：`Odometry initialized` → 一次 `vxslam scale_gravity=... init_num=` → `MotionInit success`。之后 Voxel-SLAM 默认不再每帧打 INFO。
 
-### 2.3 Autoviz
+Autoviz 的 Fixed Frame 仍是 `map`，室内把网格/视距收到十几米。`/points` 在 `laser_link`，不要按 Oxford 的 `lidar_link` 去找；显示表见 §1.5。
 
-```bash
-cd /workspace/autonomy
-./build/autonomy/bin/autoviz --config src/autonomy/autoviz/config/argus.autoviz
-```
-
-Fixed Frame 仍是 `map`。室内把网格/视距收到十几米。`/points` 在 `laser_link`，不要按 Oxford 的 `lidar_link` 去找。显示表见 [§1.3](#13-autoviz)。
-
-### 2.4 遥控（可选）
-
-```bash
-cd /workspace/autonomy
-BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
-  src/autonomy/autosim/scripts/teleop.py
-```
-
-### 2.5 停止
+### 3.2 停止
 
 先停 Argus，再在仿真终端 Ctrl-C：
 
@@ -306,25 +302,93 @@ BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
 autolink launch stop localization_argus_autosim.launch
 ```
 
+### 3.3 输出
+
 输入 `/imu`、`/points`（可选 `/camera/rgb/image_raw`，当前不估计）。输出 `/argus/odometry`、`/argus/trajectory`、`/argus/cloud_map`、`/argus/cloud_registered`、`/tf`（`map → odom`、`map → imu_link`、`imu_link → laser_link`）。
 
-完整轨迹应写到配置 `trajectory_path` 指定的现有输出目录，使用绝对路径。
-正常关闭 Argus 后再评估该文件；`/argus/trajectory` 的显示缓冲有长度上限，
-订阅捕获也可能丢消息，二者都不能直接替代完整轨迹。报告记录传感器参考系、
-时间关联阈值、全序列输入计数、初始化/重置次数以及 SE3 对齐方式；禁止尺度
-拟合、为降低误差选择片段或调整时间偏移。
+完整轨迹写到配置 `trajectory_path` 指定的现有输出目录，用绝对路径。`/argus/trajectory` 的显示缓冲有长度上限，订阅捕获也可能丢消息，二者都不能替代完整轨迹文件。
 
+## 4. 配置
 
-## 3. 完整输入与参考系验收
+### 4.1 `pipeline: voxel_slam` 的键适用范围
 
-Argus 的传感器读取使用 FIFO。命令行支持 `--argus_imu_queue_depth` 与
-`--argus_cloud_queue_depth`，取值范围为 1–4096。较大的有界缓冲可用于完整
-record 回放，但不能代替计算吞吐验证。结束回放后要等待已入队数据处理完，
-再正常停止节点；核对日志中的 `imu_received`、`clouds_received` 与转换工具
-给出的计数，并检查初始化、重置和轨迹时间覆盖。
+replay 驱动与 `ArgusNode` 的 voxel 后端行为一致：
 
-Oxford 的官方 GT 位姿定义在 base frame，Argus 估计状态定义在 IMU frame。
-评估前使用官方 `configs/sensor.yaml` 中的固定标定进行转换：
+- **生效**：`voxel/*` 全部；`initialization/min_imu_samples` 与 `initialization/gravity_magnitude` 会映射进 voxel 配置。
+- **不生效**：`initialization/max_accel_variance`、`local_mapping/window_size`。这两项只服务 app 层 `Initializer`/`LocalMapping`；voxel 路径的窗口由 `voxel/win_size` 决定，加速度方差门槛没有被读取。
+- `trajectory_path`、`pipeline`、`components/*` 由运行时或构建器使用。
+
+### 4.2 关键参数对照
+
+| 键 | Oxford | HILTI | AutoSim | 说明 |
+|--|--:|--:|--:|--|
+| `voxel/down_size` | 0.5 | 0.25 | 0.08 | 体素下采样；室内需更细 |
+| `voxel/voxel_size` | 1.0 | 1.0 | 0.2 | 地图体素 |
+| `voxel/win_size` | 10 | 10 | 10 | 滑窗帧数 |
+| `voxel/points_have_timestamps` | true | true | false | 仿真扫描已运动补偿 |
+| `voxel/enable_loop` | true | true | false | 回环 |
+| `voxel/enable_gba` | true | true | false | 全局 BA |
+| `voxel/enable_local_ba` | true | true | false | 局部 BA |
+| `voxel/enable_gravity_ba` | true | false | false | 周期重力精化 |
+| `voxel/gba_maximum_iteration_count` | 6 | 3 | 1 | 收尾体素重建次数 |
+| `initialization/min_imu_samples` | 20 | 20（Site3-03 为 800） | 20 | 初始化所需 IMU 样本 |
+
+### 4.3 收尾：顶层 GBA 与重力精化
+
+顶层 GBA 轮数按序列长度自适应，代码在 `voxel_slam.cpp`：
+
+```cpp
+const int gba_passes = static_cast<int>(scan_poses_.size()) >= 4500 ? 4 : 2;
+```
+
+没有对应配置项。短序列两轮，长序列四轮：第一轮 PGO 后当前会话子图按修正后的扫描位姿刷新，后续轮次在优化后的几何上重新线性化，而不是重复同一批边。实测长序列受益（Keble 04 两轮 12.32 cm、四轮 11.45 cm），短序列多跑会变差（同组对照 Blenheim 02 两轮 3.02 cm、三轮 8.4 cm）。需要临时对照时改这里并重编。
+
+`voxel/enable_gravity_ba` 默认关闭，Oxford profile 打开（配合 `gba_maximum_iteration_count: 6`）。开启后，只有满窗的几何约束和姿态变化都足以区分重力方向与加速度计零偏时，才按窗口周期更新重力方向；更新保留配置的重力模长，并使用入窗速度及零偏先验。评估时分别记录跟踪重置、轨迹连续性和精度；少重置或收尾成功不能替代带官方真值的 ATE 验收。
+
+Oxford 配置用 `calibration/imu.yaml` 随机游走密度的平方作为陀螺仪和加速度计零偏的每秒方差；换数据集时这两项要跟着标定走。
+
+收尾让离线时间明显增加，在线轨迹不变：两轮基线下 Keble 02 与两条 Observatory 序列约 16–19 秒，长序列超过一分钟；四轮会继续拉长。不要为验收按固定延时停止进程，检查最终轨迹前应等进程正常退出。
+
+### 4.4 内存与归档
+
+归档的关键帧和分层子图把现有下采样结果直接写入空容器，避免长期保留采样前的容量。Oxford Keble 02 与 HILTI `site3_handheld_2` 的 x86 对照均验证了归档点字段等价和在线轨迹一致；这是内存优化，不改变采样密度。落盘函数在文件关闭后检查写入状态，设备满时不得把未完成的轨迹或地图报告为保存成功。
+
+## 5. 输出与验收
+
+### 5.1 话题与 TF
+
+| 方向 | 话题 | 说明 |
+|--|--|--|
+| 入 | `/imu`、`/points` | 必须；`/camera/rgb/image_raw` 当前不参与估计 |
+| 出 | `/argus/odometry` | 当前位姿 |
+| 出 | `/argus/trajectory` | 估计轨迹（显示缓冲有上限） |
+| 出 | `/argus/cloud_map` | 世界系全局点云 |
+| 出 | `/argus/cloud_registered` | 当前帧（已变到 map） |
+| 出 | `/tf` | `map → odom`、`map → imu_link`、`imu_link → laser_link` |
+
+### 5.2 三种轨迹口径
+
+验收时区分三类位姿，报告里写明用的是哪一种：
+
+| 口径 | 来源 | 用途 |
+|--|--|--|
+| 因果（causal） | 逐帧实时发布的里程计 | 在线精度、实时性 |
+| 归档（archived） | 滑窗后续帧重估后的关键帧位姿 | 离线分析 |
+| 最终（final） | 正常停止后的全局优化轨迹 | 最终 ATE |
+
+单文件即使在停止前导出，也可能叠加当前归档中的修正；检查在线精度应保存节点实时发布的里程计并单独评分。最终 ATE 达标不能替代在线验收。
+
+### 5.3 输入完整性
+
+传感器读取使用 FIFO。命令行支持 `--argus_imu_queue_depth` 与 `--argus_cloud_queue_depth`，取值范围 1–4096，默认 2048 / 32。较大的有界缓冲可用于完整 record 回放，但不能代替计算吞吐验证。结束回放后要等待已入队数据处理完，再正常停止节点；核对日志中的 `imu_received`、`clouds_received` 与转换工具给出的计数，并检查初始化、重置和轨迹时间覆盖。
+
+运行时，扫描等待最后一个 IMU 样本。如果 IMU 先完成同步，节点会唤醒扫描处理，不再等待下一帧点云。有点时间的相邻扫描重叠时，去畸变会使用以前一帧校正后位姿为锚点的历史 IMU 区间补偿重叠部分；预积分仍从上一帧结束时刻开始，不重复累计。传播、预积分和初始化去畸变以各自端点姿态投影比力；前端如果启用了以 g 为单位的 IMU 兼容模式，交给预积分和初始化的已同步数据包统一以 m/s² 表示，原始传感器消息和下一帧同步所用的尾部样本保留原单位。
+
+核对 `odometry_published`、`odometry_write_failures`、`trajectory_poses` 和实际订阅数量。`imu_drained_poses` 是由 IMU 唤醒后处理的位姿数。端到端延迟从点云及覆盖扫描尾部的 IMU 均已发布时计起，并记录启动阶段的例外。
+
+### 5.4 参考系与对齐
+
+Oxford 的官方 GT 位姿定义在 base frame，Argus 估计状态定义在 IMU frame。评估前用官方 `configs/sensor.yaml` 的固定标定转换：
 
 ```text
 T_imu_lidar = inverse(T_cam_imu) * T_cam_lidar
@@ -332,62 +396,59 @@ T_imu_base = T_imu_lidar * inverse(T_base_lidar)
 T_world_base = T_world_imu * T_imu_base
 ```
 
-官方 `T_base_lidar` 的平移为 `[0,0,0.124]`，四元数 xyzw 为 `[0,0,1,0]`。
-GT 来自 LiDAR 点云向独立 TLS 地图的配准，不能将估计参考轨迹冒充为 GT。
-固定标定转换后进行一次 SE3 对齐；不拟合尺度、外参或时间偏移。
+官方 `T_base_lidar` 的平移为 `[0,0,0.124]`，四元数 xyzw 为 `[0,0,1,0]`。GT 来自 LiDAR 点云向独立 TLS 地图的配准，不能将估计参考轨迹冒充为 GT。固定标定转换后做一次 SE3 对齐；不拟合尺度、外参或时间偏移。
+
 时间关联阈值必须写入报告；严格 0.01 s 与诊断 0.05 s 的结果应分别标明。
 
-运行时，扫描等待最后一个 IMU 样本。如果 IMU 先完成同步，节点会唤醒扫描处理，
-不再等待下一帧点云。有点时间的相邻扫描重叠时，去畸变会使用以前一帧校正后位姿
-为锚点的历史 IMU 区间补偿重叠部分。预积分仍从上一帧结束时刻开始，不重复累计。
-传播、预积分和初始化去畸变以各自端点姿态投影比力；前端如果启用了以 g 为单位的
-IMU 兼容模式，交给预积分和初始化的已同步数据包统一以 m/s² 表示，原始传感器消息
-和下一帧同步所用的尾部样本保留原单位。
-核对 `odometry_published`、`odometry_write_failures`、
-`trajectory_poses` 和实际订阅数量。`imu_drained_poses` 是由 IMU 唤醒后处理的位姿数。
-端到端延迟应从点云及覆盖扫描尾部的 IMU 均已发布时计起，记录启动阶段的例外。
+### 5.5 退出码与日志判据
 
-全量地图 `/argus/cloud_map` 的序列化和发送由后台线程完成。待发送队列只保留
-最新完整快照；拥塞时允许替换待发地图，里程计仍逐帧同步发布。停机日志中的
-`Argus map publisher summary` 记录发送、替换和失败次数。实时性验收应保留
-实际地图订阅，核对位姿数量和地图内容，并单列稳态 p99 与超过 100 ms 的样本。
+如果全局优化没有产生有效的位姿图，回放应返回失败，原生节点不会写入最终轨迹。使用 `autonomy.localization --localization_mode=argus` 时，最终优化失败、要求输出但未完成初始化，或保存会话和轨迹失败，都会让进程退出码非零。验收同时检查退出码、`GBA finish` 和新创建的轨迹文件。
 
-HILTI 场景仍以配置的 `voxel/down_size` 初始化。起始窗口几何可用、但独立平面
-较少时，跟踪阶段会选择更细的体素采样，重置时恢复配置值并重新判断。可从
-`MotionInit selected tracking leaf` 日志核对实际尺寸；细采样会增加点数和内存。
+启用 GTSAM 时，如果收尾的 Cholesky 分解报告数值不定，Argus 会保留原约束和各轴方差，用 QR 重试同一张图。收尾成功不代表跟踪正常；仍需检查运动初始化后有无重置、连续位姿是否出现跳变，并记录有效点云更新与仅 IMU 传播位姿的范围。
 
-`voxel/enable_gravity_ba` 默认关闭。开启后，只有满窗的几何约束和姿态变化都足以
-区分重力方向与加速度计零偏时，才按窗口周期更新重力方向。更新保留配置的重力
-模长，并使用入窗速度及零偏先验。评估时分别记录跟踪重置、轨迹连续性和精度；
-少重置或收尾成功不能替代带官方真值的 ATE 验收。
+完整回环与全局优化验证需要构建时找到 GTSAM，并确认编译定义 `ARGUS_HAS_GTSAM=1`；仅配置 `enable_loop` 不证明对应求解路径已执行。使用独立安装目录时，运行环境还需包含 GTSAM 及其依赖库所在目录。
 
-如果全局优化没有产生有效的位姿图，回放应返回失败，原生节点不会写入最终轨迹。
-使用 `autonomy.localization --localization_mode=argus` 时，最终优化失败、要求
-输出但未完成初始化，或保存会话和轨迹失败，均会让进程退出码非零。验收同时
-检查退出码、`GBA finish` 和新创建的轨迹文件。启用 GTSAM 时，如果收尾的
-Cholesky 分解报告数值不定，Argus 会保留原约束和各轴方差，用 QR 重试同一张图。
-收尾成功不代表跟踪正常；仍需检查运动初始化后有无重置、连续位姿是否出现跳变，
-并记录有效点云更新与仅 IMU 传播位姿的范围。实时订阅用于评估在线输出。
+### 5.6 地图发布与实时性
 
-验收时区分逐帧发布的因果位姿、使用滑窗后续帧重估的归档位姿，以及正常停止后
-的全局优化位姿。单文件即使在停止前导出，也可能叠加当前归档中的修正；检查
-在线精度应保存节点实时发布的里程计并单独评分。最终 ATE 达标不能替代在线验收。
+全量地图 `/argus/cloud_map` 的序列化和发送由后台线程完成。待发送队列只保留最新完整快照；拥塞时允许替换待发地图，里程计仍逐帧同步发布。停机日志中的 `Argus map publisher summary` 记录发送、替换和失败次数。实时性验收应保留实际地图订阅，核对位姿数量和地图内容，并单列稳态 p99 与超过 100 ms 的样本。
 
-归档的关键帧和分层子图将现有下采样的结果直接写入空容器，避免长期保留采样前
-的容量。Oxford Keble 02 与 HILTI `site3_handheld_2` 的 x86 对照均验证了归档
-点字段等价和在线轨迹一致；这是内存优化，不改变采样密度。落盘函数在文件
-关闭后检查写入状态，设备满时不得把未完成的轨迹或地图报告为保存成功。
+HILTI 场景仍以配置的 `voxel/down_size` 初始化。起始窗口几何可用、但独立平面较少时，跟踪阶段会选择更细的体素采样，重置时恢复配置值并重新判断。可从 `MotionInit selected tracking leaf` 日志核对实际尺寸；细采样会增加点数和内存。
 
-Oxford 的数据集配置使用 `calibration/imu.yaml` 随机游走密度的平方作为
-陀螺仪和加速度计零偏的每秒方差。Oxford 和 HILTI 配置在正常收尾时允许三次
-全局 BA 体素重建，逐帧在线位姿不变。x86 基线的 Keble 02 和两条 Observatory
-序列的收尾耗时约 16–19 秒，较长的 Keble 04 超过一分钟。不要为验收按固定延时
-停止进程；检查最终轨迹前应等进程正常退出。
+收尾的空间回访先尝试常规朝向范围。没有通过几何校验的候选时，才尝试近距离大转角子图；仍要求双向配准一致、足够的平面方向约束，并提高重叠要求。它不会改写已经发布的在线轨迹，不能替代实时跟踪与失稳恢复。
 
-收尾的空间回访先尝试常规朝向范围。没有通过几何校验的候选时，才尝试近距离
-大转角子图；仍要求双向配准一致、足够的平面方向约束，并提高重叠要求。它不会
-改写已经发布的在线轨迹，不能替代实时跟踪与失稳恢复。
+## 6. 故障排查
 
-完整回环与全局优化验证需要构建时找到 GTSAM，并确认编译定义
-`ARGUS_HAS_GTSAM=1`；仅配置 `enable_loop` 不证明对应求解路径已执行。
-使用独立安装目录时，运行环境还需包含 GTSAM 及其依赖库所在目录。
+| 现象 | 原因 | 处理 |
+|--|--|--|
+| `free(): invalid size` | `LD_LIBRARY_PATH` 里 install 在前 | 把 `build/autonomy/lib` 放到最前 |
+| `Cannot find launch file` | 不在源码包根，且未设 launch 路径 | `cd` 到源码包根或设 `AUTOLINK_LAUNCH_PATH` |
+| `basic_string::_M_construct null` | 库与驱动头文件不一致（`OdometryConfig` 布局变化） | 用同一份头文件重编库和驱动 |
+| 收尾被截断、没有 `GBA finish` | `autolink launch stop` 期限约 3 秒 | 用 §1.1 的前台命令，等正常退出 |
+| 退出码非零、无最终轨迹 | 初始化未完成、GBA 失败或写盘失败 | 查日志中的初始化、`GBA finish` 与写盘错误 |
+| 轨迹只有几十个点 | 用了 `/argus/trajectory` 的订阅缓存 | 用 `trajectory_path` 落盘的完整文件 |
+| 点云无时间戳导致去畸变异常 | 数据缺逐点时间 | 设 `voxel/points_have_timestamps: false` |
+| 仿真轨迹呈“串珠” | 体素太少、IMU 滑行 | 检查 `down_size`/`voxel_size`，室内先关 loop 与 GBA |
+| Autoviz 启动失败 | 系统 Qt 低于 6.4，未编译 | 用 `build/autonomy/bin/autoviz` 或升级 Qt |
+| HILTI 真值文件像网页 | 下载得到 HTML 错误页 | 重新下载并核对文件头与 SHA |
+
+## 7. 当前精度与限制
+
+以下数字是 2026-12-02/03 在固定外参、无尺度/时间拟合条件下的实测基线，用于回归对照，不是对新场景的保证。Oxford 汇总使用统一两轮收尾；当前代码对 ≥4500 帧序列自动四轮，长序列结果会与表中不同（Keble 04 四轮 11.45 cm）。
+
+| 数据集 | 口径 | 结果 |
+|--|--|--|
+| HILTI Site3-01/02/03/04、Site1-04 | 检查点 RMSE | 2.38 / 4.95 / 4.28 / 2.07 / 2.06 cm，全部 ≤5 cm |
+| Oxford 13 段 | 最终 ATE（50 ms） | 7/13 ≤5 cm；最好 Christ Church 03 1.45 cm，最差 Bodleian 02 54.30 cm |
+| Oxford 13 段 | 在线 ATE | 最接近门槛 Keble 03 5.02 cm |
+| AutoSim Habitat | 最终 / 在线 ATE | 1.89 mm / 9.30 mm |
+| Oxford Keble 02 回放 | 单进程服务时延 | p50 24.8 / p95 34.6 / p99 42.5 ms |
+| HILTI Site3-03 回放 | 单进程服务时延 | p50 9.3 / p95 22.7 / p99 27.2 ms |
+
+两轮收尾加周期重力精化相对单轮的改善：Blenheim 01/02 由灾难性发散恢复到 12.42／3.28 cm，Keble 04 18.20→12.32，Christ Church 05 31.80→12.65，Bodleian 02 87.77→54.30；代价是 Christ Church 02 5.60→5.89、Blenheim 05 3.81→5.00（压线）。
+
+已知限制：
+
+- Oxford 仍有 6 段最终 ATE 超过 5 cm，集中在长序列与弱几何场景；在线精度尚未全面达标。
+- HILTI 只有离散检查点，不能据此声明连续轨迹精度。
+- 图像不参与估计；需要视觉约束时不属于当前 voxel 后端。
+- 时延数字来自单进程离线回放，不等于端到端上线预算。

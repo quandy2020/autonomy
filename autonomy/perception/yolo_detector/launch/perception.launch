@@ -1,0 +1,23 @@
+<!--
+  Copyright 2026 The Openbot Authors
+
+  Perception stack: one YoloDetectorComponent (libperception_onboard.so).
+  Detect and track come from conf/perception.pb.txt engine.
+
+  From src/autonomy (inside SpaceHero, cwd = /workspace/autonomy/src/autonomy):
+    export PATH=/workspace/autonomy/build/autonomy/bin:$PATH
+    export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/perception/yolo_detector/launch
+    export AUTOLINK_DAG_PATH=$PWD/autonomy:$AUTOLINK_DAG_PATH
+    export AUTOLINK_CONF_PATH=$PWD/autonomy/perception/yolo_detector:$AUTOLINK_CONF_PATH
+    export AUTOLINK_LIB_PATH=/workspace/autonomy/build/autonomy/lib:$AUTOLINK_LIB_PATH
+    autolink launch start perception.launch
+-->
+<autolink>
+  <module>
+    <name>perception</name>
+    <dag_conf>perception/yolo_detector/dag/perception.dag</dag_conf>
+    <process_name>perception</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

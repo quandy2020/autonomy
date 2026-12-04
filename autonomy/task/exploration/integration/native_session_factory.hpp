@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "autonomy/perception/proto/exploration_options.pb.h"
+#include "autonomy/task/exploration/proto/exploration_options.pb.h"
 #include "autonomy/task/exploration/exploration.hpp"
 #include "autonomy/task/exploration/integration/native_vista_path_provider.hpp"
 #include "autonomy/task/exploration/strategy/hierarchical_coverage_strategy.hpp"

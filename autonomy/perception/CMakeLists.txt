@@ -13,167 +13,295 @@
 # limitations under the License.
 
 # -----------------------------------------------------------------------------
-# autonomy/perception — perception stack
-#
-# Builds
-#   autonomy_perception / autonomy::autonomy_perception
-#   autonomy.perception
-#   base_component / follow_component plugin targets
+# autonomy/perception — yolo_detector / uast_tracker / room_segmentation
 #
 # Toggle
 #   AUTONOMY_BUILD_PERCEPTION
 #   BUILD_ONNXRUNTIME / BUILD_TENSORRT  (from common)
 # -----------------------------------------------------------------------------
 
-# --- sources -----------------------------------------------------------------
-file(GLOB_RECURSE AUTONOMY_PERCEPTION_SRCS CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "main\\.cpp$")
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "_test\\.cpp$")
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/(engine|inference|models|tasks|behaviors)/")
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/rose2/")
-
-# Compiled once by autonomy_common in the common domain.
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/data/(map_reader|sensor_observation|observation_buffer)\\.cpp$")
-list(FILTER AUTONOMY_PERCEPTION_SRCS EXCLUDE REGEX "/observation/(lidar_observation_adapter|rgbd_observation_adapter|sensor_message_decoder|observation_ingress|native_sensor_messages|native_atlas_localization|native_observation_source|reader_retirement)\\.cpp$")
-
-# --- library -----------------------------------------------------------------
-autocmake_library(autonomy_perception
-  SHARED
-  NO_EXPORT
-  SOURCES ${AUTONOMY_PERCEPTION_SRCS}
-  INCLUDES
-    ${PROJECT_SOURCE_DIR}
-    ${PROJECT_BINARY_DIR}
-  DEPENDENCIES
-    autonomy_common
-    autolink
-    automsgs
-    autonomy_proto
-    autonomy_transform
-    autonomy_map
-    $<TARGET_NAME_IF_EXISTS:autonomy_opencv>)
-add_library(autonomy::perception ALIAS autonomy_perception)
-
-# The SDK is discovered in the sibling autonomy/common directory. Its
-# public target, not the sibling's find_package variables, advertises the
-# backends that were actually compiled and carries their link dependencies.
 get_target_property(_perception_network_features autonomy_common INTERFACE_COMPILE_DEFINITIONS)
 
-# --- binary ------------------------------------------------------------------
-autocmake_binary(autonomy.perception
-  NO_EXPORT
-  SOURCES perception_main.cpp
-  DEPENDENCIES
-    autonomy
-    glog::glog
-    autonomy::cli11
-)
+find_package(CURL REQUIRED)
 
 if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features OR
    "AUTONOMY_HAS_TENSORRT" IN_LIST _perception_network_features)
   autocmake_library(perception_inference SHARED NO_EXPORT
-    SOURCES inference/model_session.cpp inference/image_input.cpp inference/tensor_bundle.cpp
+    SOURCES yolo_detector/inference/model_session.cpp
+      yolo_detector/inference/image_input.cpp
+      yolo_detector/inference/tensor_bundle.cpp
     INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
     DEPENDENCIES autonomy_common autonomy_proto
       $<TARGET_NAME_IF_EXISTS:autonomy_opencv>)
   autocmake_library(perception_core SHARED NO_EXPORT
-    SOURCES engine/engine_component.cpp engine/task_pipeline.cpp engine/task_preview.cpp engine/options.cpp
-      engine/binding.cpp models/model_registry.cpp tasks/task_registry.cpp
-      models/yolo/yolo_model.cpp models/segformer/segformer_model.cpp
-      models/sam2/sam2_model.cpp models/flashocc/flashocc_model.cpp
-      models/boxer/boxer_model.cpp tasks/lifting/lifting_task.cpp
-      tasks/scene_graph/room_geometry.cpp tasks/scene_graph/room_attribution.cpp tasks/room_segmentation/room_segmentation_task.cpp
-      tasks/detection/detection_task.cpp tasks/instance_seg/instance_seg_task.cpp
-      tasks/semantic_seg/semantic_seg_task.cpp tasks/classification/classification_task.cpp
-      tasks/keypoint/keypoint_task.cpp tasks/obb/obb_task.cpp
-      behaviors/tracking/association.cpp tasks/depth/depth_task.cpp models/moge/moge_model.cpp
+    SOURCES
+      yolo_detector/engine/engine_component.cpp
+      yolo_detector/engine/task_pipeline.cpp
+      yolo_detector/engine/task_preview.cpp
+      yolo_detector/engine/options.cpp
+      yolo_detector/engine/binding.cpp
+      yolo_detector/models/model_registry.cpp
+      yolo_detector/models/yolo/yolo_model.cpp
+      yolo_detector/tasks/task_registry.cpp
+      yolo_detector/tasks/detection/detection_task.cpp
+      yolo_detector/tasks/instance_seg/instance_seg_task.cpp
+      yolo_detector/tasks/semantic_seg/semantic_seg_task.cpp
+      yolo_detector/tasks/classification/classification_task.cpp
+      yolo_detector/tasks/keypoint/keypoint_task.cpp
+      yolo_detector/tasks/obb/obb_task.cpp
+      yolo_detector/tasks/depth/depth_task.cpp
+      yolo_detector/tracking/association.cpp
+      uast_tracker/uast_math.cpp
+      uast_tracker/uast_network.cpp
+      uast_tracker/uast_target_filter.cpp
+      uast_tracker/uast_target_branch.cpp
+      uast_tracker/uast_tracker.cpp
+      uast_tracker/uast_tracker_component.cpp
+      minicpm_tracker/minicpm_tracker_http.cpp
+      minicpm_tracker/minicpm_tokenizer.cpp
+      minicpm_tracker/minicpm_vision.cpp
+      minicpm_tracker/minicpm_policy.cpp
+      minicpm_tracker/minicpm_native.cpp
+      minicpm_tracker/minicpm_tracker_component.cpp
+      center_point_detector/center_point_cloud_adapter.cpp
+      center_point_detector/center_point_voxelizer.cpp
+      center_point_detector/center_point_network.cpp
+      center_point_detector/center_point_postprocess.cpp
+      center_point_detector/center_point_detector.cpp
+      center_point_detector/center_point_detector_component.cpp
+      depth_estimation/depth_image_adapter.cpp
+      depth_estimation/depth_preprocess.cpp
+      depth_estimation/depth_postprocess.cpp
+      depth_estimation/depth_estimator_network.cpp
+      depth_estimation/depth_estimator.cpp
+      depth_estimation/depth_estimator_component.cpp
     INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
     PRIVATE_DEPENDENCIES perception_inference autonomy_common autonomy_proto
-      autolink automsgs autonomy_opencv)
-  autocmake_binary(autonomy.perception_object NO_EXPORT
-    SOURCES engine/object_inference_main.cpp
-    DEPENDENCIES perception_core perception_inference autonomy_common autonomy_proto autolink)
+      autolink automsgs autonomy_opencv CURL::libcurl)
   set_target_properties(perception_core PROPERTIES OUTPUT_NAME "base_component")
+  autocmake_library(perception_onboard SHARED NO_EXPORT
+    SOURCES yolo_detector/yolo_detector_component.cpp
+    INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+    PRIVATE_DEPENDENCIES perception_core perception_inference autonomy_common
+      autonomy_proto autolink automsgs autonomy_opencv)
+  set_target_properties(perception_onboard PROPERTIES OUTPUT_NAME "perception_onboard")
+
+  foreach(_mod yolo_detector uast_tracker minicpm_tracker center_point_detector
+          depth_estimation)
+    install(DIRECTORY ${_mod}/conf/
+      DESTINATION share/${PROJECT_NAME}/perception/conf
+      FILES_MATCHING PATTERN "*.pb.txt")
+    install(DIRECTORY ${_mod}/dag/
+      DESTINATION share/${PROJECT_NAME}/perception/dag
+      FILES_MATCHING PATTERN "*.dag")
+    install(DIRECTORY ${_mod}/dag/
+      DESTINATION share/${PROJECT_NAME}/perception/${_mod}/dag
+      FILES_MATCHING PATTERN "*.dag")
+    install(DIRECTORY ${_mod}/launch/
+      DESTINATION share/${PROJECT_NAME}/perception/launch
+      FILES_MATCHING PATTERN "*.launch")
+    install(DIRECTORY ${_mod}/launch/
+      DESTINATION share/${PROJECT_NAME}/perception/${_mod}/launch
+      FILES_MATCHING PATTERN "*.launch")
+  endforeach()
+  install(FILES yolo_detector/README.md
+    DESTINATION share/${PROJECT_NAME}/perception/yolo_detector)
+  install(FILES minicpm_tracker/README.md
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker)
+  install(FILES center_point_detector/models/base/pts_voxel_encoder.onnx
+    center_point_detector/models/base/pts_backbone_neck_head.onnx
+    center_point_detector/models/base/ml_package.param.yaml
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/models/base)
+  install(FILES center_point_detector/testdata/kitti_000000.bin
+    center_point_detector/testdata/fixture.bin
+    center_point_detector/testdata/boxes.txt
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/testdata)
+  install(FILES center_point_detector/README.md
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector)
+  install(FILES center_point_detector/docs/center_point_bev.png
+    center_point_detector/docs/center_point_component.png
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/docs)
+  install(PROGRAMS center_point_detector/scripts/verify.sh
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/scripts)
+
+  install(FILES depth_estimation/README.md
+    DESTINATION share/${PROJECT_NAME}/perception/depth_estimation)
+  install(PROGRAMS depth_estimation/scripts/verify.sh
+    depth_estimation/scripts/export_onnx.py
+    depth_estimation/scripts/make_fixture.py
+    depth_estimation/scripts/eval_completion.py
+    DESTINATION share/${PROJECT_NAME}/perception/depth_estimation/scripts)
+  install(FILES depth_estimation/models/lingbot_depth_vitl14_640x480_t1610.onnx
+    DESTINATION share/${PROJECT_NAME}/perception/depth_estimation/models OPTIONAL)
+  install(FILES depth_estimation/testdata/rgb.png
+    depth_estimation/testdata/raw_depth.png
+    depth_estimation/testdata/raw_depth_sparse5.png
+    depth_estimation/testdata/raw_depth_sparse1.png
+    depth_estimation/testdata/raw_depth_scanline.png
+    depth_estimation/testdata/fixture.bin
+    DESTINATION share/${PROJECT_NAME}/perception/depth_estimation/testdata OPTIONAL)
+  install(FILES depth_estimation/docs/depth_comparison.png
+    depth_estimation/docs/depth_component.png
+    depth_estimation/docs/depth_completion_sparse.png
+    DESTINATION share/${PROJECT_NAME}/perception/depth_estimation/docs OPTIONAL)
+  install(PROGRAMS minicpm_tracker/scripts/mock_server.py
+    minicpm_tracker/scripts/real_policy_server.py
+    minicpm_tracker/scripts/verify_model.py
+    minicpm_tracker/scripts/export_policy_onnx.py
+    minicpm_tracker/scripts/export_vision_onnx.py
+    minicpm_tracker/scripts/export_tokenizer_bin.py
+    minicpm_tracker/scripts/make_fixture.py
+    minicpm_tracker/scripts/run_native.sh
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/scripts)
+  install(FILES minicpm_tracker/docs/minicpm_mock_preview.png
+    minicpm_tracker/docs/minicpm_real_policy.png
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/docs)
+  install(FILES minicpm_tracker/models/dino_patch.onnx
+    minicpm_tracker/models/siglip_patch.onnx
+    minicpm_tracker/models/minicpm_policy.onnx
+    minicpm_tracker/models/tokenizer.bin
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/models)
+  install(FILES minicpm_tracker/testdata/sample_scene.png
+    minicpm_tracker/testdata/fixture.bin
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/testdata)
   if(BUILD_TEST OR BUILD_TESTING)
     set(_perception_saved_build_testing ${BUILD_TESTING})
     set(BUILD_TESTING ON)
     autocmake_test(autonomy.perception.base.component_test
-      SOURCES engine/engine_component_test.cpp engine/options_test.cpp engine/task_preview_test.cpp
-        engine/object_image_adapters_test.cpp models/sam2/sam2_image.cpp
-        tasks/room_segmentation/rrce_image.cpp tasks/semantic_seg/semantic_seg_task_test.cpp
-        tasks/depth/depth_task_test.cpp
+      SOURCES yolo_detector/engine/engine_component_test.cpp
+        yolo_detector/engine/options_test.cpp
+        yolo_detector/engine/task_preview_test.cpp
+        yolo_detector/tasks/depth/depth_task_test.cpp
       DEPENDENCIES perception_core autonomy_proto autolink automsgs autonomy_opencv)
+    autocmake_test(autonomy.perception.uast_tracker_test
+      SOURCES uast_tracker/test/uast_tracker_test.cpp
+        uast_tracker/uast_math.cpp uast_tracker/uast_network.cpp
+        uast_tracker/uast_target_filter.cpp uast_tracker/uast_target_branch.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_opencv)
+    autocmake_test(autonomy.perception.minicpm_tracker_test
+      SOURCES minicpm_tracker/test/minicpm_tracker_test.cpp
+        minicpm_tracker/minicpm_tracker_http.cpp
+      DEPENDENCIES autonomy_common autonomy_opencv CURL::libcurl)
+    autocmake_test(autonomy.perception.minicpm_native_test
+      SOURCES minicpm_tracker/test/minicpm_native_test.cpp
+        minicpm_tracker/minicpm_tokenizer.cpp
+        minicpm_tracker/minicpm_vision.cpp
+        minicpm_tracker/minicpm_policy.cpp
+        minicpm_tracker/minicpm_native.cpp
+        yolo_detector/inference/model_session.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_proto autonomy_opencv)
+    autocmake_test(autonomy.perception.center_point_test
+      SOURCES center_point_detector/test/center_point_test.cpp
+        center_point_detector/center_point_cloud_adapter.cpp
+        center_point_detector/center_point_voxelizer.cpp
+        center_point_detector/center_point_network.cpp
+        center_point_detector/center_point_postprocess.cpp
+        center_point_detector/center_point_detector.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_proto autonomy_opencv)
+    autocmake_test(autonomy.perception.depth_estimator_test
+      SOURCES depth_estimation/test/depth_estimator_test.cpp
+        depth_estimation/depth_image_adapter.cpp
+        depth_estimation/depth_preprocess.cpp
+        depth_estimation/depth_postprocess.cpp
+        depth_estimation/depth_estimator_network.cpp
+        depth_estimation/depth_estimator.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_proto autonomy_opencv)
     set(BUILD_TESTING ${_perception_saved_build_testing})
   endif()
   if(BUILD_TOOLS)
-    autocmake_binary(autonomy.perception_object_client NO_EXPORT
-      SOURCES engine/object_inference_client_main.cpp models/sam2/sam2_image.cpp
-        tasks/room_segmentation/rrce_image.cpp
-      DEPENDENCIES autonomy_proto autolink autonomy::cli11 autonomy_opencv)
     autocmake_binary(autonomy.perception_image_replay NO_EXPORT
-      SOURCES engine/image_replay_main.cpp
+      SOURCES yolo_detector/engine/image_replay_main.cpp
       DEPENDENCIES autolink automsgs autonomy::cli11 autonomy_opencv)
+    autocmake_binary(autonomy.perception_center_point_replay NO_EXPORT
+      SOURCES center_point_detector/center_point_replay.cpp
+        center_point_detector/center_point_voxelizer.cpp
+        center_point_detector/center_point_network.cpp
+        center_point_detector/center_point_postprocess.cpp
+        center_point_detector/center_point_detector.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_opencv autonomy::cli11)
+    autocmake_binary(autonomy.perception_depth_replay NO_EXPORT
+      SOURCES depth_estimation/depth_replay.cpp
+        depth_estimation/depth_image_adapter.cpp
+        depth_estimation/depth_preprocess.cpp
+        depth_estimation/depth_postprocess.cpp
+        depth_estimation/depth_estimator_network.cpp
+        depth_estimation/depth_estimator.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_opencv autonomy::cli11)
+    autocmake_binary(autonomy.perception_uast_replay NO_EXPORT
+      SOURCES uast_tracker/uast_offline_replay.cpp
+        uast_tracker/uast_math.cpp uast_tracker/uast_network.cpp
+        uast_tracker/uast_target_filter.cpp uast_tracker/uast_tracker.cpp
+      DEPENDENCIES perception_inference autonomy_common autonomy_opencv autonomy::cli11)
   endif()
   if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features)
-    install(FILES conf/onnx_perception.autoviz conf/onnx_moge.autoviz conf/onnx_models_review.autoviz
-      conf/perception_all_models.autoviz
-      DESTINATION share/${PROJECT_NAME}/perception/conf)
-    install(FILES models/yolo/yolo26.sha256 models/yolo/prepare_semantic_opset18.py
-      DESTINATION share/${PROJECT_NAME}/perception/models/yolo)
+    install(DIRECTORY yolo_detector/conf/
+      DESTINATION share/${PROJECT_NAME}/perception/conf
+      FILES_MATCHING PATTERN "*.autoviz")
+    install(FILES yolo_detector/models/yolo/yolo26.sha256
+      yolo_detector/models/yolo/prepare_semantic_opset18.py
+      DESTINATION share/${PROJECT_NAME}/perception/yolo_detector/models/yolo)
+    install(FILES uast_tracker/models/uast_track.onnx uast_tracker/models/target_template.png
+      DESTINATION share/${PROJECT_NAME}/perception/uast_tracker/models)
+    install(FILES uast_tracker/testdata/uast_track_fixture.bin
+      DESTINATION share/${PROJECT_NAME}/perception/uast_tracker/testdata)
+    install(FILES uast_tracker/README.md
+      DESTINATION share/${PROJECT_NAME}/perception/uast_tracker)
   endif()
 endif()
 
-autocmake_library(perception_behaviors SHARED NO_EXPORT
-  SOURCES behaviors/follow/follow_component.cpp behaviors/follow/options.cpp behaviors/follow/localizer.cpp
-    behaviors/follow/grid.cpp behaviors/follow/planner.cpp
-  INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
-  PRIVATE_DEPENDENCIES autonomy autolink automsgs)
-
-set_target_properties(perception_behaviors PROPERTIES OUTPUT_NAME "follow_component")
-
-install(FILES data/boundary.ply DESTINATION share/${PROJECT_NAME}/perception/data)
-
-# --- install -----------------------------------------------------------------
-autocmake_install_share(perception
-  CONF_PATTERN "*.pb.txt"
-  DAG_PATTERN "*.dag"
-  LAUNCH_PATTERN "*.launch")
-
-install(PROGRAMS tools/depth_completion.py tools/person_reid.py
+install(PROGRAMS yolo_detector/tools/depth_completion.py
   DESTINATION share/${PROJECT_NAME}/perception/tools)
-install(FILES tools/demo_config.py tools/image_message.py
+install(FILES yolo_detector/tools/demo_config.py yolo_detector/tools/image_message.py
   DESTINATION share/${PROJECT_NAME}/perception/tools)
 
-# --- ROSE2 map-structure service (pure C++, automsgs, AutoLink) --------------
-autocmake_library(perception_rose2 SHARED NO_EXPORT
-  SOURCES rose2/map_structure.cpp
+autocmake_library(perception_room_segmentation SHARED NO_EXPORT
+  SOURCES room_segmentation/map_structure.cpp
   INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
   DEPENDENCIES autonomy_common)
 
-autocmake_binary(autonomy.perception_rose2 NO_EXPORT
-  SOURCES rose2/rose2_service.cpp
-  DEPENDENCIES perception_rose2 autolink automsgs glog::glog autonomy::cli11)
+autocmake_binary(autonomy.perception_room_segmentation NO_EXPORT
+  SOURCES room_segmentation/room_segmentation_service.cpp
+  DEPENDENCIES perception_room_segmentation autolink automsgs glog::glog autonomy::cli11)
 
-autocmake_binary(perception_rose2_client NO_EXPORT
-  SOURCES rose2/rose2_client.cpp
-  DEPENDENCIES perception_rose2 autolink automsgs glog::glog autonomy::cli11)
+autocmake_binary(perception_room_segmentation_client NO_EXPORT
+  SOURCES room_segmentation/room_segmentation_client.cpp
+  DEPENDENCIES perception_room_segmentation autolink automsgs glog::glog autonomy::cli11)
 
 if(BUILD_TEST)
-  # Root CMake keeps BUILD_TESTING cached OFF even when BUILD_TEST=ON, and
-  # autocmake_test() keys off BUILD_TESTING. Enable it only around this target
-  # so unrelated perception suites stay opt-in.
   set(_perception_saved_build_testing ${BUILD_TESTING})
   set(BUILD_TESTING ON)
-  autocmake_test(autonomy.perception.rose2_test
-    SOURCES rose2/rose2_service_test.cpp
-    DEPENDENCIES perception_rose2 autolink automsgs)
+  autocmake_test(autonomy.perception.room_segmentation_test
+    SOURCES room_segmentation/room_segmentation_service_test.cpp
+    DEPENDENCIES perception_room_segmentation autolink automsgs)
   set(BUILD_TESTING ${_perception_saved_build_testing})
 endif()
 
 install(FILES
-  rose2/maps/simona-house.pgm rose2/maps/simona-house.yaml
-  rose2/maps/movecare_map.pgm rose2/maps/movecare_map.yaml
-  DESTINATION share/${PROJECT_NAME}/perception/rose2/maps)
-install(FILES rose2/README.md
-  DESTINATION share/${PROJECT_NAME}/perception/rose2)
+  room_segmentation/maps/simona-house.pgm room_segmentation/maps/simona-house.yaml
+  room_segmentation/maps/movecare_map.pgm room_segmentation/maps/movecare_map.yaml
+  DESTINATION share/${PROJECT_NAME}/perception/room_segmentation/maps)
+install(FILES room_segmentation/README.md
+  DESTINATION share/${PROJECT_NAME}/perception/room_segmentation)
+
+if(BUILD_TOOLS AND TARGET perception_core)
+  autocmake_binary(autonomy.perception_uast_stub NO_EXPORT
+    SOURCES uast_tracker/test/uast_stub_main.cpp
+    DEPENDENCIES perception_core autonomy_common autonomy_proto autolink automsgs autonomy_opencv autonomy::cli11)
+  target_include_directories(autonomy.perception_uast_stub PRIVATE
+    ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
+  autocmake_binary(autonomy.perception_minicpm_stub NO_EXPORT
+    SOURCES minicpm_tracker/test/minicpm_stub_main.cpp
+    DEPENDENCIES perception_core autonomy_common autonomy_proto autolink automsgs autonomy_opencv CURL::libcurl autonomy::cli11)
+  target_include_directories(autonomy.perception_minicpm_stub PRIVATE
+    ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
+  autocmake_binary(autonomy.perception_center_point_stub NO_EXPORT
+    SOURCES center_point_detector/test/center_point_stub_main.cpp
+    DEPENDENCIES perception_core autonomy_common autonomy_proto autolink automsgs autonomy_opencv autonomy::cli11)
+  target_include_directories(autonomy.perception_center_point_stub PRIVATE
+    ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
+  autocmake_binary(autonomy.perception_depth_stub NO_EXPORT
+    SOURCES depth_estimation/test/depth_stub_main.cpp
+    DEPENDENCIES perception_core autonomy_common autonomy_proto autolink automsgs autonomy_opencv)
+  target_include_directories(autonomy.perception_depth_stub PRIVATE
+    ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
+endif()

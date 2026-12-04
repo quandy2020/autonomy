@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 
 namespace autonomy::map::costmap_2d { class Costmap2D; }
 

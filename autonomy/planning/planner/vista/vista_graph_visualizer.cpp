@@ -108,6 +108,82 @@ bool VistaGraphVisualizer::Publish(const VisibilityGraph& graph,
     point->set_z(0.055);
   }
 
+  // FAR contour polygons: normal boundaries in cyan, small pillars in magenta.
+  auto* polygons = AddMarker(output.add_markers(), frame, "vista_polygons", 10,
+                             Marker::LINE_LIST);
+  polygons->mutable_scale()->set_x(0.012);
+  polygons->mutable_color()->set_r(0.10F);
+  polygons->mutable_color()->set_g(0.62F);
+  polygons->mutable_color()->set_b(0.95F);
+  polygons->mutable_color()->set_a(0.55F);
+  polygons->set_frame_locked(true);
+  auto* pillars = AddMarker(output.add_markers(), frame, "vista_pillars", 11,
+                            Marker::LINE_LIST);
+  pillars->mutable_scale()->set_x(0.018);
+  pillars->mutable_color()->set_r(0.88F);
+  pillars->mutable_color()->set_g(0.22F);
+  pillars->mutable_color()->set_b(0.90F);
+  pillars->mutable_color()->set_a(0.75F);
+  pillars->set_frame_locked(true);
+  constexpr std::size_t kMaximumVisualizedPolygons = 300;
+  std::size_t polygon_count = 0;
+  for (const auto& entry : graph.polygons) {
+    if (++polygon_count > kMaximumVisualizedPolygons) break;
+    const auto& polygon = entry.second;
+    if (polygon.vertices.size() < 3) continue;
+    Marker* target = polygon.pillar ? pillars : polygons;
+    for (std::size_t i = 0; i < polygon.vertices.size(); ++i) {
+      const auto& a = polygon.vertices[i];
+      const auto& b = polygon.vertices[(i + 1) % polygon.vertices.size()];
+      if (!std::isfinite(a.x) || !std::isfinite(a.y) ||
+          !std::isfinite(b.x) || !std::isfinite(b.y)) continue;
+      auto* point = target->add_points();
+      point->set_x(a.x);
+      point->set_y(a.y);
+      point->set_z(0.02);
+      point = target->add_points();
+      point->set_x(b.x);
+      point->set_y(b.y);
+      point->set_z(0.02);
+    }
+  }
+
+  // FAR LocalBoundaryHandler equivalent: the contour edges within the local
+  // range are published for the execution layer's local boundary checks.
+  auto* local_boundary = AddMarker(output.add_markers(), frame,
+                                   "vista_local_boundary", 12,
+                                   Marker::LINE_LIST);
+  local_boundary->mutable_scale()->set_x(0.03);
+  local_boundary->mutable_color()->set_r(0.20F);
+  local_boundary->mutable_color()->set_g(0.90F);
+  local_boundary->mutable_color()->set_b(0.35F);
+  local_boundary->mutable_color()->set_a(0.80F);
+  local_boundary->set_frame_locked(true);
+  if (route && route->success && !route->path.poses.empty()) {
+    constexpr double kLocalBoundaryRange = 5.0;
+    const auto origin = route->path.poses.front();
+    for (const auto& entry : graph.polygons) {
+      const auto& polygon = entry.second;
+      if (polygon.vertices.size() < 3) continue;
+      for (std::size_t i = 0; i < polygon.vertices.size(); ++i) {
+        const auto& a = polygon.vertices[i];
+        const auto& b = polygon.vertices[(i + 1) % polygon.vertices.size()];
+        if (autonomy::navigation::Distance(a, origin) > kLocalBoundaryRange &&
+            autonomy::navigation::Distance(b, origin) > kLocalBoundaryRange) {
+          continue;
+        }
+        auto* point = local_boundary->add_points();
+        point->set_x(a.x);
+        point->set_y(a.y);
+        point->set_z(0.04);
+        point = local_boundary->add_points();
+        point->set_x(b.x);
+        point->set_y(b.y);
+        point->set_z(0.04);
+      }
+    }
+  }
+
   // Ogre software/hardware vertex buffers have a bounded single-buffer
   // capacity. Keep the visual graph representative while the planner retains
   // the complete edge set for routing.
@@ -186,9 +262,9 @@ bool VistaGraphVisualizer::Publish(const VisibilityGraph& graph,
       goal->mutable_scale()->set_x(0.18);
       goal->mutable_scale()->set_y(0.18);
       goal->mutable_scale()->set_z(0.18);
-      goal->mutable_color()->set_r(1.0F);
-      goal->mutable_color()->set_g(0.72F);
-      goal->mutable_color()->set_b(0.16F);
+      goal->mutable_color()->set_r(route->goal_adjusted ? 0.98F : 1.0F);
+      goal->mutable_color()->set_g(route->goal_adjusted ? 0.38F : 0.72F);
+      goal->mutable_color()->set_b(route->goal_adjusted ? 0.12F : 0.16F);
       goal->mutable_color()->set_a(0.95F);
     }
   }

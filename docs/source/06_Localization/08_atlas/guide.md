@@ -5,7 +5,7 @@
 
 Atlas 是 autonomy 工程内的 ORB-SLAM3 移植与模块化实现。运行入口是 `autonomy.localization --localization_mode=atlas`，支持单目、双目、RGB-D 以及三种对应的惯性模式。
 
-Atlas 只处理相机和可选 IMU；LiDAR LIO/LIVO 由 Argus 或 Cartographer 承担。
+Atlas 只处理相机和可选 IMU；LiDAR LIO 由 Argus 或 Cartographer 承担。
 
 ## 支持的模式
 

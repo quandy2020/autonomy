@@ -27,7 +27,7 @@ BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
 | Argus | 仓库根：`BACKEND=habitat MODE=slam SCENE=17DRP5sb8fy \
   src/autonomy/autosim/scripts/run.py sim`，再 `localization_argus_autosim.launch`；Oxford 回放用 `localization_argus.launch` |
 
-典型话题：`/imu`、`/points`、`/camera/rgb/image_raw`、`/tf`。
+典型话题：`/imu`、`/points`、`/tf`；图像不参与 Argus 估计。
 
 ### 常见坑
 

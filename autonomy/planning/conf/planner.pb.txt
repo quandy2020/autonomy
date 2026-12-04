@@ -135,6 +135,20 @@ costmap_update_timeout: 5
 planner_plugins: "navfn_planner"
 planner_plugins: "dijkstra_planner"
 planner_plugins: "theta_star_planner"
+# FAR-derived visibility-graph global planner (native, no ROS).
+planner_plugins: "vista_planner"
+
+# ---------- Vista (FAR visibility graph) ----------
+# Global route model only: execution safety stays with the command gate.
+vista {
+  # One blocked observation removes an edge immediately; raise this to keep
+  # links through short depth dropouts.
+  edge_deletion_votes: 1
+  # FAR terrain cylinder around each candidate edge; 0 disables the gate.
+  terrain_corridor_radius: 0.6
+  dynamic_near_distance: 12.0
+  dynamic_wide_distance: 20.0
+}
 # Add "tare_explorer" only as a Vista-backed strict start-to-goal alias.
 # Exploration scheduling remains in autonomy/task/exploration.
 smoother_plugins: "simple_smoother"

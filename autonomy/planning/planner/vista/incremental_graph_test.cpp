@@ -3,6 +3,8 @@
  * @brief Regression scenarios for skipped map deltas and bounded spatial queries.
  */
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -11,6 +13,9 @@
 #include <vector>
 
 #include "autonomy/planning/planner/vista/route_planner.hpp"
+#include "autonomy/planning/planner/vista/vista_graph_exchange.hpp"
+#include "autonomy/planning/planner/vista/contour_ordering.hpp"
+#include "autonomy/planning/planner/vista/terrain_planner.hpp"
 
 namespace v = autonomy::planning::planner::vista;
 namespace p = autonomy::perception;
@@ -39,11 +44,11 @@ n::GridMap Scene() {
 /** @brief Locate a genuinely admitted chord which a new midpoint obstacle blocks. */
 n::CellIndex CrossingCell(const v::VisibilityGraph& graph, const n::GridMap& map) {
     for (const auto& entry : graph.edges) {
-        if (!entry.second.valid || entry.second.length < 4) continue;
+        if (!entry.second.valid || entry.second.length < 1.0) continue;
         const auto& a = graph.nodes.at(entry.first.first).pose;
         const auto& b = graph.nodes.at(entry.first.second).pose;
         const auto cell = map.WorldToCell({(a.x + b.x) / 2, (a.y + b.y) / 2, 0});
-        if (cell && cell->x > 5 && cell->x < 39 && cell->y > 4 && cell->y < 25 &&
+        if (cell && cell->x > 3 && cell->x < 42 && cell->y > 2 && cell->y < 27 &&
             map.At(cell->x, cell->y).state == n::CellState::kFree) return *cell;
     }
     throw std::runtime_error("scene supplied no interior crossing edge");
@@ -208,27 +213,26 @@ void DeltaPreflight() {
             "late old-epoch view rolled back footprint admission");
 }
 /** @brief FAR style votes keep a new edge pending until it is confirmed twice. */
-void ConfirmationVotes() {
-    auto map = Scene(); p::MapReader reader;
-    n::SafetyOptions options; options.robot_radius = .05; options.horizontal_margin = 0;
-    v::VistaRoutePlanner planner(options, 150, 2);
-    planner.Update(reader.Read(map, 1, 0, 1));
-    const auto first = planner.GraphSnapshot();
-    std::size_t valid = 0, pending = 0;
-    for (const auto& entry : first.edges) {
-        valid += entry.second.valid ? 1 : 0;
-        pending += (!entry.second.valid && entry.second.confirmations > 0) ? 1 : 0;
-    }
-    Require(valid == 0, "votes=2 admitted an edge on its first observation");
-    Require(pending > 0, "votes=2 produced no pending edge to confirm");
-    // A real exploration map changes every frame; move one far corner cell so a
-    // new geometry revision exists to carry the second observation.
-    map.Set(1, 1, {n::CellState::kOccupied, 0});
-    planner.Update(reader.Read(map, 2, 0, 2));
-    const auto second = planner.GraphSnapshot();
-    std::size_t confirmed = 0;
-    for (const auto& entry : second.edges) confirmed += entry.second.valid ? 1 : 0;
-    Require(confirmed > 0, "second observation did not confirm a pending edge");
+void VoteWindowSemantics() {
+    v::DynamicGraphOptions options;
+    options.votes_size = 10;
+    v::DynamicGraph dynamic(options);
+    v::VisibilityEdge edge;
+    Require(!dynamic.VoteMajority(edge), "an empty vote window cannot admit an edge");
+    dynamic.RecordVote(&edge, true);
+    Require(dynamic.VoteMajority(edge),
+            "FAR admits an edge on its first valid observation");
+    dynamic.RecordVote(&edge, false);
+    Require(!dynamic.VoteMajority(edge),
+            "one blocked vote must break a two-vote majority");
+    dynamic.RecordVote(&edge, true);
+    Require(dynamic.VoteMajority(edge),
+            "a renewed valid observation restores the majority");
+    for (int i = 0; i < 6; ++i) dynamic.RecordVote(&edge, false);
+    Require(!dynamic.VoteMajority(edge),
+            "a blocked majority must retire the edge");
+    Require(!dynamic.VoteMajority(edge, true),
+            "the strict goal majority must stay false for a blocked window");
 }
 /** @brief Contour vertices carry FAR style classes and stable contour identities. */
 void ContourClasses() {
@@ -245,6 +249,12 @@ void ContourClasses() {
     }
     Require(convex > 0, "obstacle corners were not classified convex");
     Require(identified > 0, "contour vertices carry no obstacle identity");
+    Require(!graph.polygons.empty(), "closed obstacle polygons were not extracted");
+    for (const auto& entry : graph.nodes) {
+        if (entry.second.contour_id)
+            Require(graph.polygons.count(entry.second.contour_id) > 0,
+                    "contour vertex references a missing closed polygon");
+    }
 }
 /** @brief A walled goal yields a FAR style attempted path instead of silence. */
 void AttemptedPath() {
@@ -256,10 +266,331 @@ void AttemptedPath() {
     n::SafetyOptions options; options.robot_radius = .05; options.horizontal_margin = 0;
     v::VistaRoutePlanner planner(options, 150);
     planner.Update(reader.Read(map, 1, 0, 1));
-    const auto route = planner.CreateRoute({1.0, 2.0, 0.0}, {7.0, 2.0, 0.0});
+    const auto route = planner.CreateRoute({2.6, 0.65, 0.0}, {7.0, 2.0, 0.0});
     Require(!route.success, "wall-separated goal was reported as a verified route");
     Require(route.attempted, "wall-separated goal produced no attempted path");
     Require(route.path.poses.size() >= 2, "attempted path has fewer than two poses");
+}
+
+/** @brief Measured voxels block a corridor the planar grid still calls free. */
+void TerrainCorridor() {
+    n::GridMap map(60, 20, .2);
+    map.Fill({n::CellState::kFree, 0});
+    p::MapReader reader;
+    auto view = reader.Read(map, 1, 0, 1);
+    view.has_height_evidence = false;  // Only the measured volume attests 3D terrain.
+    auto volume = std::make_shared<p::ObservedVolumeView>();
+    volume->map_epoch = view.map_epoch;
+    volume->geometry_revision = view.geometry_revision;
+    volume->origin = Eigen::Vector3d{0, 0, 0};
+    volume->dimensions = Eigen::Vector3i{60, 20, 20};
+    volume->resolution = .2;
+    auto voxels = std::make_shared<std::vector<p::ObservedVoxel>>();
+    for (int x = 20; x < 40; ++x) {
+        for (int y = 0; y < 20; ++y) {
+            p::ObservedVoxel voxel;
+            voxel.index = Eigen::Vector3i{x, y, 1};
+            voxel.state = p::ObservedVoxelState::kOccupied;
+            voxels->push_back(voxel);
+        }
+    }
+    volume->voxels = voxels;
+    view.observed_volume = volume;
+    n::SafetyOptions safety;
+    safety.robot_radius = .05;
+    safety.horizontal_margin = 0;
+    safety.robot_height = .6;
+    safety.vertical_margin = .05;
+    v::TerrainPlanner planner;
+    planner.Update(view, {1.0, 2.0, 0.0}, safety);
+    Require(planner.HasEvidence(), "measured voxels did not provide terrain evidence");
+    Require(planner.OccupiedCells() > 0, "voxel wall produced no terrain cells");
+    Require(planner.SegmentFeasible({1.0, 1.0, 0.0}, {3.0, 1.0, 0.0}),
+            "terrain corridor rejected a free chord before the wall");
+    Require(!planner.SegmentFeasible({1.0, 2.0, 0.0}, {10.0, 2.0, 0.0}),
+            "terrain corridor crossed a measured voxel wall");
+    v::TerrainPlannerOptions disabled;
+    disabled.enabled = false;
+    v::TerrainPlanner planar(disabled);
+    planar.Update(view, {1.0, 2.0, 0.0}, safety);
+    Require(!planar.HasEvidence(), "disabled terrain planner still admitted evidence");
+    Require(planar.SegmentFeasible({1.0, 2.0, 0.0}, {10.0, 2.0, 0.0}),
+            "disabled terrain planner rejected a chord");
+}
+
+/** @brief FAR deletion votes keep a briefly blocked edge before invalidating it. */
+void VoteWindowGraph() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::DynamicGraphOptions dynamic;
+    dynamic.votes_size = 10;
+    v::VistaRoutePlanner planner(options, 150, 1, 2.0, 0.5, 5, dynamic);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    const auto initial = planner.GraphSnapshot();
+    v::EdgeId target{};
+    v::Pose2d target_a{};
+    v::Pose2d target_b{};
+    n::CellIndex crossing{};
+    bool found = false;
+    for (const auto& entry : initial.edges) {
+        if (!entry.second.valid) continue;
+        const auto& a = initial.nodes.at(entry.first.first).pose;
+        const auto& b = initial.nodes.at(entry.first.second).pose;
+        const auto cell = map.WorldToCell({(a.x + b.x) / 2, (a.y + b.y) / 2, 0});
+        if (!cell || map.At(cell->x, cell->y).state != n::CellState::kFree) continue;
+        if (cell->x < 4 || cell->y < 4 || cell->x > 40 || cell->y > 25) continue;
+        target = entry.first;
+        target_a = a;
+        target_b = b;
+        crossing = *cell;
+        found = true;
+        break;
+    }
+    Require(found, "scene supplied no admitted edge with a free midpoint");
+    map.Set(crossing.x, crossing.y, {n::CellState::kOccupied, 0});
+    planner.Update(reader.Read(map, 2, 0, 2));
+    auto graph = planner.GraphSnapshot();
+    Require(graph.edges.count(target) && !graph.edges.at(target).valid,
+            "one blocked observation must drop the FAR majority");
+    map.Set(crossing.x, crossing.y, {n::CellState::kFree, 0});
+    planner.Update(reader.Read(map, 3, 0, 3));
+    graph = planner.GraphSnapshot();
+    Require(graph.edges.count(target) && graph.edges.at(target).valid,
+            "a renewed valid observation must restore the edge");
+    Require(n::Distance(graph.nodes.at(target.first).pose, target_a) < .5 &&
+            n::Distance(graph.nodes.at(target.second).pose, target_b) < .5,
+            "vote window changed the retained chord endpoints");
+}
+
+/** @brief Ordered contours expose FAR surface directions and chain shortcuts. */
+void ContourOrderingTest() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::VistaRoutePlanner planner(options, 150);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    const auto graph = planner.GraphSnapshot();
+    const auto contours = v::ContourOrdering::Build(graph);
+    Require(!contours.empty(), "closed contours produced no ordered chains");
+    std::size_t ordered_nodes = 0;
+    for (const auto& contour : contours) {
+        ordered_nodes += contour.nodes.size();
+        for (double parameter : contour.parameters)
+            Require(parameter >= 0.0 && parameter < 1.0,
+                    "contour parameter escaped its normalized range");
+        for (std::size_t i = 0; i < contour.nodes.size(); ++i) {
+            const auto directions = v::ContourOrdering::SurfaceAt(contour, i);
+            if (contour.pillar) continue;
+            Require(directions.valid, "non-pillar contour vertex lost its surface directions");
+            const double first = std::hypot(directions.first_x, directions.first_y);
+            const double second = std::hypot(directions.second_x, directions.second_y);
+            Require(std::abs(first - 1.0) < 1e-9 && std::abs(second - 1.0) < 1e-9,
+                    "surface directions are not unit vectors");
+        }
+        if (contour.nodes.size() >= 2 && !contour.pillar) {
+            Require(v::ContourOrdering::AdjacentOnContour(
+                        contour, contour.nodes[0], contour.nodes[1]),
+                    "ordered neighbours are not adjacent on the contour");
+            Require(v::ContourOrdering::ChainWithinChord(
+                        contour, contour.nodes[0], contour.nodes[1], .6),
+                    "adjacent contour vertices failed the chord shortcut test");
+        }
+    }
+    Require(ordered_nodes > 0, "no graph vertex joined an ordered contour");
+}
+
+/** @brief Native graph exchange replaces FAR graph_msger for saved/remote graphs. */
+void GraphExchange() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::VistaRoutePlanner planner(options, 150);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    const auto graph = planner.GraphSnapshot();
+    const std::string payload = v::ExportGraph(graph);
+    v::VisibilityGraph imported;
+    const auto first = v::ImportGraph(payload, .05, &imported);
+    Require(first.nodes_added == graph.nodes.size(),
+            "graph import did not recreate every vertex");
+    Require(imported.nodes.size() == graph.nodes.size(),
+            "graph import vertex count differs from the source");
+    Require(imported.edges.size() == graph.edges.size(),
+            "graph import edge count differs from the source");
+    const auto second = v::ImportGraph(payload, .05, &imported);
+    Require(second.nodes_added == 0 && second.nodes_merged == graph.nodes.size(),
+            "re-import must merge onto existing identities");
+    Require(imported.nodes.size() == graph.nodes.size(),
+            "re-import duplicated vertices");
+}
+
+/** @brief ChainWithinChord admits adjacent and wrapped chain neighbours. */
+void ContourChainChord() {
+    v::OrderedContour contour;
+    contour.id = 1;
+    contour.nodes = {1, 2, 3, 4};
+    contour.positions = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0},
+                         {1.0, 1.0, 0.0}, {0.0, 1.0, 0.0}};
+    contour.polygon = contour.positions;
+    Require(v::ContourOrdering::ChainWithinChord(contour, 1, 2, 0.6),
+            "adjacent contour vertices must form a chain shortcut");
+    Require(v::ContourOrdering::ChainWithinChord(contour, 1, 4, 0.6),
+            "the wrapped chain neighbour must be admitted");
+    Require(!v::ContourOrdering::ChainWithinChord(contour, 1, 3, 0.1),
+            "opposite vertices need a wider cylinder");
+}
+
+/** @brief FAR contour_votes are an independent strict-majority window. */
+void ContourVoteWindow() {
+    v::DynamicGraph dynamic;
+    v::VisibilityEdge edge;
+    Require(!dynamic.ContourMajority(edge), "an empty contour window cannot admit");
+    dynamic.RecordContourVote(&edge, true);
+    Require(dynamic.ContourMajority(edge),
+            "a first valid contour observation admits the shortcut");
+    dynamic.RecordContourVote(&edge, false);
+    Require(dynamic.ContourMajority(edge),
+            "one blocked vote keeps the strict majority at two votes");
+    dynamic.RecordContourVote(&edge, false);
+    Require(!dynamic.ContourMajority(edge),
+            "two blocked votes break the three-vote strict majority");
+    dynamic.RecordContourVote(&edge, true);
+    dynamic.RecordContourVote(&edge, true);
+    Require(dynamic.ContourMajority(edge),
+            "renewed valid observations restore the contour majority");
+}
+
+/** @brief FAR frontier_votes requires consistent observations before a flag. */
+void FrontierVotes() {
+    n::GridMap map(40, 30, .2);
+    map.Fill({n::CellState::kUnknown, 0});
+    for (int y = 5; y <= 24; ++y)
+        for (int x = 5; x <= 34; ++x)
+            map.Set(x, y, {n::CellState::kFree, 0});
+    map.Set(20, 15, {n::CellState::kOccupied, 0});
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::DynamicGraphOptions dynamic;
+    dynamic.finalize_votes = 2;
+    v::VistaRoutePlanner planner(options, 300, 1, 2.0, 0.5, 5, dynamic);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    std::size_t first = 0;
+    for (const auto& entry : planner.GraphSnapshot().nodes) first += entry.second.frontier ? 1 : 0;
+    Require(first == 0, "one observation must not expose a frontier vertex");
+    map.Set(6, 6, {n::CellState::kOccupied, 0});
+    planner.Update(reader.Read(map, 2, 0, 2));
+    std::size_t second = 0;
+    for (const auto& entry : planner.GraphSnapshot().nodes) second += entry.second.frontier ? 1 : 0;
+    Require(second > 0, "two consistent observations must expose frontier vertices");
+}
+
+/** @brief FAR TopoFilterContours keeps only contours that enclose the robot. */
+void TopologyFilter() {
+    n::GridMap map(60, 40, .2);
+    map.Fill({n::CellState::kFree, 0});
+    for (int x = 10; x <= 40; ++x) {
+        map.Set(x, 10, {n::CellState::kOccupied, 0});
+        map.Set(x, 30, {n::CellState::kOccupied, 0});
+    }
+    for (int y = 10; y <= 30; ++y) {
+        map.Set(10, y, {n::CellState::kOccupied, 0});
+        map.Set(40, y, {n::CellState::kOccupied, 0});
+    }
+    // A free-standing table inside the room is not part of the enclosing
+    // contour and must be filtered out of the global graph.
+    for (int y = 18; y <= 20; ++y)
+        for (int x = 20; x <= 22; ++x)
+            map.Set(x, y, {n::CellState::kOccupied, 0});
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::VistaRoutePlannerOptions route_options;
+    route_options.safety = options;
+    route_options.maximum_nodes = 200;
+    route_options.topology_filter = true;
+    v::VistaRoutePlanner planner(route_options);
+    planner.Update(reader.Read(map, 1, 0, 1), {5.0, 4.0, 0.0});
+    const auto graph = planner.GraphSnapshot();
+    bool encloses_robot = false;
+    bool table_present = false;
+    for (const auto& entry : graph.polygons) {
+        const auto& polygon = entry.second;
+        encloses_robot = encloses_robot || polygon.robot_inside;
+        const auto& bounds = polygon.bounds;
+        if (polygon.perimeter <= 3.0 &&
+            bounds.min_x >= 3.9 && bounds.max_x <= 4.7 &&
+            bounds.min_y >= 3.5 && bounds.max_y <= 4.3) {
+            table_present = true;
+        }
+    }
+    Require(encloses_robot, "no retained contour encloses the robot");
+    Require(!table_present,
+            "topology filter must drop the free-standing table contour");
+}
+
+/** @brief Geometry parity with FAR ContourSurfDirs and IsOutReducedDirs. */
+void FarSurfaceParity() {
+    v::SurfaceDirections dirs;
+    dirs.valid = true;
+    dirs.first_x = 1.0;
+    dirs.first_y = 0.0;
+    dirs.second_x = 0.0;
+    dirs.second_y = 1.0;
+    const double exact = std::cos(0.0);
+    Require(v::ContourOrdering::LeavesSurface(1.0, -1.0, dirs, v::ContourDirect::kConvex, exact),
+            "FAR must admit the along-wall wedge");
+    Require(v::ContourOrdering::LeavesSurface(-1.0, 1.0, dirs, v::ContourDirect::kConvex, exact),
+            "FAR must admit the opposite along-wall wedge");
+    Require(!v::ContourOrdering::LeavesSurface(1.0, 1.0, dirs, v::ContourDirect::kConvex, exact),
+            "FAR must reject the into-obstacle wedge");
+    Require(!v::ContourOrdering::LeavesSurface(-1.0, -1.0, dirs, v::ContourDirect::kConvex, exact),
+            "FAR must reject the straight-out wedge");
+    v::OrderedContour contour;
+    contour.id = 7;
+    contour.nodes = {1, 2, 3, 4};
+    contour.positions = {{1.0, 1.0, 0.0}, {2.0, 1.0, 0.0},
+                         {2.0, 2.0, 0.0}, {1.0, 2.0, 0.0}};
+    contour.polygon = {{1.2, 1.2, 0.0}, {1.8, 1.2, 0.0},
+                       {1.8, 1.8, 0.0}, {1.2, 1.8, 0.0}};
+    v::SurfaceOptions options;
+    options.nav_clear_distance = .3;
+    options.leaf_size = .2;
+    const auto surface = v::ContourOrdering::SurfaceAt(contour, 0, options);
+    Require(surface.valid, "square contour lost its surface tangents");
+    Require(v::ContourOrdering::ClassifyConvexity(contour, 0, surface, options) ==
+                v::ContourDirect::kConvex,
+            "a square obstacle corner must classify convex");
+}
+
+/** @brief A successful route records the corridor FAR uses as trajectory links. */
+void TrajectoryCorridor() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::VistaRoutePlanner planner(options, 150);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    const auto route = planner.CreateRoute({2.6, 0.65, 0.0}, {7.0, 2.0, 0.0});
+    Require(route.success, "free-scene route failed before recording traversal");
+    Require(planner.dynamic_graph().HasTraversal(),
+            "successful route did not record its traversed corridor");
+    Require(route.path.poses.size() >= 2, "traversed corridor has fewer than two poses");
+    Require(planner.dynamic_graph().InTrajectoryCorridor(
+                route.path.poses[0], route.path.poses[1]),
+            "adjacent route poses are outside their own corridor");
+    Require(!planner.dynamic_graph().InTrajectoryCorridor(
+                {1.0, 20.0, 0.0}, {2.0, 20.0, 0.0}),
+            "an unrelated chord was reported inside the traversed corridor");
 }
 }  // namespace
 
@@ -276,9 +607,19 @@ int main(int argc, char** argv) {
         tests.emplace_back("delta_preflight", DeltaPreflight);
         tests.emplace_back("consecutive_delta", ConsecutiveDelta);
         tests.emplace_back("changing_extent", ChangingExtent);
-        tests.emplace_back("edge_confirmation_votes", ConfirmationVotes);
+        tests.emplace_back("vote_window_semantics", VoteWindowSemantics);
         tests.emplace_back("contour_classes", ContourClasses);
         tests.emplace_back("attempted_path", AttemptedPath);
+        tests.emplace_back("terrain_corridor", TerrainCorridor);
+        tests.emplace_back("vote_window_graph", VoteWindowGraph);
+        tests.emplace_back("contour_ordering", ContourOrderingTest);
+        tests.emplace_back("far_surface_parity", FarSurfaceParity);
+        tests.emplace_back("topology_filter", TopologyFilter);
+        tests.emplace_back("frontier_votes", FrontierVotes);
+        tests.emplace_back("contour_vote_window", ContourVoteWindow);
+        tests.emplace_back("contour_chain_chord", ContourChainChord);
+        tests.emplace_back("graph_exchange", GraphExchange);
+        tests.emplace_back("trajectory_corridor", TrajectoryCorridor);
     }
     for (const auto& test : tests) {
         try { test.second(); std::cout << "PASS " << test.first << '\n'; }

@@ -2,7 +2,7 @@
   Copyright 2026 The Openbot Authors
 
   Argus LIO for AutoSim Habitat. Does not start the simulator.
-  Start AutoSim in its own terminal (BACKEND=habitat MODE=slam Topics (no remap):
+  Start AutoSim in its own terminal (BACKEND=habitat MODE=slam). Topics (no remap):
     /imu      Imu          imu_link
     /points   PointCloud2  laser_link  (TurtleBot3; not lidar_link)
 

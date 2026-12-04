@@ -12,7 +12,7 @@ Localization 定位
    3 数学原理 <03_math>
    4 使用指南 <04_usage>
    5 架构 <05_architecture>
-   6 Argus LIO/LIVO <06_argus>
+   6 Argus LIO <06_argus>
    7 Cartographer <07_cartographer/index>
    8 Atlas <08_atlas/index>
    9 综述 <09_survey>

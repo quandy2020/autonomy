@@ -12,7 +12,7 @@
 #include <optional>
 #include <vector>
 
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 
 namespace autonomy::task::exploration {
 namespace polygon_boundary_internal {

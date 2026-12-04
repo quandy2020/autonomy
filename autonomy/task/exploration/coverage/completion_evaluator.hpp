@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include "autonomy/perception/data/sensor_observation.hpp"
+#include "autonomy/common/observation/data/sensor_observation.hpp"
 
 namespace autonomy::task::exploration {
 enum class ExplorationOutcome { kCompleted, kPartialBudget, kIncompleteObservation,

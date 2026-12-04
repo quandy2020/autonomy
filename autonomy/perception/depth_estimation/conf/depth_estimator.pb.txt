@@ -1,0 +1,26 @@
+# LingBot-Depth (Robbyant/lingbot-depth-pretrain-vitl-14-v0.5, MDMModel v2).
+# The ONNX graph is exported for a 640x480 canvas; frames are letterboxed to
+# it, refined, then restored to the source resolution.
+model_path: "depth_estimation/models/lingbot_depth_vitl14_640x480_t1610.onnx"
+backend: "onnx"
+execution_provider: "cuda"
+
+input_width: 640
+input_height: 480
+num_tokens: 1610
+
+# 16UC1 sensors report millimetres.
+depth_scale: 1000.0
+min_depth: 0.1
+# Preview colour ramp: indoor LingBot-Depth scenes sit within ~7 m.
+max_depth: 6.0
+mask_threshold: 0.5
+
+refined_topic: "/perception/depth_estimation/depth"
+mask_topic: "/perception/depth_estimation/mask"
+preview_topic: "/perception/depth_estimation/preview"
+frame_topic: "/perception/depth_estimation/frame"
+frame_id: "camera"
+publish_preview: true
+publish_mask: true
+preview_every_n: 1

@@ -1,0 +1,56 @@
+# UAST tracking policy, C++ / ONNX Runtime deployment.
+model_path: "uast_tracker/models/uast_track.onnx"
+backend: "onnx"
+
+camera {
+  width: 160
+  height: 96
+  mask_width: 40
+  mask_height: 24
+  fx: 80.0
+  fy: 80.0
+  cx: 80.0
+  cy: 45.0
+  pitch_deg: 0.0
+}
+
+# depth_scale is only used for 16UC1 input (RealSense 435: 0.001).
+depth_scale: 0.001
+min_depth: 0.04
+max_depth: 20.0
+
+velocity: 6.0
+vel_align: 6.0
+acc_align: 6.0
+radio_range: 5.0
+horizon_num: 5
+vertical_num: 3
+horizon_fov_deg: 90.0
+vertical_fov_deg: 60.0
+horizon_anchor_fov_deg: 30.0
+vertical_anchor_fov_deg: 30.0
+
+initial_goal { x: -45.0 y: -45.0 z: 2.0 }
+target_radius: 0.3
+lost_timeout: 2.0
+goal_tolerance: 2.0
+enable_search: true
+map_size: 200
+map_resolution: 0.5
+search_radius: 25.0
+search_step_deg: 45.0
+
+control_rate_hz: 50.0
+
+control_topic: "/uast/control/position_command"
+trajectory_topic: "/uast/debug/trajectory"
+preview_topic: "/uast/debug/preview"
+occupancy_topic: "/uast/debug/occupancy"
+target_topic: "/uast/target/odometry"
+frame_id: "base_link"
+
+# Optional target branch (RGB template). Leave empty to use the tracked-target
+# mask from the target topic, which is what the released checkpoint expects.
+rgb_topic: ""
+target_template_path: ""
+target_match_threshold: 0.5

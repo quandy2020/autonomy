@@ -11,7 +11,7 @@
 #include <optional>
 
 #include "autonomy/common/navigation/reachability.hpp"
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 #include "autonomy/task/exploration/routing/route_lookahead_selector.hpp"
 #include "autonomy/task/exploration/viewpoint/rolling_viewpoint_field.hpp"
 

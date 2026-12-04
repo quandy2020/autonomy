@@ -19,11 +19,10 @@
 
 | 层 | 路径 | 职责 |
 |----|------|------|
-| 跟随 | `perception/behaviors/follow/` | tracks + depth → GridMap → MPPI |
-| 视觉任务 | `perception/base/` | YOLO26 多任务 + MoGe 深度 |
+| 视觉任务 | `perception/yolo_detector/` | YOLO26 多任务 |
 | 推理 | `common/network/` | ONNX / TensorRT |
 | 地图障碍 | `map/costmap_2d/layers/` | 激光/点云 → costmap |
-| 进程壳 | `perception_server.*` | node 生命周期；探索开关告警 |
+| 观测 | `common/observation/` | 探索/规划共用的地图与传感器观测 |
 
 ### 数据流
 

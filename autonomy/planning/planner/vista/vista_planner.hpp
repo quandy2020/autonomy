@@ -14,16 +14,26 @@
 #include "autonomy/planning/common/planner_interface.hpp"
 #include "autonomy/planning/planner/vista/native_costmap_reader.hpp"
 #include "autonomy/planning/planner/vista/route_planner.hpp"
+#include "autonomy/planning/planner/vista/vista_constants.hpp"
 
 namespace autonomy::planning::planner::vista {
 
 /** @brief Geometry and capacity settings for one native Vista instance. */
 struct VistaPlannerSettings {
     autonomy::navigation::SafetyOptions safety;  ///< Platform clearance and floor limits, in metres.
-    std::size_t maximum_nodes = 4096;       ///< Maximum persistent visibility nodes.
+    std::size_t maximum_nodes = kDefaultMaximumNodes;       ///< Maximum persistent visibility nodes.
     std::size_t maximum_cells = 2000000;    ///< Maximum cells in accumulated read history.
-    unsigned edge_confirmation_votes = 1;   ///< Consecutive validations required before an edge is usable.
+    unsigned edge_confirmation_votes = kDefaultConfirmationVotes;  ///< Consecutive validations required.
+    unsigned edge_deletion_votes = kDefaultDeletionVotes;  ///< Consecutive blocked observations before removal.
+    double terrain_corridor_radius = kDefaultTerrainRadius;  ///< FAR terrain radius, metres; 0 disables.
+    double dynamic_near_distance = kDefaultNearDistance;  ///< FAR near-set radius used by shortcuts.
+    double dynamic_wide_distance = kDefaultWideDistance;  ///< FAR wide-set radius for diagnostics.
+    std::size_t maximum_connections = kDefaultMaximumConnections;  ///< Fanout per new vertex.
+    bool topology_filter = false;  ///< FAR contour topology filter (experimental).
     bool costmap_footprint_inflated = false; ///< Input already accounts for the robot footprint.
+    double goal_adjust_radius = kDefaultGoalAdjustRadius;  ///< Free-space goal reprojection, metres.
+    double momentum_distance = kDefaultMomentumDistance;  ///< Momentum reuse distance, metres.
+    unsigned momentum_threshold = kDefaultMomentumThreshold;  ///< Maximum momentum reuses.
 };
 
 /**

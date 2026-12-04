@@ -58,7 +58,7 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
   set(AUTONOMY_DEFM_TEST_MODEL "" CACHE FILEPATH "Exported real official DeFM graph")
   set(AUTONOMY_DEFM_TEST_FIXTURE "" CACHE FILEPATH "Independent official Torch parity fixture")
   add_executable(autonomy_defm_encoder_test
-    autonomy/perception/models/defm/defm_encoder_test.cpp)
+    autonomy/control/controller/policy_controller/observation/defm_encoder_test.cpp)
   target_link_libraries(autonomy_defm_encoder_test PRIVATE autonomy_depth_features autonomy_control)
   add_test(NAME autonomy.perception.defm_encoder COMMAND autonomy_defm_encoder_test
     "${AUTONOMY_DEFM_TEST_MODEL}" "${AUTONOMY_DEFM_TEST_FIXTURE}")
@@ -71,7 +71,7 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
   set_tests_properties(autonomy.task.scheduler_motion PROPERTIES TIMEOUT 45)
   # The exact retirement helper is also verified with the actual support target.
   add_executable(autonomy_reader_retirement_test
-    autonomy/perception/observation/reader_retirement_test.cpp)
+    autonomy/common/observation/reader_retirement_test.cpp)
   target_link_libraries(autonomy_reader_retirement_test PRIVATE autonomy_common)
   add_test(NAME autonomy.exploration.reader_retirement COMMAND autonomy_reader_retirement_test)
   set_tests_properties(autonomy.exploration.reader_retirement PROPERTIES TIMEOUT 15)
@@ -80,20 +80,20 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
   # Production sources belong to autonomy_common, including when optional
   # perception applications are disabled. Every consumer links that same implementation.
   add_executable(autonomy_native_observation_source_test
-    autonomy/perception/observation/native_observation_source_test.cpp)
+    autonomy/common/observation/native_observation_source_test.cpp)
   target_link_libraries(autonomy_native_observation_source_test PRIVATE
     autonomy_common autolink automsgs)
   add_test(NAME autonomy.exploration.native_observation_source COMMAND autonomy_native_observation_source_test)
   set_tests_properties(autonomy.exploration.native_observation_source PROPERTIES TIMEOUT 60)
 
   add_executable(autonomy_native_atlas_localization_test
-    autonomy/perception/observation/native_atlas_localization_test.cpp)
+    autonomy/common/observation/native_atlas_localization_test.cpp)
   target_link_libraries(autonomy_native_atlas_localization_test PRIVATE autonomy_common)
   add_test(NAME autonomy.exploration.native_atlas_localization COMMAND autonomy_native_atlas_localization_test)
   set_tests_properties(autonomy.exploration.native_atlas_localization PROPERTIES TIMEOUT 30)
 
   add_executable(autonomy_observation_ingress_test
-    autonomy/perception/observation/observation_ingress_test.cpp)
+    autonomy/common/observation/observation_ingress_test.cpp)
   target_link_libraries(autonomy_observation_ingress_test PRIVATE autonomy_task autonomy_common)
   add_test(NAME autonomy.exploration.observation_ingress COMMAND autonomy_observation_ingress_test)
   set_tests_properties(autonomy.exploration.observation_ingress PROPERTIES TIMEOUT 30)
@@ -110,7 +110,7 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
   set_tests_properties(autonomy.common.bspline_cache PROPERTIES TIMEOUT 15)
   # Use actual generated automsgs and the production conversion implementation.
   add_executable(autonomy_native_sensor_messages_test
-    autonomy/perception/observation/native_sensor_messages_test.cpp)
+    autonomy/common/observation/native_sensor_messages_test.cpp)
   target_link_libraries(autonomy_native_sensor_messages_test PRIVATE
     autonomy_common automsgs)
   add_test(NAME autonomy.exploration.native_sensor_messages COMMAND autonomy_native_sensor_messages_test)

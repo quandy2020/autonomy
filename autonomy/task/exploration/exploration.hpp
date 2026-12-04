@@ -16,7 +16,7 @@
 #include <automsgs/task/mapping.pb.h>
 #include <automsgs/task/navigation.pb.h>
 #include "autonomy/common/macros.hpp"
-#include "autonomy/perception/observation/native_observation_source.hpp"
+#include "autonomy/common/observation/native_observation_source.hpp"
 #include "autonomy/task/common/motion_admission.hpp"
 #include "autonomy/task/common/typed_task.hpp"
 #include "autonomy/task/exploration/exploration_session.hpp"

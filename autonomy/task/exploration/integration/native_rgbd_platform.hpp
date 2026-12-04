@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "autonomy/perception/observation/native_atlas_localization.hpp"
+#include "autonomy/common/observation/native_atlas_localization.hpp"
 #include "autonomy/task/exploration/integration/native_observation_mapper.hpp"
 #include "autonomy/task/exploration/integration/native_session_factory.hpp"
 #include "autonomy/control/native_command_gate.hpp"

@@ -2,9 +2,9 @@
 #include <functional>
 #include <iostream>
 #include <stdexcept>
-#include "autonomy/perception/data/observation_buffer.hpp"
-#include "autonomy/perception/observation/lidar_observation_adapter.hpp"
-#include "autonomy/perception/observation/rgbd_observation_adapter.hpp"
+#include "autonomy/common/observation/data/observation_buffer.hpp"
+#include "autonomy/common/observation/lidar_observation_adapter.hpp"
+#include "autonomy/common/observation/rgbd_observation_adapter.hpp"
 #include "autonomy/planning/planner/vista/route_planner.hpp"
 #include "autonomy/task/exploration/coverage/completion_evaluator.hpp"
 #include "autonomy/task/exploration/coverage/coverage_evaluator.hpp"

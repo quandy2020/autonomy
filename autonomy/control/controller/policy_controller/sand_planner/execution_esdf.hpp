@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "autonomy/control/controller/policy_controller/sand_planner/trajectory_validator.hpp"
-#include "autonomy/perception/observation/observation_ingress.hpp"
+#include "autonomy/common/observation/observation_ingress.hpp"
 
 namespace autonomy::control::controller::policy_controller::sand_planner {
 

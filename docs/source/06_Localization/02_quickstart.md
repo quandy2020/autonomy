@@ -44,7 +44,7 @@ autolink launch start localization_atlas.launch
 
 默认是单目模式；双目、RGB-D 或惯性模式必须同时修改模式、标定 YAML 和输入话题。详见 [Atlas 指南](08_atlas/guide.md)。
 
-### 3. Argus（ESIKF LIO / LIVO）
+### 3. Argus（Voxel-SLAM LIO）
 
 ```bash
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch

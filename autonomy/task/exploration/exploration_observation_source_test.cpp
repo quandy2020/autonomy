@@ -17,7 +17,7 @@
 
 #include "autolink/autolink.hpp"
 #include "autolink/croutine/croutine.hpp"
-#include "autonomy/perception/observation/native_sensor_messages.hpp"
+#include "autonomy/common/observation/native_sensor_messages.hpp"
 #include "autonomy/task/exploration/exploration.hpp"
 
 namespace {

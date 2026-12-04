@@ -6,7 +6,7 @@
 #pragma once
 
 #include <memory>
-#include "autonomy/perception/observation/observation_ingress.hpp"
+#include "autonomy/common/observation/observation_ingress.hpp"
 #include "autonomy/task/exploration/exploration_context.hpp"
 #include "autonomy/task/exploration/strategy/exploration_strategy.hpp"
 

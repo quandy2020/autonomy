@@ -4,36 +4,31 @@
 
 | 目录 | 职责 |
 |---|---|
-| `inference/` | 复用 common/network 的会话、图像预处理及命名张量检查 |
-| `models/` | C++ 图加载和模型适配。模型系列和实际权重由配置指定 |
-| `tasks/` | 解码检测、深度、掩码、轮廓、三维框等任务结果 |
-| `engine/` | 配置绑定、逐帧编排、AutoLink 发布和对象张量推理服务 |
-| `behaviors/` | 跟随及人员关联。Follow 将跟踪、深度、标定和里程计转换成局部任务输出 |
-| `proto/`、`conf/`、`dag/`、`launch/` | 协议、部署参数、进程装配及启动入口 |
+| `yolo_detector/` | YOLO RGB 组件：engine / inference / models / tasks / proto / conf / dag / launch |
+| `uast_tracker/` | UAST 深度跟踪组件 |
+| `room_segmentation/` | 地图结构服务 |
 
-`engine/pipeline.hpp` 定义进程内流水线接口。默认 `TaskPipeline`
-读取 `model_id`，复用同 ID 的推理会话。Detect 与 Track 在会话、尺寸和
-输出名一致时复用同帧检测结果。任意多头任务共享一次前向推理仍未实现。
+`yolo_detector/engine/pipeline.hpp` 定义进程内流水线接口。默认 `TaskPipeline`
+读取 `model_id`。`YoloDetectorComponent` 加载 conf 里所有启用的 `tasks`；
+Detect 与 Track 在同一模型时复用本帧检测。
+`libbase_component.so` 仍注册 `autonomy::perception::base::Component`。
+`room_segmentation` 仍是独立服务进程。
 
-## 实时图像感知与跟随
+## 实时图像感知
 
 ```mermaid
 flowchart LR
-  RGB["RGB Image"] --> Base["感知组件"]
-  Config["perception.pb.txt / engine"] --> Base
-  Base --> Tr["人员 tracks"]
-  Base --> D["MoGe 深度"]
-  Base -. 可选 .-> S["语义标签"]
-  Tr --> F["Follow"]
-  D --> F
-  S -. 同帧融合 .-> F
-  C["CameraInfo、Odometry、TF"] --> F
-  F --> Out["目标 PoseStamped、Path、GridMap"]
+  RGB["/camera/color/image_raw"] --> YOLO["yolo_detector"]
+  YOLO --> Tracks["/perception/base/tracks"]
+  YOLO --> DepthTopic["/perception/base/depth"]
+  YOLO -. 可选 .-> Semantic
 ```
 
-感知组件和 Follow 由各自 launch 启动，通过 AutoMsgs 话题通信。
-语义图使用独立订阅，要求与深度的时间戳、光学坐标系、图像几何一致。
-语义不可用时，Follow 使用深度网格。
+默认 `perception.launch` 加载一个 `YoloDetectorComponent`。裁剪方式：在 conf 里关闭对应 `tasks`。
+
+| Component | class_name | 默认输入 | 默认输出 |
+|---|---|---|---|
+| YOLO | `yolo::YoloDetectorComponent` | RGB | detect / track / depth / 其它已启用 task 话题 |
 
 ## 地图语义链路
 

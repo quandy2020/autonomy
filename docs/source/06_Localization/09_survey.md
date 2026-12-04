@@ -8,7 +8,7 @@
 
 **Atlas** 是移植并模块化整理的 ORB-SLAM3 视觉 SLAM，支持单目、双目、RGB-D 及对应惯性模式。需要视觉回环、稀疏地图或多种相机模式时优先考虑。
 
-**Argus** 是 FAST-LIVO2 风格的 ESIKF LIO/LIVO，激光+IMU 为主，相机可选。自带 Oxford Spires 等离线评估脚本，和 autosim 的 LIO 联调文档较完整。
+**Argus** 是 Voxel-SLAM 风格的激光–惯性里程计，输入为 IMU + 点云，不做视觉。Oxford Spires、HILTI 和 AutoSim 都有配套配置与验收口径。
 
 三者都通过 `localization_main` 接入，**没有** 仓库内的 AMCL 粒子滤波后端。
 
@@ -17,12 +17,12 @@
 | 你的情况 | 建议 |
 |----------|------|
 | 室内 2D、只有激光（+ 可选 IMU） | Cartographer |
-| TurtleBot3 autosim 纯 LIO（无相机） | AutoSim `MODE=slam + Argus `localization_argus_autosim.launch` |
+| TurtleBot3 AutoSim 纯 LIO（无相机） | AutoSim `MODE=slam` + Argus `localization_argus_autosim.launch` |
 | 单目 / 双目 / RGB-D（可选 IMU） | Atlas（模式、标定和话题必须一致） |
-| 离线数据集批量评测 LIO/LIVO | Argus + [Tools · 数据集](../18_Tools/08_datasets.md) |
+| 离线数据集评测 LIO | Argus + [Tools · 数据集](../18_Tools/08_datasets.md) |
 | 已有 `.pbstream`、只要 2D 定位 | Cartographer 纯定位 launch |
 
-Atlas 与 Argus 的传感器定位不同：Atlas 是视觉/VIO，Argus 是激光惯性 LIO/LIVO。按实际传感器选择，不应把 Atlas 当作 LiDAR 后端。
+Atlas 与 Argus 的传感器定位不同：Atlas 是视觉/VIO，Argus 是激光惯性 LIO。按实际传感器选择，不应把 Atlas 当作 LiDAR 后端。
 
 ## 数据流（共性）
 

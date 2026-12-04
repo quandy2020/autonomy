@@ -3,7 +3,7 @@
 
 ## 背景
 
-**何时用：** 激光（+ 可选 IMU）为主的 2D/3D 建图或纯定位；需要 `.pbstream` / PGM 工作流时。多相机 LIO/LIVO 请转 [Atlas](../08_atlas/guide.md) 或 [Argus](../06_argus.md)。
+**何时用：** 激光（+ 可选 IMU）为主的 2D/3D 建图或纯定位；需要 `.pbstream` / PGM 工作流时。多相机视觉 / LIVO 请转 [Atlas](../08_atlas/guide.md)。
 
 
 ## 步骤

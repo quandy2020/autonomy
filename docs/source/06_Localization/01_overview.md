@@ -11,7 +11,7 @@
 |------|--------|----------|------|
 | **Cartographer**（默认） | 激光 + IMU | 2D/3D 建图、纯定位 | [07](07_cartographer/guide.md) |
 | **Atlas** | 相机（可选 IMU） | 单目 / 双目 / RGB-D 视觉 SLAM 与 VIO | [08](08_atlas/guide.md) |
-| **Argus** | 激光 + IMU（+ 相机） | ESIKF LIO / LIVO | [06](06_argus.md) |
+| **Argus** | 激光 + IMU | Voxel-SLAM LIO | [06](06_argus.md) |
 
 进程开关：`--localization_mode=cartographer|atlas|argus`。没有 AMCL 后端。选型见 [09](09_survey.md)。
 

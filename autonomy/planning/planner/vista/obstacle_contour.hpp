@@ -13,6 +13,7 @@ struct ContourVertex {
     std::uint64_t contour_id = 0;  ///< Obstacle contour identity (minimum component cell).
     bool frontier = false;  ///< Vertex touches unmapped space.
     bool boundary = false;  ///< Vertex lies on the mapped-area boundary.
+    bool pillar = false;  ///< Small isolated contour, FAR pillar vertex.
 };
 /** @brief Generate safe corner, doorway, pillar and frontier poses without mutating source geometry. */
 class ObstacleContour {
@@ -22,6 +23,10 @@ public:
      */
     std::vector<ContourVertex> Extract(const perception::MapReadView& map,
                                       const std::vector<Bounds2d>& regions,
-                                      const EdgeValidator& validator) const;
+                                      const EdgeValidator& validator,
+                                      const std::vector<ContourPolygon>& polygons,
+                                      double offset_distance = -1.0,
+                                      bool include_frontier = true,
+                                      int frontier_stride = 1) const;
 };
 }  // namespace autonomy::planning::planner::vista

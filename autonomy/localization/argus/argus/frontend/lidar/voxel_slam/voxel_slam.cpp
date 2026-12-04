@@ -1073,12 +1073,13 @@ void Odometry::GbaWorker() {
       continue;
     }
 
-    // Two top-down passes: after the first PGO the current-session submaps are
-    // refreshed from the corrected scan poses, so the second pass re-linearizes
+    // Top-down passes: after the first PGO the current-session submaps are
+    // refreshed from the corrected scan poses, so later passes re-linearize
     // the level-2 factors at the optimized geometry instead of repeating the
     // same edges. Sub-map ids are the scan_poses_ index captured at creation.
     // Long sessions gain from extra global re-linearisation, short ones lose
-    // more than they gain (Blenheim 02: 3.02 cm at two passes, 8.4 at three).
+    // more than they gain (Blenheim 02: 3.02 cm at two passes, 8.4 at three),
+    // so the count follows the session length.
     const int gba_passes =
         static_cast<int>(scan_poses_.size()) >= 4500 ? 4 : 2;
     for (int gba_pass = 0; gba_pass < gba_passes; ++gba_pass) {

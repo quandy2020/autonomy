@@ -1,0 +1,18 @@
+module_config {
+  module_library: "libbase_component.so"
+  components {
+    class_name: "autonomy::perception::uast::UastTrackerComponent"
+    config {
+      name: "uast_tracker"
+      config_file_path: "conf/uast_tracker.pb.txt"
+      readers {
+        channel: "/camera/depth/image_rect_raw"
+        qos_profile { depth: 1 }
+      }
+      readers {
+        channel: "/odom"
+        qos_profile { depth: 1 }
+      }
+    }
+  }
+}

@@ -82,7 +82,7 @@ KITTI 官方包是整档 zip，不能按 `00`/`01` 拆条下载。下载完成�
 | `tum-rgbd` | `rgbd` | Atlas |
 | `tum-vi` | `stereo_inertial` | Atlas（目录须含完整 `mav0/`） |
 | `kitti` | `stereo` | Atlas，序列 00–02 与 `kitti_00_02.yaml` 匹配 |
-| `spires` | 不适用 | Argus：`/imu`、`/points`，可选图像与真值 |
+| `spires` | 不适用 | Argus：`/imu`、`/points`；图像可选但不参与估计，真值可选 |
 
 视觉发布器交错发送同步图像，并在惯性模式每个图像时刻前送齐截至该时刻的 IMU。Atlas 同步容差：双目 10 ms，RGB-D 30 ms。建议 `--rate 1.0`；`--rate 0` 会淹没队列。视觉数据不要 `--loop`。冒烟可加 `--start 0 --max-frames 100`（Spires 可用 `--max-frames 400`）。
 

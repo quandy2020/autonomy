@@ -1,0 +1,66 @@
+# CenterPoint (Autoware lidar_centerpoint model bundle, "base" variant).
+encoder_path: "center_point_detector/models/base/pts_voxel_encoder.onnx"
+head_path: "center_point_detector/models/base/pts_backbone_neck_head.onnx"
+backend: "onnx"
+execution_provider: "cuda"
+
+class_names: "CAR"
+class_names: "TRUCK"
+class_names: "BUS"
+class_names: "BICYCLE"
+class_names: "PEDESTRIAN"
+
+point_cloud_range: -76.8
+point_cloud_range: -76.8
+point_cloud_range: -4.0
+point_cloud_range: 76.8
+point_cloud_range: 76.8
+point_cloud_range: 6.0
+voxel_size: 0.32
+voxel_size: 0.32
+voxel_size: 10.0
+
+max_voxel_size: 40000
+max_point_in_voxel: 32
+downsample_factor: 1
+encoder_in_feature_size: 9
+circle_nms_dist_threshold: 0.5
+
+distance_bin_upper_limits: 50.0
+distance_bin_upper_limits: 90.0
+distance_bin_upper_limits: 121.0
+distance_bin_upper_limits: 200.0
+# thresholds ordered by [distance bucket][class]
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+score_thresholds: 0.35
+
+yaw_norm_thresholds: 0.3
+yaw_norm_thresholds: 0.3
+yaw_norm_thresholds: 0.3
+yaw_norm_thresholds: 0.3
+yaw_norm_thresholds: 0.0
+
+detections_topic: "/perception/center_point/detections"
+frame_topic: "/perception/center_point/frame"
+preview_topic: "/perception/center_point/preview"
+frame_id: "lidar"
+publish_preview: true
+preview_every_n: 1

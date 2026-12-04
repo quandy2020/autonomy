@@ -6,9 +6,10 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <vector>
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 
 namespace autonomy::planning::planner::vista {
 using Pose2d = autonomy::navigation::Pose2d;
@@ -24,6 +25,24 @@ enum class ContourDirect {
     kConcave = 2,  ///< Three blocked quadrants: an inside corner or doorway edge.
     kPillar = 3,   ///< Two opposite blocked quadrants: an isolated obstacle or pillar.
 };
+/** @brief Two signed tangents at one contour vertex, FAR surface directions. */
+struct SurfaceDirections {
+    bool valid = false;  ///< False for pillars and isolated vertices.
+    double first_x = 1.0;  ///< Tangent toward the next vertex on the closed contour.
+    double first_y = 0.0;  ///< Tangent toward the next vertex, Y component.
+    double second_x = -1.0;  ///< Tangent toward the previous vertex.
+    double second_y = 0.0;  ///< Tangent toward the previous vertex, Y component.
+};
+/** @brief Closed obstacle boundary in the map frame, matching FAR's contour polygon. */
+struct ContourPolygon {
+    std::uint64_t id = 0;  ///< Component identity: minimum linear cell index.
+    std::vector<Pose2d> vertices;  ///< Closed boundary, counter-clockwise in the map frame.
+    Bounds2d bounds;  ///< World-frame extent used for incremental replacement.
+    double perimeter = 0;  ///< Closed boundary length, meters.
+    bool pillar = false;  ///< Small isolated obstacle, FAR's pillar contour.
+    bool hole = false;  ///< Traced cycle encloses free space (a window hole).
+    bool robot_inside = false;  ///< Current robot pose lies inside this boundary.
+};
 /** @brief Persistent obstacle-contour vertex and its latest geometric validation. */
 struct VisibilityNode {
     NodeId id = 0;  ///< Stable planner-owned vertex identity.
@@ -33,6 +52,7 @@ struct VisibilityNode {
     std::uint64_t contour_id = 0;  ///< Obstacle contour identity (minimum component cell).
     bool frontier = false;  ///< Vertex touches unmapped space.
     bool boundary = false;  ///< Vertex lies on the mapped-area boundary.
+    SurfaceDirections surface;  ///< Ordered contour tangents, refreshed each revision.
 };
 /** @brief Retained route edge, including blocked edges needed for future restoration. */
 struct VisibilityEdge {
@@ -44,11 +64,25 @@ struct VisibilityEdge {
     std::uint64_t validation_revision = 0;  ///< Last route-model validation revision.
     unsigned confirmations = 0;  ///< Consecutive geometrically valid observations (FAR edge votes).
     unsigned rejections = 0;  ///< Consecutive blocked observations.
+    double vertical_clearance = 0;  ///< Minimum measured floor-to-ceiling gap, metres.
+    bool terrain_checked = false;  ///< True when measured terrain evidence gated this edge.
+    bool contour_edge = false;  ///< Endpoints share one ordered obstacle contour.
+    bool trajectory_edge = false;  ///< Both endpoints lie in the traversed corridor.
+    bool contour_candidate = false;  ///< Endpoints share a non-pillar contour.
+    std::array<std::uint8_t, 32> votes{};  ///< FAR vote window, 1 valid and 0 blocked.
+    std::array<std::uint8_t, 32> contour_votes{};  ///< FAR contour vote window.
+    unsigned char contour_count = 0;  ///< Occupied contour vote slots.
+    unsigned char contour_head = 0;  ///< Next contour slot.
+    unsigned contour_sum = 0;  ///< Valid contour votes.
+    unsigned char vote_count = 0;  ///< Occupied vote slots.
+    unsigned char vote_head = 0;  ///< Next slot to overwrite.
+    unsigned vote_sum = 0;  ///< Number of valid votes in the window.
 };
 /** @brief Planner-owned graph; route connectivity is independent of execution safety. */
 struct VisibilityGraph {
     std::map<NodeId, VisibilityNode> nodes;  ///< Stable vertex registry.
     std::map<EdgeId, VisibilityEdge> edges;  ///< Valid and blocked retained connections.
+    std::map<std::uint64_t, ContourPolygon> polygons;  ///< Closed obstacle boundaries keyed by component id.
     std::uint64_t map_epoch = 0;  ///< Coordinate-alignment generation.
     std::uint64_t geometry_revision = 0;  ///< Route-model geometry consumed by this graph.
     std::uint64_t observation_watermark = 0;  ///< Producer diagnostic watermark.
@@ -67,5 +101,8 @@ struct GraphUpdateStats {
     std::size_t pending_edges = 0;  ///< Geometrically valid edges still short of confirmation votes.
     bool candidate_limit_reached = false;  ///< Some candidate vertices could not be inserted.
     bool full_refresh = false;  ///< All edges were reconsidered because delta continuity was unavailable.
+    std::size_t contour_edges = 0;  ///< Valid edges that shortcut along one ordered contour.
+    std::size_t trajectory_edges = 0;  ///< Valid edges inside the last traversed corridor.
+    std::size_t terrain_checked_edges = 0;  ///< Valid edges gated by measured terrain evidence.
 };
 }  // namespace autonomy::planning::planner::vista

@@ -20,7 +20,7 @@
 
 ### PerceptionOptions（proto，非 Base 任务表）
 
-入口文件：`autonomy/perception/conf/*.pb.txt`、Lua 代码生成项。与 Base 的 `base.proto` `tasks` **不是同一张配置**。
+入口文件：各组件 `conf/*.pb.txt`、Lua 代码生成项。与 Base 的 `base.proto` `tasks` **不是同一张配置**。
 
 | 字段 | 含义 | 备注 |
 |------|------|------|

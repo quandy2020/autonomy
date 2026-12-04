@@ -214,7 +214,8 @@ autolink launch start localization_argus.launch
 /usr/bin/python3 -m autonomy.tools.datasets publish \
   --dataset spires \
   --path /data/Oxford/sequences/2024-03-12-keble-college-02 \
-  --rate 1.0
+  --rate 1.0 \
+  --no-image
 ```
 
 Autoviz：
@@ -225,7 +226,7 @@ cd /workspace/autonomy
   --config src/autonomy/autoviz/config/argus.autoviz
 ```
 
-Spires 默认发布图像和真值；使用 `--no-image` 或 `--no-gt` 可关闭。GT 优先 `processed/vilens-slam/gt.tum`，否则使用 `processed/trajectory/gt-tum.txt`。
+Spires 默认发布图像和真值；`--no-image` 或 `--no-gt` 可关闭。Argus 是纯 LIO，图像不参与估计。真值只取 `processed/trajectory/gt-tum.txt`；VILENS、HBA 轨迹是估计参考，即使命名为 `gt.tum` 也不会写入 `/gt`。
 
 ## 排查
 

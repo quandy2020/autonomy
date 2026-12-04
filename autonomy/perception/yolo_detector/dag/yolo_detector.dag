@@ -1,0 +1,14 @@
+module_config {
+  module_library: "libperception_onboard.so"
+  components {
+    class_name: "autonomy::perception::yolo::YoloDetectorComponent"
+    config {
+      name: "yolo_detector"
+      config_file_path: "conf/yolo_detector.pb.txt"
+      readers {
+        channel: "/camera/color/image_raw"
+        qos_profile { depth: 1 }
+      }
+    }
+  }
+}

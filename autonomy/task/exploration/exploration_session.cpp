@@ -17,7 +17,7 @@
 #include <thread>
 #include <variant>
 #include "autonomy/common/logging.hpp"
-#include "autonomy/perception/data/observation_buffer.hpp"
+#include "autonomy/common/observation/data/observation_buffer.hpp"
 #include "autonomy/task/exploration/coverage/coverage_evaluator.hpp"
 #include "autonomy/task/exploration/coverage/measured_coverage_map.hpp"
 #include "autonomy/task/exploration/coverage/surface_extractor.hpp"

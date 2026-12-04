@@ -6,12 +6,12 @@
 |------|------|
 | `cartographer`（默认） | `RunCartographerNode()` |
 | `atlas` | Atlas 单目/双目/RGB-D 视觉 SLAM 与 VIO |
-| `argus` | Argus LIO/LIVO（ESIKF） |
+| `argus` | Argus LIO（Voxel-SLAM） |
 
 ```text
 autonomy/localization/
 ├── localization_main.cpp / localization_server.*
-├── launch/  conf/cartographer/  atlas/config/
+├── launch/  conf/cartographer/  atlas/config/  argus/config/
 ├── cartographer/  atlas/  argus/
 ```
 
@@ -33,7 +33,7 @@ localization (--localization_mode=cartographer)
 | 后端 | 配置 | 典型输入 | 输出 |
 |------|------|----------|------|
 | Atlas | `atlas/config/*.yaml` | 相机（可选 IMU） | `/atlas/odometry`、`/atlas/trajectory`、`/atlas/map_points` |
-| Argus | `conf/argus/*.yaml` | IMU + 点云（+ 相机） | `/argus/odometry`、TF、点云图、占用栅格 |
+| Argus | `argus/config/*.yaml` | IMU + 点云 | `/argus/odometry`、TF、点云图 |
 
 Atlas：[08_atlas/guide.md](08_atlas/guide.md)。Argus：[06_argus.md](06_argus.md)。
 

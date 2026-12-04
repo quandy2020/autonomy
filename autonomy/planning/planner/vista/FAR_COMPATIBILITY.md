@@ -14,7 +14,139 @@ exploration routing.
 | `NavNode::is_frontier` / boundary handling | `VisibilityNode::frontier` (touches unmapped space) and `boundary` (mapped-area edge) |
 | `edge_votes` / `contour_votes` hysteresis | `VisibilityEdge::confirmations` / `rejections` plus `edge_confirmation_votes` |
 | attempted paths for unreachable goals | `VistaRoute::attempted` / `attempted_distance`, path ends at the reachable node closest to the goal |
+| `TerrainPlanner` cylinder A* | `TerrainPlanner` over measured 2.5D/3D evidence, used as a per-edge gate |
+| `DynamicGraph` near/wide sets and vote queues | `DynamicGraph` vote windows, near/wide membership, deletion hysteresis |
+| `NodeFreeDirect` `surf_dirs` | `ContourOrdering` ordered front/back chains with signed surface tangents |
+| `trajectory_connects` | `DynamicGraph::RecordTraversal`, re-admits edges inside the driven corridor |
 | RViz graph decoder colours | `vista_nodes_convex` / `_concave` / `_pillar` / `_frontier` markers, attempted route drawn in orange |
+
+## 2026-12-04 alignment update
+
+Implemented in this pass:
+
+* ContourPolygonExtractor traces every 4-connected obstacle component into a simplified closed polygon (ContourPolygon) with perimeter, pillar flag, robot-inside flag and world bounds.
+* VisibilityGraph.polygons keeps the current closed boundaries. GraphUpdater replaces only polygons touching the dirty regions and attaches each contour vertex to its component id.
+* Every graph edge is checked against the closed polygons and the costmap lattice (SegmentClearOfPolygons), in addition to the existing footprint sweep.
+* A blocked or unknown goal is reprojected to the nearest safe free cell within goal_adjust_radius; the route reports goal_adjusted and the adjusted terminus.
+* A goal in open space can connect directly to the start (free-nav), without requiring an intermediate contour node.
+* FAR-style momentum: when the robot moves less than momentum_distance and the previous path is still fully valid, the planner reuses its suffix (used_momentum).
+* FAR node matching: a contour vertex that shifts within the robot margin keeps its previous node identity instead of being deleted and recreated.
+* Autoviz draws closed obstacle polygons (normal cyan, pillar magenta) and colors an adjusted goal differently.
+* VistaPlannerOptions exposes goal_adjust_radius, momentum_distance, momentum_threshold.
+
+Verified with:
+
+    ./bin/autonomy_native_vista_test
+    ./bin/autonomy_vista_incremental_graph_test
+    ./bin/autonomy_vista_server_test
+    ./bin/autonomy_native_route_service_test
+
+## 2026-12-04 FAR core port
+
+The remaining FAR modules now have native equivalents:
+
+* `contour_ordering.*` reconstructs FAR's closed front/back contour chain from the
+  grid polygons, orders every vertex by boundary arclength, and derives signed
+  `surf_dirs`. `LeavesSurface` and `AlongContour` port `IsOutReducedDirs` and
+  `IsInContourDirPairs`; `ChainWithinChord` ports `IsCTNodesConnectFromContour`,
+  so a same-contour shortcut is only recognised when its contour path stays in
+  the cylinder around the direct chord.
+* `dynamic_graph.*` ports `DynamicGraphParams`: bounded vote windows
+  (`votes_size`), finalize/deletion thresholds, near and wide sets, and
+  `trajectory_connects`. A successful route records its corridor; edges inside
+  that corridor are re-admitted after a map refresh because the platform has
+  already driven them.
+* `terrain_planner.*` ports `TerrainPlanner`: local terrain occupancy from
+  measured 2.5D heights and sparse 3D voxels, point-occupancy queries, and a
+  cylinder A* used as `IsOnTerrainConnect`. A planar view keeps the layer empty,
+  so "not measured" never becomes "measured clear".
+* `GraphUpdater` grows a new vertex into its nearest candidates instead of
+  every retained vertex, which keeps the graph at FAR-like locality. The bound
+  is `kDefaultMaximumConnections` (24); `SetMaximumConnections(0)` disables it.
+* Vote accounting follows FAR exactly: a sliding window of `votes_size`
+  observations with a majority rule, plus the strict 2/3 factor exposed for goal
+  edges. One blocked observation already drops a two-vote window; a renewed
+  valid observation restores the connection.
+* Navigation vertices now sit on the footprint-offset contour polygon, one per
+  polygon vertex, exactly like FAR's CTNode placement. `SurfaceAt` ports
+  `ContourSurfDirs`, `ClassifyConvexity` ports `IsConvexPoint`, and both graph
+  chords and start/goal chords obey `IsConvexConnect` / `IsInDirectConstraint`.
+* `IsSimilarConnectInDiection` prunes redundant chords that shadow a shorter
+  admitted connection within 30 degrees; contour chains are exempt.
+* Fixed a latent identity bug: a vertex re-observed at the exact same lattice
+  position was consumed by the positional merge pass, which invalidated every
+  retained edge on a full refresh and left the graph disconnected.
+
+Vista remains the native global planner. `planner_server` resolves the
+`vista_planner` alias to `VistaPlanner`, and the in-process plugin registration
+keeps it independent of ROS. `planning/conf/planner.pb.txt` and
+`system/conf/exploration.pb.txt` now select `vista_planner` as the default
+global planner, with NavFn/Dijkstra/Theta* retained as fallbacks.
+
+Still deliberately different:
+
+* contours come from the deterministic costmap lattice instead of FAR's
+  image-based `ContourDetector`, so there are no contour images or OpenCV
+  dependencies. `TopoFilterContours` is ported behind the experimental
+  `topology_filter` option. In that mode the grid fallback is disabled, matching
+  FAR's success/failure behaviour on the reference run; it needs FAR's contour
+  vertex set (instead of frontier cells) before it can be the default;
+* boundary contour sets are represented by the per-vertex `boundary` flag and
+  the polygon bounds, not FAR's separate boundary contour vectors;
+* persistent `is_navpoint` nodes along the executed trajectory are not created;
+  the start and goal act as the free nodes of one planning request;
+* ROS nodes, RViz plugins and FAR's local planner are replaced by the native
+  `GlobalPlanner` contract, Autoviz markers and the separate execution-safety
+  chain.
+
+`FAR_ALIGNMENT.md` in this directory records the function-level status of every
+FAR component, including the remaining gaps.
+
+## AutoSim 3D LiDAR validation
+
+`src/autonomy/autosim/scripts/validate_vista_lidar.py` drives the procedural
+AutoSim world with the same `lidar_3d` model that publishes `/points`,
+integrates the scans into a 2.5D lattice, then calls the native replay probe in
+`autonomy_native_vista_test` to plan a global route:
+
+    python3 src/autonomy/autosim/scripts/validate_vista_lidar.py \
+        --out artifacts/vista_lidar_2026-12-04 --max-scans 400
+
+The replay mode is `autonomy_native_vista_test --vista-map <map> --start x y
+--goal x y [--json out] [--route out]`. It builds a native `GridMap`, runs the
+same `VistaRoutePlanner` used by the plugin, and prints route and graph
+evidence as JSON.
+
+Recorded run (`config/scenarios/coverage/vista_lidar.yaml`, random_room seed
+510, 360×16 lidar, 12 m range): 225 scan frames, 176,778 points, 58.7% of the
+18 m × 18 m window measured, 399 contour vertices and 6,177 edges after the
+FAR-aligned vertex placement, wedge constraints, similar-direction pruning and
+top-two contour connectors; the global route to the farthest measured free
+cell succeeded with 11.12 m length in 161 ms without the grid fallback. Artifacts: `vista_lidar.map`,
+`vista_plan.json`, `vista_route.txt`, `vista_graph.txt`, `vista_lidar.png`,
+`vista_graph.png`, `vista_graph_zoom.png`, `summary.json`.
+
+The replay probe also accepts `--graph <path>` to dump the vertex classes and
+every chord flag as `VISTAGRAPH 1` text, which is what the screenshot renderer
+consumes.
+
+## Code conventions
+
+The FAR port follows the same conventions as the rest of the module:
+
+* `vista_constants.hpp` owns every shared default; no component repeats a
+  literal that another component also needs.
+* Classes that take more than two limits take one `...Options` value
+  (`VistaRoutePlannerOptions`, `GraphUpdaterOptions`, `DynamicGraphOptions`,
+  `TerrainPlannerOptions`, `VistaPlannerSettings`) and keep a compatibility
+  constructor only where existing call sites need it.
+* `GraphUpdater::Update` is an ordered pipeline of named private steps
+  (`ReplacePolygons`, `ReconcileNodes`, `AnnotateSurfaces`,
+  `CollectAffectedEdges`, `RefreshAffectedEdges`, `CreateEdges`,
+  `AgePendingVotes`), with `EdgeAdmission` owning one chord's polygon, contour,
+  terrain and vote policy.
+* Every public type and non-obvious member carries a `/** @brief ... */` note;
+  identifiers use `kConstant`, `snake_case` files and `PascalCase` types.
 
 ## Behaviour
 
@@ -38,7 +170,11 @@ exploration routing.
 `autonomy/planning/proto/vista_planner.proto`:
 
 ```proto
-optional uint32 edge_confirmation_votes = 8;  // 1..32, default 1
+optional uint32 edge_confirmation_votes = 8;   // 1..32, default 1
+optional uint32 edge_deletion_votes = 12;      // 1..32, default 1
+optional double terrain_corridor_radius = 13;  // default 0.6 m; 0 disables
+optional double dynamic_near_distance = 14;    // default 12.0 m
+optional double dynamic_wide_distance = 15;    // default 20.0 m
 ```
 
 The native RGB-D platform forwards an optional YAML key of the same name:

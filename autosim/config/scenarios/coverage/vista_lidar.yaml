@@ -1,0 +1,29 @@
+# 3-D LiDAR coverage world for the native Vista planner validation.
+#
+#   python3 src/autonomy/autosim/scripts/validate_vista_lidar.py
+#
+# Extends the random-room coverage world and enables the same lidar_3d sensor
+# block that publishes /points in a normal AutoSim run.
+
+extends: rooms.yaml
+
+habitat:
+  sensors:
+    lidar_3d:
+      enabled: true
+      channel: /points
+      frame: lidar_link
+      rate_hz: 15.0
+      horizontal:
+        angle_min: -3.14159
+        angle_max: 3.14159
+        num_beams: 360
+      vertical:
+        angle_min: -0.26
+        angle_max: 0.26
+        num_rings: 16
+      range_min: 0.1
+      range_max: 12.0
+      noise: 0.0
+    camera:
+      enabled: false

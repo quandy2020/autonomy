@@ -9,7 +9,7 @@
 #include <functional>
 #include <optional>
 #include <vector>
-#include "autonomy/perception/data/observation_buffer.hpp"
+#include "autonomy/common/observation/data/observation_buffer.hpp"
 #include "autonomy/task/exploration/coverage/completion_evaluator.hpp"
 #include "autonomy/task/exploration/integration/goal_pose_adapter.hpp"
 #include "autonomy/task/exploration/routing/acquisition_keypose.hpp"

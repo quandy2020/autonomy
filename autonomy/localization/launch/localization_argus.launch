@@ -1,14 +1,14 @@
 <!--
   Copyright 2026 The Openbot Authors
 
-  Argus LIO / LIVO (FAST-LIVO2 ESIKF). Subscribes to /imu, /points, RGB.
+  Argus LIO (Voxel-SLAM). Subscribes to /imu and /points; images are not used.
 
   Backend: autonomy.localization --localization_mode=argus
 
   Aligned with BACKEND=habitat MODE=slam (no remap):
     /imu                     Imu
     /points                  PointCloud2
-    /camera/rgb/image_raw    Image  (when config enables camera)
+    /camera/rgb/image_raw    Image  (accepted; not used by the voxel backend)
     /tf + /tf_static
 
   Publishes:
@@ -16,7 +16,6 @@
     /argus/trajectory        Path
     /argus/cloud_map         PointCloud2  durable global map (world voxel leaf)
     /argus/cloud_registered  PointCloud2
-    /argus/occupancy         OccupancyGrid  2D
     /tf                      map→odom, and odom→base_link when no wheel TF
 
   AutoSim Habitat LIO: start Habitat (habitat + MODE=slam separately, then

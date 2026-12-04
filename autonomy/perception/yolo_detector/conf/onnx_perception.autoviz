@@ -1,0 +1,69 @@
+ImagePanels:
+  - ObjectName: ImageDock_01
+    Title: "YOLO26 · Detection"
+    ImageChannel: /perception/onnx/detect/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_02
+    Title: "YOLO26 · Instance masks"
+    ImageChannel: /perception/onnx/instance/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_03
+    Title: "YOLO26 · Pose"
+    ImageChannel: /perception/onnx/pose/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_04
+    Title: "YOLO26 · Classification"
+    ImageChannel: /perception/onnx/classify/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_05
+    Title: "YOLO26 · Rotated boxes"
+    ImageChannel: /perception/onnx/obb/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_06
+    Title: "YOLO26 · Tracking (derived)"
+    ImageChannel: /perception/onnx/track/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_07
+    Title: "YOLO26 · Semantic (Cityscapes)"
+    ImageChannel: /perception/onnx/semantic/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+  - ObjectName: ImageDock_08
+    Title: "YOLO26 · Monocular depth"
+    ImageChannel: /perception/onnx/depth/preview
+    ContentOnlyDisplay: true
+    BackgroundColor: "#15191c"
+    SettingsVisible: false
+Displays: []
+Global:
+  FixedFrame: camera_color_optical_frame
+Window:
+  X: 12
+  Y: 12
+  Width: 2290
+  Height: 1550
+  HideLeftDock: true
+  HideRightDock: true
+  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJjaGlsZHJlbiI6W3siY2hpbGRyZW4iOlt7Im5hbWUiOiJJbWFnZURvY2tfMDEiLCJ0eXBlIjoibGVhZiJ9LHsibmFtZSI6IkltYWdlRG9ja18wMiIsInR5cGUiOiJsZWFmIn0seyJuYW1lIjoiSW1hZ2VEb2NrXzAzIiwidHlwZSI6ImxlYWYifV0sIm9yaWVudGF0aW9uIjoiaG9yaXpvbnRhbCIsInNpemVzIjpbNTAwLDUwMCw1MDBdLCJ0eXBlIjoic3BsaXQifSx7ImNoaWxkcmVuIjpbeyJuYW1lIjoiSW1hZ2VEb2NrXzA0IiwidHlwZSI6ImxlYWYifSx7Im5hbWUiOiJJbWFnZURvY2tfMDUiLCJ0eXBlIjoibGVhZiJ9LHsibmFtZSI6IkltYWdlRG9ja18wNiIsInR5cGUiOiJsZWFmIn1dLCJvcmllbnRhdGlvbiI6Imhvcml6b250YWwiLCJzaXplcyI6WzUwMCw1MDAsNTAwXSwidHlwZSI6InNwbGl0In0seyJjaGlsZHJlbiI6W3sibmFtZSI6IkltYWdlRG9ja18wNyIsInR5cGUiOiJsZWFmIn0seyJuYW1lIjoiSW1hZ2VEb2NrXzA4IiwidHlwZSI6ImxlYWYifSx7Im5hbWUiOiJJbWFnZURvY2tfMDkiLCJ0eXBlIjoibGVhZiJ9XSwib3JpZW50YXRpb24iOiJob3Jpem9udGFsIiwic2l6ZXMiOls1MDAsNTAwLDUwMF0sInR5cGUiOiJzcGxpdCJ9XSwib3JpZW50YXRpb24iOiJ2ZXJ0aWNhbCIsInNpemVzIjpbNTAwLDUwMCw1MDBdLCJ0eXBlIjoic3BsaXQifX0=
+  VisiblePanels:
+    - ImageDock_01
+    - ImageDock_02
+    - ImageDock_03
+    - ImageDock_04
+    - ImageDock_05
+    - ImageDock_06
+    - ImageDock_07
+    - ImageDock_08

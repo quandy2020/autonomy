@@ -18,7 +18,7 @@
 #include <thread>
 
 #include "autolink/autolink.hpp"
-#include "autonomy/perception/observation/native_sensor_messages.hpp"
+#include "autonomy/common/observation/native_sensor_messages.hpp"
 #include "autonomy/planning/planner/vista/vista_planner.hpp"
 #include "autonomy/planning/planner_server.hpp"
 #include "autonomy/task/exploration/integration/native_session_factory.hpp"

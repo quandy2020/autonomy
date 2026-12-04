@@ -1,16 +1,23 @@
 /* Copyright 2026 The Openbot Authors. */
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 #include "autolink/plugin_manager/plugin_manager.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 #include "autonomy/map/costmap_2d/cost_values.hpp"
 #include "autonomy/map/costmap_2d/costmap_2d.hpp"
+#include "autonomy/planning/planner/vista/vista_graph_exchange.hpp"
 #include "autonomy/planning/planner/vista/vista_planner.hpp"
 #include "autonomy/task/exploration/integration/vista_path_provider.hpp"
 
@@ -116,6 +123,31 @@ void DoorFallbackAndOldEpoch() {
             planner.SharedRoutePlanner()->GraphSnapshot().map_epoch==current_epoch,
             "old map epochs cannot roll back the shared graph or escape as plans");
 }
+void GoalAdjustmentAndFreeNav() {
+    m::Costmap2D map; InitializeMap(map, 40, 20, .2);
+    v::NativeCostmapReader reader;
+    v::VistaPlanner planner;
+    planner.Configure({}, "vista_planner", [&] { return reader.Read(map, "map"); }, Settings());
+    Path path;
+    const auto open_goal = At(7.1, .7);
+    Require(planner.CreatePlan(At(.7, .7), open_goal, path, {}) == p::PLANNER_SUCCESS &&
+            path.poses_size() >= 2, "open-space goal did not use a free-nav route");
+    Require(!planner.LastRoute()->used_grid_fallback,
+            "open-space free-nav unnecessarily used the grid fallback");
+    Require(planner.CreatePlan(At(.75, .7), open_goal, path, {}) == p::PLANNER_SUCCESS &&
+            planner.LastRoute()->used_momentum,
+            "small forward motion did not reuse the verified momentum path");
+    // A goal inside an obstacle must be reprojected to a nearby safe free cell.
+    map.setCost(20, 10, m::LETHAL_OBSTACLE);
+    const auto blocked_goal = At(4.1, 2.1);
+    Require(planner.CreatePlan(At(.7, .7), blocked_goal, path, {}) == p::PLANNER_SUCCESS,
+            "blocked goal was not reprojected into free space");
+    Require(planner.LastRoute()->goal_adjusted &&
+            planner.LastRoute()->goal_adjust_distance > 1e-6,
+            "blocked goal adjustment was not reported");
+    Require(path.poses_size() >= 2, "adjusted goal produced no route");
+}
+
 void NativePluginFactory() {
     using Base=autonomy::planning::common::GlobalPlanner;
     auto* pm=autolink::plugin_manager::PluginManager::Instance();
@@ -165,12 +197,243 @@ void LockedNativeRead() {
     }} catch (...) {stop=true;writer.join();throw;}
     stop=true;writer.join();Require(coherent,"native snapshots must not contain torn concurrent updates");
 }
+
+/** @brief Text map produced by the autosim 3D-LiDAR validation harness. */
+struct LidarReplayMap {
+    int width = 0;
+    int height = 0;
+    double resolution = 0.0;
+    double origin_x = 0.0;
+    double origin_y = 0.0;
+    std::vector<std::string> rows;
+};
+
+/** @brief Parse the VISTA2D v1 text lattice; rejects truncated or ragged maps. */
+bool ReadLidarReplayMap(const std::string& path, LidarReplayMap* map) {
+    std::ifstream input(path);
+    if (!input) return false;
+    std::string tag;
+    int version = 0;
+    if (!(input >> tag >> version) || tag != "VISTA2D" || version != 1) return false;
+    if (!(input >> map->width >> map->height >> map->resolution >> map->origin_x >>
+          map->origin_y)) return false;
+    if (map->width <= 0 || map->height <= 0 || !(map->resolution > 0.0) ||
+        map->width > 20000 || map->height > 20000) return false;
+    map->rows.resize(static_cast<std::size_t>(map->height));
+    for (auto& row : map->rows) {
+        if (!(input >> row) || static_cast<int>(row.size()) != map->width) return false;
+    }
+    return true;
+}
+
+/** @brief Command-line contract of the LiDAR replay probe. */
+struct ReplayOptions {
+    std::string map_path;  ///< VISTA2D lattice path.
+    std::string json_path;  ///< Optional JSON evidence path.
+    std::string route_path;  ///< Optional route polyline path.
+    std::string graph_path;  ///< Optional VISTAGRAPH dump path.
+    v::Pose2d start;  ///< Route origin in the map frame.
+    v::Pose2d goal;  ///< Requested route terminus.
+    bool topology_filter = false;  ///< Enable the FAR contour topology filter.
+    bool image_contours = false;  ///< Use the pixel-domain FAR contour detector.
+    double near_distance = 12.0;  ///< Dynamic-graph near-set radius, metres.
+    int stream_frames = 1;  ///< Split the map into growing batches for update.
+};
+
+/** @brief Parse replay flags before touching any file. */
+ReplayOptions ParseReplayOptions(int argc, char** argv) {
+    ReplayOptions options;
+    bool has_start = false;
+    bool has_goal = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        auto next = [&](const char* flag) -> std::string {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(std::string("missing value for ") + flag);
+            }
+            return argv[++i];
+        };
+        if (argument == "--vista-map") {
+            options.map_path = next("--vista-map");
+        } else if (argument == "--json") {
+            options.json_path = next("--json");
+        } else if (argument == "--route") {
+            options.route_path = next("--route");
+        } else if (argument == "--graph") {
+            options.graph_path = next("--graph");
+        } else if (argument == "--stream-frames") {
+            options.stream_frames = std::stoi(next("--stream-frames"));
+        } else if (argument == "--near-distance") {
+            options.near_distance = std::stod(next("--near-distance"));
+        } else if (argument == "--image-contours") {
+            options.image_contours = true;
+        } else if (argument == "--topology-filter") {
+            options.topology_filter = true;
+        } else if (argument == "--start" || argument == "--goal") {
+            if (i + 2 >= argc) {
+                throw std::invalid_argument("missing pair for " + argument);
+            }
+            v::Pose2d pose;
+            pose.x = std::stod(argv[++i]);
+            pose.y = std::stod(argv[++i]);
+            (argument == "--start" ? options.start : options.goal) = pose;
+            (argument == "--start" ? has_start : has_goal) = true;
+        } else {
+            throw std::invalid_argument("unknown replay argument " + argument);
+        }
+    }
+    if (options.map_path.empty() || !has_start || !has_goal) {
+        throw std::invalid_argument("replay needs --vista-map, --start and --goal");
+    }
+    return options;
+}
+
+/** @brief Decode the text lattice into the native route-model GridMap. */
+autonomy::navigation::GridMap BuildReplayGrid(const LidarReplayMap& source) {
+    autonomy::navigation::GridMap grid(source.width, source.height, source.resolution,
+                                       source.origin_x, source.origin_y, "map");
+    for (int y = 0; y < source.height; ++y) {
+        const std::string& row = source.rows[static_cast<std::size_t>(y)];
+        for (int x = 0; x < source.width; ++x) {
+            autonomy::navigation::GridCell decoded;
+            const char cell = row[static_cast<std::size_t>(x)];
+            decoded.state = cell == '#' ? autonomy::navigation::CellState::kOccupied
+                          : cell == '.' ? autonomy::navigation::CellState::kFree
+                                        : autonomy::navigation::CellState::kUnknown;
+            if (decoded.state == autonomy::navigation::CellState::kFree) {
+                decoded.floor_height = 0.0;
+                decoded.ceiling_height = std::numeric_limits<double>::infinity();
+            }
+            grid.Set(x, y, decoded);
+        }
+    }
+    return grid;
+}
+
+/** @brief Persist the route as portable world-coordinate text. */
+void WriteRouteFile(const std::string& path, const v::VistaRoute& route) {
+    if (path.empty()) return;
+    std::ofstream output(path);
+    output << std::setprecision(6);
+    for (const auto& pose : route.path.poses) output << pose.x << ' ' << pose.y << '\n';
+}
+
+/** @brief Persist vertices and chords for offline rendering and review. */
+void WriteGraphFile(const std::string& path, const v::VisibilityGraph& graph) {
+    if (path.empty()) return;
+    std::ofstream output(path);
+    if (!output) throw std::runtime_error("cannot write " + path);
+    output << v::ExportGraph(graph);
+}
+
+/** @brief Encode one plan result as a single-line JSON record. */
+std::string BuildPlanJson(const ReplayOptions& options, const v::VistaRoute& route,
+                          const v::VisibilityGraph& graph,
+                          const v::GraphUpdateStats& update, long long elapsed_ms,
+                          const LidarReplayMap& source) {
+    std::ostringstream json;
+    json << std::setprecision(6) << std::boolalpha
+         << "{\"success\":" << route.success
+         << ",\"attempted\":" << route.attempted
+         << ",\"goal_adjusted\":" << route.goal_adjusted
+         << ",\"used_grid_fallback\":" << route.used_grid_fallback
+         << ",\"used_momentum\":" << route.used_momentum
+         << ",\"length\":" << route.length
+         << ",\"poses\":" << route.path.poses.size()
+         << ",\"nodes\":" << graph.nodes.size()
+         << ",\"polygons\":" << graph.polygons.size()
+         << ",\"edges\":" << graph.edges.size()
+         << ",\"new_nodes\":" << update.new_nodes
+         << ",\"new_edges\":" << update.new_edges
+         << ",\"contour_edges\":" << update.contour_edges
+         << ",\"terrain_checked_edges\":" << update.terrain_checked_edges
+         << ",\"start\":[" << options.start.x << ',' << options.start.y << ']'
+         << ",\"goal\":[" << options.goal.x << ',' << options.goal.y << ']'
+         << ",\"elapsed_ms\":" << elapsed_ms
+         << ",\"map_cells\":" << static_cast<long long>(source.width) * source.height
+         << ",\"map_resolution\":" << source.resolution << '}';
+    return json.str();
+}
+
+/** @brief Plan one route over an AutoSim LiDAR map and emit evidence. */
+int ReplayFromLidarMap(int argc, char** argv) {
+    const ReplayOptions options = ParseReplayOptions(argc, argv);
+    LidarReplayMap source;
+    if (!ReadLidarReplayMap(options.map_path, &source)) {
+        throw std::runtime_error("unreadable VISTA2D lidar map " + options.map_path);
+    }
+    auto grid = BuildReplayGrid(source);
+    autonomy::perception::MapReader reader;
+    v::VistaRoutePlannerOptions planner_options;
+    planner_options.safety.robot_radius = .2;
+    planner_options.safety.horizontal_margin = .05;
+    planner_options.maximum_nodes = 8192;
+    planner_options.topology_filter = options.topology_filter;
+    planner_options.use_image_contours = options.image_contours;
+    planner_options.dynamic.near_distance = options.near_distance;
+    planner_options.dynamic.wide_distance =
+        std::max(planner_options.dynamic.wide_distance, options.near_distance);
+    v::VistaRoutePlanner planner(planner_options);
+    v::GraphUpdateStats update{};
+    if (options.stream_frames > 1) {
+        std::vector<std::pair<int, int>> occupied;
+        for (int y = 0; y < grid.height(); ++y)
+            for (int x = 0; x < grid.width(); ++x)
+                if (grid.At(x, y).state == autonomy::navigation::CellState::kOccupied)
+                    occupied.push_back({x, y});
+        for (int frame = 1; frame <= options.stream_frames; ++frame) {
+            auto partial = grid;
+            const std::size_t limit =
+                occupied.size() * static_cast<std::size_t>(frame) /
+                static_cast<std::size_t>(options.stream_frames);
+            for (std::size_t index = limit; index < occupied.size(); ++index) {
+                partial.Set(occupied[index].first, occupied[index].second,
+                            {autonomy::navigation::CellState::kFree, 0.0});
+            }
+            const auto view = reader.Read(partial, static_cast<double>(frame), 1,
+                                          static_cast<std::uint64_t>(frame));
+            const auto stats = planner.Update(view, options.start);
+            update.new_nodes += stats.new_nodes;
+            update.new_edges += stats.new_edges;
+            update.contour_edges += stats.contour_edges;
+            update.terrain_checked_edges += stats.terrain_checked_edges;
+        }
+    } else {
+        const auto view = reader.Read(grid, 1.0, 1, 1);
+        update = planner.Update(view, options.start);
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const auto route = planner.CreateRoute(options.start, options.goal);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    const auto graph = planner.GraphSnapshot();
+    WriteRouteFile(options.route_path, route);
+    WriteGraphFile(options.graph_path, graph);
+    const std::string json = BuildPlanJson(options, route, graph, update, elapsed, source);
+    std::cout << json << '\n';
+    if (!options.json_path.empty()) {
+        std::ofstream output(options.json_path);
+        if (!output) throw std::runtime_error("cannot write " + options.json_path);
+        output << json << '\n';
+    }
+    return route.success ? 0 : 3;
+}
 }  // namespace
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--vista-map") {
+        try {
+            return ReplayFromLidarMap(argc, argv);
+        } catch (const std::exception& error) {
+            std::cerr << "vista lidar replay failed: " << error.what() << '\n';
+            return 2;
+        }
+    }
     int failures=0;
     for(const auto& test:std::vector<std::pair<const char*,std::function<void()>>>{
         {"native_snapshot",NativeSnapshotOwnership},{"native_global_interface",GlobalPlannerContractAndSharing},
-        {"native_door_epoch",DoorFallbackAndOldEpoch},{"native_plugin_factory",NativePluginFactory},
+        {"native_door_epoch",DoorFallbackAndOldEpoch},
+        {"native_goal_adjustment",GoalAdjustmentAndFreeNav},
+        {"native_plugin_factory",NativePluginFactory},
         {"native_locked_read",LockedNativeRead},
         {"native_reentrant_callbacks",ReentrantCallbacksAndConfigurationChange}}) {
         try {test.second();std::cout<<"PASS "<<test.first<<'\n';}

@@ -1,0 +1,7 @@
+<autolink>
+  <module>
+    <name>perception_uast</name>
+    <dag_conf>perception/uast_tracker/dag/uast_tracker.dag</dag_conf>
+    <process_name>perception_uast</process_name>
+  </module>
+</autolink>

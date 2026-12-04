@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package autonomy.perception.depthestimation.proto;
+
+import "automsgs/msgs/std_msgs/header.proto";
+
+message DepthEstimatorComponentConfig {
+  string model_path = 1;
+  string backend = 2;
+  string execution_provider = 3;
+  uint32 input_width = 4;
+  uint32 input_height = 5;
+  uint32 num_tokens = 6;
+  float depth_scale = 7;
+  float min_depth = 8;
+  float max_depth = 9;
+  float mask_threshold = 10;
+  string refined_topic = 11;
+  string mask_topic = 12;
+  string preview_topic = 13;
+  string frame_topic = 14;
+  string frame_id = 15;
+  bool publish_preview = 16;
+  bool publish_mask = 17;
+  uint32 preview_every_n = 18;
+}
+
+message DepthEstimationFrame {
+  automsgs.msgs.std_msgs.Header header = 1;
+  float preprocess_ms = 2;
+  float infer_ms = 3;
+  float postprocess_ms = 4;
+  uint32 input_width = 5;
+  uint32 input_height = 6;
+  float sparse_ratio = 7;
+  float refined_ratio = 8;
+  float min_depth = 9;
+  float max_depth = 10;
+}

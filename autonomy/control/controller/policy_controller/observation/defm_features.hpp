@@ -8,7 +8,7 @@
 #include <vector>
 #include "autonomy/control/controller/policy_controller/config.hpp"
 #include "autonomy/control/controller/policy_controller/types.hpp"
-#include "autonomy/perception/models/defm/defm_encoder.hpp"
+#include "autonomy/control/controller/policy_controller/observation/defm_encoder.hpp"
 
 namespace autonomy::control::controller::policy_controller {
 /**

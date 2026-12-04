@@ -142,5 +142,15 @@ autonomy/control/conf/models/*.onnx
 autonomy/control/conf/models/*.engine
 autonomy/control/conf/models/*.plan
 
+# Perception exported graphs and tokenizer blobs (copy locally, do not commit)
+autonomy/perception/**/models/**/*.onnx
+autonomy/perception/**/models/**/*.engine
+autonomy/perception/**/models/**/*.plan
+autonomy/perception/**/models/**/*.pth
+autonomy/perception/**/models/**/*.pt
+autonomy/perception/**/models/**/*.ckpt
+autonomy/perception/**/models/**/*.safetensors
+autonomy/perception/**/models/**/*.bin
+
 # VNT-PA Habitat corpora and run dumps (multi-GB)
 autonomy/navigation/python/dataset/

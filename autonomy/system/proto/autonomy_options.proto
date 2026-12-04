@@ -19,7 +19,7 @@ package autonomy.system.proto;
 import "autonomy/bridge/proto/bridge_options.proto"; 
 import "autonomy/map/proto/map_options.proto";
 import "autonomy/prediction/proto/prediction_options.proto";
-import "autonomy/perception/proto/perception_options.proto";
+import "autonomy/perception/yolo_detector/proto/perception_options.proto";
 import "autonomy/control/proto/controller_options.proto";
 import "autonomy/planning/proto/planning_options.proto"; 
 import "autonomy/task/navigation/proto/navigator_options.proto";

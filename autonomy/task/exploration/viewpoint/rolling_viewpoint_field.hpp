@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 
-#include "autonomy/perception/data/observed_volume.hpp"
+#include "autonomy/common/observation/data/observed_volume.hpp"
 #include "autonomy/task/exploration/integration/map_reader.hpp"
 
 namespace autonomy::task::exploration {

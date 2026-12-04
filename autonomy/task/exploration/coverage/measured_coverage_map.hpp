@@ -5,7 +5,7 @@
 #pragma once
 #include <automsgs/msgs/map_msgs/occupancy_grid.pb.h>
 #include "autonomy/task/exploration/coverage/coverage_state.hpp"
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 
 namespace autonomy::task::exploration {
 /** @brief Project only the owner's measured coverage ledger onto its actual map lattice.

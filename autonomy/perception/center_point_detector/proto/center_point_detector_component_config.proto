@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package autonomy.perception.centerpoint.proto;
+
+import "automsgs/msgs/geometry_msgs/vector3.proto";
+import "automsgs/msgs/std_msgs/header.proto";
+
+message CenterPointDetectorComponentConfig {
+  string encoder_path = 1;
+  string head_path = 2;
+  string backend = 3;
+  string execution_provider = 4;
+  repeated string class_names = 5;
+  repeated double point_cloud_range = 6;
+  repeated double voxel_size = 7;
+  uint32 max_voxel_size = 8;
+  uint32 max_point_in_voxel = 9;
+  repeated float distance_bin_upper_limits = 10;
+  repeated float score_thresholds = 11;
+  repeated float yaw_norm_thresholds = 12;
+  float circle_nms_dist_threshold = 13;
+  uint32 downsample_factor = 14;
+  uint32 encoder_in_feature_size = 15;
+  string detections_topic = 16;
+  string frame_topic = 17;
+  string preview_topic = 18;
+  string frame_id = 19;
+  bool publish_preview = 20;
+  uint32 preview_every_n = 21;
+}
+
+message CenterPointBox {
+  int32 label = 1;
+  string class_name = 2;
+  float x = 3;
+  float y = 4;
+  float z = 5;
+  float length = 6;
+  float width = 7;
+  float height = 8;
+  float yaw = 9;
+  float vel_x = 10;
+  float vel_y = 11;
+  float score = 12;
+}
+
+message CenterPointFrame {
+  automsgs.msgs.std_msgs.Header header = 1;
+  repeated CenterPointBox boxes = 2;
+  float preprocess_ms = 3;
+  float encoder_ms = 4;
+  float head_ms = 5;
+  float postprocess_ms = 6;
+  int32 num_points = 7;
+  int32 num_voxels = 8;
+  int32 num_raw_boxes = 9;
+}

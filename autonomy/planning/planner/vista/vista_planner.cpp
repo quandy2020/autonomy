@@ -48,6 +48,47 @@ VistaPlannerSettings ReadVistaPlannerSettings(const proto::VistaPlannerOptions& 
     if (options.has_max_floor_step()) settings.safety.max_floor_step = options.max_floor_step();
     if (options.has_costmap_footprint_inflated())
         settings.costmap_footprint_inflated = options.costmap_footprint_inflated();
+    if (options.has_goal_adjust_radius()) {
+        if (options.goal_adjust_radius() < 0 || !std::isfinite(options.goal_adjust_radius()))
+            throw std::invalid_argument("Vista goal adjust radius must be finite and non-negative");
+        settings.goal_adjust_radius = options.goal_adjust_radius();
+    }
+    if (options.has_momentum_distance()) {
+        if (options.momentum_distance() < 0 || !std::isfinite(options.momentum_distance()))
+            throw std::invalid_argument("Vista momentum distance must be finite and non-negative");
+        settings.momentum_distance = options.momentum_distance();
+    }
+    if (options.has_momentum_threshold())
+        settings.momentum_threshold = options.momentum_threshold();
+    if (options.has_edge_deletion_votes()) {
+        settings.edge_deletion_votes = options.edge_deletion_votes();
+    }
+    if (!settings.edge_deletion_votes || settings.edge_deletion_votes > 32)
+        throw std::invalid_argument("Vista edge deletion votes must be within [1, 32]");
+    if (options.has_terrain_corridor_radius()) {
+        if (!std::isfinite(options.terrain_corridor_radius()) ||
+            options.terrain_corridor_radius() < 0)
+            throw std::invalid_argument("Vista terrain corridor radius must be finite and non-negative");
+        settings.terrain_corridor_radius = options.terrain_corridor_radius();
+    }
+    if (options.has_dynamic_near_distance()) {
+        if (!std::isfinite(options.dynamic_near_distance()) ||
+            options.dynamic_near_distance() <= 0)
+            throw std::invalid_argument("Vista dynamic near distance must be finite and positive");
+        settings.dynamic_near_distance = options.dynamic_near_distance();
+    }
+    if (options.has_dynamic_wide_distance()) {
+        if (!std::isfinite(options.dynamic_wide_distance()) ||
+            options.dynamic_wide_distance() < settings.dynamic_near_distance)
+            throw std::invalid_argument("Vista dynamic wide distance must be at least the near distance");
+        settings.dynamic_wide_distance = options.dynamic_wide_distance();
+    }
+    if (options.has_topology_filter()) settings.topology_filter = options.topology_filter();
+    if (options.has_maximum_connections()) {
+        if (options.maximum_connections() > std::numeric_limits<std::size_t>::max())
+            throw std::length_error("Vista fanout exceeds addressable size");
+        settings.maximum_connections = options.maximum_connections();
+    }
     auto validation_map = std::make_shared<autonomy::navigation::GridMap>(1, 1, 1.0);
     autonomy::navigation::GeometrySafety validation(validation_map, settings.safety);
     return settings;
@@ -76,8 +117,26 @@ void VistaPlanner::Initialize(VistaPlannerSettings settings) {
     // Validate the actual safety values, independently from a preinflated map.
     auto validation_map = std::make_shared<autonomy::navigation::GridMap>(1,1,1.0);
     autonomy::navigation::GeometrySafety check(validation_map,settings.safety);
-    auto routes = std::make_shared<VistaRoutePlanner>(settings.safety,settings.maximum_nodes,
-                                                      settings.edge_confirmation_votes);
+    DynamicGraphOptions dynamic;
+    dynamic.votes_size = std::max<unsigned>(10, settings.edge_deletion_votes);
+    dynamic.deletion_votes = settings.edge_deletion_votes;
+    dynamic.near_distance = settings.dynamic_near_distance;
+    dynamic.wide_distance = settings.dynamic_wide_distance;
+    TerrainPlannerOptions terrain;
+    terrain.enabled = settings.terrain_corridor_radius > 0;
+    terrain.corridor_radius = settings.terrain_corridor_radius;
+    VistaRoutePlannerOptions route_options;
+    route_options.safety = settings.safety;
+    route_options.maximum_nodes = settings.maximum_nodes;
+    route_options.edge_confirmation_votes = settings.edge_confirmation_votes;
+    route_options.goal_adjust_radius = settings.goal_adjust_radius;
+    route_options.momentum_distance = settings.momentum_distance;
+    route_options.momentum_threshold = settings.momentum_threshold;
+    route_options.dynamic = dynamic;
+    route_options.terrain = terrain;
+    route_options.maximum_connections = settings.maximum_connections;
+    route_options.topology_filter = settings.topology_filter;
+    auto routes = std::make_shared<VistaRoutePlanner>(route_options);
     auto reader = std::make_shared<NativeCostmapReader>(settings.maximum_cells);
     settings_ = settings; route_planner_ = std::move(routes); costmap_reader_ = std::move(reader);
     ++configuration_version_;
@@ -163,7 +222,12 @@ uint32 VistaPlanner::QueryRoute(const automsgs::msgs::geometry_msgs::PoseStamped
         if (view->frame_id != view->grid->frame_id() || (!evidence_only &&
             (start.header().frame_id() != view->frame_id || goal.header().frame_id() != view->frame_id)))
             return proto::PLANNER_TF_ERROR;
-        routes->Update(*view);
+        if (evidence_only) {
+            routes->Update(*view);
+        } else {
+            // FAR TopoFilterContours needs the robot inside its contour set.
+            routes->Update(*view, PlanarPose(start));
+        }
         const auto evidence = routes->Evidence();
         if (!evidence || evidence->map_epoch != view->map_epoch ||
             evidence->geometry_revision != view->geometry_revision)
@@ -189,10 +253,15 @@ uint32 VistaPlanner::QueryRoute(const automsgs::msgs::geometry_msgs::PoseStamped
             if (!view->grid->WorldToCell(to)) return proto::PLANNER_INVALID_GOAL;
             EdgeValidator validator(*view, settings.safety);
             if (!validator.StartEscapable(from)) return proto::PLANNER_BLOCKED_START;
-            if (!validator.PoseSafe(to)) return proto::PLANNER_BLOCKED_GOAL;
+            // A blocked/unknown goal is reprojected by the route planner, matching
+            // FAR Planner's free-space goal adjustment. Only a failed adjustment
+            // is reported as PLANNER_BLOCKED_GOAL.
             route = routes->CreateRoute(from, to, canceled);
             if (route.canceled || canceled()) return proto::PLANNER_CANCELED;
-            if (!route.success) return proto::PLANNER_NO_PATH_FOUND;
+            if (!route.success) {
+                if (!validator.PoseSafe(to)) return proto::PLANNER_BLOCKED_GOAL;
+                return proto::PLANNER_NO_PATH_FOUND;
+            }
             if (route.path.poses.empty()) return proto::PLANNER_EMPTY_PATH;
         }
         if (canceled()) { route = {}; route.canceled = true; return proto::PLANNER_CANCELED; }
@@ -245,7 +314,16 @@ uint32 VistaPlanner::CreatePlan(const automsgs::msgs::geometry_msgs::PoseStamped
             q->set_z(std::sin(yaw/2)); q->set_w(std::cos(yaw/2));
         }
         candidate.mutable_poses(0)->mutable_pose()->CopyFrom(start.pose());
-        candidate.mutable_poses(candidate.poses_size()-1)->mutable_pose()->CopyFrom(goal.pose());
+        if (route.goal_adjusted) {
+            auto* final_pose = candidate.mutable_poses(candidate.poses_size()-1)->mutable_pose();
+            final_pose->mutable_position()->set_x(route.goal_pose.x);
+            final_pose->mutable_position()->set_y(route.goal_pose.y);
+            final_pose->mutable_position()->set_z(start.pose().position().z());
+            final_pose->mutable_orientation()->set_z(std::sin(route.goal_pose.yaw / 2));
+            final_pose->mutable_orientation()->set_w(std::cos(route.goal_pose.yaw / 2));
+        } else {
+            candidate.mutable_poses(candidate.poses_size()-1)->mutable_pose()->CopyFrom(goal.pose());
+        }
         if (canceled()) return proto::PLANNER_CANCELED;
         {
             std::lock_guard<std::mutex> lock(mutex_);

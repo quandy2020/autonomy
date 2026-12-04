@@ -15,7 +15,7 @@
 
 #include "nlohmann/json.hpp"
 #include "autonomy/common/network/backend/engine.hpp"
-#include "autonomy/perception/models/defm/defm_encoder.hpp"
+#include "autonomy/control/controller/policy_controller/observation/defm_encoder.hpp"
 #include "autonomy/control/controller/policy_controller/observation/defm_features.hpp"
 #include "autonomy/control/controller/policy_controller/observation/buffer.hpp"
 #include "autonomy/control/controller/policy_controller/observation/encoder.hpp"

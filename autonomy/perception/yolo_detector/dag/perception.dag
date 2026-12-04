@@ -1,0 +1,17 @@
+# Default stack: one YOLO detector (detect + track from perception.pb.txt).
+module_config {
+  module_library: "libperception_onboard.so"
+  components {
+    class_name: "autonomy::perception::yolo::YoloDetectorComponent"
+    config {
+      name: "yolo_detector"
+      config_file_path: "conf/perception.pb.txt"
+      readers {
+        channel: "/camera/color/image_raw"
+        qos_profile {
+          depth: 1
+        }
+      }
+    }
+  }
+}

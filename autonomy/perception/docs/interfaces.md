@@ -4,10 +4,7 @@
 
 | 入口 | 配置 | 当前作用 |
 |---|---|---|
-| `autolink launch start perception.launch` | [perception.dag](../dag/perception.dag) → [perception.pb.txt](../conf/perception.pb.txt) 的 `engine` 段 | YOLO 人员轨迹与 MoGe 深度，语义默认关闭 |
-| `autolink launch start behaviors.launch` | [behaviors.dag](../dag/behaviors.dag) → [follow.pb.txt](../conf/follow.pb.txt) | 订阅感知、相机内参、里程计并输出跟随结果 |
-| `autonomy.perception_object <options.pb.txt>` | `ObjectInferenceOptions` | 独立 C++ 请求响应服务，服务名由配置指定 |
-| `autonomy.perception` | [perception_exploration.pb.txt](../conf/perception_exploration.pb.txt) 等 | 现有探索入口 |
+| `autolink launch start perception.launch` | [perception.dag](../yolo_detector/dag/perception.dag) → [perception.pb.txt](../yolo_detector/conf/perception.pb.txt) 的 `engine` 段 | 一个 `YoloDetectorComponent`：检测与跟踪 |
 
 部署时确保 AutoLink 能解析 launch、DAG、配置与组件库，且模型路径指向真实导出。
 更换 Follow 输入话题时同时更新 DAG reader 与 Follow 配置。

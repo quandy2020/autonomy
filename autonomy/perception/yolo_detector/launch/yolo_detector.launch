@@ -1,0 +1,7 @@
+<autolink>
+  <module>
+    <name>perception_yolo</name>
+    <dag_conf>perception/yolo_detector/dag/yolo_detector.dag</dag_conf>
+    <process_name>perception_yolo</process_name>
+  </module>
+</autolink>

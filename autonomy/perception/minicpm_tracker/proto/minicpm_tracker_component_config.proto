@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package autonomy.perception.minicpm.proto;
+
+import "automsgs/msgs/geometry_msgs/vector3.proto";
+import "automsgs/msgs/std_msgs/header.proto";
+
+message MiniCpmTrackerComponentConfig {
+  // Empty server_url selects the native ONNX path.
+  string server_url = 1;
+  string instruction = 2;
+  uint32 upload_width = 3;
+  float request_rate_hz = 4;
+  float control_rate_hz = 5;
+  uint32 timeout_ms = 6;
+  float max_vx = 7;
+  float max_wz = 8;
+  string control_topic = 9;
+  string state_topic = 10;
+  string preview_topic = 11;
+  string frame_id = 12;
+
+  // Native ONNX assets (DINOv3 + SigLIP + 0.5B policy + tokenizer.json).
+  string dino_onnx = 13;
+  string siglip_onnx = 14;
+  string policy_onnx = 15;
+  string tokenizer_path = 16;
+  float max_vy = 17;
+  bool disable_lateral = 18;
+  int32 direct_wp_idx = 19;
+  string backend = 20;
+  // ONNX Runtime provider: "cuda" or "cpu".
+  string execution_provider = 21;
+}
+
+message MiniCpmControlCommand {
+  automsgs.msgs.std_msgs.Header header = 1;
+  float vx = 2;
+  float vy = 3;
+  float wz = 4;
+  repeated automsgs.msgs.geometry_msgs.Vector3 waypoints = 5;
+  float e2e_ms = 6;
+  bool server_ok = 7;
+}
+
+message MiniCpmTrackerState {
+  automsgs.msgs.std_msgs.Header header = 1;
+  bool server_ok = 2;
+  string error = 3;
+  float e2e_ms = 4;
+  repeated automsgs.msgs.geometry_msgs.Vector3 waypoints = 5;
+  float vision_ms = 6;
+  float policy_ms = 7;
+  bool native = 8;
+}

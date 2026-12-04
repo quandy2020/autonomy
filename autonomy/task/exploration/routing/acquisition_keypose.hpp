@@ -10,7 +10,7 @@
 #include <string>
 
 #include "autonomy/common/navigation/grid_map.hpp"
-#include "autonomy/perception/data/sensor_observation.hpp"
+#include "autonomy/common/observation/data/sensor_observation.hpp"
 
 namespace autonomy::task::exploration {
 

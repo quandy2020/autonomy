@@ -1,6 +1,6 @@
 # 探索任务的多传感器观测入口
 
-观测入口位于 `autonomy/perception/observation/`，读取 Autolink 的原生
+观测入口位于 `autonomy/common/observation/`，读取 Autolink 的原生
 Image、CameraInfo 和 PointCloud2 消息，构造具有采集时刻、标定、位姿及
 来源信息的 `ObservationPacket`。它不拥有定位器、地图或运动控制器。
 

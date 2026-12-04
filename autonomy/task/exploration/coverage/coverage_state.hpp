@@ -10,7 +10,7 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "autonomy/perception/data/sensor_observation.hpp"
+#include "autonomy/common/observation/data/sensor_observation.hpp"
 
 namespace autonomy::task::exploration {
 /** @brief Independently normalized observation categories. */

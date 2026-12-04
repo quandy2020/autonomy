@@ -13,18 +13,7 @@ export AUTOLINK_CONF_PATH="$perception" AUTOLINK_LIB_PATH="$prefix/lib"
 
 CPU 可直接使用，CUDA 按 [ONNX 部署与 Autoviz](onnx_deployment.md#cpu-与-cuda) 设置 `AUTONOMY_PERCEPTION_ONNX_EP` 和 GPU Runtime 库路径。建议各服务单独进程；一个服务主动绑定单个 GPU Runtime，所有模型同时运行的吞吐未验收。
 
-## MoGe-2 ViT-S：逐帧深度和 Autoviz
-
-```bash
-"$prefix/bin/mainboard" -d "$perception/dag/onnx_moge.dag" --disable_plugin_autoload
-# 另一个终端打开可视化（同一 AutoLink 环境）
-"$prefix/bin/autoviz" --no-ws -c "$perception/conf/onnx_moge.autoviz"
-# 无相机时，从另一个终端回放测试图像
-"$prefix/bin/autonomy.perception_image_replay" --hz 4 --frames 20 \
-  --sample /camera/color/image_raw=inputs/bus.jpg
-```
-
-使用 [MoGe-2 官方 ONNX](https://huggingface.co/Ruicheng/moge-2-vits-normal-onnx) 的 ViT-S 模型，仅将 `num_tokens` 固定为 1800 和解析 518×518 张量尺寸。C++ 从点图、掩码和模型的 `scale` 还原米制深度，输出源图大小的 `32FC1` 到 `/perception/onnx/moge/depth`；`.../preview` 是彩色图。原图回放的深度估计不是相机标定或测量精度报告。
+单目深度走 YOLO26 `TASK_DEPTH`（见 [ONNX 部署与 Autoviz](onnx_deployment.md)），不再使用 MoGe。
 
 ## 通用 C++ 对象推理服务
 
@@ -103,19 +92,19 @@ out=$(mktemp -d /tmp/rrce-output.XXXXXXXX)
 
 ## 验收边界
 
-- 这六个模型补齐 `perception` 现有 C++ 模型和 RRCE 房间图服务。已有 YOLO26 / SegFormer 配置不变。包内旧的 Python ReID / depth completion 用法示例只约定外部模型输入输出，不属于这里已注册的模型；文档中的 FoundationPose 和 Grounding SAM 2 也不是本次已上线的相机工作流。
-- 验证分别覆盖真实权重、样例、C++ API / AutoLink、非空有效结果和参考对照。MoGe 在 Autoviz 中做了实时消息订阅验证；另可用 `conf/onnx_models_review.autoviz` 复看六个模型的已验证结果，回放不是直播，也不代表模型精度或运行帧率。
+- 这些模型补齐对象推理与 RRCE 房间图服务。YOLO26 相机头见 [ONNX 部署与 Autoviz](onnx_deployment.md)。包内旧的 Python ReID / depth completion 用法示例只约定外部模型输入输出，不属于这里已注册的模型；文档中的 FoundationPose 和 Grounding SAM 2 也不是本次已上线的相机工作流。
+- 验证分别覆盖真实权重、样例、C++ API / AutoLink、非空有效结果和参考对照。另可用 `conf/onnx_models_review.autoviz` 复看已验证结果，回放不是直播，也不代表模型精度或运行帧率。
 
-## Autoviz 六路结果回放
+## Autoviz 结果回放
 
-`remaining/review/` 存放这一次的六份输出预览。这些图来源于 C++ 推理结果；部分图由离线渲染器从结果生成。在相同 AutoLink 环境下分别运行：
+`remaining/review/` 存放这一次的输出预览。这些图来源于 C++ 推理结果；部分图由离线渲染器从结果生成。在相同 AutoLink 环境下分别运行：
 
 ```bash
 "$prefix/bin/autoviz" --no-ws -c "$perception/conf/onnx_models_review.autoviz"
 ```
 
 ```bash
-names=(moge sam2 defm flashocc boxer rrce)
+names=(sam2 defm flashocc boxer rrce)
 args=()
 for name in "${names[@]}"; do
   args+=("/perception/onnx/review/$name=remaining/review/$name.png")

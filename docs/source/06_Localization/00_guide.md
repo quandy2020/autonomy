@@ -10,7 +10,7 @@
 |------|----------|------|
 | **Cartographer**（默认） | 2D/3D 激光建图与定位 | [07 Cartographer](07_cartographer/guide.md) |
 | **Atlas** | 相机（可选 IMU），单目/双目/RGB-D 视觉 SLAM 与 VIO | [08 Atlas](08_atlas/guide.md) |
-| **Argus** | 激光+IMU（+相机）LIO/LIVO，含离线数据集 | [06 Argus](06_argus.md) |
+| **Argus** | 激光+IMU LIO（Voxel-SLAM），含离线数据集 | [06 Argus](06_argus.md) |
 
 - **`--localization_mode`** 只能是 `cartographer` / `atlas` / `argus`；写错等于没有后端。  
 - 话题与外参必须和传感器或仿真一致；Cartographer/Argus 可接导航 TF，Atlas 当前发布 `/atlas/odometry`、`/atlas/trajectory` 和 `/atlas/map_points`，不发布 TF 或占用栅格。
@@ -30,7 +30,7 @@
 | [03 数学](03_math.md) | 公式与模型 |
 | [04 用法](04_usage.md) | 配置路径与故障排查 |
 | [05 架构](05_architecture.md) | `localization_mode` 与目录 |
-| [06 Argus](06_argus.md) | LIO/LIVO、话题、数据集联调 |
+| [06 Argus](06_argus.md) | LIO、话题、数据集联调 |
 | [07 Cartographer](07_cartographer/guide.md) | 默认激光方案 |
 | [08 Atlas](08_atlas/guide.md) | 视觉 / VIO 配置 |
 | [09 综述](09_survey.md) | 怎么选后端 |

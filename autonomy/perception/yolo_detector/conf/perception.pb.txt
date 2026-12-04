@@ -1,0 +1,70 @@
+# Perception — default stack options (exploration off).
+# Proto: autonomy/perception/yolo_detector/proto/perception_options.proto
+# Load:  nested in system/conf/autonomy.pb.txt
+#        or LoadModuleConf("perception", "perception.pb.txt")
+#
+# Exploration preset: perception_exploration.pb.txt / system/conf/exploration.pb.txt
+
+enabled: false
+enable_rgbd_exploration: false
+explorer_backend: "rgbd_tare"
+# Relative to this conf/ directory
+
+odom_topic: "/odom"
+depth_topic: "/camera/depth/image_raw"
+camera_info_topic: "/camera/depth/camera_info"
+camera_frame: "yolo_depth_optical_frame"
+map_frame: "map"
+point_cloud_topic: "/velodyne_points"
+
+planner_hz: 2
+path_topic: "/exploration/path"
+waypoint_topic: "/exploration/waypoint"
+map_topic: "/exploration/map"
+global_path_topic: "/exploration/global_path"
+local_path_topic: "/exploration/local_path"
+exploration_finished_topic: "/exploration/finished"
+exploration_progress_topic: "/exploration/progress"
+navigation_boundary_topic: "/exploration/navigation_boundary"
+terrain_map_topic: "/terrain_map"
+enable_exploration_nav_bridge: true
+
+engine {
+  # Default YoloDetectorComponent engine (detect + track).
+  # Proto: autonomy/perception base options
+  #
+  # Place TensorRT engine on disk and set model_path accordingly.
+  # YOLO26 depth / Cityscapes semantic heads live in yolo_detector.pb.txt.
+
+  backend: BACKEND_TENSORRT
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.25
+  nms_iou_threshold: 0.7
+  max_detections: 100
+  # Only COCO class index 0 (person) is exposed by this profile.
+  class_names: "person"
+  camera_frame: "camera_color_optical_frame"
+
+  models {
+    id: "person_detector"
+    family: MODEL_FAMILY_YOLO
+    path: "/workspace/autonomy/src/autonomy/autonomy/perception/conf/yolo26n-detect.engine"
+    input_width: 640
+    input_height: 640
+  }
+
+  tasks {
+    kind: TASK_DETECT
+    enable: true
+    model_id: "person_detector"
+    topic: "/perception/base/detections"
+  }
+
+  tasks {
+    kind: TASK_TRACK
+    enable: true
+    model_id: "person_detector"
+    topic: "/perception/base/tracks"
+  }
+}

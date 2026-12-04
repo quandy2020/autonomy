@@ -9,8 +9,8 @@
 #include <automsgs/msgs/map_msgs/occupancy_grid.pb.h>
 #include <filesystem>
 #include <memory>
-#include "autonomy/perception/data/observed_volume.hpp"
-#include "autonomy/perception/observation/observation_ingress.hpp"
+#include "autonomy/common/observation/data/observed_volume.hpp"
+#include "autonomy/common/observation/observation_ingress.hpp"
 #include "autonomy/task/exploration/exploration_context.hpp"
 
 namespace autonomy::task::exploration {

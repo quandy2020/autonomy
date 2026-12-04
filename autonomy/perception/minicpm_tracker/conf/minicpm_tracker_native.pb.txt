@@ -1,0 +1,22 @@
+# Native in-process MiniCPM-RobotTrack. server_url must stay empty.
+server_url: ""
+instruction: "Follow the person ahead."
+request_rate_hz: 5.0
+control_rate_hz: 10.0
+max_vx: 0.6
+max_vy: 0.2
+max_wz: 0.6
+disable_lateral: true
+direct_wp_idx: 1
+backend: "onnx"
+execution_provider: "cuda"
+
+dino_onnx: "minicpm_tracker/models/dino_patch.onnx"
+siglip_onnx: "minicpm_tracker/models/siglip_patch.onnx"
+policy_onnx: "minicpm_tracker/models/minicpm_policy.onnx"
+tokenizer_path: "minicpm_tracker/models/tokenizer.bin"
+
+control_topic: "/minicpm/control/velocity"
+state_topic: "/minicpm/debug/state"
+preview_topic: "/minicpm/debug/preview"
+frame_id: "camera_color_optical_frame"

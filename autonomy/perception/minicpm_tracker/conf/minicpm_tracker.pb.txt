@@ -1,0 +1,12 @@
+server_url: "http://127.0.0.1:5801/eval_dual"
+instruction: "Follow the person ahead."
+upload_width: 384
+request_rate_hz: 5.0
+control_rate_hz: 20.0
+timeout_ms: 5000
+max_vx: 0.4
+max_wz: 0.8
+control_topic: "/minicpm/control/velocity"
+state_topic: "/minicpm/debug/state"
+preview_topic: "/minicpm/debug/preview"
+frame_id: "camera_color_optical_frame"

@@ -1,6 +1,6 @@
 /* Copyright 2026 The Openbot Authors. */
 #pragma once
-#include "autonomy/perception/data/map_reader.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 
 namespace autonomy::task::exploration {
 // Task integration names refer to the shared, consumer-owned geometry contract.

@@ -1,0 +1,119 @@
+// Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package autonomy.perception.uast.proto;
+
+import "automsgs/msgs/geometry_msgs/vector3.proto";
+import "automsgs/msgs/std_msgs/header.proto";
+
+// Camera used by the UAST depth branch. The published tracking checkpoint was
+// trained on 160x96 depth with the intrinsics below.
+message UastCameraOptions {
+  uint32 width = 1;
+  uint32 height = 2;
+  uint32 mask_width = 3;
+  uint32 mask_height = 4;
+  float fx = 5;
+  float fy = 6;
+  float cx = 7;
+  float cy = 8;
+  // Camera pitch relative to the body, positive up (degrees).
+  float pitch_deg = 9;
+}
+
+message UastTrackerComponentConfig {
+  string model_path = 1;
+  string backend = 2;
+  UastCameraOptions camera = 3;
+
+  // Depth conversion: metres = raw * depth_scale (0.001 for RealSense 435).
+  float depth_scale = 4;
+  float min_depth = 5;
+  float max_depth = 6;
+
+  // Lattice / trajectory parameters (UAST/config/traj_opt.yaml).
+  float velocity = 7;
+  float vel_align = 8;
+  float acc_align = 9;
+  float radio_range = 10;
+  uint32 horizon_num = 11;
+  uint32 vertical_num = 12;
+  float horizon_fov_deg = 13;
+  float vertical_fov_deg = 14;
+  float horizon_anchor_fov_deg = 15;
+  float vertical_anchor_fov_deg = 16;
+
+  // Tracking / search.
+  automsgs.msgs.geometry_msgs.Vector3 initial_goal = 17;
+  float target_radius = 18;
+  float lost_timeout = 19;
+  float goal_tolerance = 20;
+  bool enable_search = 21;
+  int32 map_size = 22;
+  float map_resolution = 23;
+  float search_radius = 24;
+  float search_step_deg = 25;
+
+  // Control sampling.
+  float control_rate_hz = 26;
+
+  // Topics.
+  string control_topic = 27;
+  string trajectory_topic = 28;
+  string preview_topic = 29;
+  string occupancy_topic = 30;
+  // Optional tracked-target odometry (pose.position is the target centre).
+  string target_topic = 31;
+  string frame_id = 32;
+  // Optional RGB input and target template for the target branch. The
+  // released checkpoint has no AlexNet weights, so the deployment runs the
+  // multi-scale NCC template matcher in uast_target_branch.cpp.
+  string rgb_topic = 33;
+  string target_template_path = 34;
+  float target_match_threshold = 35;
+}
+
+// Status mirrors the PositionCommand used by the UAST flight stack.
+enum UastTrajectoryStatus {
+  TRAJECTORY_STATUS_EMPTY = 0;
+  TRAJECTORY_STATUS_READY = 1;
+}
+
+message UastControlCommand {
+  automsgs.msgs.std_msgs.Header header = 1;
+  UastTrajectoryStatus trajectory_flag = 2;
+  automsgs.msgs.geometry_msgs.Vector3 position = 3;
+  automsgs.msgs.geometry_msgs.Vector3 velocity = 4;
+  automsgs.msgs.geometry_msgs.Vector3 acceleration = 5;
+  float yaw = 6;
+  float yaw_dot = 7;
+  int32 action_id = 8;
+  int32 lattice_id = 9;
+  float score = 10;
+}
+
+message UastTrajectory {
+  automsgs.msgs.std_msgs.Header header = 1;
+  // Sampled best trajectory in the world frame.
+  repeated automsgs.msgs.geometry_msgs.Vector3 points = 2;
+  // End point of every primitive, in the world frame.
+  repeated automsgs.msgs.geometry_msgs.Vector3 primitive_endpoints = 3;
+  repeated float primitive_costs = 4;
+  int32 action_id = 5;
+  int32 lattice_id = 6;
+  bool target_visible = 7;
+  bool search_mode = 8;
+}

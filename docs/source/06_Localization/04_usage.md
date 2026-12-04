@@ -58,7 +58,7 @@ Atlas 当前只发布：
 |------|----------|
 | Cartographer | TF、子图及可选占用栅格 |
 | Atlas | 视觉里程计、轨迹、稀疏地图点 |
-| Argus | LIO/LIVO 位姿、TF 和地图类输出 |
+| Argus | LIO 位姿、TF、体素点云图 |
 
 Atlas 若要接入依赖 `map→odom→base_link` 的导航栈，需要显式的下游适配层，不能假定 Atlas 自己发布 TF。
 
@@ -74,7 +74,7 @@ Atlas 若要接入依赖 `map→odom→base_link` 的导航栈，需要显式的
 |------|------|
 | Cartographer 无 `/map` | Lua `publish_occupancy_grid`；是否使用正确激光话题 |
 | Atlas 无输出 | `atlas_sensor`、图像/IMU 话题、标定、词表路径是否一致 |
-| Argus 无输出 | IMU/点云话题、外参与 LIVO 图像输入 |
+| Argus 无输出 | IMU/点云话题与外参；图像不参与估计 |
 | 需要 TF 但链路中断 | 先确认所选后端是否发布 TF，再检查 frame 配置 |
 | 找 AMCL | 当前未合入；2D 激光使用 Cartographer 纯定位或 SLAM |
 
@@ -85,4 +85,4 @@ Atlas 若要接入依赖 `map→odom→base_link` 的导航栈，需要显式的
 | 通用 | `--localization_mode` |
 | Cartographer | `--configuration_directory` / `--configuration_basename` / `--save_state_filename` |
 | Atlas | `--atlas_config` / `--atlas_vocabulary` / `--atlas_sensor` / `--atlas_image_topic` / `--atlas_right_image_topic` / `--atlas_depth_image_topic` / `--atlas_imu_topic` |
-| Argus | `--argus_config` / `--argus_imu_topic` / `--argus_lidar_topic` / `--argus_image_topic` |
+| Argus | `--argus_config` / `--argus_imu_topic` / `--argus_lidar_topic`（`--argus_image_topic` 接受但未使用） |

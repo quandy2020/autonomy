@@ -5,14 +5,14 @@
   "patch": 0,
   "name": "Automanip",
   "description": "Manipulator HAL and OCS2 kinematic arm controller",
-  "full_version": "0.5.0+g1645e9e1-dirty",
-  "git_describe": "v0.5.0-3-g1645e9e1-dirty",
-  "git_commit": "1645e9e1",
+  "full_version": "0.5.0+g7c358e88-dirty",
+  "git_describe": "v0.5.0-4-g7c358e88-dirty",
+  "git_commit": "7c358e88",
   "git_branch": "feature/library",
-  "git_commit_date": "2026-12-02 20:26:00",
+  "git_commit_date": "2026-12-03 14:01:42",
   "git_author": "quandy2020",
   "git_email": "quandy2020@126.com",
   "git_dirty": true,
-  "build_date": "2026-12-02",
-  "build_time": "2026-12-02 14:53:33.714"
+  "build_date": "2026-12-04",
+  "build_time": "2026-12-04 16:24:35.262"
 }
