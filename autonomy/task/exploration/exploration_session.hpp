@@ -8,9 +8,16 @@
 #include <memory>
 #include "autonomy/common/observation/observation_ingress.hpp"
 #include "autonomy/task/exploration/exploration_context.hpp"
-#include "autonomy/task/exploration/strategy/exploration_strategy.hpp"
+#include "autonomy/planning/planner/tare_planner/strategy/exploration_strategy.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::CoverageUnit;
+using ::autonomy::planning::planner::tare_planner::ExplorationStrategy;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+
 
 /** @brief Owns exploration evidence, phases and versioned asynchronous
  * requests. Input callbacks enqueue data. Tick has one owner; a dedicated

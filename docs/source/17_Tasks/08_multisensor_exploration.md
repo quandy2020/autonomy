@@ -1,7 +1,7 @@
 # 多传感器室内探索任务
 
 探索位于 `autonomy/task/exploration/`，是任务策略。全局路线由
-`autonomy/planning/planner/vista/` 提供，局部控制接入 PolicyController。
+`autonomy/planning/planner/far_planner/` 提供，局部控制接入 PolicyController。
 保留 TARE 的全局区域访问顺序和局部覆盖思路，以
 `HierarchicalCoverageStrategy` 表达职责，不创建 `tare/` 目录。
 
@@ -75,14 +75,14 @@ RGB-D 对同一几何的重复观察直接相加。
 
 ## 跨进程路线查询
 
-任务进程通过 `integration/native_vista_path_provider.hpp/.cpp` 复用 PlannerServer
+任务进程通过 `integration/native_far_path_provider.hpp/.cpp` 复用 PlannerServer
 的 `/get_plan`。调用方向是探索 worker → 原生 Autolink GetPlan → 服务器已配置的
-VistaPlanner → 同一张持久化增量图 → automsgs Path 与实际图证据 → worker 结果。
-同进程嵌入使用 `VistaPathProvider`；两个实现都满足现有 `PathProvider` 接口。
+FarPlanner → 同一张持久化增量图 → automsgs Path 与实际图证据 → worker 结果。
+同进程嵌入使用 `FarPathProvider`；两个实现都满足现有 `PathProvider` 接口。
 
 构造时传入已有 task 通信 Node，配置明确的 planner id、frame、响应超时和
 路径点上限；再将同一个 provider 传给策略、GoalPoseAdapter 和 ExplorationSession。
-跨进程组装不能另外实例化 VistaRoutePlanner，也不能在 `update_route_map` 中维护
+跨进程组装不能另外实例化 FarRoutePlanner，也不能在 `update_route_map` 中维护
 一份任务私有图。服务器通过自己的地图读取源完成更新。
 
 每次路径查询保持精确起终点与观测朝向，路径随自身证据返回；`Evidence()`
@@ -133,7 +133,7 @@ const bool installed = autonomy::task::exploration::ConfigureNativeExploration(
 派发器，再调用平台 `create_mapping_services`。融合必须提供
 `request_map_refresh`、`poll_map_refresh` 和 `cancel_mapping`；要求保存时还
 必须提供 `save_map`、`poll_map_save`。平台不得覆盖导航回调或
-`update_route_map`。随后创建一个 `NativeVistaPathProvider`，共享给覆盖策略、
+`update_route_map`。随后创建一个 `NativeFarPathProvider`，共享给覆盖策略、
 目标位姿适配器和 Session，服务器继续持有唯一的增量图。工厂返回尚未启动的
 BT Session；异常由任务 owner 关闭派发器和会话，报告失败。
 

@@ -3,8 +3,18 @@
 #include <algorithm>
 #include <stdexcept>
 #include "autonomy/common/logging.hpp"
-#include "autonomy/task/exploration/coverage/coverage_fusion.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_fusion.hpp"
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::CoverageContribution;
+using ::autonomy::planning::planner::tare_planner::CoverageFusion;
+using ::autonomy::planning::planner::tare_planner::CoverageState;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::ObservationGoal;
+using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::ViewpointEvaluator;
+
 GoalPoseAdapter::GoalPoseAdapter(
     std::shared_ptr<const PathProvider> paths,
     std::shared_ptr<const ViewpointEvaluator> evaluator,

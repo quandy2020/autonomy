@@ -17,16 +17,17 @@ autonomy_cc_library(
         "planner/navfn/navfn.cpp",
         "planner/navfn/navfn_planner.cpp",
         "planner/theta_star/theta_star_planner.cpp",
-        "planner/tare_explorer/tare_explorer_adapter.cpp",
-        "planner/tare_explorer/tare_explorer_core.cpp",
-        "planner/tare_explorer/tare_explorer_planner.cpp",
         "planner_autolink_actions.cpp",
         "planner_options.cpp",
+        "planner_route_service.cpp",
         "planner_server.cpp",
         "utils/geometry_utils.cpp",
         "utils/path_simplifier.cpp",
         "utils/simple_smoother.cpp",
-    ],
+    ] + glob(
+        ["planner/far_planner/*.cpp", "planner/tare_planner/**/*.cpp"],
+        exclude = ["planner/far_planner/*_test.cpp", "planner/tare_planner/**/*_test.cpp"],
+    ),
     hdrs = [
         "common/costmap_navfn_planner.hpp",
         "common/planner_exceptions.hpp",
@@ -38,16 +39,13 @@ autonomy_cc_library(
         "planner/navfn/navfn.hpp",
         "planner/navfn/navfn_planner.hpp",
         "planner/theta_star/theta_star_planner.hpp",
-        "planner/tare_explorer/tare_explorer_adapter.hpp",
-        "planner/tare_explorer/tare_explorer_core.hpp",
-        "planner/tare_explorer/tare_explorer_planner.hpp",
         "planner_options.hpp",
         "planner_server.hpp",
         "utils/geometry_utils.hpp",
         "utils/path_simplifier.hpp",
         "utils/simple_smoother.hpp",
         "utils/smoother_utils.hpp",
-    ],
+    ] + glob(["planner/far_planner/*.hpp", "planner/tare_planner/**/*.hpp"]),
     copts = autonomy_module_copts("planning"),
     include_prefix = "autonomy/planning",
     deps = [
@@ -57,6 +55,7 @@ autonomy_cc_library(
         "//:autolink",
         "//:automsgs",
         "//:autonomy_headers",
+        "//:opencv",
         "@eigen//:eigen",
         "@com_github_google_glog//:glog",
         "//:cli11",
@@ -73,6 +72,18 @@ autonomy_cc_binary(
         "@com_github_google_glog//:glog",
 
     ],
+)
+
+cc_test(
+    name = "tare_frontier_test",
+    srcs = ["planner/tare_planner/frontier/frontier_extractor_test.cpp"],
+    deps = [":autonomy_planning"],
+)
+
+cc_test(
+    name = "tare_planner_test",
+    srcs = ["planner/tare_planner/tare_planner_test.cpp"],
+    deps = [":autonomy_planning"],
 )
 
 filegroup(

@@ -20,12 +20,13 @@
 #include <automsgs/msgs/vehicle_msgs/robot_task_type.pb.h>
 #include "autonomy/common/logging.hpp"
 #include "autonomy/task/exploration/plugins/exploration_tree.hpp"
-#include "autonomy/task/exploration/polygon_boundary.hpp"
+#include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
 
 namespace autonomy {
 namespace task {
 namespace {
 namespace e = exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 /// Unique task-instance scope prevents request reuse after reconstruction.
 std::atomic<std::uint64_t> next_instance{0};
 /// Identifies native callback reentry without retaining a task pointer.
@@ -106,7 +107,7 @@ public:
      */
     struct PoseInput {
         /// Pose in the current map alignment.
-        e::Pose2d pose;
+        tare::Pose2d pose;
         /// Acquisition time in the configured clock domain.
         double stamp;
         /// Map alignment epoch, not a message publication sequence.
@@ -144,8 +145,8 @@ public:
         std::uint64_t first, last;  ///< Conservative receiver ordinal interval.
     };
     /// Data events are processed in bounded batches on the owner.
-    using Data = std::variant<e::MapReadView, PoseInput, ObservationInput,
-                              e::CoverageUnit, PacketInput>;
+    using Data = std::variant<tare::MapReadView, PoseInput, ObservationInput,
+                              tare::CoverageUnit, PacketInput>;
     /** @brief An input belongs to the task generation that admitted it. */
     struct Input {
         /// Zero permits pre-start map/pose seeding, never coverage completion.
@@ -484,7 +485,7 @@ public:
         bindings.options.no_go_areas.clear();
         bindings.options.no_go_areas.reserve(goal.no_go_areas_size());
         for (const auto& polygon : goal.no_go_areas()) {
-            if (!e::ValidatePolygonBoundary(polygon)) {
+            if (!tare::ValidatePolygonBoundary(polygon)) {
                 AWARN << "ExplorationTask: no-go area is not a finite simple "
                          "polygon";
                 return false;
@@ -492,7 +493,7 @@ public:
             bindings.options.no_go_areas.push_back(polygon);
         }
         if (goal.has_area() && goal.area().points_size()) {
-            const auto bounds = e::ValidatePolygonBoundary(goal.area());
+            const auto bounds = tare::ValidatePolygonBoundary(goal.area());
             if (!bounds) {
                 AWARN << "ExplorationTask: task boundary is not a finite "
                          "simple polygon";
@@ -612,7 +613,7 @@ public:
         std::lock_guard<std::mutex> lock(inbox_mutex_);
         if (stopping_ || !worker_started_ || inputs_.size() >= 1024)
             return false;
-        if (!std::holds_alternative<e::MapReadView>(data) &&
+        if (!std::holds_alternative<tare::MapReadView>(data) &&
             !std::holds_alternative<PoseInput>(data) &&
             !std::holds_alternative<PacketInput>(data) &&
             desired_ != TaskLifecycle::kRunning &&
@@ -944,7 +945,7 @@ public:
     /** @brief Route input to the owner without renewing its evidence timestamp.
      */
     void Deliver(Input input, double now) {
-        if (auto* map = std::get_if<e::MapReadView>(&input.data)) {
+        if (auto* map = std::get_if<tare::MapReadView>(&input.data)) {
             if (!latest_map_ || map->map_epoch != latest_map_->map_epoch ||
                 map->source_stamp >= latest_map_->source_stamp)
                 latest_map_ = *map;
@@ -1057,7 +1058,7 @@ public:
                         std::max(now, observation->now)))
                     throw std::runtime_error(
                         "session refused an admitted observation");
-            } else if (auto* unit = std::get_if<e::CoverageUnit>(&input.data))
+            } else if (auto* unit = std::get_if<tare::CoverageUnit>(&input.data))
                 if (!session_->PushCoverageUnit(std::move(*unit)))
                     throw std::runtime_error(
                         "session refused an admitted coverage requirement");
@@ -1071,13 +1072,13 @@ public:
         if (generation != generation_)
             return;
         if (desired_ == TaskLifecycle::kCanceled &&
-            snapshot.result.exploration != e::ExplorationOutcome::kCanceled)
+            snapshot.result.exploration != tare::ExplorationOutcome::kCanceled)
             return;
         std::lock_guard<std::recursive_mutex> state_lock(owner_.mutex_);
         snapshot_ = snapshot;
         if (snapshot.state == e::ExplorationState::kFinished) {
             if (snapshot.result.exploration ==
-                e::ExplorationOutcome::kCanceled) {
+                tare::ExplorationOutcome::kCanceled) {
                 status_ = proto::EXPLORATION_STATUS_CANCELED;
                 owner_.lifecycle_ = TaskLifecycle::kCanceled;
             } else if (snapshot.result.Success(active_options_.require_return,
@@ -1236,7 +1237,7 @@ public:
                             e::ExplorationSnapshot canceled;
                             canceled.state = e::ExplorationState::kFinished;
                             canceled.result.exploration =
-                                e::ExplorationOutcome::kCanceled;
+                                tare::ExplorationOutcome::kCanceled;
                             canceled.reason =
                                 "exploration canceled before inputs became "
                                 "ready";
@@ -1431,7 +1432,7 @@ public:
     /// Input requirements retained while a START waits for real map/pose.
     std::deque<Input> deferred_;
     /// Latest owned map with its original source stamp and alignment.
-    std::optional<e::MapReadView> latest_map_;
+    std::optional<tare::MapReadView> latest_map_;
     /// Latest pose used for start seeding; never manufactures localization.
     std::optional<PoseInput> latest_pose_;
     /// Owner-only shared clock copied from accepted START.
@@ -1634,7 +1635,7 @@ e::ExplorationServices ExplorationTask::NavigationServices(
     const auto dispatcher = impl_->dispatcher_;
     e::ExplorationServices services;
     services.submit_navigation =
-        [dispatcher](const e::Pose2d& pose, const e::RequestVersion& version) {
+        [dispatcher](const tare::Pose2d& pose, const e::RequestVersion& version) {
             return dispatcher->Enqueue(pose, version);
         };
     services.poll_navigation = [dispatcher] { return dispatcher->Poll(); };
@@ -1644,13 +1645,13 @@ e::ExplorationServices ExplorationTask::NavigationServices(
         };
     return services;
 }
-bool ExplorationTask::PushMap(e::MapReadView map) {
+bool ExplorationTask::PushMap(tare::MapReadView map) {
     if (!map.grid || !map.map_epoch || map.frame_id.empty() ||
         !std::isfinite(map.source_stamp))
         return false;
     return impl_->Push(std::move(map));
 }
-bool ExplorationTask::PushPose(e::Pose2d pose, double stamp,
+bool ExplorationTask::PushPose(tare::Pose2d pose, double stamp,
                                std::uint64_t epoch,
                                perception::SensorMask support) {
     if (!autonomy::navigation::IsFinite(pose) || !std::isfinite(stamp) ||
@@ -1706,7 +1707,7 @@ std::optional<ExplorationSensorInputBinding> ExplorationTask::BindSensorInput(
         return {};
     return SensorBinding(task, *identity);
 }
-bool ExplorationTask::PushCoverageUnit(e::CoverageUnit unit) {
+bool ExplorationTask::PushCoverageUnit(tare::CoverageUnit unit) {
     return impl_->Push(std::move(unit));
 }
 std::optional<e::ExplorationSnapshot> ExplorationTask::GetExplorationSnapshot()

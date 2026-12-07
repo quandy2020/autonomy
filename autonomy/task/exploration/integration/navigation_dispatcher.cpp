@@ -14,6 +14,9 @@
 
 namespace autonomy::task::exploration {
 
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+
+
 /** @brief Revision changes and permission publication share one short lock. */
 struct MotionGate::State {
     explicit State(Permit parent) : parent(std::move(parent)) {}  ///< Capture a bounded external permit.

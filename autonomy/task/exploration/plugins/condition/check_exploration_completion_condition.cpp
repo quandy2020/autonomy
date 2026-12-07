@@ -12,9 +12,12 @@ protected:
             const auto context = ResolveContext(*this);
             if (!context || !context->session) return BT::NodeStatus::FAILURE;
             const auto snapshot = context->session->Snapshot();
-            return snapshot.completion_confirmed && snapshot.result.exploration ==
-                task::exploration::ExplorationOutcome::kCompleted
-                ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+            return snapshot.completion_confirmed &&
+                           snapshot.result.exploration ==
+                               planning::planner::tare_planner::
+                                   ExplorationOutcome::kCompleted
+                       ? BT::NodeStatus::SUCCESS
+                       : BT::NodeStatus::FAILURE;
         } catch (...) { return BT::NodeStatus::FAILURE; }
     }
 };

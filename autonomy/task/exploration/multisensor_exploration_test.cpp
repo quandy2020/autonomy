@@ -5,15 +5,16 @@
 #include "autonomy/common/observation/data/observation_buffer.hpp"
 #include "autonomy/common/observation/lidar_observation_adapter.hpp"
 #include "autonomy/common/observation/rgbd_observation_adapter.hpp"
-#include "autonomy/planning/planner/vista/route_planner.hpp"
-#include "autonomy/task/exploration/coverage/completion_evaluator.hpp"
-#include "autonomy/task/exploration/coverage/coverage_evaluator.hpp"
-#include "autonomy/task/exploration/coverage/coverage_fusion.hpp"
-#include "autonomy/task/exploration/integration/map_reader.hpp"
+#include "autonomy/planning/planner/far_planner/route_planner.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/completion_evaluator.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_evaluator.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_fusion.hpp"
+#include "autonomy/planning/planner/tare_planner/map_types.hpp"
 
 namespace p = autonomy::perception;
 namespace e = autonomy::task::exploration;
-namespace v = autonomy::planning::planner::vista;
+namespace tare = ::autonomy::planning::planner::tare_planner;
+namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;
 namespace {
 void Require(bool ok, const std::string& why) { if (!ok) throw std::runtime_error(why); }
@@ -82,7 +83,7 @@ void ModesHealthAndQueue() {
     buffer.Reset(2);Require(!buffer.Push(lidar,1),"previous epoch observation rejected");
 }
 void MapVersionsAndRollingHistory() {
-    e::MapReader reader;
+    tare::MapReader reader;
     auto map=OpenMap(10,10);map.Set(2,2,{n::CellState::kOccupied,0});
     auto a=reader.Read(map,1,0,1);
     auto b=reader.Read(map,2,0,2);
@@ -100,31 +101,31 @@ void MapVersionsAndRollingHistory() {
     auto reset=reader.Read(roll,5,8,5);
     Require(reset.map_epoch>d.map_epoch && reset.grid->width()==10,"alignment epoch invalidates old history");
     Reject([&]{reader.Read(roll,4,8,4);},"old map result rejected");
-    e::MapReader small(100);
+    tare::MapReader small(100);
     small.Read(OpenMap(10,10),1,0,1);
     Reject([&]{small.Read(roll,2,0,2);},"history expansion respects capacity");
     Require(small.latest()->grid->width()==10,"failed update leaves previous snapshot intact");
 }
 void ActualCoverageAndDeduplication() {
-    e::CoverageState state;state.Reset(1);
-    e::CoverageUnit unit;unit.id={2,0,0,0,e::CoverageKind::kSurface};unit.center={2,0,0};unit.area=.2;
+    tare::CoverageState state;state.Reset(1);
+    tare::CoverageUnit unit;unit.id={2,0,0,0,tare::CoverageKind::kSurface};unit.center={2,0,0};unit.area=.2;
     state.Upsert(unit);
-    std::vector<e::CoverageContribution> c{{unit.id,p::SensorKind::kLidar,.9},
+    std::vector<tare::CoverageContribution> c{{unit.id,p::SensorKind::kLidar,.9},
                                          {unit.id,p::SensorKind::kRgbd,.8},
                                          {unit.id,p::SensorKind::kLidar,.9}};
     // Raw .9 saturates at required .8, reserving the full .2 area.
-    Near(e::CoverageFusion::Gain(state,c),.2,"multisensor and point-density duplicates are not summed");
-    auto selected=e::CoverageFusion::Fuse(c);
-    Near(e::CoverageFusion::Gain(state,c,selected),0,"selected viewpoints use marginal union gain");
+    Near(tare::CoverageFusion::Gain(state,c),.2,"multisensor and point-density duplicates are not summed");
+    auto selected=tare::CoverageFusion::Fuse(c);
+    Near(tare::CoverageFusion::Gain(state,c,selected),0,"selected viewpoints use marginal union gain");
     Require(state.PendingCount()==1,"prediction or arrival does not confirm coverage");
     auto actual=Observation(p::SensorKind::kRgbd);
     actual.rays[0].hit=false;
-    e::CoverageEvaluator evaluator;
+    tare::CoverageEvaluator evaluator;
     Require(evaluator.Apply(actual,1,state).confirmed_units==0,"no-return ray cannot complete surface observation");
     actual.rays[0].hit=true;
     Require(evaluator.Apply(actual,1,state).confirmed_units==1 && state.Complete(unit.id),"actual measured surface completes");
-    e::CoverageUnit frontier;
-    frontier.id={6,0,0,0,e::CoverageKind::kFrontier};
+    tare::CoverageUnit frontier;
+    frontier.id={6,0,0,0,tare::CoverageKind::kFrontier};
     frontier.center={2,0,0};
     state.Upsert(frontier);
     actual.rays[0].hit=false;
@@ -151,26 +152,26 @@ void ActualCoverageAndDeduplication() {
  * PER_SENSOR requirement. Prediction and selection must not mutate the ledger.
  */
 void QualityImprovementAndIndependentSources() {
-    e::CoverageState state;
+    tare::CoverageState state;
     state.Reset(7);
-    e::CoverageUnit unit;
-    unit.id = {5, 0, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {5, 0, 0, 0, tare::CoverageKind::kSurface};
     unit.required_quality = .8;
     state.Upsert(unit);
     Require(state.Confirm(unit.id, p::SensorKind::kRgbd, .6, 1),
             "fixture records measured partial quality");
     const auto revision = state.revision();
-    Near(e::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kRgbd, .4}}), 0,
+    Near(tare::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kRgbd, .4}}), 0,
          "a worse repeated view cannot improve measured coverage");
-    Near(e::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, .7}}), .125,
+    Near(tare::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, .7}}), .125,
          "either-source gain is normalized quality improvement");
-    Near(e::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1}}), .25,
+    Near(tare::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1}}), .25,
          "predicted improvement saturates at the task quality target");
-    e::CoverageSelection selected;
-    e::CoverageFusion::Accumulate({{unit.id, p::SensorKind::kLidar, .7}}, selected);
-    Near(e::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .65}}, selected), 0,
+    tare::CoverageSelection selected;
+    tare::CoverageFusion::Accumulate({{unit.id, p::SensorKind::kLidar, .7}}, selected);
+    Near(tare::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .65}}, selected), 0,
          "a lower-quality selected overlap has no additional gain");
-    Near(e::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .8}}, selected), .125,
+    Near(tare::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .8}}, selected), .125,
          "selected union reserves only its own predicted improvement");
     Require(state.revision() == revision && !state.Complete(unit.id) &&
                 state.units().at(unit.id).observed_quality[0] == 0,
@@ -181,35 +182,35 @@ void QualityImprovementAndIndependentSources() {
     state.Upsert(unit);
     state.Confirm(unit.id, p::SensorKind::kLidar, .9, 1);
     state.Confirm(unit.id, p::SensorKind::kRgbd, .2, 1);
-    Near(e::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1},
+    Near(tare::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1},
                                        {unit.id, p::SensorKind::kRgbd, .1}}), 0,
          "complete lidar cannot reward a worse pending camera observation");
-    Near(e::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1},
+    Near(tare::CoverageFusion::Gain(state, {{unit.id, p::SensorKind::kLidar, 1},
                                        {unit.id, p::SensorKind::kRgbd, .6}}), .25,
          "camera improvement retains its independent requirement weight");
     selected = {};
-    e::CoverageFusion::Accumulate({{unit.id, p::SensorKind::kLidar, 1},
+    tare::CoverageFusion::Accumulate({{unit.id, p::SensorKind::kLidar, 1},
                                   {unit.id, p::SensorKind::kRgbd, .6}}, selected);
-    Near(e::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .8}}, selected), .125,
+    Near(tare::CoverageFusion::MarginalGain(state, {{unit.id, p::SensorKind::kRgbd, .8}}, selected), .125,
          "per-source selected maxima do not erase remaining camera work");
     Require(!state.Complete(unit.id), "predicted camera completion leaves the real ledger pending");
 
     const auto invalid_sensor = static_cast<p::SensorKind>(3);
-    const auto invalid_kind = static_cast<e::CoverageKind>(99);
+    const auto invalid_kind = static_cast<tare::CoverageKind>(99);
     const auto before_invalid = state.revision();
     Require(!state.Confirm(unit.id, invalid_sensor, 1, 2),
             "invalid source cannot silently populate the camera ledger");
-    Reject([&] { e::CoverageFusion::Gain(state, {{unit.id, invalid_sensor, .8}}); },
+    Reject([&] { tare::CoverageFusion::Gain(state, {{unit.id, invalid_sensor, .8}}); },
            "predicted source identity is validated");
     auto invalid_id = unit.id;
     invalid_id.kind = invalid_kind;
-    Reject([&] { e::CoverageFusion::Gain(state, {{invalid_id, p::SensorKind::kRgbd, .8}}); },
+    Reject([&] { tare::CoverageFusion::Gain(state, {{invalid_id, p::SensorKind::kRgbd, .8}}); },
            "invalid category cannot index outside the reference scales");
     unit.id.kind = invalid_kind;
     Reject([&] { state.Upsert(unit); }, "ledger rejects an unsupported category");
     const auto reserved_geometry = selected.geometry;
     const auto reserved_sources = selected.sources;
-    Reject([&] { e::CoverageFusion::Accumulate(
+    Reject([&] { tare::CoverageFusion::Accumulate(
         {{reserved_geometry.begin()->first, p::SensorKind::kRgbd, 1},
          {invalid_id, p::SensorKind::kRgbd, .8}}, selected); },
         "invalid contribution rejects the full selection batch");
@@ -218,7 +219,7 @@ void QualityImprovementAndIndependentSources() {
             "invalid batch cannot partially mutate reservations or actual evidence");
 }
 void CompletionProtocolAndResults() {
-    e::CompletionEvaluator evaluator(3);e::CompletionEvidence evidence;
+    tare::CompletionEvaluator evaluator(3);tare::CompletionEvidence evidence;
     evidence.map_epoch=1;evidence.geometry_revision=2;evidence.sweep_revision=2;
     evidence.sensing_healthy=evidence.localization_healthy=evidence.observation_queue_empty=true;
     evidence.grid_fallback_checked=evidence.sweep_checked=true;
@@ -238,14 +239,14 @@ void CompletionProtocolAndResults() {
     Require(!evaluator.Evaluate(evidence).complete,"low-gain revisit prevents completion");
     evidence.pending_revisits=0;evidence.graph_watermark=4;
     Require(!evaluator.Evaluate(evidence).complete,"pending graph updates prevent completion");
-    e::ExplorationResult result;result.exploration=e::ExplorationOutcome::kCompleted;
-    result.returned=e::ReturnOutcome::kReturnFailed;result.saved=e::MapSaveOutcome::kSaved;
+    tare::ExplorationResult result;result.exploration=tare::ExplorationOutcome::kCompleted;
+    result.returned=tare::ReturnOutcome::kReturnFailed;result.saved=tare::MapSaveOutcome::kSaved;
     Require(!result.Success(true,true) && result.Success(false,true),"coverage, return and save results remain separate");
-    result.exploration=e::ExplorationOutcome::kPartialBudget;
+    result.exploration=tare::ExplorationOutcome::kPartialBudget;
     Require(!result.Success(false,true),"saved partial map is not full success");
 }
 void SourceFreshnessAndBoundedDrain() {
-    e::CompletionEvaluator evaluator(2); e::CompletionEvidence evidence;
+    tare::CompletionEvaluator evaluator(2); tare::CompletionEvidence evidence;
     evidence.map_epoch = evidence.geometry_revision = evidence.sweep_revision = 1;
     evidence.sensing_healthy = evidence.localization_healthy = evidence.observation_queue_empty = true;
     evidence.grid_fallback_checked = evidence.sweep_checked = evidence.mapping_synchronized = true;
@@ -286,8 +287,8 @@ void IncrementalLongEdgesAndReconnection() {
     // Two obstacles generate separated contour vertices and long visibility edges.
     for(int y=8;y<=11;++y)for(int x=8;x<=11;++x)map.Set(x,y,{n::CellState::kOccupied,0});
     for(int y=18;y<=21;++y)for(int x=30;x<=33;++x)map.Set(x,y,{n::CellState::kOccupied,0});
-    e::MapReader reader;n::SafetyOptions options;options.robot_radius=.05;options.horizontal_margin=0;
-    v::VistaRoutePlanner planner(options,150);
+    tare::MapReader reader;n::SafetyOptions options;options.robot_radius=.05;options.horizontal_margin=0;
+    v::FarRoutePlanner planner(options,150);
     auto view=reader.Read(map,1,0,1);planner.Update(view);auto before=planner.GraphSnapshot();
     std::optional<v::VisibilityEdge> crossing;n::Pose2d midpoint;
     for(const auto& item:before.edges) {
@@ -325,8 +326,8 @@ void IncrementalLongEdgesAndReconnection() {
 void GridFallbackAndNarrowDoor() {
     auto map=OpenMap(30,20);
     for(int y=0;y<20;++y) if(y<8 || y>11) map.Set(15,y,{n::CellState::kOccupied,0});
-    e::MapReader reader;n::SafetyOptions options;options.robot_radius=.1;options.horizontal_margin=.01;
-    v::VistaRoutePlanner planner(options,1);planner.Update(reader.Read(map,1,0,1));
+    tare::MapReader reader;n::SafetyOptions options;options.robot_radius=.1;options.horizontal_margin=.01;
+    v::FarRoutePlanner planner(options,1);planner.Update(reader.Read(map,1,0,1));
     auto route=planner.CreateRoute({.7,.7,0},{5.1,.7,0});
     Require(route.success && route.used_grid_fallback,
             "sparse graph failure falls back to known-space connectivity success=" + std::to_string(route.success) +

@@ -8,22 +8,22 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include "autonomy/planning/planner/tare_explorer/tare_explorer_planner.hpp"
-#include "autonomy/planning/planner/vista/native_route_protocol.hpp"
-#include "autonomy/planning/planner/vista/vista_planner.hpp"
+#include "autonomy/planning/planner/tare_planner/tare_planner.hpp"
+#include "autonomy/planning/planner/far_planner/native_route_protocol.hpp"
+#include "autonomy/planning/planner/far_planner/far_planner.hpp"
 
 namespace autonomy::planning {
 namespace {
 /** @brief Resolve direct and TARE-aliased Vista route owners. */
-std::shared_ptr<planner::vista::VistaPlanner> ResolveVistaOwner(
+std::shared_ptr<planner::far_planner::FarPlanner> ResolveFarOwner(
     const common::GlobalPlanner::SharedPtr& instance) {
     if (auto vista =
-            std::dynamic_pointer_cast<planner::vista::VistaPlanner>(instance)) {
+            std::dynamic_pointer_cast<planner::far_planner::FarPlanner>(instance)) {
         return vista;
     }
     if (const auto tare = std::dynamic_pointer_cast<
-            planner::tare_explorer::TareExplorerPlanner>(instance)) {
-        return tare->SharedVistaPlanner();
+            planner::tare_planner::TarePlanner>(instance)) {
+        return tare->SharedFarPlanner();
     }
     return {};
 }
@@ -81,7 +81,7 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
         return std::chrono::steady_clock::now() >= deadline;
     };
     try {
-        const auto vista = ResolveVistaOwner(configured);
+        const auto vista = ResolveFarOwner(configured);
         if (!vista) {
             if (request.require_graph_evidence() || request.evidence_only()) {
                 response.set_status(Query::UNSUPPORTED);
@@ -99,7 +99,7 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
             response.set_status(Query::SUCCESS);
             return;
         }
-        planner::vista::VistaRoute route;
+        planner::far_planner::FarRoute route;
         const auto code =
             vista->QueryRoute(request.start(), request.goal(), route,
                               request.evidence_only(), canceled);
@@ -107,11 +107,11 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
             response.set_status(Query::CANCELED);
             return;
         }
-        PublishVistaGraph(id);
+        PublishFarGraph(id);
         response.set_status(QueryStatus(code));
         if (code != proto::PLANNER_SUCCESS) {
             if (response.status() == Query::NO_ROUTE && route.evidence)
-                planner::vista::EncodeEvidence(
+                planner::far_planner::EncodeEvidence(
                     *route.evidence, response.mutable_graph_evidence());
             return;
         }
@@ -119,27 +119,22 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
             response.set_status(Query::INTERNAL_ERROR);
             return;
         }
-        planner::vista::EncodeEvidence(*route.evidence,
+        planner::far_planner::EncodeEvidence(*route.evidence,
                                        response.mutable_graph_evidence());
         if (request.evidence_only())
             return;
-        auto* path = response.mutable_plan();
-        path->mutable_header()->CopyFrom(request.start().header());
-        path->mutable_header()->set_frame_id(route.path.frame_id);
-        for (const auto& pose : route.path.poses) {
-            auto* native = path->add_poses();
-            *native = planner::vista::RoutePose(pose, route.path.frame_id);
-            native->mutable_header()->CopyFrom(path->header());
-            native->mutable_pose()->mutable_position()->set_z(
-                request.start().pose().position().z());
+        if (route.goal_adjusted &&
+            (request.tolerance() == 0 || route.goal_adjust_distance > request.tolerance())) {
+            response.set_status(Query::NO_ROUTE);
+            return;
         }
-        // Retain exact requested endpoints, including the final observation
-        // orientation.
-        path->mutable_poses(0)->mutable_pose()->CopyFrom(
-            request.start().pose());
-        path->mutable_poses(path->poses_size() - 1)
-            ->mutable_pose()
-            ->CopyFrom(request.goal().pose());
+        auto path = planner::far_planner::EncodeRoutePath(route, request.start(), request.goal());
+        if (canceled()) {
+            response.clear_graph_evidence();
+            response.set_status(Query::CANCELED);
+            return;
+        }
+        response.mutable_plan()->Swap(&path);
         response.set_length(route.length);
         response.set_used_grid_fallback(route.used_grid_fallback);
     } catch (const std::exception& error) {

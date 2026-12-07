@@ -9,7 +9,7 @@
 
 集中审查稿见 [最终设计](multisensor_exploration_final_plan.md)，先核对任务行为与模块契约，再查看本文件的算法细节和历史实施记录。
 
-审查结论：采用 FAR 增量可见图与 TARE 分层覆盖框架，统一为支持三种传感器配置的探索闭环。规划插件名为 VistaPlanner，探索归属 task，地图保持现有实现，Opt 负责保持观测意图的位姿调整，冻结 DeFM 与经训练的 SanD 适配负责局部轨迹。
+审查结论：采用 FAR 增量可见图与 TARE 分层覆盖框架，统一为支持三种传感器配置的探索闭环。规划插件名为 FarPlanner，探索归属 task，地图保持现有实现，Opt 负责保持观测意图的位姿调整，冻结 DeFM 与经训练的 SanD 适配负责局部轨迹。
 
 建议按以下顺序审查：先看第 17.1 节的八项默认政策；第 2–3 节看模块所有权和数据流，第 4–5 节看三模式及地图边界，第 6–9 节看图、覆盖收益和 Opt，第 11–13 节看执行平滑、BT 与完成协议，第 15–16 节看目录及验收，第 19–20 节看异常情况和实施缺口。第 12.6–12.7 节明确父任务调度、初始化与暂停恢复契约；第 20.13 节保留隔离验证历史，第 20.14 节保留 owner 部署历史，第 20.17 节记录 NavigationTask 正式验证与当前审查。目录是目标布局；频率是设计预算；专项测试不能证明当前完整任务或远端全部工作树已经通过。
 
@@ -20,7 +20,7 @@
 1. 任务是单层室内几何探索建图；范围和覆盖要求在启动时固定，没有真值边界时保留未确认清单。
 2. 三种配置共用探索策略、Vista 图和观测目标契约；每种配置必须有独立可工作的定位链。
 3. 默认 GEOMETRY_ANY_SENSOR，一份几何覆盖按稳定单元去重；指定双来源或多视角质量时分别验收。
-4. 探索放在 task/exploration，路线插件放在 planning/planner/vista；map 的所有既有实现、接口和消息保持不变。
+4. 探索放在 task/exploration，路线插件放在 planning/planner/far_planner；map 的所有既有实现、接口和消息保持不变。
 5. Opt 只调整观测位姿，适配后重新验证原任务的可见性、required_views、覆盖关联和最低收益。
 6. 冻结 DeFM，训练一套共享模态条件融合与 B 样条扩散头；执行端另外验证时间、切换边界、扫掠体与停止能力。
 
@@ -34,7 +34,7 @@ v2.1 四项本地专项和六项 Docker 专项分别记录。覆盖、会话、�
 
 ## 1. 核心方案与约束
 
-采用 TARE 的全局粗粒度、局部细粒度覆盖规划框架，使用 FAR 的增量可见图路线规划机制，封装为 VistaPlanner。探索作为 task 下的一种策略行为。DeFM 提供冻结的深度特征基座，SanD 风格的条件 B 样条扩散生成局部轨迹，独立几何校验与高频跟踪完成执行。
+采用 TARE 的全局粗粒度、局部细粒度覆盖规划框架，使用 FAR 的增量可见图路线规划机制，封装为 FarPlanner。探索作为 task 下的一种策略行为。DeFM 提供冻结的深度特征基座，SanD 风格的条件 B 样条扩散生成局部轨迹，独立几何校验与高频跟踪完成执行。
 
 支持 lidar_only、rgbd_only、lidar_rgbd 三种模式。输入模式可以配置；运行中的有效传感器集合由健康状态决定。
 
@@ -44,7 +44,7 @@ v2.1 四项本地专项和六项 Docker 专项分别记录。覆盖、会话、�
 
 - autonomy/map 的目录、代码、接口和消息定义保持不变，继续使用现有 GridMap、Costmap 和地图读写入口。局部 3D 安全证据由控制侧消费者维护。
 - 地图读取适配、版本差分、覆盖记录和传感器融合证据放在 map 外部。
-- VistaPlanner 位于 autonomy/planning/planner/vista；插件实例名 vista_planner。
+- FarPlanner 位于 autonomy/planning/planner/far_planner；插件实例名 far_planner。
 - 探索策略位于 autonomy/task/exploration；不设置 tare 中间目录。
 - 目标位姿适配复用 Opt 的几何核心，限定为对探索观测目标的补充。
 - 无 ROS 耦合；不指定底盘型号，使用平台提供的足迹、运动约束和执行接口。
@@ -61,7 +61,7 @@ ExplorationTask：拥有探索会话、预算、策略、任务状态和当前�
 
 HierarchicalCoverageStrategy：维护全局区域进度、局部观测候选和重访队列，输出 ObservationGoal；不直接发送底盘命令。
 
-VistaPlanner：由 PlannerServer 持有，拥有长期增量可见图；实现现有 common::GlobalPlanner 的 CreatePlan(start, goal, path, cancel_checker) 接口。普通导航与探索的路线请求到达同一图所有者。
+FarPlanner：由 PlannerServer 持有，拥有长期增量可见图；实现现有 common::GlobalPlanner 的 CreatePlan(start, goal, path, cancel_checker) 接口。普通导航与探索的路线请求到达同一图所有者。
 
 GoalPoseAdapter：将 ObservationGoal 交给 Opt 做有限位置/朝向调整，再由 ViewpointEvaluator 重新验证收益。不能将观测目标退化为任意可停靠点。
 
@@ -73,7 +73,7 @@ TrajectoryTracker：跟踪已经验证的轨迹，执行过期保护、参考衔
 
 MappingTask/上游定位建图：拥有地图更新与保存。探索可以请求启动、刷新和保存，但不另建一个 map owner。
 
-共享地图消费者契约放在 perception/data/map_reader.hpp，由 planning 与 task 共同读取。Vista 不 include task 的实现或状态；task 中原先的 map_reader 仅保留迁移兼容别名。原生 Costmap 读取桥位于 planning/planner/vista/native_costmap_reader，不给 autonomy/map 增加任何入口。
+共享地图消费者契约放在 perception/data/map_reader.hpp，由 planning 与 task 共同读取。FarPlanner 不 include task 的实现或状态；task 中原先的 map_reader 仅保留迁移兼容别名。原生 Costmap 读取桥位于 planning/planner/far_planner/native_costmap_reader，不给 autonomy/map 增加任何入口。
 
 路径提供接口隔离进程部署：同进程组合时，显式注入 PlannerServer::GetPlanner 返回的既有 Vista 实例；独立进程时，task 使用原生 Autolink 规划客户端，服务端调用同一 Vista 实例并返回真实 Path。初版可从返回路径计算路线长度；后续批量距离查询也只在该图所有者处执行。跨进程请求需关联 request_id、frame_id、map_epoch 和 graph_revision；缺少相容版本时拒绝沿用旧路线，不另在 task 构建一张并行全局可见图。
 
@@ -217,11 +217,11 @@ observation_watermark 是每个观测来源的序列截面，至少包含 LiDAR 
 
 未知覆盖范围不能由数组边界推断。显式任务边界之外可按配置排除；没有建筑边界时，地图外缘的未知邻域保留为扩展/待确认任务。资源上限、候选上限或窗口裁剪不能把这类任务变成“已完成”。
 
-## 6. VistaPlanner：增量 visibility graph
+## 6. FarPlanner：增量 visibility graph
 
 结构延续 FAR 的局部几何更新、全局可见图保留机制。
 
-原生接入需闭合类注册、实例名解析、带真实 options/Costmap 的初始化和共享图注入四个环节。仅注册 VistaPlanner 类、或工厂创建未配置对象，不等于 planner_server 已能使用 vista_planner。规划返回真实 Protobuf Path，失败、取消或回调异常先清空输出；保留请求的首末位姿及最终观测朝向。原生规划成功仍不赋予 3D 安全或执行许可。
+原生接入需闭合类注册、实例名解析、带真实 options/Costmap 的初始化和共享图注入四个环节。仅注册 FarPlanner 类、或工厂创建未配置对象，不等于 planner_server 已能使用 far_planner。规划返回真实 Protobuf Path，失败、取消或回调异常先清空输出；保留请求的首末位姿及最终观测朝向。原生规划成功仍不赋予 3D 安全或执行许可。
 
 ### 6.1 节点和边
 
@@ -244,7 +244,7 @@ observation_watermark 是每个观测来源的序列截面，至少包含 LiDAR 
 
 ### 6.3 查询与备用搜索
 
-VistaPathProvider 的同进程实现复用既有 VistaPlanner 路线能力；独立进程部署由 Autolink 路径客户端实现同一 PathProvider 契约。GetPlanner/SharedRoutePlanner 不跨进程共享内存。当前服务器测试证明同进程共享、配置与真实 Path 输出，跨进程探索调用尚未接入。
+FarPathProvider 的同进程实现复用既有 FarPlanner 路线能力；独立进程部署由 Autolink 路径客户端实现同一 PathProvider 契约。GetPlanner/SharedRoutePlanner 不跨进程共享内存。当前服务器测试证明同进程共享、配置与真实 Path 输出，跨进程探索调用尚未接入。
 
 可见图失败时，使用已知空间的栅格连通搜索作备用检查。只有图失败不能证明区域不可达。
 
@@ -395,7 +395,7 @@ SanD 原论文使用历史深度、目标和上一规划条件。本方案更换
 训练原则：
 
 - DeFM 冻结。
-- VistaPlanner、覆盖策略和 Opt 几何核心不需要学习训练。
+- FarPlanner、覆盖策略和 Opt 几何核心不需要学习训练。
 - 训练轻量特征投影、条件融合和 B 样条去噪头；深度投影及官方预处理按固定几何/度量规则执行，不作为学习模块。
 - 数据同时覆盖三种模式，包含 LiDAR 稀疏投影、RGB-D 孔洞、异步观测和模态缺失。
 - 使用模态随机缺失训练，训练与部署保持一致的掩码和投影规则。
@@ -725,14 +725,14 @@ BtRunnerHooks 新增 BeforeTick；BtTaskApp 将其转发到派生任务 BeforeTr
     │           └── depth_view_adapter.hpp/.cpp
     │
     ├── planning/
-    │   ├── planner_server.hpp/.cpp   持有并配置 Vista 实例
+    │   ├── planner_server.hpp/.cpp   持有并配置 FarPlanner 实例
     │   ├── planner_autolink_actions.hpp/.cpp  跨进程规划入口
     │   ├── proto/
-    │   │   └── vista_planner.proto
+    │   │   └── far_planner.proto
     │   └── planner/
-    │       └── vista/
-    │           ├── vista_planner.hpp/.cpp
-    │           ├── native_costmap_reader.hpp/.cpp
+    │       └── far_planner/
+    │           ├── far_planner.hpp/.cpp
+    │           ├── map_handler.hpp/.cpp
     │           ├── visibility_graph.hpp/.cpp
     │           ├── graph_updater.hpp/.cpp
     │           ├── obstacle_contour.hpp/.cpp
@@ -788,8 +788,8 @@ BtRunnerHooks 新增 BeforeTick；BtTaskApp 将其转发到派生任务 BeforeTr
     │   │   └── integration/
     │   │       ├── navigation_dispatcher.hpp/.cpp  运动许可与版本化异步派发
     │   │       ├── path_provider.hpp
-    │   │       ├── vista_path_provider.hpp/.cpp
-    │   │       ├── vista_route_client.hpp/.cpp  拟接入原生规划服务
+    │   │       ├── far_path_provider.hpp/.cpp
+    │   │       ├── far_planner_route_client.hpp/.cpp  拟接入原生规划服务
     │   │       └── goal_pose_adapter.hpp/.cpp
     │   └── behavior_tree/
     │       └── plugins/
@@ -811,19 +811,19 @@ BtRunnerHooks 新增 BeforeTick；BtTaskApp 将其转发到派生任务 BeforeTr
 
 raw observation 适配与缓存放在 perception；探索中的 observation 只包含对候选位姿的可见性预测，避免混淆职责。
 
-命名遵循已有 snake_case 路径、.hpp/.cpp 和嵌套命名空间。VistaPlanner 的命名空间为 autonomy::planning::planner::vista。TARE/FAR 来源记录在说明和代码注释中，公开模块名描述职责。
+命名遵循已有 snake_case 路径、.hpp/.cpp 和嵌套命名空间。FarPlanner 的命名空间为 autonomy::planning::planner::far_planner。TARE/FAR 来源记录在说明和代码注释中，公开模块名描述职责。
 
 需要新增公开状态或请求版本时，扩展任务/控制侧现有 Protobuf 定义；不扩展 map/proto，也不平行建立一套脱离任务调度的控制消息。
 
 ### 15.1 原生编译依赖与接入边界
 
-几何和数据契约须形成无环依赖。当前原生接入在 common/navigation 构建 autonomy_navigation_support，编译 Opt 几何、观测适配与轻量 MapReader，导出 perception/data 公共头，只链接 Threads，不依赖 task、DeFM 或 map 实现。真实 NativeCostmapReader 留在 planning 内，由原生 planning 的既有依赖获得 Costmap。planning 链接支撑库；当前 task 的同进程路径适配链接 planning 与同一支撑库。最终独立进程路径适配通过 Autolink 调用规划入口；control 按需链接数据与推理。链接库不意味着可以跨进程使用其对象实例。
+几何和数据契约须形成无环依赖。当前原生接入在 common/navigation 构建 autonomy_navigation_support，编译 Opt 几何、观测适配与轻量 MapReader，导出 perception/data 公共头，只链接 Threads，不依赖 task、DeFM 或 map 实现。真实 MapHandler 留在 planning 内，由原生 planning 的既有依赖获得 Costmap。planning 链接支撑库；当前 task 的同进程路径适配链接 planning 与同一支撑库。最终独立进程路径适配通过 Autolink 调用规划入口；control 按需链接数据与推理。链接库不意味着可以跨进程使用其对象实例。
 
 当前 Opt 核心仍依赖 autonomy::navigation 的几何与导航公共头。正式同步前必须把相应源文件、include 路径和链接依赖一起接入原生内部支撑库，或完成等价的原生类型迁移；只复制 autonomy/ 子目录不算完成集成。独立 Opt 的 autonomy/CMakeLists.txt 不能当作远端原生入口覆盖过去。
 
 原生 domain 的递归源文件收集需要显式排除已经进入独立支撑 target 的实现，避免重复链接；perception 原有 inference 排除规则需要为 DeFM 单独接入。探索 BT 实现进入原生 task target 并链接真实 BehaviorTree 基类，独立算法构建排除这些插件源。各 domain 的既有选项、接口及用户修改保留，仅合并必要依赖。
 
-Vista 接入必须同时验证类注册、vista_planner 实例配置、Costmap 初始化、共享图实例和 Protobuf 路径输出。ExplorationTask 保留既有任务提交接口，由 Session 统一提交导航，关闭与新会话竞争的旧 waypoint 自动提交路径。保存适配只使用具有真实处理语义的既有建图结果。
+Vista 接入必须同时验证类注册、far_planner 实例配置、Costmap 初始化、共享图实例和 Protobuf 路径输出。ExplorationTask 保留既有任务提交接口，由 Session 统一提交导航，关闭与新会话竞争的旧 waypoint 自动提交路径。保存适配只使用具有真实处理语义的既有建图结果。
 
 ## 16. 落地顺序与验收
 
@@ -890,7 +890,7 @@ Vista 接入必须同时验证类注册、vista_planner 实例配置、Costmap �
 - **三模式契约**：三种配置共用策略与动作表示；每种模式需独立可用的定位、几何观测及控制后端。配置传感器与本轮有效传感器分别记录。
 - **覆盖政策**：默认 GEOMETRY_ANY_SENSOR；同一稳定几何单元去重。双来源质量或多朝向要求分别记账，降级不能自动删除要求。
 - **地图边界**：继续使用原生 GridMap/Costmap 与既有建图入口；消费者快照、版本、差分、覆盖账本和局部执行几何放在 map 外。若上游不能提供可信融合确认，严格完成条件保持不满足。
-- **增量图与策略**：一个共享 VistaPlanner 图实例，结合 TARE 式全局区域访问顺序与局部边际覆盖选择。长边失效、移障重连和低收益公平扫尾是必需机制。
+- **增量图与策略**：一个共享 FarPlanner 图实例，结合 TARE 式全局区域访问顺序与局部边际覆盖选择。长边失效、移障重连和低收益公平扫尾是必需机制。
 - **位姿适配**：Opt 只在观测意图允许范围内调整位置/朝向，重新检查 required_views、必要覆盖、最低收益、足迹和可达性；不能仅凭安全停靠判适配成功。
 - **学习与执行**：冻结 DeFM，训练一套共享模态条件融合/扩散头，三模式分别验收。使用物理时间样条、切换导数约束、完整扫掠体校验与过期保护。
 - **任务与 BT**：Session 是唯一执行提交者；BT 显式编排选择、适配、观测、返航和保存。完成、返航和保存结果分别报告，保存 ACK 需与最终证据版本相容。
@@ -948,7 +948,7 @@ v2.5 再次读取上述六个原始 HTTP 来源，均返回 200；本轮来源�
 
 当前可检查的代码位于 Opt/autonomy：统一观测与适配、MapReader、Vista 图核心、覆盖/完成评估、分层策略、Opt 观测目标适配及 ExplorationSession 初版已有文件。它们需要分别核查正确性与验证记录。
 
-VistaPlanner 继承真实 GlobalPlanner，NativeCostmapReader 与六组 native 接口检查已在本次 SpaceHero 原生构建/专项回归通过。PlannerServer 的别名、optional 配置构造和同进程共享也已有通过记录。共享地图契约在 perception，图核心拒绝旧 epoch 回滚。完整 ExplorationTask/Tree 接入、跨进程路径提供、本方案的 DeFM 三模态条件与 SanD 执行适配、模型训练和端侧验收仍待完成；远端已有 SanD 代码不代表新增契约已经满足。
+FarPlanner 继承真实 GlobalPlanner，MapHandler 与六组 native 接口检查已在本次 SpaceHero 原生构建/专项回归通过。PlannerServer 的别名、optional 配置构造和同进程共享也已有通过记录。共享地图契约在 perception，图核心拒绝旧 epoch 回滚。完整 ExplorationTask/Tree 接入、跨进程路径提供、本方案的 DeFM 三模态条件与 SanD 执行适配、模型训练和端侧验收仍待完成；远端已有 SanD 代码不代表新增契约已经满足。
 
 验收记录分层保留：旧全量 CTest 13/13、v1.8 本地 4/4、v2.0 原生 Vista 2/2、v2.1 本地四项 4/4 与原生六项 6/6 均只对应各自历史版本。最新正式 owner 部署后相关原生八项 CTest 8/8，2.13 秒，记录见 §20.14。基础覆盖、阶段和 BT 场景仍包含注入服务回执，不能作为真实任务验收。§20.3–20.13 保留历史过程，不能将其中当时的“尚未同步”状态当作当前状态；当前以 §20.14 及部署后指纹为准。
 
@@ -1005,9 +1005,9 @@ VistaPlanner 继承真实 GlobalPlanner，NativeCostmapReader 与六组 native �
 
 此前实施阶段已将 115 个文件同步到真实远端工作树，逐文件核验基线 SHA256 并备份已有内容，没有整目录覆盖或删除用户文件。同步清单为 validation/2026-11-17-native-sync-manifest.json；合并后的原生 CMake 位于 integration/native，未把 Opt 独立根入口当作原生根入口覆盖。
 
-SpaceHero 原生配置与构建成功：autonomy_planning、autonomy_task、autonomy_control、autonomy_native_vista_test、autonomy_vista_server_test。使用 AUTONOMY_BUILD_EXPLORATION_TESTS=ON，仅开启新增原生回归；其他可选模块的全套构建未据此验收。
+SpaceHero 原生配置与构建成功：autonomy_planning、autonomy_task、autonomy_control、autonomy_native_far_planner_test、autonomy_far_server_test。使用 AUTONOMY_BUILD_EXPLORATION_TESTS=ON，仅开启新增原生回归；其他可选模块的全套构建未据此验收。
 
-两项 CTest 通过：autonomy.native.vista 为 0.15 秒，autonomy.planning.vista_server 为 1.37 秒，共 1.52 秒。前者包含快照、真实规划接口、门关闭/重开及 epoch、工厂、并发读取、回调重入六组检查；后者检查真实 options 的 optional 零值与非法值、别名/id、同进程共享、真实 Path 与终点朝向。
+两项 CTest 通过：autonomy.native.far_planner 为 0.15 秒，autonomy.planning.far_server 为 1.37 秒，共 1.52 秒。前者包含快照、真实规划接口、门关闭/重开及 epoch、工厂、并发读取、回调重入六组检查；后者检查真实 options 的 optional 零值与非法值、别名/id、同进程共享、真实 Path 与终点朝向。
 
 对应记录：validation/2026-11-17-native-configure.log、validation/2026-11-17-native-build.log、validation/2026-11-17-native-tests.log。构建后 map 的 SHA256 核验仍为 471 文件、零新增/删除/内容变化，记录为 validation/2026-11-17-native-map-check.json。
 

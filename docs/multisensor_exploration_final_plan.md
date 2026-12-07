@@ -10,7 +10,7 @@
 
 - 面向地面机器人、单层室内、与起点连通的允许区域，按明确的空间分辨率、观测方向和质量要求探索建图。
 - 支持 `lidar_only`、`rgbd_only`、`lidar_rgbd`。每种模式有独立可用的定位链；任务不隐含额外 IMU、轮速计或可转动相机。
-- 路线插件为 `VistaPlanner`，实例名 `vista_planner`，目录为 `autonomy/planning/planner/vista/`；探索位于 `autonomy/task/exploration/`，核心策略为 `HierarchicalCoverageStrategy`。
+- 路线插件为 `FarPlanner`，实例名 `far_planner`，目录为 `autonomy/planning/planner/far_planner/`；探索位于 `autonomy/task/exploration/`，核心策略为 `HierarchicalCoverageStrategy`。
 - 使用原生 C++、Autolink、Protobuf、Autonomy BT，遵循 `.hpp/.cpp`、snake_case 路径和现有嵌套命名空间。
 - `autonomy/map` 的代码、目录、接口和消息定义全部保持不变。版本、差分、观测账本和局部执行几何由 map 外的消费者维护。
 - 初始任务默认几何覆盖；类别语义、RGB 纹理、跨楼层和操作开门需要单独能力与验收。早期 VNT-PA 姿态记忆方案不进入本版依赖。
@@ -221,9 +221,9 @@ autonomy/
 │   └── inference/defm/                     深度视图适配、冻结特征与缓存
 ├── planning/
 │   ├── planner_server.hpp/.cpp             唯一 Vista 图所有者与路线服务
-│   └── planner/vista/
-│       ├── vista_planner.hpp/.cpp
-│       ├── native_costmap_reader.hpp/.cpp
+│   └── planner/far_planner/
+│       ├── far_planner.hpp/.cpp
+│       ├── map_handler.hpp/.cpp
 │       ├── visibility_graph.hpp/.cpp
 │       ├── graph_updater.hpp/.cpp
 │       ├── obstacle_contour.hpp/.cpp

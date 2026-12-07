@@ -7,10 +7,13 @@
 
 #include "autonomy/task/exploration/proto/exploration_options.pb.h"
 #include "autonomy/task/exploration/exploration.hpp"
-#include "autonomy/task/exploration/integration/native_vista_path_provider.hpp"
-#include "autonomy/task/exploration/strategy/hierarchical_coverage_strategy.hpp"
+#include "autonomy/task/exploration/integration/native_far_path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/strategy/hierarchical_coverage_strategy.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::HierarchicalCoverageOptions;
+
 
 /** @brief Pinhole coverage calibration of the actual rectified depth stream. */
 struct NativeCameraCoverage {
@@ -47,7 +50,7 @@ struct NativeExplorationConfiguration {
         coverage;  ///< Sampling, fair revisit and footprint policy.
     perception::NativeObservationSourceOptions
         input;  ///< Native topics, depth calibration, units and beam timing.
-    NativeVistaPathOptions routes;  ///< Same planner id and frame used for
+    NativeFarPathOptions routes;  ///< Same planner id and frame used for
                                     ///< native navigation dispatch.
     std::string
         controller_id;  ///< Explicit existing local-controller plugin; empty
@@ -105,7 +108,7 @@ struct NativeExplorationPlatform {
      * under its own lock instead of issuing read-only service calls whose
      * graph may advance while a planning snapshot is being evaluated.
      */
-    std::shared_ptr<planning::planner::vista::VistaRoutePlanner> route_planner;
+    std::shared_ptr<planning::planner::far_planner::FarRoutePlanner> route_planner;
 };
 
 /** @brief Install one native factory and source configuration on TaskServer's

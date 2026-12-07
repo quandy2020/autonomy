@@ -1,0 +1,66 @@
+// Copyright 2026 The Openbot Authors (duyongquan).
+// Licensed under the Apache License, Version 2.0.
+//
+// Native visibility-graph configuration. No map messages are extended.
+syntax = "proto3";
+package autonomy.planning.proto;
+
+// Optional scalars distinguish omitted defaults from explicit zero margins.
+message FarPlannerOptions {
+  // Maximum persistent graph nodes; must be positive. Default: 4096.
+  optional uint32 maximum_nodes = 1;
+  // Maximum accumulated map cells; must be positive. Default: 2000000.
+  optional uint64 maximum_cells = 2;
+  // Additional horizontal clearance in metres. Default: 0.05.
+  optional double horizontal_margin = 3;
+  // True only when input collision geometry already contains the footprint.
+  optional bool costmap_footprint_inflated = 4;
+  // Platform height in metres, used only when measured height evidence exists.
+  optional double robot_height = 5;
+  // Additional vertical clearance in metres. Default: 0.05.
+  optional double vertical_margin = 6;
+  // Maximum supported floor discontinuity in metres. Default: 0.08.
+  optional double max_floor_step = 7;
+  // Consecutive geometrically valid observations required before an edge is
+  // usable. 1 admits immediately; higher values add FAR planner style
+  // hysteresis against flickering depth. Default: 1.
+  optional uint32 edge_confirmation_votes = 8;
+  // Maximum distance used to reproject a blocked/unknown goal into free space.
+  // Omitted: 2.0 m. Zero disables reprojection.
+  optional double goal_adjust_radius = 9;
+  // Reuse a still-valid path while the robot has moved less than this distance.
+  // Omitted: 0.5 m. Zero disables momentum reuse.
+  optional double momentum_distance = 10;
+  // Maximum consecutive momentum reuses before rebuilding the path. Default: 5.
+  optional uint32 momentum_threshold = 11;
+  // Consecutive blocked observations required before a retained edge is
+  // removed. 1 removes immediately; higher values add FAR dynamic-graph
+  // hysteresis against flickering depth. Default: 1.
+  optional uint32 edge_deletion_votes = 12;
+  // FAR terrain cylinder radius around a candidate edge. 0 disables the
+  // measured-terrain corridor gate. Default: 0.6 m.
+  optional double terrain_corridor_radius = 13;
+  // FAR near navigation set radius, used for contour shortcut recognition.
+  // Default: 12.0 m.
+  optional double dynamic_near_distance = 14;
+  // FAR wide near set radius used by dynamic-graph diagnostics. Default: 20.0 m.
+  optional double dynamic_wide_distance = 15;
+  // Nearest-neighbour fanout of one new visibility vertex. Omitted: 24.
+  // Zero keeps the complete pair set and is only useful for small fixtures.
+  optional uint32 maximum_connections = 16;
+  // FAR ContourDetector::TopoFilterContours. Experimental: the native route
+  // model needs footprint-safe vertices, so the default keeps every contour.
+  optional bool topology_filter = 17;
+  // Pixel-domain FAR ContourDetector (findContours + enclosing window wall).
+  optional bool use_image_contours = 18;
+  // 3D lidar surround PointCloud2 channel (autodriver Lidar3d `/{id}/points`).
+  optional string terrain_cloud_channel = 19;
+  // Current-scan PointCloud2 channel (FAR `/scan_cloud`). Empty skips scan.
+  optional string scan_cloud_channel = 20;
+  // RGB-D PointCloud2 channel (autodriver PointCloudModule). Empty skips RGB-D.
+  optional string rgbd_cloud_channel = 21;
+  // FAR sensor range used by ScanHandler / ContourDetector. Default: 20 m.
+  optional double sensor_range = 22;
+  // FAR ceil_height of the scan voxel stack. Default: 2.0 m.
+  optional double ceil_height = 23;
+}

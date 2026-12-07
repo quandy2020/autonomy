@@ -97,7 +97,7 @@ worker 退出后撤销拓扑端点，保留已进入请求发送回复的机会�
 历史监听器持有可关闭的共享状态，分发器复制监听器后仍能安全处理
 接收器退役。历史到达标志不引用线程栈，也不需要为此扩展 automsgs。
 
-路线调用和错误行为见 [VistaPlanner](../08_Planning/07_vista_planner.md)。
+路线调用和错误行为见 [FarPlanner](../08_Planning/07_far_planner.md)。
 
 ### 延伸阅读
 

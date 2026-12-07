@@ -18,14 +18,46 @@
 #include <variant>
 #include "autonomy/common/logging.hpp"
 #include "autonomy/common/observation/data/observation_buffer.hpp"
-#include "autonomy/task/exploration/coverage/coverage_evaluator.hpp"
-#include "autonomy/task/exploration/coverage/measured_coverage_map.hpp"
-#include "autonomy/task/exploration/coverage/surface_extractor.hpp"
-#include "autonomy/task/exploration/frontier/frontier_extractor.hpp"
-#include "autonomy/task/exploration/polygon_boundary.hpp"
-#include "autonomy/task/exploration/routing/acquisition_keypose_ledger.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_evaluator.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/measured_coverage_map.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/surface_extractor.hpp"
+#include "autonomy/planning/planner/tare_planner/frontier/frontier_extractor.hpp"
+#include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/acquisition_keypose_ledger.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::AcquisitionKeypose;
+using ::autonomy::planning::planner::tare_planner::AcquisitionKeyposeLedger;
+using ::autonomy::planning::planner::tare_planner::CompletionEvaluator;
+using ::autonomy::planning::planner::tare_planner::CompletionEvidence;
+using ::autonomy::planning::planner::tare_planner::CoverageEvaluator;
+using ::autonomy::planning::planner::tare_planner::CoverageId;
+using ::autonomy::planning::planner::tare_planner::CoverageKind;
+using ::autonomy::planning::planner::tare_planner::CoverageState;
+using ::autonomy::planning::planner::tare_planner::CoverageUnit;
+using ::autonomy::planning::planner::tare_planner::ExplorationOutcome;
+using ::autonomy::planning::planner::tare_planner::ExplorationStrategy;
+using ::autonomy::planning::planner::tare_planner::FrontierExtractor;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::MapSaveOutcome;
+using ::autonomy::planning::planner::tare_planner::MomentumSampleIdentity;
+using ::autonomy::planning::planner::tare_planner::ObservationGoal;
+using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryContains;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryOutsideAll;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryWithinBounds;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::ReturnOutcome;
+using ::autonomy::planning::planner::tare_planner::RouteLineOfSightView;
+using ::autonomy::planning::planner::tare_planner::RouteLookaheadResult;
+using ::autonomy::planning::planner::tare_planner::RouteLookaheadSelector;
+using ::autonomy::planning::planner::tare_planner::RouteLookaheadStatus;
+using ::autonomy::planning::planner::tare_planner::RouteMapEvidence;
+using ::autonomy::planning::planner::tare_planner::StrategyDecision;
+using ::autonomy::planning::planner::tare_planner::SurfaceExtractor;
+using ::autonomy::planning::planner::tare_planner::ValidatePolygonBoundary;
+
 namespace {
 /// Process-wide session identities reject replies from reconstructed tasks.
 std::atomic<std::uint64_t> next_session_identity{0};
@@ -47,7 +79,7 @@ bool SameObservationCut(const perception::ObservationCut& lhs,
 }
 
 /** @brief Require a Vista route certificate from the exact map snapshot. */
-bool RouteEvidenceMatchesMap(const planning::planner::vista::VistaRoute& route,
+bool RouteEvidenceMatchesMap(const planning::planner::far_planner::FarRoute& route,
                              const MapReadView& map) {
     return route.evidence && route.map_epoch == map.map_epoch &&
            route.geometry_revision == map.geometry_revision &&
@@ -111,7 +143,7 @@ public:
     };
     /** @brief One immutable Vista leg and its admitted execution waypoint. */
     struct ActiveObservationLeg {
-        planning::planner::vista::VistaRoute route;
+        planning::planner::far_planner::FarRoute route;
         RouteLookaheadResult waypoint;
         RequestVersion version;
     };
@@ -155,7 +187,7 @@ public:
         bool evidence_only = false;  ///< A consumer evidence refresh, not an
                                      ///< exploration decision.
         bool continuation = false;  ///< Result routes an already admitted goal.
-        std::optional<planning::planner::vista::VistaRoute> observation_route;
+        std::optional<planning::planner::far_planner::FarRoute> observation_route;
         std::optional<RouteLookaheadResult> observation_waypoint;
     };
 
@@ -953,8 +985,8 @@ public:
                 }
                 if (!canceled() && !job->returning && !job->estimate_only &&
                     !job->evidence_only) {
-                    auto select_waypoint = [&](planning::planner::vista::
-                                                   VistaRoute route,
+                    auto select_waypoint = [&](planning::planner::far_planner::
+                                                   FarRoute route,
                                                const Pose2d& goal) {
                         if (!RouteEvidenceMatchesMap(route, job->map))
                             throw std::runtime_error(

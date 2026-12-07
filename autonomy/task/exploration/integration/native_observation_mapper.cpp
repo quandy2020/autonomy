@@ -27,6 +27,9 @@
 #include "autonomy/map/grid_map/grid_map_msgs/grid_map_converter.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+
 namespace {
 namespace a = ::autonomy::localization::atlas::map;
 namespace n = ::autonomy::navigation;

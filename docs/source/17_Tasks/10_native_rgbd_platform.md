@@ -27,7 +27,7 @@ CMake 保持原有内容。根 CMake 的 NativeObservationMapping 接入文件
 6. mapper 复用 GroundClassifier、OccupancyGridMap、ESDF、Raycast 和
    grid_map；地图原生输出为 OccupancyGrid 与包含 elevation/ceiling
    等层的 GridMap。Snapshot 的高度未知值保持 NaN。
-7. 启用 `host_vista_server` 时，同进程已有 PlannerServer 的 Vista 插件
+7. 启用 `host_far_planner_server` 时，同进程已有 PlannerServer 的 Vista 插件
    使用 mapper 的同一个不可变 MapReadView；实际导航与探索查询共享它
    的增量图和版本，不另外创建探索图。
 
@@ -107,10 +107,10 @@ base_odometry_topic: /validation/exploration/run/native/base_odometry
 occupancy_topic: /validation/exploration/run/native/occupancy
 grid_topic: /validation/exploration/run/native/grid_map
 route_service: /get_plan
-planner_id: vista_planner
+planner_id: far_planner
 controller_id: policy_controller
 validated_sensor_mask: 2
-host_vista_server: true
+host_far_planner_server: true
 region: {min_x: -6.0, min_y: -6.0, max_x: 6.0, max_y: 6.0}
 mapping_resolution: 0.15
 robot_height: 0.25

@@ -19,15 +19,16 @@
 
 #include "autolink/autolink.hpp"
 #include "autonomy/common/observation/native_sensor_messages.hpp"
-#include "autonomy/planning/planner/vista/vista_planner.hpp"
+#include "autonomy/planning/planner/far_planner/far_planner.hpp"
 #include "autonomy/planning/planner_server.hpp"
 #include "autonomy/task/exploration/integration/native_session_factory.hpp"
 
 namespace {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace t = autonomy::task;
 namespace p = autonomy::perception;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 namespace m = automsgs::msgs::sensor_msgs;
 namespace n = autonomy::navigation;
 using namespace std::chrono_literals;
@@ -421,7 +422,7 @@ void ConfigurationRejectionIsAtomic() {
     }
     Require(rejected && !owner.task->GetObservationSourceSnapshot().configured,
             "terrain height without a measured 3-D source fails atomically");
-    e::RollingViewpointFieldOptions terrain_field;
+    tare::RollingViewpointFieldOptions terrain_field;
     terrain_field.dimensions = {4, 4, 4};
     terrain_field.rollover_step = {1, 1, 1};
     terrain_field.maximum_cells = 64;
@@ -552,10 +553,10 @@ void MissingMappingOperationsFailBeforeMotion() {
  * assembly. */
 void OwnerFactoryAndSharedGraph() {
     autonomy::planning::proto::PlannerOptions options;
-    options.add_planner_plugins("vista_planner");
-    options.set_default_planner_id("vista_planner");
-    options.mutable_vista()->set_horizontal_margin(0);
-    options.mutable_vista()->set_maximum_nodes(8);
+    options.add_planner_plugins("far_planner");
+    options.set_default_planner_id("far_planner");
+    options.mutable_far_planner()->set_horizontal_margin(0);
+    options.mutable_far_planner()->set_maximum_nodes(8);
     auto* map = options.mutable_costmap();
     map->set_enabled(true);
     map->set_name("native_factory_map");
@@ -566,8 +567,8 @@ void OwnerFactoryAndSharedGraph() {
     map->set_robot_radius(.1);
     map->add_plugins("none");
     autonomy::planning::PlannerServer server(options);
-    auto plugin = std::dynamic_pointer_cast<v::VistaPlanner>(
-        server.GetPlanner("vista_planner"));
+    auto plugin = std::dynamic_pointer_cast<v::FarPlanner>(
+        server.GetPlanner("far_planner"));
     Require(plugin != nullptr, "real PlannerServer owns its Vista plugin");
     const auto graph = plugin->SharedRoutePlanner();
     auto grid = std::make_shared<n::GridMap>(20, 20, .2);
@@ -656,7 +657,7 @@ void OwnerFactoryAndSharedGraph() {
                 const auto state = owner.task->GetExplorationSnapshot();
                 return owner.state->refreshes > 0 && state &&
                        state->result.exploration ==
-                           e::ExplorationOutcome::kPartialBudget;
+                           tare::ExplorationOutcome::kPartialBudget;
             },
             "actual Session requested a fusion barrier and published its "
             "partial budget outcome");
@@ -664,7 +665,7 @@ void OwnerFactoryAndSharedGraph() {
         Require(owner.state->factories == 1 && !owner.state->wrong_owner &&
                     snapshot &&
                     snapshot->result.exploration ==
-                        e::ExplorationOutcome::kPartialBudget &&
+                        tare::ExplorationOutcome::kPartialBudget &&
                     !snapshot->completion_confirmed &&
                     !snapshot->result.Success(true, true) &&
                     owner.state->saves == 0,
@@ -706,7 +707,7 @@ void SharedOptionsBridgeIsExact() {
     source.set_momentum_thred(3);
     source.set_far_path_momentum_thred(8);
     e::ExplorationSessionOptions default_destination;
-    e::HierarchicalCoverageOptions default_coverage;
+    tare::HierarchicalCoverageOptions default_coverage;
     e::ApplySharedExplorationOptions(source, &default_destination,
                                      &default_coverage);
     Require(default_destination.frontier_cluster_tolerance_m == 1.0 &&
@@ -721,8 +722,8 @@ void SharedOptionsBridgeIsExact() {
     source.set_local_diversification_seed(41);
     source.set_frontier_cluster_tolerance_m(.8);
     e::ExplorationSessionOptions destination;
-    e::HierarchicalCoverageOptions coverage;
-    e::RollingViewpointFieldOptions field;
+    tare::HierarchicalCoverageOptions coverage;
+    tare::RollingViewpointFieldOptions field;
     field.dimensions = {40, 30, 10};
     field.rollover_step = {10, 7, 2};
     field.maximum_cells = 12000;

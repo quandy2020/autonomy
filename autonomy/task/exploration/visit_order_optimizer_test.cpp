@@ -10,10 +10,11 @@
 #include <utility>
 
 #include "autonomy/task/exploration/integration/task_domain_path_provider.hpp"
-#include "autonomy/task/exploration/routing/visit_order_optimizer.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/visit_order_optimizer.hpp"
 
 namespace e = autonomy::task::exploration;
-namespace v = autonomy::planning::planner::vista;
+namespace tare = ::autonomy::planning::planner::tare_planner;
+namespace v = autonomy::planning::planner::far_planner;
 namespace {
 
 void Require(bool condition, const char* message) {
@@ -21,16 +22,16 @@ void Require(bool condition, const char* message) {
         throw std::runtime_error(message);
 }
 
-class DirectedPaths final : public e::PathProvider
+class DirectedPaths final : public tare::PathProvider
 {
 public:
     void Add(int from, int to, double length) {
         lengths_[{from, to}] = length;
     }
 
-    v::VistaRoute Route(const e::Pose2d& start,
-                        const e::Pose2d& goal) const override {
-        v::VistaRoute route;
+    v::FarRoute Route(const tare::Pose2d& start,
+                        const tare::Pose2d& goal) const override {
+        v::FarRoute route;
         const auto found =
             lengths_.find({static_cast<int>(std::lround(start.x)),
                            static_cast<int>(std::lround(goal.x))});
@@ -40,7 +41,7 @@ public:
         route.length = found->second;
         route.map_epoch = 7;
         route.geometry_revision = 11;
-        v::VistaMapEvidence evidence;
+        v::FarMapEvidence evidence;
         evidence.map_epoch = 7;
         evidence.geometry_revision = 11;
         evidence.frame_id = "map";
@@ -52,22 +53,22 @@ private:
     std::map<std::pair<int, int>, double> lengths_;
 };
 
-class FixedRouteProvider final : public e::PathProvider
+class FixedRouteProvider final : public tare::PathProvider
 {
 public:
-    explicit FixedRouteProvider(v::VistaRoute route)
+    explicit FixedRouteProvider(v::FarRoute route)
         : route_(std::move(route)) {}
 
-    v::VistaRoute Route(const e::Pose2d&, const e::Pose2d&) const override {
+    v::FarRoute Route(const tare::Pose2d&, const tare::Pose2d&) const override {
         return route_;
     }
 
-    std::optional<e::RouteMapEvidence> Evidence() const override {
+    std::optional<tare::RouteMapEvidence> Evidence() const override {
         return route_.evidence;
     }
 
 private:
-    v::VistaRoute route_;
+    v::FarRoute route_;
 };
 
 ::automsgs::msgs::geometry_msgs::Polygon Polygon(
@@ -81,8 +82,8 @@ private:
     return polygon;
 }
 
-e::Viewpoint View(std::uint64_t id, double x, double observation = 0) {
-    e::Viewpoint view;
+tare::Viewpoint View(std::uint64_t id, double x, double observation = 0) {
+    tare::Viewpoint view;
     view.id = id;
     view.pose = {x, 0, 0};
     view.observation_time = observation;
@@ -93,7 +94,7 @@ void MissingFutureEdgeNeverBecomesFinite() {
     DirectedPaths paths;
     paths.Add(0, 1, 1);
     paths.Add(0, 2, 2);
-    e::VisitOrderOptimizer optimizer;
+    tare::VisitOrderOptimizer optimizer;
     const auto result =
         optimizer.Optimize({0, 0, 0}, {View(1, 1), View(2, 2)}, paths, 1, 1);
     Require(result.reachable && result.views.size() == 1,
@@ -107,9 +108,9 @@ void MissingFutureEdgeNeverBecomesFinite() {
 void RequiredHomeMustBeReachable() {
     DirectedPaths paths;
     paths.Add(0, 1, 1);
-    e::VisitOrderOptimizer optimizer;
+    tare::VisitOrderOptimizer optimizer;
     const auto result = optimizer.Optimize({0, 0, 0}, {View(1, 1)}, paths, 1, 1,
-                                           e::Pose2d{9, 0, 0});
+                                           tare::Pose2d{9, 0, 0});
     Require(!result.reachable && result.views.empty(),
             "unreachable required home rejects the order");
 }
@@ -122,10 +123,10 @@ void DirectedCostsAndEvidenceArePreserved() {
     paths.Add(1, 2, 20);
     paths.Add(1, 9, 3);
     paths.Add(2, 9, 30);
-    e::VisitOrderOptimizer optimizer;
+    tare::VisitOrderOptimizer optimizer;
     const auto result =
         optimizer.Optimize({0, 0, 0}, {View(1, 1, 0.25), View(2, 2, 0.5)},
-                           paths, 2, 1, e::Pose2d{9, 0, 0});
+                           paths, 2, 1, tare::Pose2d{9, 0, 0});
     Require(result.reachable && result.views.size() == 2,
             "directed feasible order is retained");
     Require(result.views[0].id == 2 && result.views[1].id == 1,
@@ -157,19 +158,19 @@ void ExactDirectedOrderBeatsGreedy() {
     paths.Add(1, 9, 100);
     paths.Add(2, 9, 100);
     paths.Add(3, 9, 1);
-    const std::vector<e::Viewpoint> views{View(1, 1), View(2, 2), View(3, 3)};
-    e::VisitOrderOptimizer optimizer;
-    e::VisitOrderOptimizerOptions greedy_options;
+    const std::vector<tare::Viewpoint> views{View(1, 1), View(2, 2), View(3, 3)};
+    tare::VisitOrderOptimizer optimizer;
+    tare::VisitOrderOptimizerOptions greedy_options;
     greedy_options.exact_maximum_nodes = 0;
     greedy_options.use_two_opt = false;
     const auto greedy =
-        optimizer.Optimize({0, 0, 0}, views, paths, 1, 1, e::Pose2d{9, 0, 0},
+        optimizer.Optimize({0, 0, 0}, views, paths, 1, 1, tare::Pose2d{9, 0, 0},
                            false, {}, greedy_options);
-    e::VisitOrderOptimizerOptions exact_options;
+    tare::VisitOrderOptimizerOptions exact_options;
     exact_options.exact_maximum_nodes = 3;
     exact_options.use_two_opt = false;
     const auto exact =
-        optimizer.Optimize({0, 0, 0}, views, paths, 1, 1, e::Pose2d{9, 0, 0},
+        optimizer.Optimize({0, 0, 0}, views, paths, 1, 1, tare::Pose2d{9, 0, 0},
                            false, {}, exact_options);
     Require(greedy.reachable && exact.reachable && greedy.views.size() == 3 &&
                 exact.views.size() == 3,
@@ -189,12 +190,12 @@ void ExactDirectedOrderBeatsGreedy() {
 void TaskDomainValidatesCompleteVistaPolyline() {
     const auto allowed =
         Polygon({{0, 0}, {5, 0}, {5, 2}, {2, 2}, {2, 5}, {0, 5}});
-    v::VistaRoute owned;
+    v::FarRoute owned;
     owned.success = true;
     owned.length = 5;
     owned.map_epoch = 7;
     owned.geometry_revision = 11;
-    v::VistaMapEvidence evidence;
+    v::FarMapEvidence evidence;
     evidence.map_epoch = 7;
     evidence.geometry_revision = 11;
     evidence.frame_id = "map";
@@ -240,7 +241,7 @@ void TaskDomainValidatesCompleteVistaPolyline() {
 void KeepFirstCannotForceMissingEdgeAndCancellationStops() {
     DirectedPaths paths;
     paths.Add(0, 2, 1);
-    e::VisitOrderOptimizer optimizer;
+    tare::VisitOrderOptimizer optimizer;
     auto result = optimizer.Optimize({0, 0, 0}, {View(1, 1), View(2, 2)}, paths,
                                      1, 1, {}, true);
     Require(result.reachable && result.views.size() == 1 &&

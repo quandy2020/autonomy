@@ -25,7 +25,7 @@ Session 构造/释放的线程证据与策略工作线程证据必须分别核�
 - `clock()`：与观测、位姿和 owner 计时一致的时钟。
 - `options`：初始策略参数；任务目标及允许区域按版本配置。
 
-`SetGuardedSubmitNavigation` 安装可撤销许可感知的原生接受接口；`SetVersionedNavigationProbe` 安装按 task_id 查结果及取消的服务。`NavigationServices(frame_id, planner_id)` 只允许当前代的 factory 在 task owner 上调用，返回该代的异步服务；默认路线实例为 `vista_planner`。
+`SetGuardedSubmitNavigation` 安装可撤销许可感知的原生接受接口；`SetVersionedNavigationProbe` 安装按 task_id 查结果及取消的服务。`NavigationServices(frame_id, planner_id)` 只允许当前代的 factory 在 task owner 上调用，返回该代的异步服务；默认路线实例为 `far_planner`。
 
 只安装旧 `SubmitNavigation` 或 active/result probe 不能满足身份关联与 cooperative 接受契约。缺失必需服务时明确拒绝，不将旧 probe 合成为成功凭据。依赖安装须处于 idle/terminal 且无在途运行。
 

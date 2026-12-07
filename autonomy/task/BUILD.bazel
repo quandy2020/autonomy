@@ -143,6 +143,7 @@ autonomy_cc_library(
         "//autonomy/common:autonomy_common",
         "//autonomy/transform:autonomy_transform",
         "//autonomy/map:autonomy_map",
+        "//autonomy/planning:autonomy_planning",
         "//autonomy/control:autonomy_control",
         "//:autolink",
         "//:automsgs",

@@ -12,11 +12,11 @@
 
 ## 1. 方案与任务边界
 
-采用 FAR 的增量可见性图路线机制和 TARE 的全局/局部分层覆盖框架。公开路线插件为 **VistaPlanner**，实例名 `vista_planner`，放在 `autonomy/planning/planner/vista/`。探索放在 `autonomy/task/exploration/`，策略命名为 `HierarchicalCoverageStrategy`，没有 `tare/` 中间目录。
+采用 FAR 的增量可见性图路线机制和 TARE 的全局/局部分层覆盖框架。公开路线插件为 **FarPlanner**，实例名 `far_planner`，放在 `autonomy/planning/planner/far_planner/`。探索放在 `autonomy/task/exploration/`，策略命名为 `HierarchicalCoverageStrategy`，没有 `tare/` 中间目录。
 
 Opt 是观测目标位姿的适配组件；冻结 DeFM 提供深度特征；经过适配训练的 SanD 条件 B 样条头产生局部轨迹；独立 Safety 和跟踪器负责执行约束。原生 C++、Autolink、Protobuf 与 Autonomy BT，沿用 `.hpp/.cpp`、snake_case 路径及现有命名空间。FAR/TARE 的算法机制按这些接口适配，不搬入其 ROS 运行框架。
 
-本版长程路线与探索调度由 Vista 和分层覆盖承担；早期 VNT-PA 姿态记忆方案不进入此版依赖。探索策略、全局路线、目标适配及局部控制分别具有明确接口。
+本版长程路线与探索调度由 FarPlanner 和分层覆盖承担；早期 VNT-PA 姿态记忆方案不进入此版依赖。探索策略、全局路线、目标适配及局部控制分别具有明确接口。
 
 `autonomy/map` 的代码、目录、接口和消息全部保持不变。既有建图链拥有地图；地图消费者、覆盖账本、可见图和局部执行几何分别维护在其他模块。
 

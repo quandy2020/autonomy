@@ -114,7 +114,7 @@ navigation_base_frame: navigation_base
 atlas_odometry_topic: /atlas/odometry
 atlas_status_topic: /atlas/status
 route_service: /route
-planner_id: vista
+planner_id: far_planner
 controller_id: controller
 validated_sensor_mask: )yaml"
                << static_cast<unsigned int>(
@@ -139,7 +139,7 @@ map_output_directory: maps
 base_odometry_topic: /base/odometry
 occupancy_topic: /occupancy
 grid_topic: /grid
-host_vista_server: false
+host_far_planner_server: false
 )yaml";
     }
 

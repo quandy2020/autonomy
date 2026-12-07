@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 三种模式、标定、单位、时间、降级 | perception/data、observation | 单模式、联合、迟到/重复/无效输入 | Opt 基础实现及测试用例已有；原生观测接入待完成 |
 | map 零改动、不可变快照、滚动、epoch | perception/data/map_reader、vista/native_costmap_reader | 内容版本、长时覆盖、回环失效 | Opt 核心与真实 Costmap 桥已测试；原生融合确认及三维执行证据接入待完善 |
-| FAR 增量可见图 | planning/planner/vista | 长边失效、移障重连、稳定 ID、栅格备用 | 核心、真实桥、别名/配置及同进程共享已在 SpaceHero 专项通过；跨进程探索接入待完成 |
+| FAR 增量可见图 | planning/planner/far_planner | 长边失效、移障重连、稳定 ID、栅格备用 | 核心、真实桥、别名/配置及同进程共享已在 SpaceHero 专项通过；跨进程探索接入待完成 |
 | TARE 分层覆盖与访问排序 | exploration/strategy、coverage、routing | 边际收益、低收益扫尾、公平重访 | 基础代码已有；质量正改善公式已在 v2.1 修复并回归，公平扫尾与完整任务待验证 |
 | Opt 保持观测目标意图 | exploration/integration/goal_pose_adapter | 调整后重验可见性/必要覆盖 | 代码已有；专项测试及原生任务接入待完成 |
 | 原生 BT 与任务生命周期 | exploration/plugins、公共 bt_node_base | 实时监测、取消、暂停、单提交者 | 八个节点与独立阶段已进入 v2.1 原生构建及专项回归；真实 ExplorationTask 接管与服务接入待完成 |
@@ -51,7 +51,7 @@
 - 最新 opt_exploration、opt_multisensor_exploration_tests、opt_exploration_session_tests 本地编译通过。
 - ctest 的两项探索测试均通过，总耗时 1.50 秒。基础程序包含 8 组检查，新会话程序包含 2 组场景；这不是整套任务、原生插件或学习控制验收。
 - 会话修复：移动目标对象前保存观测方向数量；地图变化时保留仍有效的观测目标和阶段；拒绝旧 epoch/旧时间位姿；暂停恢复后重新累计未完成方向的观测停留；显式链接 Threads::Threads。
-- 新会话测试使用真实 VistaPathProvider、GoalPoseAdapter 和 CameraVisibilityModel，以及可控导航回调。验证到达不算完成、多朝向实际观测、地图变化期间保留有效目标、旧 epoch 不覆盖运动证据、暂停不能兑现停留要求。
+- 新会话测试使用真实 FarPathProvider、GoalPoseAdapter 和 CameraVisibilityModel，以及可控导航回调。验证到达不算完成、多朝向实际观测、地图变化期间保留有效目标、旧 epoch 不覆盖运动证据、暂停不能兑现停留要求。
 - 最新只读 SSH 核对 HEAD 为 def0e9aa，autonomy/map 共 471 个文件与本任务 SHA256 基线一致；本轮未向远端业务目录写入文件。
 - Vista 原生继承/注册、八个探索 BT 节点、异常回调/超时/收尾闭环、DeFM/SanD 三模态训练和新增代码 Docker 编译仍待完成。
 - 审查页已由 v1.3 Markdown 同步生成，20 个章节锚点和 26 类情况保留，没有外部脚本/样式依赖。Canvas 按当前本地 SDK 做 TypeScript 静态检查，0 个诊断；修复了 Row.justify 的枚举值。未做浏览器渲染和机器人任务运行验证。
@@ -71,18 +71,18 @@
 ## 2026-11-17 v1.5 实际代码与原生桥验证
 
 - 共享 MapReader/MapReadView 移到 perception/data，task 的原入口保留兼容别名；Vista 不再依赖 task 的地图契约。修复迁移后测试缺少显式 include 的编译回归。
-- VistaRoutePlanner 拒绝旧 epoch 回滚；本地增加该回归检查。修复局部覆盖选择与访问排序中 GCC 的 misleading-indentation 错误，没有放宽 -Werror。
+- FarRoutePlanner 拒绝旧 epoch 回滚；本地增加该回归检查。修复局部覆盖选择与访问排序中 GCC 的 misleading-indentation 错误，没有放宽 -Werror。
 - 本地最新探索核心和两项探索测试重新编译。全量 CTest 13/13 通过，总耗时 0.41 秒；日志为 validation/2026-11-17-local-ctest.log。这 13 项仍不包含尚未接入的八个探索专用 BT 节点。
-- 新增 VistaPlanner 继承真实 GlobalPlanner，使用真实 Protobuf；NativeCostmapReader 锁内复制原生 Costmap，锁外做版本维护。缺少真实观测/融合/高度证据时保持 source_stamp=0、mapping_synchronized=false、has_height_evidence=false。
+- 新增 FarPlanner 继承真实 GlobalPlanner，使用真实 Protobuf；MapHandler 锁内复制原生 Costmap，锁外做版本维护。缺少真实观测/融合/高度证据时保持 source_stamp=0、mapping_synchronized=false、has_height_evidence=false。
 - Docker 容器 SpaceHero 中隔离源码为 /workspace/autonomy/build/opt-vista-review-haab6yp8/source，构建目录为同级 build。开启 OPT_BUILD_NATIVE_VISTA，引用真实 /workspace/autonomy/src/autonomy 头文件及 /workspace/autonomy/build/autonomy 生成头和库；OPT_BUILD_BEHAVIOR_TREE=OFF。
-- opt_native_vista 与 opt_native_vista_tests 已在 Docker 编译、链接通过；该 CTest 1/1 通过，耗时 0.12 秒。程序包含不可变快照、真实全局规划接口/共享图、门关闭/重开与旧 epoch、原生插件工厂、地图并发读取五组检查。日志为 validation/2026-11-17-native-vista.log。
+- opt_native_vista 与 opt_native_far_planner_tests 已在 Docker 编译、链接通过；该 CTest 1/1 通过，耗时 0.12 秒。程序包含不可变快照、真实全局规划接口/共享图、门关闭/重开与旧 epoch、原生插件工厂、地图并发读取五组检查。日志为 validation/2026-11-17-native-vista.log。
 - 原生 SDK 配置未导出 Autolink target，桥接构建解析真实库/头，不制造替代实现；Automsgs/Autolink 选择同一原生 build 的库，显式传递 Eigen 与 glog 依赖，消除安装库与 build 库的混用。
 - 原生 Costmap 的尺寸构造函数只有声明、没有定义；测试使用真实默认构造和 resizeMap 初始化，没有补写或改动 map 源码。
 - 远端只读复核 HEAD def0e9aa；autonomy/map 471 个文件与 SHA256 基线一致，新增、删除、变化均为 0。源码只复制到 Docker build 下的隔离目录，没有向远端业务工作树写入文件。
 - Docker 内再核对受保护 map 同样为 471 文件、零变化；隔离副本的 165 个代码/构建文件与当前 Opt SHA256 一致。ldd 确认 Automsgs、Autolink 和 Autonomy 库均来自真实原生 build。清单见 validation/2026-11-17-native-vista-manifest.json，五组 PASS 输出见 validation/2026-11-17-native-vista-test.log。
 - 审查材料更新到 v1.5：20 节、26 类情况、8 个节点契约保留；HTML 锚点有效，无外部脚本/样式依赖；Canvas 严格 TypeScript 检查 0 个诊断。未做浏览器渲染或实机运行验证。
 
-仍待完成：planner_server 的 vista_planner 别名/配置构造接入与接入后的 planning/task/control 原生目标重编；真正分阶段的八个探索 BT 节点；完整 Session 取消/超时/重启/保存 ACK 验证；原生观测与上游融合/保存确认；DeFM/SanD 三模式训练及执行适配、三维 Safety 与端侧任务验收。当前原生桥测试不是上述全套验收。
+仍待完成：planner_server 的 far_planner 别名/配置构造接入与接入后的 planning/task/control 原生目标重编；真正分阶段的八个探索 BT 节点；完整 Session 取消/超时/重启/保存 ACK 验证；原生观测与上游融合/保存确认；DeFM/SanD 三模式训练及执行适配、三维 Safety 与端侧任务验收。当前原生桥测试不是上述全套验收。
 
 ## 2026-11-17 最终审查补充
 
@@ -99,7 +99,7 @@
 - 保存期间复核健康与定位，ACK 提交时核验更晚输入与版本；定位过期不保留完整探索成功，新工作使旧请求失效。有效部分地图保存独立记录。
 - 同 epoch 新会话在工作线程重置策略；工作线程、拥有者服务及析构取消路径捕获非标准异常，取消失败阻止额外隐式运动。
 - 事件/观测有单轮预算，命令和取消优先；accepted、processed、discarded 截面分开，过期丢弃也计入处理名额。
-- VistaRoutePlanner 和 VistaPlanner 改为锁外执行外部回调及搜索，提交时复核配置/请求/图版本；NativeCostmapReader 串行读取。新增第六组 native_reentrant_callbacks 及 30 秒原生测试超时；这些最新原生改动尚未 Docker 编译或运行。
+- FarRoutePlanner 和 FarPlanner 改为锁外执行外部回调及搜索，提交时复核配置/请求/图版本；MapHandler 串行读取。新增第六组 native_reentrant_callbacks 及 30 秒原生测试超时；这些最新原生改动尚未 Docker 编译或运行。
 - 两个最新本地探索目标重新编译通过，专项 CTest 2/2 通过，总耗时 0.60 秒。基础程序包含九组检查，会话程序包含六组场景。日志：validation/2026-11-17-exploration-fault-regression.log。
 - 修正两处测试场景：bounded drain 输入把第三实参明确作为时间戳、单独设置 sequence；保存用例给出已观测房间任务边界，避免地图外未知区域被错误当作已覆盖。初次新增会话测试失败后完成修正并重跑，不能把这次回归写成零问题。
 - 本轮未重跑全量 CTest；旧 13/13 和旧 Docker 五组结果仅适用于原先版本。没有同步远端业务代码、修改原生构建入口或训练学习模型。
@@ -139,7 +139,7 @@
 
 - 115 个文件已经通过基线 SHA256 检查、备份后逐文件同步至真实远端业务工作树，不整目录覆盖或删除用户文件。首次清单为 validation/2026-11-17-native-sync-manifest.json；后续同步须以上次部署 SHA256 检查冲突。
 - SpaceHero 原生 configure 和 build exit=0，autonomy_planning、autonomy_task、autonomy_control 与两个 Vista 测试程序编译成功。支撑 target 位于 common/navigation，保留无环依赖及原生可选模块设置。
-- CTest autonomy.native.vista 和 autonomy.planning.vista_server 2/2 通过，分别 0.15/1.37 秒，共 1.52 秒。六组 native 场景包含最新回调重入检查；服务器测试验证真实 optional 配置、别名/id、同进程实例、Path 与终点朝向。
+- CTest autonomy.native.far_planner 和 autonomy.planning.far_server 2/2 通过，分别 0.15/1.37 秒，共 1.52 秒。六组 native 场景包含最新回调重入检查；服务器测试验证真实 optional 配置、别名/id、同进程实例、Path 与终点朝向。
 - 完整 configure/build/CTest 日志保存为 validation/2026-11-17-native-configure.log、2026-11-17-native-build.log、2026-11-17-native-tests.log；汇总为 validation/2026-11-17-v2.0-native-validation.json。不与本地 4/4 或旧隔离测试合并为全套验收。
 - 构建后只读 SSH 检查 map 471 文件，新增、删除、内容变化均为 0，HEAD 为 def0e9aa40c4d43063a68fbd1d8516fecce93cdd；证据为 validation/2026-11-17-native-map-check.json。
 - 真实 ExplorationTask 与 TaskServer 仍保留探索 waypoint 提交；旧 finished 消息可直接结束任务，SAVE_MAP 仍转发 MAP_CMD_SWITCH。八个节点进入 task 编译不等于真实任务已由 Session/Tree 驱动。

@@ -20,8 +20,8 @@ import "autonomy/planning/proto/dijkstra_planner.proto";
 import "autonomy/planning/proto/navfn_planner.proto";
 import "autonomy/planning/proto/simple_smoother.proto";
 import "autonomy/planning/proto/theta_star_planner.proto";
-import "autonomy/planning/proto/tare_explorer.proto";
-import "autonomy/planning/proto/vista_planner.proto";
+import "autonomy/planning/proto/tare_planner.proto";
+import "autonomy/planning/proto/far_planner.proto";
 import "autonomy/map/proto/map_2d_option.proto";
 
 // Planner result codes returned by MakePlan method
@@ -87,8 +87,8 @@ message PlannerOptions
     repeated string planner_plugin_libraries = 16;
 
     // Incremental visibility graph settings. Robot footprint comes from costmap.
-    VistaPlannerOptions vista = 17;
+    FarPlannerOptions far_planner = 17;
 
-    // Native TARE-style hierarchical exploration and local routing settings.
-    TareExplorerOptions tare_explorer = 18;
+    // Shared FAR route owner for the native TARE planner entry.
+    TarePlannerOptions tare_planner = 18;
 }

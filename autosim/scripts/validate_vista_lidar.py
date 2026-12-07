@@ -23,8 +23,8 @@ contracts: the harness only produces sensor evidence and consumes the route.
 
 Example::
 
-    python3 src/autonomy/autosim/scripts/validate_vista_lidar.py \
-        --out artifacts/vista_lidar
+    python3 src/autonomy/autosim/scripts/validate_far_planner_lidar.py \
+        --out artifacts/far_planner_lidar
 """
 
 from __future__ import annotations
@@ -55,15 +55,15 @@ for _proto_python in (
     if (_proto_python / "automsgs").is_dir() and str(_proto_python) not in sys.path:
         sys.path.insert(0, str(_proto_python))
 DEFAULT_CONFIG = (
-    REPO_ROOT / "src/autonomy/autosim/config/scenarios/coverage/vista_lidar.yaml"
+    REPO_ROOT / "src/autonomy/autosim/config/scenarios/coverage/far_planner_lidar.yaml"
 )
-DEFAULT_BINARY = REPO_ROOT / "build/autonomy/bin/autonomy_native_vista_test"
+DEFAULT_BINARY = REPO_ROOT / "build/autonomy/bin/autonomy_native_far_planner_test"
 
 UNKNOWN = -1
 FREE = 0
 OCCUPIED = 1
 
-# Palette mirrors the Autoviz markers published by VistaGraphVisualizer.
+# Palette mirrors the Autoviz markers published by FarGraphVisualizer.
 NODE_COLOURS = {1: (0, 235, 242), 2: (250, 184, 41), 3: (217, 64, 217)}
 FRONTIER_COLOUR = (51, 230, 89)
 EDGE_COLOUR = (0, 199, 209)
@@ -252,7 +252,7 @@ def draw_visibility_graph(path: Path, lattice: OccupancyLattice, nodes, edges,
                           zoom: Optional[Tuple[float, float, float, float]] = None,
                           scale: int = 4) -> None:
     """Render the same layers Autoviz shows: map, edges, vertices, route."""
-    # VistaGraphVisualizer caps the published edge markers; keep the same
+    # FarGraphVisualizer caps the published edge markers; keep the same
     # representative density but always draw the corridor around the route.
     maximum_edges = 4000
     visible = [(a, b, contour) for a, b, valid, contour, _trajectory in edges
@@ -650,7 +650,7 @@ def run(args: argparse.Namespace) -> int:
     goal = farthest_goal(lattice, (spawn[0], spawn[1]), args.goal_clearance)
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    map_path = out_dir / "vista_lidar.map"
+    map_path = out_dir / "far_planner_lidar.map"
     lattice.write_vista2d(map_path)
 
     summary = {
@@ -689,9 +689,9 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps(summary, indent=2))
         return 1
 
-    planner_json = out_dir / "vista_plan.json"
-    route_path = out_dir / "vista_route.txt"
-    graph_path = out_dir / "vista_graph.txt"
+    planner_json = out_dir / "far_planner_plan.json"
+    route_path = out_dir / "far_planner_route.txt"
+    graph_path = out_dir / "far_planner_graph.txt"
     command = [
         str(Path(args.binary).resolve()),
         "--vista-map", str(map_path),
@@ -714,19 +714,19 @@ def run(args: argparse.Namespace) -> int:
             parts = line.split()
             if len(parts) == 2:
                 route.append((float(parts[0]), float(parts[1])))
-    draw_route(out_dir / "vista_lidar.png", lattice, route,
+    draw_route(out_dir / "far_planner_lidar.png", lattice, route,
                (spawn[0], spawn[1]), goal)
     if graph_path.exists():
         nodes, edges = read_graph(graph_path)
         start = (spawn[0], spawn[1])
-        draw_visibility_graph(out_dir / "vista_graph.png", lattice, nodes, edges,
+        draw_visibility_graph(out_dir / "far_planner_graph.png", lattice, nodes, edges,
                               route, start, goal, scale=4)
         if route:
             xs = [pose[0] for pose in route]
             ys = [pose[1] for pose in route]
             pad = 2.0
             draw_visibility_graph(
-                out_dir / "vista_graph_zoom.png", lattice, nodes, edges, route,
+                out_dir / "far_planner_graph_zoom.png", lattice, nodes, edges, route,
                 start, goal,
                 zoom=(min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad),
                 scale=8)
@@ -739,7 +739,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--binary", default=str(DEFAULT_BINARY))
-    parser.add_argument("--out", default=str(REPO_ROOT / "artifacts" / "vista_lidar"))
+    parser.add_argument("--out", default=str(REPO_ROOT / "artifacts" / "far_planner_lidar"))
     parser.add_argument("--resolution", type=float, default=0.1)
     parser.add_argument("--robot-radius", type=float, default=0.2)
     parser.add_argument("--goal-clearance", type=float, default=0.35)

@@ -36,11 +36,16 @@
 #include "autonomy/map/costmap_2d/footprint.hpp"
 #include "autonomy/common/observation/native_sensor_messages.hpp"
 #include "autonomy/common/observation/reader_retirement.hpp"
-#include "autonomy/planning/planner/vista/vista_planner.hpp"
+#include "autonomy/planning/planner/far_planner/far_planner.hpp"
 #include "autonomy/planning/planner_server.hpp"
 #include "autonomy/transform/buffer_utils.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::RollingViewpointFieldOptions;
+
 namespace {
 using StartupSpinAction =
     ::automsgs::actions::SpinAction;  ///< Existing native recovery action
@@ -374,15 +379,21 @@ NativeRgbdPlatformOptions LoadNativeRgbdPlatformOptions(
         yaml["base_odometry_topic"].as<std::string>();
     options.occupancy_output_topic = yaml["occupancy_topic"].as<std::string>();
     options.grid_output_topic = yaml["grid_topic"].as<std::string>();
-    options.host_vista_server = yaml["host_vista_server"].as<bool>();
-    if (yaml["vista_edge_confirmation_votes"]) {
+    const auto host_server = yaml["host_far_planner_server"]
+                                 ? yaml["host_far_planner_server"]
+                                 : yaml["host_vista_server"];
+    options.host_far_planner_server = host_server.as<bool>();
+    const auto edge_votes = yaml["far_edge_confirmation_votes"]
+                                ? yaml["far_edge_confirmation_votes"]
+                                : yaml["vista_edge_confirmation_votes"];
+    if (edge_votes) {
         // 0 is the explicit "use the planner default" value, so validation
         // harnesses can always write the key without changing behaviour.
-        const auto votes = yaml["vista_edge_confirmation_votes"].as<int>();
+        const auto votes = edge_votes.as<int>();
         if (votes < 0 || votes > 32)
             throw std::invalid_argument(
-                "vista_edge_confirmation_votes must be within [0, 32]");
-        options.vista_edge_confirmation_votes = static_cast<unsigned>(votes);
+                "far_edge_confirmation_votes must be within [0, 32]");
+        options.far_edge_confirmation_votes = static_cast<unsigned>(votes);
     }
     options.measured_coverage_topic =
         yaml["measured_coverage_topic"]
@@ -532,6 +543,7 @@ NativeRgbdPlatformOptions LoadNativeRgbdPlatformOptions(
     }
     if (!shared.explorer_backend().empty() &&
         shared.explorer_backend() != "tare" &&
+        shared.explorer_backend() != "tare_planner" &&
         shared.explorer_backend() != "tare_explorer") {
         throw std::invalid_argument(
             "shared explorer backend does not select native TARE exploration");
@@ -681,7 +693,7 @@ public:
         if (!buffer_)
             throw std::runtime_error("actual native TF buffer is unavailable");
         buffer_->Init();
-        if (options_.host_vista_server) {
+        if (options_.host_far_planner_server) {
             planning::proto::PlannerOptions planner;
             planner.add_planner_plugins(options_.exploration.routes.planner_id);
             planner.set_default_planner_id(
@@ -708,15 +720,15 @@ public:
                 footprint->set_x(point.x());
                 footprint->set_y(point.y());
             }
-            planner.mutable_vista()->set_robot_height(
+            planner.mutable_far_planner()->set_robot_height(
                 options_.mapping.robot_height);
-            planner.mutable_vista()->set_vertical_margin(
+            planner.mutable_far_planner()->set_vertical_margin(
                 options_.mapping.vertical_margin);
-            planner.mutable_vista()->set_horizontal_margin(
+            planner.mutable_far_planner()->set_horizontal_margin(
                 options_.exploration.coverage.safety.horizontal_margin);
-            if (options_.vista_edge_confirmation_votes)
-                planner.mutable_vista()->set_edge_confirmation_votes(
-                    options_.vista_edge_confirmation_votes);
+            if (options_.far_edge_confirmation_votes)
+                planner.mutable_far_planner()->set_edge_confirmation_votes(
+                    options_.far_edge_confirmation_votes);
             planner_ = std::make_unique<planning::PlannerServer>(planner);
             // Stop/join this newly owned updater before changing its frame
             // string; no external shared-map object is modified.
@@ -734,7 +746,7 @@ public:
             // a detached thread that can race the planner.
             planner_->GetCostmapWrapper()->Stop();
             const auto plugin = std::dynamic_pointer_cast<
-                planning::planner::vista::VistaPlanner>(
+                planning::planner::far_planner::FarPlanner>(
                 planner_->GetPlanner(options_.exploration.routes.planner_id));
             if (!plugin)
                 throw std::invalid_argument(
@@ -2411,7 +2423,7 @@ bool NativeRgbdPlatform::Install() {
     };
     if (state->planner_) {
         const auto plugin =
-            std::dynamic_pointer_cast<planning::planner::vista::VistaPlanner>(
+            std::dynamic_pointer_cast<planning::planner::far_planner::FarPlanner>(
                 state->planner_->GetPlanner(
                     state->options_.exploration.routes.planner_id));
         if (plugin)

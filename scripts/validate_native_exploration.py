@@ -25,9 +25,9 @@ TEST_TARGETS = (
     'autonomy_native_atlas_localization_test',
     'autonomy_native_observation_mapper_test',
     'autonomy_observation_ingress_test', 'autonomy_native_sensor_messages_test',
-    'autonomy_native_vista_test', 'autonomy_vista_server_test',
+    'autonomy_native_far_planner_test', 'autonomy_far_server_test',
     'autonomy_native_route_service_test',
-    'autonomy_vista_incremental_graph_test',
+    'autonomy_far_incremental_graph_test',
     'autonomy_bt_runner_test', 'autonomy_typed_task_test', 'autonomy_navigation_task_test',
     'autonomy_result_response_wait_test', 'autonomy_path_reference_test',
     'autonomy_motion_dispatch_test', 'autonomy_motion_dispatch_gate_test',
@@ -161,7 +161,7 @@ try:
             time.sleep(min(5.0, max(0.0, deadline - time.monotonic())))
         check_artifacts()
         emit({'event': 'artifacts', 'defm_artifacts_sha256': expected_artifacts})
-        pattern = ('^(autonomy[.](control[.]native_controller_io|perception[.]defm_encoder|common[.]bspline_cache|native[.]vista|planning[.](vista_server|vista_incremental_graph|native_route_service)|'
+        pattern = ('^(autonomy[.](control[.]native_controller_io|perception[.]defm_encoder|common[.]bspline_cache|native[.]far_planner|planning[.](far_server|far_incremental_graph|native_route_service)|'
                    'task[.](scheduler_motion|bt_runner|typed_task|navigation|result_response_wait|path_reference|'
                    'motion_dispatch|motion_dispatch_gate)|exploration[.].*)|'
                    'control[.]policy_(differential_drive|timed_trajectory|local_ground|local_trajectory_safety|trajectory_tracker|native_spline_tracker)_test)$')

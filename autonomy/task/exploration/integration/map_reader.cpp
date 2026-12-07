@@ -1,3 +1,3 @@
 /* Copyright 2026 The Openbot Authors. */
-#include "autonomy/task/exploration/integration/map_reader.hpp"
+#include "autonomy/planning/planner/tare_planner/map_types.hpp"
 // The shared reader implementation lives in common/observation/data/map_reader.cpp.

@@ -2,7 +2,7 @@
 /** @file hierarchical_coverage_strategy_test.cpp
  * @brief Production regressions for bounded sampling and paged coverage sweeps.
  */
-#include "autonomy/task/exploration/strategy/hierarchical_coverage_strategy.hpp"
+#include "autonomy/planning/planner/tare_planner/strategy/hierarchical_coverage_strategy.hpp"
 
 #include <functional>
 #include <iostream>
@@ -11,17 +11,18 @@
 #include <string>
 #include <utility>
 
-#include "autonomy/task/exploration/coverage/coverage_fusion.hpp"
-#include "autonomy/task/exploration/coverage/local_coverage_planner.hpp"
-#include "autonomy/task/exploration/integration/vista_path_provider.hpp"
-#include "autonomy/task/exploration/observation/camera_visibility_model.hpp"
-#include "autonomy/task/exploration/polygon_boundary.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_fusion.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/local_coverage_planner.hpp"
+#include "autonomy/task/exploration/integration/far_path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/observation/camera_visibility_model.hpp"
+#include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
 
 namespace {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
 namespace n = autonomy::navigation;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 
 /** @brief Fails a regression without disabling checks in release builds. */
 void Require(bool condition, const char* message) {
@@ -29,65 +30,65 @@ void Require(bool condition, const char* message) {
         throw std::runtime_error(message);
 }
 
-class CountingVisibility final : public e::SensorVisibilityModel
+class CountingVisibility final : public tare::SensorVisibilityModel
 {
 public:
     p::SensorKind sensor() const override {
         return p::SensorKind::kRgbd;
     }
-    std::optional<e::CoverageContribution> Predict(
-        const e::Pose2d&, const e::CoverageUnit& unit, const e::MapReadView&,
-        const e::ObservationQuality&) const override {
+    std::optional<tare::CoverageContribution> Predict(
+        const tare::Pose2d&, const tare::CoverageUnit& unit, const tare::MapReadView&,
+        const tare::ObservationQuality&) const override {
         ++calls;
-        return e::CoverageContribution{unit.id, sensor(), 1.0};
+        return tare::CoverageContribution{unit.id, sensor(), 1.0};
     }
     mutable std::size_t calls = 0;
 };
 
-class SpatialKindVisibility final : public e::SensorVisibilityModel
+class SpatialKindVisibility final : public tare::SensorVisibilityModel
 {
 public:
     p::SensorKind sensor() const override {
         return p::SensorKind::kRgbd;
     }
-    std::optional<e::CoverageContribution> Predict(
-        const e::Pose2d& viewpoint, const e::CoverageUnit& unit,
-        const e::MapReadView&, const e::ObservationQuality&) const override {
+    std::optional<tare::CoverageContribution> Predict(
+        const tare::Pose2d& viewpoint, const tare::CoverageUnit& unit,
+        const tare::MapReadView&, const tare::ObservationQuality&) const override {
         const bool local_view = viewpoint.x < .6;
         if (local_view != (unit.id.x == 1))
             return std::nullopt;
-        return e::CoverageContribution{unit.id, sensor(),
+        return tare::CoverageContribution{unit.id, sensor(),
                                        local_view ? 1.0 : .15};
     }
 };
 
-class PagedVisibility final : public e::SensorVisibilityModel
+class PagedVisibility final : public tare::SensorVisibilityModel
 {
 public:
     p::SensorKind sensor() const override {
         return p::SensorKind::kRgbd;
     }
-    std::optional<e::CoverageContribution> Predict(
-        const e::Pose2d& viewpoint, const e::CoverageUnit& unit,
-        const e::MapReadView&, const e::ObservationQuality&) const override {
+    std::optional<tare::CoverageContribution> Predict(
+        const tare::Pose2d& viewpoint, const tare::CoverageUnit& unit,
+        const tare::MapReadView&, const tare::ObservationQuality&) const override {
         const int expected_x = viewpoint.x < 1 ? 1 : 2;
         if (unit.id.x != expected_x)
             return std::nullopt;
-        return e::CoverageContribution{unit.id, sensor(), 1.0};
+        return tare::CoverageContribution{unit.id, sensor(), 1.0};
     }
 };
 
 /** @brief Real geometry, camera model and route provider for sampler
  * regressions. */
 struct Fixture {
-    e::MapReadView map;          ///< Owned immutable geometry for this test.
-    e::CoverageState coverage;   ///< Measured requirement ledger.
-    e::Pose2d start{.1, .1, 0};  ///< Known free initial cell center.
-    std::shared_ptr<e::ViewpointEvaluator>
+    tare::MapReadView map;          ///< Owned immutable geometry for this test.
+    tare::CoverageState coverage;   ///< Measured requirement ledger.
+    tare::Pose2d start{.1, .1, 0};  ///< Known free initial cell center.
+    std::shared_ptr<tare::ViewpointEvaluator>
         evaluator;  ///< Calibrated camera predictor.
-    std::shared_ptr<e::VistaPathProvider>
+    std::shared_ptr<e::FarPathProvider>
         paths;  ///< Real visibility-graph routing.
-    e::HierarchicalCoverageOptions
+    tare::HierarchicalCoverageOptions
         options;  ///< Small page limits expose resumption.
 
     /** @brief Creates an open or mostly invalid candidate domain. */
@@ -98,17 +99,17 @@ struct Fixture {
         grid.Set(0, 0, {n::CellState::kFree, 0});
         if (fill != n::CellState::kFree)
             grid.Set(width - 1, height - 1, {n::CellState::kFree, 0});
-        e::MapReader reader;
+        tare::MapReader reader;
         map = reader.Read(grid, 1, 0, 1, true);
         coverage.Reset(map.map_epoch);
-        auto camera = std::make_shared<e::CameraVisibilityModel>(
+        auto camera = std::make_shared<tare::CameraVisibilityModel>(
             p::CameraModel{80, 60, 80, 80, 40, 30, .1, 8}, p::RigidTransform{});
-        evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+        evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
                 camera});
-        auto planner = std::make_shared<v::VistaRoutePlanner>();
+        auto planner = std::make_shared<v::FarRoutePlanner>();
         planner->Update(map);
-        paths = std::make_shared<e::VistaPathProvider>(planner);
+        paths = std::make_shared<e::FarPathProvider>(planner);
         options.sampling.yaw_samples = 2;
         options.sampling.maximum_evaluations = 3;
         options.sampling.maximum_examined = 3;
@@ -116,9 +117,9 @@ struct Fixture {
 
     /** @brief Adds a real requirement outside the fixture camera's visible
      * domain. */
-    e::CoverageUnit AddRequirement(int x = 100) {
-        e::CoverageUnit unit;
-        unit.id = {x, 0, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit AddRequirement(int x = 100) {
+        tare::CoverageUnit unit;
+        unit.id = {x, 0, 0, 0, tare::CoverageKind::kSurface};
         unit.center = {20, 0, 0};
         unit.required_quality = 1;
         coverage.Upsert(unit);
@@ -126,9 +127,9 @@ struct Fixture {
     }
 
     /** @brief Advances the production strategy through a full finite sweep. */
-    e::StrategyDecision CompleteSweep(
-        e::HierarchicalCoverageStrategy& strategy) {
-        e::StrategyDecision decision;
+    tare::StrategyDecision CompleteSweep(
+        tare::HierarchicalCoverageStrategy& strategy) {
+        tare::StrategyDecision decision;
         for (unsigned i = 0; i < 80; ++i) {
             decision =
                 strategy.Select(start, start, map, coverage,
@@ -145,9 +146,9 @@ struct Fixture {
 void InvalidCandidateSlotsAreBounded() {
     for (auto fill : {n::CellState::kUnknown, n::CellState::kOccupied}) {
         Fixture fixture(fill, 20, 20);
-        auto result = e::ViewpointSampler{}.Sample(
+        auto result = tare::ViewpointSampler{}.Sample(
             fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-            e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+            tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
             fixture.options.sampling, true);
         Require(result.limited && !result.finished && result.next_cursor == 3,
                 "invalid slots escaped the page examination budget");
@@ -158,9 +159,9 @@ void InvalidCandidateSlotsAreBounded() {
 void StrideSkippedSlotsAreBounded() {
     Fixture fixture;
     fixture.options.sampling.spacing = 1;
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
         fixture.options.sampling, false);
     Require(result.limited && result.next_cursor == 3,
             "stride-skipped slots escaped the page examination budget");
@@ -172,9 +173,9 @@ void TaskBoundaryConstrainsSamplingDomain() {
     fixture.options.sampling.maximum_evaluations = 100;
     fixture.options.sampling.maximum_examined = 100;
     fixture.options.sampling.allowed_region = p::Bounds2d{0, 0, .2, .2};
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
         fixture.options.sampling, true);
     Require(
         result.finished &&
@@ -184,9 +185,9 @@ void TaskBoundaryConstrainsSamplingDomain() {
     fixture.options.sampling.allowed_region = p::Bounds2d{1, 0, 0, 1};
     bool rejected = false;
     try {
-        e::ViewpointSampler{}.Sample(
+        tare::ViewpointSampler{}.Sample(
             fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-            e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+            tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
             fixture.options.sampling, true);
     } catch (const std::invalid_argument&) {
         rejected = true;
@@ -198,8 +199,8 @@ void TaskBoundaryConstrainsSamplingDomain() {
 void ConcaveNoGoConstrainsSamplingDomain() {
     Fixture fixture;
     auto visibility = std::make_shared<CountingVisibility>();
-    fixture.evaluator = std::make_shared<e::ViewpointEvaluator>(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+    fixture.evaluator = std::make_shared<tare::ViewpointEvaluator>(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
             visibility});
     fixture.AddRequirement();
     fixture.options.sampling.maximum_evaluations = 1000;
@@ -218,15 +219,15 @@ void ConcaveNoGoConstrainsSamplingDomain() {
     fixture.options.sampling.no_go_areas.push_back(no_go);
     n::SafetyOptions safety;
     safety.robot_radius = .01;
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), safety,
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), safety,
         fixture.options.sampling, true);
     Require(!result.candidates.empty(),
             "concave no-go removed every valid viewpoint");
     for (const auto& candidate : result.candidates) {
         Require(
-            e::PolygonBoundaryOutsideAll(fixture.options.sampling.no_go_areas,
+            tare::PolygonBoundaryOutsideAll(fixture.options.sampling.no_go_areas,
                                          candidate.pose.x, candidate.pose.y),
             "viewpoint on or inside a concave no-go was evaluated");
     }
@@ -237,8 +238,8 @@ void ConcaveNoGoConstrainsSamplingDomain() {
 void ConcaveTaskPolygonConstrainsSamplingDomain() {
     Fixture fixture;
     auto visibility = std::make_shared<CountingVisibility>();
-    fixture.evaluator = std::make_shared<e::ViewpointEvaluator>(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+    fixture.evaluator = std::make_shared<tare::ViewpointEvaluator>(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
             visibility});
     fixture.AddRequirement();
     fixture.options.sampling.maximum_evaluations = 1000;
@@ -258,9 +259,9 @@ void ConcaveTaskPolygonConstrainsSamplingDomain() {
     fixture.options.sampling.allowed_polygon = polygon;
     n::SafetyOptions safety;
     safety.robot_radius = .01;
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), safety,
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), safety,
         fixture.options.sampling, true);
     Require(!result.candidates.empty(),
             "concave polygon removed every valid viewpoint");
@@ -275,7 +276,7 @@ void ConcaveTaskPolygonConstrainsSamplingDomain() {
 void QualityImprovementPreservesSweepProgress() {
     Fixture fixture;
     const auto unit = fixture.AddRequirement();
-    e::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
+    tare::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
                                              fixture.options);
     bool completed = false;
     for (unsigned i = 0; i < 80; ++i) {
@@ -298,7 +299,7 @@ void QualityImprovementPreservesSweepProgress() {
 /** @brief A valid completed empty sweep is reused instead of scanning again. */
 void CompletedEmptySweepIsReused() {
     Fixture fixture;
-    e::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
+    tare::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
                                              fixture.options);
     fixture.CompleteSweep(strategy);
     const auto decision =
@@ -319,9 +320,9 @@ void CompletedEmptySweepIsReused() {
  * cursor. */
 void CanceledPreparationPreservesCursor() {
     Fixture fixture;
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
         fixture.options.sampling, true, 5, [] { return true; });
     Require(result.canceled && !result.finished && result.next_cursor == 5,
             "canceled preparation discarded the candidate cursor");
@@ -361,7 +362,7 @@ void RequirementsAndMeasuredRevisionsAreIndependent() {
 void ChangedDependenciesRevokeSweepProof() {
     for (unsigned change = 0; change < 6; ++change) {
         Fixture fixture;
-        e::HierarchicalCoverageStrategy strategy(
+        tare::HierarchicalCoverageStrategy strategy(
             fixture.paths, fixture.evaluator, fixture.options);
         fixture.CompleteSweep(strategy);
         auto sensors = p::Mask(p::SensorKind::kRgbd);
@@ -386,7 +387,7 @@ void ChangedDependenciesRevokeSweepProof() {
                 "a changed dependency reused a completed sweep proof");
     }
     Fixture fixture;
-    e::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
+    tare::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
                                              fixture.options);
     fixture.CompleteSweep(strategy);
     const auto canceled = strategy.Select(
@@ -399,18 +400,18 @@ void ChangedDependenciesRevokeSweepProof() {
 /** @brief Counters describe actual work and reject unsafe stride conversion. */
 void PageCountersAndStrideValidation() {
     Fixture fixture(n::CellState::kUnknown, 20, 20);
-    const auto result = e::ViewpointSampler{}.Sample(
+    const auto result = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
         fixture.options.sampling, true);
     Require(result.examined == 3 && result.evaluated == 2,
             "examined slots and evaluated views were conflated");
     fixture.options.sampling.spacing = std::numeric_limits<double>::max();
     bool rejected = false;
     try {
-        e::ViewpointSampler{}.Sample(
+        tare::ViewpointSampler{}.Sample(
             fixture.start, fixture.map, fixture.coverage, *fixture.evaluator,
-            e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
+            tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {},
             fixture.options.sampling);
     } catch (const std::invalid_argument&) {
         rejected = true;
@@ -427,16 +428,16 @@ void LocalViewsPersistAcrossSamplingPages() {
     fixture.options.fairness_interval = 1e6;
     fixture.options.local_views = 8;
     for (int x : {1, 2}) {
-        e::CoverageUnit unit;
-        unit.id = {x, 0, 0, 0, e::CoverageKind::kSurface};
+        tare::CoverageUnit unit;
+        unit.id = {x, 0, 0, 0, tare::CoverageKind::kSurface};
         unit.center = {x == 1 ? .5 : 1.5, .6, 0};
         unit.required_quality = 1;
         fixture.coverage.Upsert(unit);
     }
-    fixture.evaluator = std::make_shared<e::ViewpointEvaluator>(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+    fixture.evaluator = std::make_shared<tare::ViewpointEvaluator>(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
             std::make_shared<PagedVisibility>()});
-    e::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
+    tare::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
                                              fixture.options);
     bool saw_near = false;
     bool saw_both = false;
@@ -467,30 +468,30 @@ void LocalViewsPersistAcrossSamplingPages() {
  */
 void UnknownMeasuredVolumeFailsClosedInSampler() {
     Fixture fixture;
-    e::CoverageUnit unit;
-    unit.id = {2, 2, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {2, 2, 0, 0, tare::CoverageKind::kSurface};
     unit.center = {.5, .5, 0};
     unit.required_quality = 1;
     fixture.coverage.Upsert(unit);
     auto sensor = std::make_shared<CountingVisibility>();
-    e::ViewpointEvaluator evaluator(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{sensor});
+    tare::ViewpointEvaluator evaluator(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{sensor});
     auto sampling = fixture.options.sampling;
     sampling.maximum_examined = 1000;
     sampling.maximum_evaluations = 1000;
 
-    const auto ungated = e::ViewpointSampler{}.Sample(
+    const auto ungated = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {}, sampling, true);
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {}, sampling, true);
     Require(ungated.evaluated > 0 && sensor->calls > 0,
             "the visibility test fixture evaluated no safe planar candidate");
 
-    e::RollingViewpointFieldOptions field_options;
+    tare::RollingViewpointFieldOptions field_options;
     field_options.dimensions = {6, 4, 4};
     field_options.rollover_step = {2, 2, 2};
     field_options.maximum_cells = 96;
     field_options.maximum_input_voxels = 96;
-    e::RollingViewpointField field(field_options);
+    tare::RollingViewpointField field(field_options);
     p::ObservedVolumeView volume;
     volume.map_epoch = fixture.map.map_epoch;
     volume.geometry_revision = fixture.map.geometry_revision;
@@ -502,13 +503,13 @@ void UnknownMeasuredVolumeFailsClosedInSampler() {
     volume.voxels = std::make_shared<const std::vector<p::ObservedVoxel>>();
     const auto update =
         field.Update(volume, {fixture.start.x, fixture.start.y, 0});
-    Require(update.status == e::ViewpointFieldUpdateStatus::kPublished,
+    Require(update.status == tare::ViewpointFieldUpdateStatus::kPublished,
             "the sparse complete measured-volume snapshot was rejected");
 
     sensor->calls = 0;
-    const auto gated = e::ViewpointSampler{}.Sample(
+    const auto gated = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {}, sampling, true,
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), {}, sampling, true,
         0, {}, field.Read());
     Require(
         gated.candidates.empty() && gated.evaluated == 0 && sensor->calls == 0,
@@ -520,8 +521,8 @@ void MeasuredTerrainHeightOffsetsBodyClearance() {
     Fixture fixture;
     fixture.AddRequirement();
     auto sensor = std::make_shared<CountingVisibility>();
-    e::ViewpointEvaluator evaluator(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{sensor});
+    tare::ViewpointEvaluator evaluator(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{sensor});
     auto sampling = fixture.options.sampling;
     sampling.yaw_samples = 1;
     sampling.maximum_examined = 1000;
@@ -532,12 +533,12 @@ void MeasuredTerrainHeightOffsetsBodyClearance() {
     body.robot_height = .6;
     body.vertical_margin = 0;
 
-    e::RollingViewpointFieldOptions field_options;
+    tare::RollingViewpointFieldOptions field_options;
     field_options.dimensions = {6, 4, 8};
     field_options.rollover_step = {2, 2, 2};
     field_options.maximum_cells = 192;
     field_options.maximum_input_voxels = 192;
-    e::RollingViewpointField field(field_options);
+    tare::RollingViewpointField field(field_options);
     std::vector<p::ObservedVoxel> voxels;
     for (int z = 0; z < 8; ++z)
         for (int y = 0; y < 4; ++y)
@@ -557,25 +558,25 @@ void MeasuredTerrainHeightOffsetsBodyClearance() {
         std::move(voxels));
     Require(
         field.Update(volume, {fixture.start.x, fixture.start.y, .8}).status ==
-            e::ViewpointFieldUpdateStatus::kPublished,
+            tare::ViewpointFieldUpdateStatus::kPublished,
         "measured terrain fixture did not publish its 3-D field");
 
-    const auto low = e::ViewpointSampler{}.Sample(
+    const auto low = tare::ViewpointSampler{}.Sample(
         fixture.start, fixture.map, fixture.coverage, evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), body, sampling, true,
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), body, sampling, true,
         0, {}, field.Read());
     Require(low.candidates.empty() && low.evaluated == 0,
             "low measured floors ignored the occupied body-height plane");
 
     n::GridMap elevated_grid(6, 4, .2);
     elevated_grid.Fill({n::CellState::kFree, .8});
-    e::MapReader reader;
+    tare::MapReader reader;
     const auto elevated = reader.Read(elevated_grid, fixture.map.map_epoch, 0,
                                       fixture.map.geometry_revision, true);
     sensor->calls = 0;
-    const auto high = e::ViewpointSampler{}.Sample(
+    const auto high = tare::ViewpointSampler{}.Sample(
         fixture.start, elevated, fixture.coverage, evaluator,
-        e::RegionManager{}, p::Mask(p::SensorKind::kRgbd), body, sampling, true,
+        tare::RegionManager{}, p::Mask(p::SensorKind::kRgbd), body, sampling, true,
         0, {}, field.Read());
     Require(
         !high.candidates.empty() && high.evaluated > 0 && sensor->calls > 0,
@@ -588,14 +589,14 @@ void MeasuredTerrainHeightOffsetsSensorVisibility() {
     low_grid.Fill({n::CellState::kFree, 0});
     n::GridMap elevated_grid(6, 4, .2);
     elevated_grid.Fill({n::CellState::kFree, 1});
-    e::MapReader reader;
+    tare::MapReader reader;
     const auto low = reader.Read(low_grid, 1, 0, 1, true);
     const auto elevated = reader.Read(elevated_grid, 1, 0, 1, true);
 
-    e::CoverageState coverage;
+    tare::CoverageState coverage;
     coverage.Reset(low.map_epoch);
-    e::CoverageUnit unit;
-    unit.id = {4, 0, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {4, 0, 0, 0, tare::CoverageKind::kSurface};
     unit.center = {.9, .1, .5};
     unit.normal = {-1, 0, 0};
     unit.required_quality = 1;
@@ -605,33 +606,33 @@ void MeasuredTerrainHeightOffsetsSensorVisibility() {
     p::RigidTransform base_from_camera;
     base_from_camera.rotation = {0, 0, 1, -1, 0, 0, 0, -1, 0};
     base_from_camera.translation.z = .5;
-    auto camera = std::make_shared<e::CameraVisibilityModel>(
+    auto camera = std::make_shared<tare::CameraVisibilityModel>(
         p::CameraModel{100, 100, 50, 50, 50, 50, .1, 8}, base_from_camera);
-    e::ViewpointEvaluator evaluator(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{camera});
-    const e::Pose2d pose{.1, .1, 0};
+    tare::ViewpointEvaluator evaluator(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{camera});
+    const tare::Pose2d pose{.1, .1, 0};
 
     const auto low_prediction =
         evaluator.Predict(pose, coverage, low, p::Mask(p::SensorKind::kRgbd));
     const auto elevated_prediction = evaluator.Predict(
         pose, coverage, elevated, p::Mask(p::SensorKind::kRgbd));
     Require(low_prediction.size() == 1 &&
-                e::CoverageFusion::Gain(coverage, low_prediction) > 0,
+                tare::CoverageFusion::Gain(coverage, low_prediction) > 0,
             "floor-zero candidate lost visible measured coverage gain");
     Require(elevated_prediction.empty() &&
-                e::CoverageFusion::Gain(coverage, elevated_prediction) == 0,
+                tare::CoverageFusion::Gain(coverage, elevated_prediction) == 0,
             "elevated candidate predicted gain from a floor-zero sensor pose");
 }
 
 /** @brief Remote surface/frontier thresholds are independent and local-safe. */
 void RemoteIncrementThresholdsAreKindSpecific() {
-    const auto select = [](e::CoverageKind remote_kind,
+    const auto select = [](tare::CoverageKind remote_kind,
                            double surface_threshold,
                            double frontier_threshold) {
         Fixture fixture(n::CellState::kFree, 8, 8);
         auto visibility = std::make_shared<SpatialKindVisibility>();
-        fixture.evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+        fixture.evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
                 visibility});
         fixture.options.region_size = .6;
         fixture.options.local_radius = .15;
@@ -645,17 +646,17 @@ void RemoteIncrementThresholdsAreKindSpecific() {
         fixture.options.sampling.maximum_evaluations = 1000;
         fixture.options.sampling.maximum_examined = 1000;
 
-        e::CoverageUnit local;
-        local.id = {1, 0, 0, 0, e::CoverageKind::kSurface};
+        tare::CoverageUnit local;
+        local.id = {1, 0, 0, 0, tare::CoverageKind::kSurface};
         local.center = {.1, .1, 0};
         local.required_quality = 1;
         fixture.coverage.Upsert(local);
-        e::CoverageUnit remote;
+        tare::CoverageUnit remote;
         remote.id = {2, 0, 0, 0, remote_kind};
         remote.center = {.7, .7, 0};
         remote.required_quality = 1;
         fixture.coverage.Upsert(remote);
-        e::HierarchicalCoverageStrategy strategy(
+        tare::HierarchicalCoverageStrategy strategy(
             fixture.paths, fixture.evaluator, fixture.options);
         const auto first =
             strategy.Select(fixture.start, fixture.start, fixture.map,
@@ -668,17 +669,17 @@ void RemoteIncrementThresholdsAreKindSpecific() {
                                2);
     };
 
-    const auto low_surface = select(e::CoverageKind::kSurface, .2, .1);
+    const auto low_surface = select(tare::CoverageKind::kSurface, .2, .1);
     Require(
         low_surface.global_route.views.empty() && low_surface.goal,
         "low surface gain admitted remote relocation or suppressed local work");
-    const auto admitted_surface = select(e::CoverageKind::kSurface, .1, .2);
+    const auto admitted_surface = select(tare::CoverageKind::kSurface, .1, .2);
     Require(!admitted_surface.global_route.views.empty(),
             "surface gain used the frontier threshold");
-    const auto admitted_frontier = select(e::CoverageKind::kFrontier, .2, .1);
+    const auto admitted_frontier = select(tare::CoverageKind::kFrontier, .2, .1);
     Require(!admitted_frontier.global_route.views.empty(),
             "frontier gain used the surface threshold");
-    const auto low_frontier = select(e::CoverageKind::kFrontier, .1, .2);
+    const auto low_frontier = select(tare::CoverageKind::kFrontier, .1, .2);
     Require(low_frontier.global_route.views.empty() && low_frontier.goal,
             "low frontier gain admitted relocation or suppressed local work");
 }
@@ -689,8 +690,8 @@ void RemoteIncrementThresholdsAreKindSpecific() {
 void RegionStatusGatesOnlyRemoteRepresentatives() {
     Fixture fixture(n::CellState::kFree, 8, 8);
     auto visibility = std::make_shared<CountingVisibility>();
-    fixture.evaluator = std::make_shared<e::ViewpointEvaluator>(
-        std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+    fixture.evaluator = std::make_shared<tare::ViewpointEvaluator>(
+        std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
             visibility});
     fixture.options.region_size = .6;
     fixture.options.local_radius = .15;
@@ -700,18 +701,18 @@ void RegionStatusGatesOnlyRemoteRepresentatives() {
     fixture.options.sampling.maximum_evaluations = 1000;
     fixture.options.sampling.maximum_examined = 1000;
 
-    e::CoverageUnit local;
-    local.id = {1, 0, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit local;
+    local.id = {1, 0, 0, 0, tare::CoverageKind::kSurface};
     local.center = {.1, .1, 0};
     local.required_quality = 1;
     fixture.coverage.Upsert(local);
-    e::CoverageUnit remote;
-    remote.id = {2, 0, 0, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit remote;
+    remote.id = {2, 0, 0, 0, tare::CoverageKind::kSurface};
     remote.center = {.7, .7, 0};
     remote.required_quality = 1;
     fixture.coverage.Upsert(remote);
 
-    e::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
+    tare::HierarchicalCoverageStrategy strategy(fixture.paths, fixture.evaluator,
                                              fixture.options);
     const auto initial =
         strategy.Select(fixture.start, fixture.start, fixture.map,
@@ -738,9 +739,9 @@ void RegionStatusGatesOnlyRemoteRepresentatives() {
 }
 
 /** @brief Creates one pending requirement with normalized unit gain. */
-e::CoverageId AddRequirement(e::CoverageState& state, int x,
-                             e::CoverageKind kind) {
-    e::CoverageUnit unit;
+tare::CoverageId AddRequirement(tare::CoverageState& state, int x,
+                             tare::CoverageKind kind) {
+    tare::CoverageUnit unit;
     unit.id = {x, 0, 0, 0, kind};
     unit.center = {static_cast<double>(x), 0, 0};
     unit.required_quality = 1;
@@ -749,9 +750,9 @@ e::CoverageId AddRequirement(e::CoverageState& state, int x,
 }
 
 /** @brief Creates one bounded-cost view contributing to exactly one unit. */
-e::Viewpoint MakeView(std::uint64_t id, const e::CoverageId& unit,
+tare::Viewpoint MakeView(std::uint64_t id, const tare::CoverageId& unit,
                       double quality) {
-    e::Viewpoint viewpoint;
+    tare::Viewpoint viewpoint;
     viewpoint.id = id;
     viewpoint.observation_time = 1;
     viewpoint.contributions.push_back({unit, p::SensorKind::kRgbd, quality});
@@ -761,21 +762,21 @@ e::Viewpoint MakeView(std::uint64_t id, const e::CoverageId& unit,
 /** @brief Attempt seeds diversify non-tied candidates inside the near-best set.
  */
 void LocalSelectionAttemptsDiversifyNearBestViews() {
-    e::CoverageState state;
+    tare::CoverageState state;
     state.Reset(1);
-    const auto strongest = AddRequirement(state, 1, e::CoverageKind::kSurface);
-    const auto near = AddRequirement(state, 2, e::CoverageKind::kSurface);
-    const std::vector<e::Viewpoint> candidates{MakeView(10, strongest, 1),
+    const auto strongest = AddRequirement(state, 1, tare::CoverageKind::kSurface);
+    const auto near = AddRequirement(state, 2, tare::CoverageKind::kSurface);
+    const std::vector<tare::Viewpoint> candidates{MakeView(10, strongest, 1),
                                                MakeView(20, near, .95)};
 
-    e::LocalCoverageSelectionOptions options;
+    tare::LocalCoverageSelectionOptions options;
     options.diversification_ratio = .9;
     options.diversification_seed = 0;
     const auto first =
-        e::LocalCoveragePlanner{}.Select(candidates, state, 1, {}, options);
+        tare::LocalCoveragePlanner{}.Select(candidates, state, 1, {}, options);
     options.diversification_seed = 1;
     const auto second =
-        e::LocalCoveragePlanner{}.Select(candidates, state, 1, {}, options);
+        tare::LocalCoveragePlanner{}.Select(candidates, state, 1, {}, options);
     Require(first.size() == 1 && second.size() == 1,
             "near-best attempts failed to select a view");
     Require(first.front().id != second.front().id,
@@ -785,31 +786,31 @@ void LocalSelectionAttemptsDiversifyNearBestViews() {
 /** @brief Surface/frontier thresholds are independent; mandatory work is
  * forced. */
 void LocalIncrementThresholdsAreKindSpecific() {
-    e::CoverageState state;
+    tare::CoverageState state;
     state.Reset(1);
-    const auto surface = AddRequirement(state, 1, e::CoverageKind::kSurface);
-    const auto frontier = AddRequirement(state, 2, e::CoverageKind::kFrontier);
-    const std::vector<e::Viewpoint> candidates{MakeView(10, surface, .15),
+    const auto surface = AddRequirement(state, 1, tare::CoverageKind::kSurface);
+    const auto frontier = AddRequirement(state, 2, tare::CoverageKind::kFrontier);
+    const std::vector<tare::Viewpoint> candidates{MakeView(10, surface, .15),
                                                MakeView(20, frontier, .15)};
 
-    e::LocalCoverageSelectionOptions options;
+    tare::LocalCoverageSelectionOptions options;
     options.minimum_incremental_surface_gain = .2;
     options.minimum_incremental_frontier_gain = .1;
     const auto thresholded =
-        e::LocalCoveragePlanner{}.Select(candidates, state, 2, {}, options);
+        tare::LocalCoveragePlanner{}.Select(candidates, state, 2, {}, options);
     Require(thresholded.size() == 1 && thresholded.front().id == 20,
             "surface threshold incorrectly filtered an admissible frontier");
 
     options.minimum_incremental_surface_gain = .1;
     options.minimum_incremental_frontier_gain = .2;
     const auto reversed =
-        e::LocalCoveragePlanner{}.Select(candidates, state, 2, {}, options);
+        tare::LocalCoveragePlanner{}.Select(candidates, state, 2, {}, options);
     Require(reversed.size() == 1 && reversed.front().id == 10,
             "frontier threshold incorrectly filtered an admissible surface");
 
     options.minimum_incremental_surface_gain = .2;
     options.minimum_incremental_frontier_gain = .1;
-    const auto mandatory = e::LocalCoveragePlanner{}.Select(
+    const auto mandatory = tare::LocalCoveragePlanner{}.Select(
         candidates, state, 1, surface, options);
     Require(mandatory.size() == 1 && mandatory.front().id == 10,
             "a mandatory contributor was filtered by an incremental threshold");
@@ -818,17 +819,17 @@ void LocalIncrementThresholdsAreKindSpecific() {
 /** @brief A prior local view is retained while it still adds useful coverage.
  */
 void UsefulPriorLocalSelectionIsRetained() {
-    e::CoverageState state;
+    tare::CoverageState state;
     state.Reset(1);
-    const auto prior_unit = AddRequirement(state, 1, e::CoverageKind::kSurface);
+    const auto prior_unit = AddRequirement(state, 1, tare::CoverageKind::kSurface);
     const auto replacement_unit =
-        AddRequirement(state, 2, e::CoverageKind::kSurface);
-    const e::Viewpoint prior = MakeView(10, prior_unit, .5);
-    const e::Viewpoint replacement = MakeView(20, replacement_unit, 1);
+        AddRequirement(state, 2, tare::CoverageKind::kSurface);
+    const tare::Viewpoint prior = MakeView(10, prior_unit, .5);
+    const tare::Viewpoint replacement = MakeView(20, replacement_unit, 1);
 
-    e::LocalCoverageSelectionOptions options;
+    tare::LocalCoverageSelectionOptions options;
     options.minimum_incremental_surface_gain = .1;
-    const auto selected = e::LocalCoveragePlanner{}.Select(
+    const auto selected = tare::LocalCoveragePlanner{}.Select(
         {prior, replacement}, state, 1, {}, options, {prior});
     Require(selected.size() == 1 && selected.front().id == prior.id,
             "a still-useful prior view was replaced before route ordering");
@@ -840,7 +841,7 @@ void ExcessiveLocalRouteVariantsAreRejected() {
     fixture.options.local_selection_attempts = 9;
     bool threw = false;
     try {
-        e::HierarchicalCoverageStrategy strategy(
+        tare::HierarchicalCoverageStrategy strategy(
             fixture.paths, fixture.evaluator, fixture.options);
     } catch (const std::invalid_argument&) {
         threw = true;

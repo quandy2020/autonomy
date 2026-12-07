@@ -28,8 +28,9 @@
 namespace {
 namespace t = autonomy::task;
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;
 namespace proto = autonomy::task::proto;
 using Type = t::TaskScheduler::RobotTaskType;
@@ -178,19 +179,19 @@ private:
 /** @brief Real exploration session with current map/sensor evidence. */
 struct Exploration {
     std::shared_ptr<t::ExplorationTask> task = std::make_shared<t::ExplorationTask>();  ///< Native task owner.
-    e::MapReadView map;  ///< Immutable real route map snapshot.
+    tare::MapReadView map;  ///< Immutable real route map snapshot.
     std::atomic<unsigned> created{0};  ///< Actual native session construction.
     Exploration() {
         n::GridMap grid(20, 20, .2); grid.Fill({n::CellState::kFree, 0});
-        map = e::MapReader().Read(grid, 1, 0, 1);
+        map = tare::MapReader().Read(grid, 1, 0, 1);
         n::SafetyOptions safety; safety.robot_radius = .1; safety.horizontal_margin = .01;
-        auto planner = std::make_shared<v::VistaRoutePlanner>(safety);
-        auto paths = std::make_shared<e::VistaPathProvider>(planner);
+        auto planner = std::make_shared<v::FarRoutePlanner>(safety);
+        auto paths = std::make_shared<e::FarPathProvider>(planner);
         p::RigidTransform extrinsics;
         extrinsics.rotation = {0, 0, 1, -1, 0, 0, 0, -1, 0}; extrinsics.translation.z = .5;
-        auto visibility = std::make_shared<e::CameraVisibilityModel>(p::CameraModel{80, 60, 80, 80, 40, 30, .1, 8}, extrinsics);
-        auto evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{visibility});
+        auto visibility = std::make_shared<tare::CameraVisibilityModel>(p::CameraModel{80, 60, 80, 80, 40, 30, .1, 8}, extrinsics);
+        auto evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{visibility});
         auto adapter = std::make_shared<e::GoalPoseAdapter>(paths, evaluator, safety);
         t::ExplorationTaskBindings bindings;
         bindings.clock = [] { return 1.; };
@@ -199,7 +200,7 @@ struct Exploration {
         // not infer controller readiness from synthetic sensor observations.
         bindings.options.driver = e::ExplorationDriver::kBehaviorTree;
         bindings.options.validated_controller_modes = {p::Mask(p::SensorMode::kRgbdOnly)};
-        bindings.options.allowed_region = e::Bounds2d{0, 0, 4, 4};
+        bindings.options.allowed_region = tare::Bounds2d{0, 0, 4, 4};
         bindings.options.map_max_age = bindings.options.pose_max_age = 10;
         bindings.options.health.maximum_age = 10;
         bindings.options.health.recovery_hold = 0;
@@ -226,7 +227,7 @@ struct Exploration {
         Require(task->SubmitGoal(goal), "exploration root accepted");
         Require(task->PushMap(map), "seed native map");
         Require(task->PushPose({1, 1, 0}, 1, 1, p::Mask(p::SensorKind::kRgbd)), "seed native pose");
-        e::CoverageUnit unit; unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+        tare::CoverageUnit unit; unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
         unit.center = {2, 1, .5}; unit.normal = {-1, 0, 0}; unit.required_quality = .5;
         Require(task->PushCoverageUnit(unit), "seed coverage obligation");
         p::SensorObservation observation;

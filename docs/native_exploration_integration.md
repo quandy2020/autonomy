@@ -6,11 +6,11 @@
 
 ## 配置与共享图
 
-`PlannerOptions.vista` 由 `vista_planner.proto` 定义，采用有存在性标记的 optional 标量。未设置使用默认值，明确设置零水平/垂直裕度则保留零；容量必须大于零，几何参数须满足 GeometrySafety 的有限性及非负约束。机器人半径或外接半径来自实际 Costmap 足迹，不由 Vista 配置另造一个平台。
+`PlannerOptions.far_planner` 由 `far_planner.proto` 定义，采用有存在性标记的 optional 标量。未设置使用默认值，明确设置零水平/垂直裕度则保留零；容量必须大于零，几何参数须满足 GeometrySafety 的有限性及非负约束。机器人半径或外接半径来自实际 Costmap 足迹，不由 FarPlanner 配置另造一个平台。
 
-`planner_plugins: "vista_planner"` 使用原生别名构造 VistaPlanner。`planner_plugins: "observation_route:VistaPlanner"` 则以另一个实例 id 构造。PlannerServer 的构造路径传入真实 options 与 Costmap，避免通用插件工厂只创建一个未配置对象。
+`planner_plugins: "far_planner"` 使用原生别名构造 FarPlanner。`planner_plugins: "observation_route:FarPlanner"` 则以另一个实例 id 构造。PlannerServer 的构造路径传入真实 options 与 Costmap，避免通用插件工厂只创建一个未配置对象。
 
-同进程组合可以使用 `PlannerServer::GetPlanner("vista_planner")` 返回的既有插件，经 `VistaPlanner::SharedRoutePlanner()` 注入 VistaPathProvider；本次服务器测试验证这一能力。真实 ExplorationTask 目前尚未接入该提供接口，不能把测试中的共享实例写成已部署行为。
+同进程组合可以使用 `PlannerServer::GetPlanner("far_planner")` 返回的既有插件，经 `FarPlanner::SharedRoutePlanner()` 注入 FarPathProvider；本次服务器测试验证这一能力。真实 ExplorationTask 目前尚未接入该提供接口，不能把测试中的共享实例写成已部署行为。
 
 原生规划与任务各有 main 入口。独立进程部署时，task 使用 Autolink 规划客户端，由 PlannerServer 调用它持有的 Vista 实例；不能解引用另一个进程的指针。初版从真实返回 Path 计算距离，批量查询仍在同一图所有者执行。请求与结果须绑定坐标/图版本，不在 task 复制一张独立全局图。
 

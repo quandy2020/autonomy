@@ -69,7 +69,7 @@
 
 ## 与规划服务和控制器的关系
 
-[PlannerServer](../planner_server.cpp) 当前内置注册 `NavfnPlanner`、`DijkstraPlanner`、`ThetaStarPlanner` 和 `VistaPlanner`，没有注册 Fields2Cover。现有 [planning_options.proto](../proto/planning_options.proto) 没有作业区域、多边形孔洞、作业宽度等 Fields2Cover 任务配置。
+[PlannerServer](../planner_server.cpp) 当前内置注册 `NavfnPlanner`、`DijkstraPlanner`、`ThetaStarPlanner` 和 `FarPlanner`，没有注册 Fields2Cover。现有 [planning_options.proto](../proto/planning_options.proto) 没有作业区域、多边形孔洞、作业宽度等 Fields2Cover 任务配置。
 
 可采用以下应用层集成流程；这是建议的适配工作，不是已经存在的覆盖服务：
 

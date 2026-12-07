@@ -11,13 +11,29 @@
 #include <utility>
 
 #include "autonomy/task/exploration/integration/task_domain_path_provider.hpp"
-#include "autonomy/task/exploration/integration/vista_path_provider.hpp"
-#include "autonomy/task/exploration/observation/camera_visibility_model.hpp"
-#include "autonomy/task/exploration/observation/lidar_visibility_model.hpp"
-#include "autonomy/task/exploration/polygon_boundary.hpp"
-#include "autonomy/task/exploration/routing/route_line_of_sight_view_producer.hpp"
+#include "autonomy/task/exploration/integration/far_path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/observation/camera_visibility_model.hpp"
+#include "autonomy/planning/planner/tare_planner/observation/lidar_visibility_model.hpp"
+#include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/route_line_of_sight_view_producer.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::CameraVisibilityModel;
+using ::autonomy::planning::planner::tare_planner::HierarchicalCoverageOptions;
+using ::autonomy::planning::planner::tare_planner::HierarchicalCoverageStrategy;
+using ::autonomy::planning::planner::tare_planner::LidarVisibilityModel;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryContains;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryOutsideAll;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::RouteLineOfSightView;
+using ::autonomy::planning::planner::tare_planner::RouteLineOfSightViewProducer;
+using ::autonomy::planning::planner::tare_planner::RouteLineOfSightViewProducerOptions;
+using ::autonomy::planning::planner::tare_planner::SensorVisibilityModel;
+using ::autonomy::planning::planner::tare_planner::ViewpointEvaluator;
+
 namespace {
 
 /** @brief Build only visibility models supported by the configured physical
@@ -406,9 +422,9 @@ bool ConfigureNativeExploration(const std::shared_ptr<ExplorationTask>& task,
             std::move(native_navigation.cancel_navigation);
         std::shared_ptr<PathProvider> paths;
         if (route_planner) {
-            paths = std::make_shared<VistaPathProvider>(route_planner);
+            paths = std::make_shared<FarPathProvider>(route_planner);
         } else {
-            paths = std::make_shared<NativeVistaPathProvider>(node,
+            paths = std::make_shared<NativeFarPathProvider>(node,
                                                               settings->routes);
         }
         paths = std::make_shared<TaskDomainPathProvider>(

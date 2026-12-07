@@ -17,8 +17,9 @@
 #include "autonomy/planning/common/planner_exceptions.hpp"
 #include "autonomy/planning/common/smoother_exceptions.hpp"
 #include "autonomy/planning/constants.hpp"
-#include "autonomy/planning/planner/vista/native_route_protocol.hpp"
-#include "autonomy/planning/planner/vista/vista_graph_visualizer.hpp"
+#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/native_route_protocol.hpp"
+#include "autonomy/planning/planner/far_planner/planner_visualizer.hpp"
 
 namespace autonomy {
 namespace planning {
@@ -122,7 +123,7 @@ void PlannerServer::RegisterAutolinkEndpoints()
     PlannerServer* self = this;
 
     get_plan_service_ = node_->CreateService<GetPlanRequest, GetPlanResponse>(
-        planner::vista::kGetPlanServiceName,
+        planner::far_planner::kGetPlanServiceName,
         [self](const std::shared_ptr<GetPlanRequest>& request,
                std::shared_ptr<GetPlanResponse>& response) {
             if (request && response) self->QueryRoute(*request, *response);
@@ -211,12 +212,23 @@ void PlannerServer::RegisterAutolinkEndpoints()
         AWARN << "PlannerServer: failed to create writer " << kCostmapTopicName;
     }
 
-    vista_graph_visualizer_ =
-        std::make_shared<planner::vista::VistaGraphVisualizer>(
-            node_, "/vista_planner/visibility_graph");
-    if (vista_graph_visualizer_) {
-        AINFO << "PlannerServer: Vista graph markers on "
-              << vista_graph_visualizer_->channel();
+    far_graph_visualizer_ =
+        std::make_shared<planner::far_planner::PlannerVisualizer>(
+            node_, "/far_planner/visibility_graph");
+    if (far_graph_visualizer_) {
+        AINFO << "PlannerServer: FAR graph markers on "
+              << far_graph_visualizer_->channel();
+    }
+    for (const auto& entry : planners_) {
+        auto far = std::dynamic_pointer_cast<planner::far_planner::FarPlanner>(
+            entry.second);
+        if (!far) {
+            continue;
+        }
+        if (!far->StartObservation(node_.get())) {
+            AWARN << "PlannerServer: FAR observation subscribe failed for "
+                  << entry.first;
+        }
     }
 
     AINFO << "PlannerServer autolink action/service endpoints started.";

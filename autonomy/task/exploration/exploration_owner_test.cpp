@@ -21,10 +21,11 @@
 
 namespace {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
 namespace t = autonomy::task;
 namespace proto = autonomy::task::proto;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;
 using exploration_test::Require;
 using namespace std::chrono_literals;
@@ -129,15 +130,15 @@ public:
         n::SafetyOptions safety;
         safety.robot_radius = .1;
         safety.horizontal_margin = .01;
-        planner = std::make_shared<v::VistaRoutePlanner>(safety);
-        paths = std::make_shared<e::VistaPathProvider>(planner);
+        planner = std::make_shared<v::FarRoutePlanner>(safety);
+        paths = std::make_shared<e::FarPathProvider>(planner);
         p::RigidTransform extrinsics;
         extrinsics.rotation = {0, 0, 1, -1, 0, 0, 0, -1, 0};
         extrinsics.translation.z = .5;
-        auto visibility = std::make_shared<e::CameraVisibilityModel>(
+        auto visibility = std::make_shared<tare::CameraVisibilityModel>(
             p::CameraModel{80, 60, 80, 80, 40, 30, .1, 8}, extrinsics);
-        auto evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+        auto evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
                 visibility});
         adapter =
             std::make_shared<e::GoalPoseAdapter>(paths, evaluator, safety);
@@ -173,7 +174,7 @@ public:
         bindings.options.driver = e::ExplorationDriver::kBehaviorTree;
         bindings.options.validated_controller_modes = {
             p::Mask(p::SensorMode::kRgbdOnly)};
-        bindings.options.allowed_region = e::Bounds2d{0, 0, 4, 4};
+        bindings.options.allowed_region = tare::Bounds2d{0, 0, 4, 4};
         bindings.options.map_max_age = bindings.options.pose_max_age = 10;
         bindings.options.health.maximum_age = 10;
         bindings.options.health.recovery_hold = 0;
@@ -253,8 +254,8 @@ public:
     /// Admit a real requirement and an observation looking away from its
     /// surface.
     void Observe() {
-        e::CoverageUnit unit;
-        unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+        tare::CoverageUnit unit;
+        unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
         unit.center = {2, 1, .5};
         unit.normal = {-1, 0, 0};
         unit.required_quality = .5;
@@ -277,11 +278,11 @@ public:
     /// Native consumer geometry; no autonomy/map files or interfaces changed.
     n::GridMap grid{20, 20, .2};
     /// Real immutable snapshot adapter and its current view.
-    e::MapReader reader;
-    e::MapReadView map;
+    tare::MapReader reader;
+    tare::MapReadView map;
     /// Real Vista route and observation-goal adapters.
-    std::shared_ptr<v::VistaRoutePlanner> planner;
-    std::shared_ptr<e::VistaPathProvider> paths;
+    std::shared_ptr<v::FarRoutePlanner> planner;
+    std::shared_ptr<e::FarPathProvider> paths;
     std::shared_ptr<e::GoalPoseAdapter> adapter;
     /// Captured dependencies can be reconfigured only after runtime cleanup.
     t::ExplorationTaskBindings bindings;

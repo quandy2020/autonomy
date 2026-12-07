@@ -107,7 +107,7 @@ public:
      */
     ~PoseFeeder();
 
-  /**
+   /**
      * @brief Create readers on @p node; no-op when no pose channels configured.
      * @param[in] node Autolink node that owns the Odometry readers; may be null
      *                 for tests that only call FeedOdometryMessage().

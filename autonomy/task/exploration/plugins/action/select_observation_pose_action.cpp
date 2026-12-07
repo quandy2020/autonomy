@@ -8,7 +8,9 @@ public:
         : PhaseAction(name, config, task::exploration::ExplorationPhase::kSelect) {}
     static BT::PortsList providedPorts() {
         auto ports = PhaseAction::providedPorts();
-        ports.insert(BT::OutputPort<task::exploration::ObservationGoal>("observation_goal"));
+        ports.insert(
+            BT::OutputPort<planning::planner::tare_planner::ObservationGoal>(
+                "observation_goal"));
         return ports;
     }
 protected:

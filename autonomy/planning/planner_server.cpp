@@ -52,10 +52,10 @@
 #include "autonomy/planning/constants.hpp"
 #include "autonomy/planning/planner/dijkstra/dijkstra_planner.hpp"
 #include "autonomy/planning/planner/navfn/navfn_planner.hpp"
-#include "autonomy/planning/planner/tare_explorer/tare_explorer_planner.hpp"
+#include "autonomy/planning/planner/tare_planner/tare_planner.hpp"
 #include "autonomy/planning/planner/theta_star/theta_star_planner.hpp"
-#include "autonomy/planning/planner/vista/vista_graph_visualizer.hpp"
-#include "autonomy/planning/planner/vista/vista_planner.hpp"
+#include "autonomy/planning/planner/far_planner/planner_visualizer.hpp"
+#include "autonomy/planning/planner/far_planner/far_planner.hpp"
 #include "autonomy/planning/utils/geometry_utils.hpp"
 #include "autonomy/planning/utils/simple_smoother.hpp"
 #include "autonomy/transform/tf2/utils.h"
@@ -79,8 +79,12 @@ const std::unordered_map<std::string, std::string>& PlannerClassAliases() {
         {"navfn_planner", "NavfnPlanner"},
         {"dijkstra_planner", "DijkstraPlanner"},
         {"theta_star_planner", "ThetaStarPlanner"},
-        {"tare_explorer", "TareExplorerPlanner"},
-        {"vista_planner", "VistaPlanner"},
+        {"tare_planner", "TarePlanner"},
+        {"tare_explorer", "TarePlanner"},
+        {"TareExplorerPlanner", "TarePlanner"},
+        {"far_planner", "FarPlanner"},
+        {"vista_planner", "FarPlanner"},
+        {"VistaPlanner", "FarPlanner"},
     };
     return kAliases;
 }
@@ -124,8 +128,8 @@ void LoadExternalPlugins(const proto::PlannerOptions& options) {
     pm->RegisterInProcessClass<common::GlobalPlanner>("NavfnPlanner");
     pm->RegisterInProcessClass<common::GlobalPlanner>("DijkstraPlanner");
     pm->RegisterInProcessClass<common::GlobalPlanner>("ThetaStarPlanner");
-    pm->RegisterInProcessClass<common::GlobalPlanner>("TareExplorerPlanner");
-    pm->RegisterInProcessClass<common::GlobalPlanner>("VistaPlanner");
+    pm->RegisterInProcessClass<common::GlobalPlanner>("TarePlanner");
+    pm->RegisterInProcessClass<common::GlobalPlanner>("FarPlanner");
     for (const auto& path : options.planner_plugin_libraries()) {
         if (path.empty()) {
             continue;
@@ -150,7 +154,7 @@ common::GlobalPlanner::SharedPtr CreatePlannerInstance(
     const std::string& type, const proto::PlannerOptions& options,
     const std::string& id,
     const std::shared_ptr<map::costmap_2d::Costmap2DWrapper>& costmap,
-    const std::shared_ptr<planner::vista::VistaPlanner>& shared_vista) {
+    const std::shared_ptr<planner::far_planner::FarPlanner>& shared_far) {
     const std::string resolved = ResolvePlannerClass(type);
     if (resolved == "NavfnPlanner") {
         return std::make_shared<planner::navfn::NavfnPlanner>(options, id,
@@ -164,12 +168,12 @@ common::GlobalPlanner::SharedPtr CreatePlannerInstance(
         return std::make_shared<planner::theta_star::ThetaStarPlanner>(
             options, id, costmap);
     }
-    if (resolved == "TareExplorerPlanner") {
-        return std::make_shared<planner::tare_explorer::TareExplorerPlanner>(
-            options, id, costmap, shared_vista);
+    if (resolved == "TarePlanner") {
+        return std::make_shared<planner::tare_planner::TarePlanner>(
+            options, id, costmap, shared_far);
     }
-    if (resolved == "VistaPlanner") {
-        return shared_vista;
+    if (resolved == "FarPlanner") {
+        return shared_far;
     }
     auto instance =
         PluginPm::Instance()->CreateInstance<common::GlobalPlanner>(resolved);
@@ -182,15 +186,15 @@ common::GlobalPlanner::SharedPtr CreatePlannerInstance(
     return common::GlobalPlanner::SharedPtr(std::move(instance));
 }
 
-std::shared_ptr<planner::vista::VistaPlanner> ResolveVistaOwner(
+std::shared_ptr<planner::far_planner::FarPlanner> ResolveFarOwner(
     const common::GlobalPlanner::SharedPtr& instance) {
     if (auto vista =
-            std::dynamic_pointer_cast<planner::vista::VistaPlanner>(instance)) {
+            std::dynamic_pointer_cast<planner::far_planner::FarPlanner>(instance)) {
         return vista;
     }
     if (const auto tare = std::dynamic_pointer_cast<
-            planner::tare_explorer::TareExplorerPlanner>(instance)) {
-        return tare->SharedVistaPlanner();
+            planner::tare_planner::TarePlanner>(instance)) {
+        return tare->SharedFarPlanner();
     }
     return {};
 }
@@ -400,7 +404,7 @@ PlannerServer::~PlannerServer() {
     map_reader_.reset();
     plan_writer_.reset();
     correlated_plan_writer_.reset();
-    vista_graph_visualizer_.reset();
+    far_graph_visualizer_.reset();
     if (costmap_wrapper_) {
         costmap_wrapper_->SetMapPublishCallback(nullptr);
     }
@@ -438,33 +442,33 @@ void PlannerServer::LoadPlannerPlugins() {
 
     const auto specs = ParsePluginSpecs(plugin_entries);
     std::unordered_map<std::string,
-                       std::shared_ptr<planner::vista::VistaPlanner>>
-        vista_owners;
+                       std::shared_ptr<planner::far_planner::FarPlanner>>
+        far_owners;
     bool needs_tare_owner = false;
     for (const auto& spec : specs) {
         const auto type = ResolvePlannerClass(spec.type);
-        if (type == "VistaPlanner" && !vista_owners.count(spec.id)) {
-            vista_owners.emplace(spec.id,
-                                 std::make_shared<planner::vista::VistaPlanner>(
+        if (type == "FarPlanner" && !far_owners.count(spec.id)) {
+            far_owners.emplace(spec.id,
+                                 std::make_shared<planner::far_planner::FarPlanner>(
                                      options_, spec.id, costmap_wrapper_));
-        } else if (type == "TareExplorerPlanner") {
+        } else if (type == "TarePlanner") {
             needs_tare_owner = true;
         }
     }
-    std::shared_ptr<planner::vista::VistaPlanner> tare_vista;
+    std::shared_ptr<planner::far_planner::FarPlanner> tare_far;
     if (needs_tare_owner) {
-        const std::string vista_id =
-            options_.tare_explorer().has_vista_planner_id()
-                ? options_.tare_explorer().vista_planner_id()
-                : "vista_planner";
-        const auto owner = vista_owners.find(vista_id);
-        if (owner == vista_owners.end()) {
+        const std::string far_id =
+            options_.tare_planner().has_far_planner_id()
+                ? options_.tare_planner().far_planner_id()
+                : "far_planner";
+        const auto owner = far_owners.find(far_id);
+        if (owner == far_owners.end()) {
             AFATAL
-                << "TARE compatibility requires configured Vista planner id: "
-                << vista_id;
+                << "TARE compatibility requires configured FarPlanner id: "
+                << far_id;
             return;
         }
-        tare_vista = owner->second;
+        tare_far = owner->second;
     }
 
     for (const auto& spec : specs) {
@@ -478,12 +482,12 @@ void PlannerServer::LoadPlannerPlugins() {
             return;
         }
 
-        auto vista_owner = tare_vista;
-        if (ResolvePlannerClass(spec.type) == "VistaPlanner") {
-            vista_owner = vista_owners.at(spec.id);
+        auto far_owner = tare_far;
+        if (ResolvePlannerClass(spec.type) == "FarPlanner") {
+            far_owner = far_owners.at(spec.id);
         }
         auto planner_instance = CreatePlannerInstance(
-            spec.type, options_, spec.id, costmap_wrapper_, vista_owner);
+            spec.type, options_, spec.id, costmap_wrapper_, far_owner);
         if (!planner_instance) {
             AFATAL << "Failed to create planner plugin: " << spec.id;
             return;
@@ -551,11 +555,11 @@ void PlannerServer::PublishPlan(const automsgs::msgs::nav_msgs::Path& path,
     }
 }
 
-void PlannerServer::PublishVistaGraph(const std::string& planner_id) {
-    if (!vista_graph_visualizer_) {
+void PlannerServer::PublishFarGraph(const std::string& planner_id) {
+    if (!far_graph_visualizer_) {
         return;
     }
-    const auto vista = ResolveVistaOwner(GetPlanner(planner_id));
+    const auto vista = ResolveFarOwner(GetPlanner(planner_id));
     if (!vista) {
         return;
     }
@@ -568,12 +572,15 @@ void PlannerServer::PublishVistaGraph(const std::string& planner_id) {
         map && !map->frame_id.empty()) {
         frame_id = map->frame_id;
     }
-    const auto graph = routes->GraphSnapshot();
+    const auto graph = routes->SharedGraph();
+    if (!graph) {
+        return;
+    }
     const auto route = vista->LastRoute();
     const bool published =
-        vista_graph_visualizer_->Publish(graph, route, frame_id);
-    AINFO_EVERY(5) << "VISTA_GRAPH publish nodes=" << graph.nodes.size()
-                   << " edges=" << graph.edges.size()
+        far_graph_visualizer_->Publish(*graph, route, frame_id);
+    AINFO_EVERY(5) << "VISTA_GRAPH publish nodes=" << graph->nodes.size()
+                   << " edges=" << graph->edges.size()
                    << " route=" << (route ? route->path.poses.size() : 0)
                    << " accepted=" << published;
 }
@@ -584,7 +591,7 @@ automsgs::msgs::nav_msgs::Path PlannerServer::GetPlan(
     const std::string& planner_id, std::function<bool()> cancel_checker) {
     automsgs::msgs::nav_msgs::Path path;
     automsgs::msgs::geometry_msgs::PoseStamped start_pose = start;
-    if (!ResolveVistaOwner(GetPlanner(planner_id))) {
+    if (!ResolveFarOwner(GetPlanner(planner_id))) {
         MaybeSnapOccupiedStart(costmap_, start_pose);
     }
     AINFO_EVERY(10)
@@ -618,7 +625,7 @@ automsgs::msgs::nav_msgs::Path PlannerServer::GetPlan(
         // rejected. Publish its admitted snapshot without manufacturing a
         // route.
         try {
-            PublishVistaGraph(resolved_planner_id);
+            PublishFarGraph(resolved_planner_id);
         } catch (...) {
         }
         throw;
@@ -629,9 +636,9 @@ automsgs::msgs::nav_msgs::Path PlannerServer::GetPlan(
     // A blocked start/goal still leaves a valid, newly admitted graph. Avoid
     // showing an empty Vista channel merely because this route failed.
     if (return_code != static_cast<uint32_t>(proto::PLANNER_SUCCESS))
-        PublishVistaGraph(resolved_planner_id);
+        PublishFarGraph(resolved_planner_id);
     ThrowOnPlannerResultCode(return_code, resolved_planner_id);
-    PublishVistaGraph(resolved_planner_id);
+    PublishFarGraph(resolved_planner_id);
     return path;
 }
 

@@ -15,6 +15,10 @@
 
 namespace autonomy::task::exploration {
 
+using ::autonomy::planning::planner::tare_planner::Bounds2d;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+
+
 /** @brief Explicit bounded geometry and sensor installation policy for native
  * mapping. */
 struct NativeObservationMapperOptions {

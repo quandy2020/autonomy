@@ -14,6 +14,9 @@
 
 namespace autonomy::task::exploration {
 
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+
+
 /**
  * @brief Issues revocable movement leases for one exploration generation.
  *

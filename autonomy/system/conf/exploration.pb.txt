@@ -29,13 +29,13 @@ planner_options {
   }
   path_simplify_epsilon: 0
   # FAR-derived visibility graph owns global route planning.
-  default_planner_id: "vista_planner"
+  default_planner_id: "far_planner"
   costmap_update_timeout: 5
   planner_plugins: "navfn_planner"
   planner_plugins: "dijkstra_planner"
   planner_plugins: "theta_star_planner"
-  planner_plugins: "vista_planner"
-  vista {
+  planner_plugins: "far_planner"
+  far_planner {
     edge_deletion_votes: 1
     terrain_corridor_radius: 0.6
     dynamic_near_distance: 12.0
@@ -451,7 +451,7 @@ navigator_options {
     enable: true
     behavior_tree_file: "navigate_through_poses.xml"
   }
-  default_planner_id: "vista_planner"
+  default_planner_id: "far_planner"
   global_frame: "map"
   default_controller_id: "mppi_controller"
   plugin_lib_path: ""

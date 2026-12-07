@@ -34,7 +34,7 @@ namespace task {
  * from receipts.
  */
 using ExplorationPacketProcessor =
-    std::function<std::optional<exploration::MapReadView>(
+    std::function<std::optional<::autonomy::planning::planner::tare_planner::MapReadView>(
         std::uint64_t, const perception::ObservationPacket&, double)>;
 
 /**
@@ -232,14 +232,14 @@ public:
      */
     exploration::ExplorationServices NavigationServices(
         const std::string& frame_id,
-        const std::string& planner_id = "vista_planner",
+        const std::string& planner_id = "far_planner",
         const std::string& controller_id = "",
         const std::string& navigation_tree = "") const;
 
     /// Queue an owned map snapshot; missing source evidence is not fabricated.
-    bool PushMap(exploration::MapReadView map);
+    bool PushMap(::autonomy::planning::planner::tare_planner::MapReadView map);
     /// Queue a pose using the configured clock and localization support mask.
-    bool PushPose(exploration::Pose2d pose, double stamp, std::uint64_t epoch,
+    bool PushPose(::autonomy::planning::planner::tare_planner::Pose2d pose, double stamp, std::uint64_t epoch,
                   perception::SensorMask localization_support);
     /// Queue a real sensor observation for the current task generation.
     bool PushObservation(perception::SensorObservation observation, double now);
@@ -289,7 +289,8 @@ public:
     static std::optional<ExplorationSensorInputBinding> BindSensorInput(
         const std::shared_ptr<ExplorationTask>& task);
     /// Queue an explicit coverage requirement for the current task generation.
-    bool PushCoverageUnit(exploration::CoverageUnit unit);
+    bool PushCoverageUnit(
+        planning::planner::tare_planner::CoverageUnit unit);
     /// Read a consistent algorithm snapshot; absent until a session is started.
     std::optional<exploration::ExplorationSnapshot> GetExplorationSnapshot()
         const;

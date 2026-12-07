@@ -12,42 +12,43 @@
 
 namespace {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace n = autonomy::navigation;
 namespace p = autonomy::perception;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 
 void Require(bool condition, const char* message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-class VisibleSensor final : public e::SensorVisibilityModel
+class VisibleSensor final : public tare::SensorVisibilityModel
 {
 public:
     p::SensorKind sensor() const override {
         return p::SensorKind::kRgbd;
     }
-    std::optional<e::CoverageContribution> Predict(
-        const e::Pose2d&, const e::CoverageUnit& unit, const e::MapReadView&,
-        const e::ObservationQuality&) const override {
-        return e::CoverageContribution{unit.id, sensor(), 1.0};
+    std::optional<tare::CoverageContribution> Predict(
+        const tare::Pose2d&, const tare::CoverageUnit& unit, const tare::MapReadView&,
+        const tare::ObservationQuality&) const override {
+        return tare::CoverageContribution{unit.id, sensor(), 1.0};
     }
 };
 
-class CertifiedPaths final : public e::PathProvider
+class CertifiedPaths final : public tare::PathProvider
 {
 public:
     CertifiedPaths(std::uint64_t map_epoch, std::uint64_t geometry_revision)
         : map_epoch_(map_epoch), geometry_revision_(geometry_revision) {}
-    v::VistaRoute Route(const e::Pose2d& start,
-                        const e::Pose2d& goal) const override {
-        v::VistaRoute route;
+    v::FarRoute Route(const tare::Pose2d& start,
+                        const tare::Pose2d& goal) const override {
+        v::FarRoute route;
         route.success = true;
         route.length = n::Distance(start, goal);
         route.map_epoch = map_epoch_;
         route.geometry_revision = geometry_revision_;
         route.path.frame_id = "map";
-        v::VistaMapEvidence evidence;
+        v::FarMapEvidence evidence;
         evidence.map_epoch = route.map_epoch;
         evidence.geometry_revision = route.geometry_revision;
         evidence.frame_id = route.path.frame_id;
@@ -61,28 +62,28 @@ private:
 };
 
 struct Fixture {
-    e::MapReadView map;
-    e::CoverageState coverage;
-    e::CoverageUnit unit;
-    std::shared_ptr<e::ViewpointEvaluator> evaluator;
+    tare::MapReadView map;
+    tare::CoverageState coverage;
+    tare::CoverageUnit unit;
+    std::shared_ptr<tare::ViewpointEvaluator> evaluator;
 
     Fixture() {
         n::GridMap grid(20, 20, 0.1);
         grid.Fill({n::CellState::kFree, 0});
-        e::MapReader reader;
+        tare::MapReader reader;
         map = reader.Read(grid, 4, 0, 9, true);
         coverage.Reset(map.map_epoch);
-        unit.id = {10, 10, 0, 0, e::CoverageKind::kSurface};
+        unit.id = {10, 10, 0, 0, tare::CoverageKind::kSurface};
         unit.center = {1.0, 1.0, 0.0};
         unit.required_quality = 1.0;
         coverage.Upsert(unit);
-        evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+        evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
                 std::make_shared<VisibleSensor>()});
     }
 
-    e::ObservationGoal Goal() const {
-        e::ObservationGoal goal;
+    tare::ObservationGoal Goal() const {
+        tare::ObservationGoal goal;
         goal.goal_id = 17;
         goal.map_epoch = map.map_epoch;
         goal.original_pose = {1.0, 1.0, 0.4};
@@ -130,7 +131,7 @@ void StaleVistaEvidenceAndMissingMeasuredUnitsFailClosed() {
                  .has_value(),
             "a stale Vista geometry certificate was accepted");
 
-    e::CoverageState missing;
+    tare::CoverageState missing;
     missing.Reset(fixture.map.map_epoch);
     e::GoalPoseAdapter adapter(
         std::make_shared<CertifiedPaths>(fixture.map.map_epoch,

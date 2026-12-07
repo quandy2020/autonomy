@@ -122,7 +122,7 @@ build 均返回 0，CTest **29/29 通过，耗时 4.72 秒**。验证前后核�
 通过独立几何检查逐边复核，包括正反两个方向；移除障碍后被阻塞边仍可重连。
 无向边双向准入同时规避栅格边界插值顺序造成的校验差异。
 
-新增 `autonomy.planning.vista_incremental_graph` 包含七个生产算法场景：
+新增 `autonomy.planning.far_incremental_graph` 包含七个生产算法场景：
 版本缺口、差分缺失、索引替换拒绝、数值边界、契约预检、连续局部失效/恢复、
 地图范围收缩。Opt **23/23 通过，耗时 13.51 秒**；上述七场景另通过
 AddressSanitizer、UBSan 和 float-cast-overflow 检查。macOS 不支持
@@ -178,7 +178,7 @@ NMPC/MPPI、探索及增量图回归。原有 map 的 471 文件、TaskServer �
 系统、实机执行 jerk 或硬件停止的验收。
 
 相关设计分散在现有章节中：[任务](08_multisensor_exploration.md)、
-[规划](../08_Planning/07_vista_planner.md)、
+[规划](../08_Planning/07_far_planner.md)、
 [感知](../10_Perception/13_multisensor_observation.md)、
 [控制](../09_Control/controller/08_sand_execution_safety.md)。
 
@@ -362,7 +362,7 @@ TaskServer 在同步和验证中再次核验未变。
 ## v2.44：共享 Vista 图的原生路线服务
 
 探索客户端使用已有 automsgs `GetPlan` 服务访问 PlannerServer 的实际
-`VistaPlanner`，服务在同一地图/图快照中返回路径与证据。请求携带独立 token，
+`FarPlanner`，服务在同一地图/图快照中返回路径与证据。请求携带独立 token，
 回复保留 frame、map epoch、geometry revision、LiDAR/RGB-D 各自的观测前缀、
 恢复基线与世代。精确起点不进行普通导航的占用起点吸附；`NO_ROUTE` 与通信、
 协议错误区分，任何全局路径都不携带执行安全许可。
@@ -1211,7 +1211,7 @@ CMake 构建和原生检查通过，真实链接库与模型/源码前后摘要�
 `autonomy_planning`、`autonomy_task` 与 `autonomy.task`，构建返回 0。
 相关 7 项原生回归全部通过；完整 CTest 为 43/43，通过项包括
 `autonomy.control.native_controller_io`、`autonomy.exploration.exploration_phase`、
-`autonomy.exploration.native_session_factory` 和 `autonomy.native.vista`。
+`autonomy.exploration.native_session_factory` 和 `autonomy.native.far_planner`。
 DeFM encoder 专项使用宿主机已有的冻结模型及 `parity.json`，复制到隔离
 容器后校验摘要为 `334320ee...99c4` 和 `b8b5d4ea...50bf`，测试通过。
 

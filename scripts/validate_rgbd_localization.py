@@ -124,7 +124,8 @@ def main():
                         help='Additional native footprint inflation in metres')
     parser.add_argument('--mapping-resolution', type=float, default=.15,
                         help='Native occupancy resolution in metres')
-    parser.add_argument('--vista-edge-votes', type=int, default=0,
+    parser.add_argument('--far-edge-votes', '--vista-edge-votes', dest='far_edge_votes',
+                        type=int, default=0,
                         help='FAR style edge confirmation votes (0 keeps the planner default)')
     args = parser.parse_args()
     if not args.prefix.startswith('/validation/exploration/') or not 500 <= args.steps <= 200000:
@@ -319,7 +320,7 @@ def main():
                     'navigation_frame': 'native_exploration_map', 'physical_base_frame': habitat['sensors']['odom']['child_frame'],
                     'navigation_base_frame': 'native_exploration_base', 'atlas_odometry_topic': args.prefix + '/atlas/odometry',
                     'atlas_status_topic': args.prefix + '/atlas/localization_status', 'route_service': '/get_plan',
-                    'planner_id': 'vista_planner', 'controller_id': args.task_controller, 'validated_sensor_mask': 2,
+                    'planner_id': 'far_planner', 'controller_id': args.task_controller, 'validated_sensor_mask': 2,
                     'navigation_tree': '/workspace/autonomy/src/autonomy/autonomy/task/conf/behavior_tree/navigation/navigate_to_pose_exploration.xml',
                     'time_budget': args.exploration_time_budget,
                     'require_return': bool(args.require_return), 'require_save': True,
@@ -332,7 +333,7 @@ def main():
                     'mapping_resolution': args.mapping_resolution,
                     'exploration_options_json': str(args.output / 'exploration_options.json'),
                     'mapping_maximum_voxels': 8000000,
-                    'vista_edge_confirmation_votes': args.vista_edge_votes,
+                    'far_edge_confirmation_votes': args.far_edge_votes,
                     'observation_valid_for': 2.0,
                     'localization_evidence_lifetime': 2.0,
                     'goal_clearance_reserve': .10,
@@ -344,7 +345,7 @@ def main():
                     'base_odometry_topic': args.prefix + '/native/base_odometry',
                     'occupancy_topic': args.prefix + '/native/occupancy', 'grid_topic': args.prefix + '/native/grid_map',
                     'measured_coverage_topic': args.prefix + '/native/measured_coverage',
-                    'host_vista_server': True,
+                    'host_far_planner_server': True,
                 }
                 (args.output / 'exploration_options.json').write_text(json.dumps({'minFrontierClusterSize': 3, 'keyposeSpacingM': 0.5,'lookaheadDistanceM': 1.0, 'atHomeDistM': 0.25,'gridCellSizeM': 5.0, 'gridNearbyRadius': 1,'viewpointResolutionM': 0.6, 'viewpointYawSamples': 8,'collisionRadiusM': 0.105, 'tspExactMaxNodes': 10}, indent=2) + chr(10))
                 config_file = args.output / 'native-rgbd-platform.yaml'

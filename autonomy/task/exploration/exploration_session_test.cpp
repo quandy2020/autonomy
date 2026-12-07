@@ -5,13 +5,14 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
-#include "autonomy/task/exploration/integration/vista_path_provider.hpp"
-#include "autonomy/task/exploration/observation/camera_visibility_model.hpp"
+#include "autonomy/task/exploration/integration/far_path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/observation/camera_visibility_model.hpp"
 #include "exploration_test_support.hpp"
 
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;
 namespace {
 using namespace exploration_test;
@@ -28,7 +29,7 @@ void WaitFor(Fixture& fixture, double now, Predicate predicate,
     Require(predicate(), message);
 }
 
-class SurfaceLifecycleGoal final : public e::ExplorationStrategy
+class SurfaceLifecycleGoal final : public tare::ExplorationStrategy
 {
 public:
     explicit SurfaceLifecycleGoal(bool complete_after_goal = false)
@@ -38,13 +39,13 @@ public:
         selected_ = false;
     }
 
-    e::StrategyDecision Select(const e::Pose2d&, const e::Pose2d&,
-                               const e::MapReadView& map,
-                               const e::CoverageState& coverage, p::SensorMask,
+    tare::StrategyDecision Select(const tare::Pose2d&, const tare::Pose2d&,
+                               const tare::MapReadView& map,
+                               const tare::CoverageState& coverage, p::SensorMask,
                                double,
                                const std::function<bool()>& canceled) override {
-        e::StrategyDecision result;
-        const e::CoverageId id{10, 5, 2, 1, e::CoverageKind::kSurface};
+        tare::StrategyDecision result;
+        const tare::CoverageId id{10, 5, 2, 1, tare::CoverageKind::kSurface};
         if (canceled && canceled())
             return result;
         if (selected_) {
@@ -55,7 +56,7 @@ public:
         if (!coverage.units().count(id))
             return result;
         selected_ = true;
-        e::ObservationGoal goal;
+        tare::ObservationGoal goal;
         goal.goal_id = 42;
         goal.goal_version = 1;
         goal.map_epoch = map.map_epoch;
@@ -76,7 +77,7 @@ private:
 
 /** @brief Records whether session synchronization exposes frontier-only work.
  */
-class FrontierPolicyProbe final : public e::ExplorationStrategy
+class FrontierPolicyProbe final : public tare::ExplorationStrategy
 {
 public:
     void Reset() override {
@@ -84,21 +85,21 @@ public:
         selected_frontier_.store(false);
     }
 
-    e::StrategyDecision Select(const e::Pose2d& pose, const e::Pose2d&,
-                               const e::MapReadView& map,
-                               const e::CoverageState& coverage, p::SensorMask,
+    tare::StrategyDecision Select(const tare::Pose2d& pose, const tare::Pose2d&,
+                               const tare::MapReadView& map,
+                               const tare::CoverageState& coverage, p::SensorMask,
                                double,
                                const std::function<bool()>& canceled) override {
-        e::StrategyDecision result;
+        tare::StrategyDecision result;
         if (canceled && canceled())
             return result;
         evaluated_.store(true);
         for (const auto& [id, unit] : coverage.units()) {
             (void)unit;
-            if (id.kind != e::CoverageKind::kFrontier)
+            if (id.kind != tare::CoverageKind::kFrontier)
                 continue;
             selected_frontier_.store(true);
-            e::ObservationGoal goal;
+            tare::ObservationGoal goal;
             goal.goal_id = 71;
             goal.goal_version = 1;
             goal.map_epoch = map.map_epoch;
@@ -128,7 +129,7 @@ private:
     std::atomic<bool> selected_frontier_{false};
 };
 
-e::MapReadView SurfaceVolumeMap(Fixture& fixture, double stamp, bool live) {
+tare::MapReadView SurfaceVolumeMap(Fixture& fixture, double stamp, bool live) {
     auto map = fixture.reader.Read(fixture.grid, stamp, 0, fixture.epoch);
     map.mapping_synchronized = true;
     map.observation_cut.Include(p::SensorKind::kRgbd, fixture.sequence);
@@ -168,7 +169,7 @@ void SaveCannotHideLocalizationLoss() {
         e::MappingReply{*fixture.save_request, true, true, cut};
     const auto result = fixture.session->Tick(1.2);
     Require(result.state == e::ExplorationState::kFinished &&
-                result.result.saved == e::MapSaveOutcome::kSaved,
+                result.result.saved == tare::MapSaveOutcome::kSaved,
             "a valid save acknowledgement can preserve the partial map");
     Require(!result.completion_confirmed && !result.result.Success(false, true),
             "stale localization during save cannot produce full exploration "
@@ -296,8 +297,8 @@ void NewWorkInvalidatesOldSaveAcknowledgement() {
         e::MappingReply{*fixture.refresh_request, true, true, cut};
     fixture.session->Tick(1.03);
     const auto old = *fixture.save_request;
-    e::CoverageUnit unit;
-    unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
     unit.center = {2, 1, .5};
     unit.normal = {-1, 0, 0};
     unit.required_quality = .5;
@@ -306,7 +307,7 @@ void NewWorkInvalidatesOldSaveAcknowledgement() {
     fixture.save_reply = e::MappingReply{old, true, true, cut};
     const auto result = fixture.session->Tick(1.04);
     Require(!result.completion_confirmed &&
-                result.result.saved != e::MapSaveOutcome::kSaved &&
+                result.result.saved != tare::MapSaveOutcome::kSaved &&
                 !result.result.Success(false, true),
             "late old save ACK cannot hide newer pending work");
 }
@@ -357,8 +358,8 @@ void RestartAndCancellationUnderBacklog() {
     Require(
         fixture.session->PushMap(fixture.reader.Read(fixture.grid, 2, 0, 1)),
         "restart map queued");
-    e::CoverageUnit unit;
-    unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
     unit.center = {2, 1, .5};
     unit.normal = {-1, 0, 0};
     unit.required_quality = .5;
@@ -469,7 +470,7 @@ void EmptyDomainCannotComplete() {
         const auto result = fixture.session->Snapshot();
         Require(!result.completion_confirmed &&
                     result.result.exploration !=
-                        e::ExplorationOutcome::kCompleted &&
+                        tare::ExplorationOutcome::kCompleted &&
                     !fixture.refresh_request && !fixture.save_request,
                 "fresh observations and no candidates cannot fabricate "
                 "completed coverage or a final save");
@@ -478,7 +479,7 @@ void EmptyDomainCannotComplete() {
 
 void IntermediateLookaheadContinuesWithoutObserving() {
     auto strategy =
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0});
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0});
     Fixture fixture({0}, .05, strategy, false, true, 10, 32,
                     e::ExplorationDriver::kAutomatic, false,
                     [](auto& options) { options.lookahead_distance_m = .2; });
@@ -514,7 +515,7 @@ void IntermediateLookaheadContinuesWithoutObserving() {
  * geometry-compatible Vista execution leg. */
 void ObservedVolumeUpdatePreservesActiveVistaLeg() {
     auto strategy =
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0});
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0});
     Fixture fixture({0}, .05, strategy);
     const auto command = fixture.submissions.front();
     const auto before = fixture.session->Snapshot();
@@ -555,7 +556,7 @@ void ObservedVolumeUpdatePreservesActiveVistaLeg() {
 /** @brief A queued continuation result cannot cross a newer map geometry. */
 void NewGeometryRejectsQueuedStaleContinuation() {
     auto strategy =
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0});
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0});
     Fixture fixture({0}, .05, strategy, false, true, 10, 32,
                     e::ExplorationDriver::kAutomatic, false,
                     [](auto& options) { options.lookahead_distance_m = .2; });
@@ -594,7 +595,7 @@ void NewGeometryRejectsQueuedStaleContinuation() {
 
 void FinalObservationRequiresMeasuredPoseAndYaw() {
     auto strategy = std::make_shared<OneGoal>(std::vector<double>{.2},
-                                              e::Pose2d{1.8, 1, .2});
+                                              tare::Pose2d{1.8, 1, .2});
     Fixture fixture({.2}, .05, strategy);
     const auto command = fixture.submissions.front();
     auto wrong_yaw = command.first;
@@ -610,7 +611,7 @@ void FinalObservationRequiresMeasuredPoseAndYaw() {
 
 void GeometryRevisionCancelsActiveLookahead() {
     auto strategy =
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0});
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0});
     Fixture fixture({0}, .05, strategy, false, true, 10, 32,
                     e::ExplorationDriver::kAutomatic, false,
                     [](auto& options) { options.lookahead_distance_m = .2; });
@@ -633,7 +634,7 @@ void GeometryRevisionCancelsActiveLookahead() {
 
 void FullFirstRouteControlsAdmissionBudget() {
     auto strategy =
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0});
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0});
     Fixture fixture(
         {0}, .05, strategy, false, false, 10, 32,
         e::ExplorationDriver::kAutomatic, false,
@@ -642,8 +643,8 @@ void FullFirstRouteControlsAdmissionBudget() {
             options.distance_budget = .3;
         },
         false);
-    e::CoverageUnit unit;
-    unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+    tare::CoverageUnit unit;
+    unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
     unit.center = {2, 1, .5};
     unit.normal = {-1, 0, 0};
     unit.required_quality = .5;
@@ -655,7 +656,7 @@ void FullFirstRouteControlsAdmissionBudget() {
         fixture, 1.03,
         [&] {
             return fixture.session->Snapshot().result.exploration ==
-                   e::ExplorationOutcome::kPartialBudget;
+                   tare::ExplorationOutcome::kPartialBudget;
         },
         "full first route exceeds the remaining distance budget");
     Require(fixture.submissions.empty(),
@@ -799,7 +800,7 @@ void BtReturnEntryUsesReturnPositionTolerance() {
                 fixture.session->PhaseState(*returned).status ==
                     e::PhaseStatus::kSucceeded &&
                 fixture.session->Snapshot().result.returned ==
-                    e::ReturnOutcome::kReturned &&
+                    tare::ReturnOutcome::kReturned &&
                 fixture.submissions.empty(),
             "BT return entry uses its wider independent position tolerance");
 }
@@ -824,7 +825,7 @@ void OwnerFinishAtHomeUsesReturnPositionTolerance() {
         "owner finish resolves return or submits navigation");
     const auto result = fixture.session->Snapshot();
     Require(result.state == e::ExplorationState::kFinished &&
-                result.result.returned == e::ReturnOutcome::kReturned &&
+                result.result.returned == tare::ReturnOutcome::kReturned &&
                 fixture.submissions.empty(),
             "owner finish already-home gate uses return position tolerance");
 }
@@ -859,7 +860,7 @@ void ResumedBtReturnUsesReturnPositionTolerance() {
     const auto resumed = fixture.session->Tick(1.07);
     Require(fixture.session->PhaseState(*returned).status ==
                     e::PhaseStatus::kSucceeded &&
-                resumed.result.returned == e::ReturnOutcome::kReturned &&
+                resumed.result.returned == tare::ReturnOutcome::kReturned &&
                 fixture.submissions.size() == submissions_before_pause,
             "resumed BT return uses return tolerance without resubmitting "
             "navigation");
@@ -884,7 +885,7 @@ void ReturnArrivalIgnoresYawInsidePositionTolerance() {
     fixture.reply = e::NavigationReply{fixture.submissions.back().second, true};
     const auto result = fixture.session->Tick(1.03);
     Require(result.state == e::ExplorationState::kFinished &&
-                result.result.returned == e::ReturnOutcome::kReturned &&
+                result.result.returned == tare::ReturnOutcome::kReturned &&
                 result.result.Success(true, false),
             "measured return position inside tolerance must succeed despite "
             "yaw mismatch");
@@ -894,7 +895,7 @@ void ReturnArrivalIgnoresYawInsidePositionTolerance() {
 void FrontierPolicyControlsAuthoritativeRequirements() {
     const auto configure = [](bool enabled) {
         return [enabled](e::ExplorationSessionOptions& options) {
-            options.allowed_region = e::Bounds2d{0, 0, 4, 4};
+            options.allowed_region = tare::Bounds2d{0, 0, 4, 4};
             options.completion_rounds = 5;
             options.minimum_frontier_cluster_size = 1;
             options.use_frontier_points = enabled;
@@ -914,8 +915,8 @@ void FrontierPolicyControlsAuthoritativeRequirements() {
     auto disabled_probe = std::make_shared<FrontierPolicyProbe>();
     Fixture disabled({}, .05, disabled_probe, false, false, 10, 32,
                      e::ExplorationDriver::kAutomatic, false, configure(false));
-    e::CoverageUnit stale;
-    stale.id = {10, 10, 0, 0, e::CoverageKind::kFrontier};
+    tare::CoverageUnit stale;
+    stale.id = {10, 10, 0, 0, tare::CoverageKind::kFrontier};
     stale.center = {2.1, 2.1, .5};
     stale.required_quality = 1;
     Require(disabled.session->PushCoverageUnit(stale),
@@ -967,7 +968,7 @@ void ReturnArrivalOutsidePositionToleranceFailsDespiteNavigationSuccess() {
     fixture.reply = e::NavigationReply{fixture.submissions.back().second, true};
     const auto result = fixture.session->Tick(1.03);
     Require(result.state == e::ExplorationState::kFinished &&
-                result.result.returned == e::ReturnOutcome::kReturnFailed &&
+                result.result.returned == tare::ReturnOutcome::kReturnFailed &&
                 !result.result.Success(true, false),
             "successful navigation outside measured return tolerance must not "
             "complete the required return");
@@ -980,7 +981,7 @@ int main() {
         IntermediateLookaheadContinuesWithoutObserving();
         std::cout << "PASS intermediate_lookahead_continuation\n";
         ObservedVolumeUpdatePreservesActiveVistaLeg();
-        std::cout << "PASS observed_volume_preserves_vista_leg\n";
+        std::cout << "PASS observed_volume_preserves_far_planner_leg\n";
         NewGeometryRejectsQueuedStaleContinuation();
         std::cout << "PASS stale_continuation_geometry_reply\n";
         FinalObservationRequiresMeasuredPoseAndYaw();

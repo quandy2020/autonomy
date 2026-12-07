@@ -11,10 +11,16 @@
 #include <utility>
 #include <vector>
 
-#include "autonomy/task/exploration/integration/path_provider.hpp"
-#include "autonomy/task/exploration/polygon_boundary.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
 
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::RouteMapEvidence;
+using ::autonomy::planning::planner::tare_planner::ValidatePolygonBoundary;
+
 
 /**
  * @brief Decorates one Vista provider with exact task-domain route validation.
@@ -68,23 +74,23 @@ public:
     }
 
     /** @brief Query the delegate and revoke geometrically invalid success. */
-    planning::planner::vista::VistaRoute Route(
+    planning::planner::far_planner::FarRoute Route(
         const Pose2d& start, const Pose2d& goal) const override {
         return Validate(start, goal, delegate_->Route(start, goal));
     }
 
     /** @brief Preserve delegate cancellation while enforcing the same domain.
      */
-    planning::planner::vista::VistaRoute Route(
+    planning::planner::far_planner::FarRoute Route(
         const Pose2d& start, const Pose2d& goal,
         const std::function<bool()>& canceled) const override {
         return Validate(start, goal, delegate_->Route(start, goal, canceled));
     }
 
 private:
-    planning::planner::vista::VistaRoute Validate(
+    planning::planner::far_planner::FarRoute Validate(
         const Pose2d& start, const Pose2d& goal,
-        planning::planner::vista::VistaRoute route) const {
+        planning::planner::far_planner::FarRoute route) const {
         if (!route.success)
             return route;
         if (!autonomy::navigation::IsFinite(start) ||

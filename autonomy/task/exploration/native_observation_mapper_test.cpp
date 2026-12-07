@@ -20,6 +20,7 @@
 
 namespace {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
 namespace n = autonomy::navigation;
 
@@ -105,7 +106,7 @@ e::NativeObservationMapperOptions Options(
 }
 /** @brief Explicit finite source requirement for the current actual geometry.
  */
-e::RequestVersion Version(const e::MapReadView& map, std::uint64_t request,
+e::RequestVersion Version(const tare::MapReadView& map, std::uint64_t request,
                           std::uint64_t ordinal) {
   e::RequestVersion version;
   version.session_id = 41;

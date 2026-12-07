@@ -9,36 +9,37 @@
 #include <stdexcept>
 #include <thread>
 #include "autonomy/task/exploration/exploration_session.hpp"
-#include "autonomy/task/exploration/integration/vista_path_provider.hpp"
-#include "autonomy/task/exploration/observation/camera_visibility_model.hpp"
+#include "autonomy/task/exploration/integration/far_path_provider.hpp"
+#include "autonomy/planning/planner/tare_planner/observation/camera_visibility_model.hpp"
 namespace exploration_test {
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
-namespace v = autonomy::planning::planner::vista;
+namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;
 inline void Require(bool ok, const char* message) {
     if (!ok)
         throw std::runtime_error(message);
 }
 
-class OneGoal final : public e::ExplorationStrategy
+class OneGoal final : public tare::ExplorationStrategy
 {
 public:
-    explicit OneGoal(std::vector<double> views, e::Pose2d pose = {1, 1, 0})
+    explicit OneGoal(std::vector<double> views, tare::Pose2d pose = {1, 1, 0})
         : views_(std::move(views)), pose_(pose) {}
     void Reset() override {
         selected_ = false;
     }
-    e::StrategyDecision Select(const e::Pose2d&, const e::Pose2d&,
-                               const e::MapReadView& map,
-                               const e::CoverageState& coverage, p::SensorMask,
+    tare::StrategyDecision Select(const tare::Pose2d&, const tare::Pose2d&,
+                               const tare::MapReadView& map,
+                               const tare::CoverageState& coverage, p::SensorMask,
                                double,
                                const std::function<bool()>& canceled) override {
-        e::StrategyDecision result;
+        tare::StrategyDecision result;
         if (selected_ || (canceled && canceled()))
             return result;
         selected_ = true;
-        e::ObservationGoal goal;
+        tare::ObservationGoal goal;
         goal.goal_id = 42;
         goal.goal_version = 1;
         goal.map_epoch = map.map_epoch;
@@ -47,7 +48,7 @@ public:
         goal.required_views = views_;
         goal.allowed_translation = goal.allowed_yaw_change = 0;
         goal.required_coverage_units = {
-            {10, 5, 2, 0, e::CoverageKind::kSurface}};
+            {10, 5, 2, 0, tare::CoverageKind::kSurface}};
         goal.minimum_gain = .01;
         result.goal = std::move(goal);
         return result;
@@ -55,28 +56,28 @@ public:
 
 private:
     std::vector<double> views_;
-    e::Pose2d pose_;
+    tare::Pose2d pose_;
     bool selected_ = false;
 };
 
-class EmptyComplete final : public e::ExplorationStrategy
+class EmptyComplete final : public tare::ExplorationStrategy
 {
 public:
-    e::StrategyDecision Select(const e::Pose2d&, const e::Pose2d&,
-                               const e::MapReadView&, const e::CoverageState&,
+    tare::StrategyDecision Select(const tare::Pose2d&, const tare::Pose2d&,
+                               const tare::MapReadView&, const tare::CoverageState&,
                                p::SensorMask, double,
                                const std::function<bool()>&) override {
-        e::StrategyDecision result;
+        tare::StrategyDecision result;
         result.grid_fallback_checked = result.sweep_checked = true;
         return result;
     }
 };
 
-class ThrowingStrategy final : public e::ExplorationStrategy
+class ThrowingStrategy final : public tare::ExplorationStrategy
 {
 public:
-    e::StrategyDecision Select(const e::Pose2d&, const e::Pose2d&,
-                               const e::MapReadView&, const e::CoverageState&,
+    tare::StrategyDecision Select(const tare::Pose2d&, const tare::Pose2d&,
+                               const tare::MapReadView&, const tare::CoverageState&,
                                p::SensorMask, double,
                                const std::function<bool()>&) override {
         throw 42;
@@ -85,10 +86,10 @@ public:
 
 struct Fixture {
     n::GridMap grid{20, 20, .2};
-    e::MapReader reader;
-    std::shared_ptr<v::VistaRoutePlanner> planner;
-    std::shared_ptr<e::VistaPathProvider> paths;
-    std::vector<std::pair<e::Pose2d, e::RequestVersion>> submissions;
+    tare::MapReader reader;
+    std::shared_ptr<v::FarRoutePlanner> planner;
+    std::shared_ptr<e::FarPathProvider> paths;
+    std::vector<std::pair<tare::Pose2d, e::RequestVersion>> submissions;
     std::optional<e::NavigationReply> reply;
     std::optional<e::RequestVersion> refresh_request, save_request;
     std::optional<e::MappingReply> refresh_reply, save_reply;
@@ -122,7 +123,7 @@ struct Fixture {
      */
     explicit Fixture(
         std::vector<double> views, double dwell = .05,
-        std::shared_ptr<e::ExplorationStrategy> strategy = {},
+        std::shared_ptr<tare::ExplorationStrategy> strategy = {},
         bool require_save = false, bool wait_for_navigation = true,
         double pose_age = 10, std::size_t event_budget = 32,
         e::ExplorationDriver driver = e::ExplorationDriver::kAutomatic,
@@ -139,15 +140,15 @@ struct Fixture {
         n::SafetyOptions safety;
         safety.robot_radius = .1;
         safety.horizontal_margin = .01;
-        planner = std::make_shared<v::VistaRoutePlanner>(safety);
-        paths = std::make_shared<e::VistaPathProvider>(planner);
+        planner = std::make_shared<v::FarRoutePlanner>(safety);
+        paths = std::make_shared<e::FarPathProvider>(planner);
         p::RigidTransform extrinsics;
         extrinsics.rotation = {0, 0, 1, -1, 0, 0, 0, -1, 0};
         extrinsics.translation.z = .5;
-        auto visibility = std::make_shared<e::CameraVisibilityModel>(
+        auto visibility = std::make_shared<tare::CameraVisibilityModel>(
             p::CameraModel{80, 60, 80, 80, 40, 30, .1, 8}, extrinsics);
-        auto evaluator = std::make_shared<e::ViewpointEvaluator>(
-            std::vector<std::shared_ptr<const e::SensorVisibilityModel>>{
+        auto evaluator = std::make_shared<tare::ViewpointEvaluator>(
+            std::vector<std::shared_ptr<const tare::SensorVisibilityModel>>{
                 visibility});
         auto adapter =
             std::make_shared<e::GoalPoseAdapter>(paths, evaluator, safety);
@@ -221,7 +222,7 @@ struct Fixture {
         // Saving scenarios cover this fully observed room. Without an explicit
         // task boundary, the unknown space outside the fixture is still work.
         if (require_save || driver == e::ExplorationDriver::kBehaviorTree)
-            options.allowed_region = e::Bounds2d{0, 0, 4, 4};
+            options.allowed_region = tare::Bounds2d{0, 0, 4, 4};
         options.completion_rounds = require_save ? 1 : 3;
         options.maximum_events_per_tick = event_budget;
         options.map_max_age = options.health.maximum_age = 10;
@@ -236,8 +237,8 @@ struct Fixture {
             adapter, paths, services, options);
         session->Start({1, 1, 0}, epoch, 1);
         Require(session->PushMap(map), "initial map queued");
-        e::CoverageUnit unit;
-        unit.id = {10, 5, 2, 0, e::CoverageKind::kSurface};
+        tare::CoverageUnit unit;
+        unit.id = {10, 5, 2, 0, tare::CoverageKind::kSurface};
         unit.center = {2, 1, .5};
         unit.normal = {-1, 0, 0};
         unit.required_quality = .5;
@@ -267,7 +268,7 @@ struct Fixture {
     void Pose(double stamp, double yaw) {
         PushPose({1, 1, yaw}, stamp);
     }
-    void PushPose(const e::Pose2d& pose, double stamp) {
+    void PushPose(const tare::Pose2d& pose, double stamp) {
         Require(session->PushPose(pose, stamp, epoch,
                                   p::Mask(p::SensorKind::kRgbd)),
                 "current pose queued");

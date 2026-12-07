@@ -56,12 +56,16 @@ add_library(autonomy::planning ALIAS autonomy_planning)
 
 if(BUILD_TEST)
   enable_testing()
-  add_executable(planning.tare_explorer_test
-    planner/tare_explorer/tare_explorer_test.cpp)
-  target_link_libraries(planning.tare_explorer_test PRIVATE autonomy_planning)
-  add_test(NAME planning.tare_explorer_test
-    COMMAND planning.tare_explorer_test)
-  set_tests_properties(planning.tare_explorer_test PROPERTIES TIMEOUT 30)
+  add_executable(planning.tare_planner_test
+    planner/tare_planner/tare_planner_test.cpp)
+  target_link_libraries(planning.tare_planner_test PRIVATE autonomy_planning)
+  add_test(NAME planning.tare_planner_test
+    COMMAND planning.tare_planner_test)
+  set_tests_properties(planning.tare_planner_test PROPERTIES TIMEOUT 30)
+  add_executable(planning.tare_frontier_test
+    planner/tare_planner/frontier/frontier_extractor_test.cpp)
+  target_link_libraries(planning.tare_frontier_test PRIVATE autonomy_planning)
+  add_test(NAME planning.tare_frontier_test COMMAND planning.tare_frontier_test)
 endif()
 
 if(AUTONOMY_BUILD_FIELDS2COVER)

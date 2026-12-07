@@ -10,11 +10,20 @@
 #include <optional>
 #include <vector>
 #include "autonomy/common/observation/data/observation_buffer.hpp"
-#include "autonomy/task/exploration/coverage/completion_evaluator.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/completion_evaluator.hpp"
 #include "autonomy/task/exploration/integration/goal_pose_adapter.hpp"
-#include "autonomy/task/exploration/routing/acquisition_keypose.hpp"
-#include "autonomy/task/exploration/routing/route_lookahead_selector.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/acquisition_keypose.hpp"
+#include "autonomy/planning/planner/tare_planner/routing/route_lookahead_selector.hpp"
 namespace autonomy::task::exploration {
+
+using ::autonomy::planning::planner::tare_planner::AcquisitionKeypose;
+using ::autonomy::planning::planner::tare_planner::Bounds2d;
+using ::autonomy::planning::planner::tare_planner::ExplorationResult;
+using ::autonomy::planning::planner::tare_planner::MapReadView;
+using ::autonomy::planning::planner::tare_planner::ObservationGoal;
+using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::RouteLineOfSightView;
+
 /** @brief Owner lifecycle; reaching a pose does not certify coverage or saved
  * maps. */
 enum class ExplorationState {

@@ -3,6 +3,7 @@
 #include "exploration_test_support.hpp"
 
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace p = autonomy::perception;
 using namespace exploration_test;
 namespace {
@@ -87,7 +88,7 @@ void ExplicitReturnSaveAndOldCancellation() {
         "no candidate is separate from evidence-confirmed completion");
     Require(!fixture.refresh_request && fixture.submissions.empty() &&
                 fixture.session->Snapshot().result.returned ==
-                    e::ReturnOutcome::kNotRequested,
+                    tare::ReturnOutcome::kNotRequested,
             "finish candidate cannot automatically return or save");
     auto returned = Request(fixture, e::ExplorationPhase::kReturn, 1.03);
     Require(fixture.session->PhaseState(returned).status ==

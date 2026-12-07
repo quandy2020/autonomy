@@ -5,6 +5,7 @@
 #include "exploration_test_support.hpp"
 
 namespace e = autonomy::task::exploration;
+namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace b = autonomy::task::plugins::exploration;
 namespace p = autonomy::perception;
 using namespace exploration_test;
@@ -69,7 +70,7 @@ void RegistryAndNativeFirstTick() {
             "native first tick does not request a phase or submit motion");
     Require(nodes.Await(fixture, select, 1.02) == BT::NodeStatus::SUCCESS,
             "later native ticks select an observation intent");
-    e::ObservationGoal selected;
+    tare::ObservationGoal selected;
     Require(nodes.board->get("selected", selected) && selected.goal_id == 42 &&
                 fixture.submissions.empty(),
             "selection publishes a typed goal without execution");
@@ -88,7 +89,7 @@ void RegistryAndNativeFirstTick() {
 void SeparateStagesAndActualObservation() {
     Fixture fixture(
         {0}, .05,
-        std::make_shared<OneGoal>(std::vector<double>{0}, e::Pose2d{1.8, 1, 0}),
+        std::make_shared<OneGoal>(std::vector<double>{0}, tare::Pose2d{1.8, 1, 0}),
         false, true, 10, 32, e::ExplorationDriver::kBehaviorTree, false,
         [](e::ExplorationSessionOptions& options) {
             options.lookahead_distance_m = .25;
@@ -220,21 +221,21 @@ void OldHaltCannotCancelSaving() {
     fixture.session->Tick(1.06);
     Require(save.tickOnce() == BT::NodeStatus::SUCCESS &&
                 fixture.session->Snapshot().result.saved ==
-                    e::MapSaveOutcome::kSaved,
+                    tare::MapSaveOutcome::kSaved,
             "native save succeeds only after a matching acknowledgement");
 }
 
-class ObserveThenComplete final : public e::ExplorationStrategy
+class ObserveThenComplete final : public tare::ExplorationStrategy
 {
 public:
-    ObserveThenComplete() : first_({0, .3}, e::Pose2d{1.8, 1, 0}) {}
+    ObserveThenComplete() : first_({0, .3}, tare::Pose2d{1.8, 1, 0}) {}
     void Reset() override {
         first_.Reset();
         selected_ = false;
     }
-    e::StrategyDecision Select(const e::Pose2d& robot, const e::Pose2d& home,
-                               const e::MapReadView& map,
-                               const e::CoverageState& coverage,
+    tare::StrategyDecision Select(const tare::Pose2d& robot, const tare::Pose2d& home,
+                               const tare::MapReadView& map,
+                               const tare::CoverageState& coverage,
                                p::SensorMask sensors, double now,
                                const std::function<bool()>& canceled) override {
         if (!selected_) {
@@ -242,7 +243,7 @@ public:
             return first_.Select(robot, home, map, coverage, sensors, now,
                                  canceled);
         }
-        e::StrategyDecision result;
+        tare::StrategyDecision result;
         result.grid_fallback_checked = result.sweep_checked = true;
         return result;
     }

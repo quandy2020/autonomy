@@ -71,7 +71,7 @@ AUTONOMY_PROTO_FILES = [
     "autonomy/planning/proto/navfn_planner.proto",
     "autonomy/planning/proto/planning_options.proto",
     "autonomy/planning/proto/simple_smoother.proto",
-    "autonomy/planning/proto/tare_explorer.proto",
+    "autonomy/planning/proto/tare_planner.proto",
     "autonomy/planning/proto/theta_star_planner.proto",
     "autonomy/planning/proto/vista_planner.proto",
     "autonomy/prediction/proto/prediction_options.proto",
