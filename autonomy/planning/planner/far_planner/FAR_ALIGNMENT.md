@@ -15,7 +15,7 @@ Reference: `ros2/autonomous_exploration_development_environment/src/far_planner`
 | `TerrainPlanner` | `TerrainPlanner` (measured 2.5D/3D cylinder A*) | Ported | `terrain_corridor` |
 | `MapHandler` / `ScanHandler` | `MapHandler` height adjust + `ScanHandler` PointCloud2 | Ported | 3D lidar `/lidar/*/points` and RGB-D PointCloudModule, autodriver channel names |
 | `GraphMsger` | `GraphMsger` | Native equivalent | `graph_exchange` |
-| `PlannerVisualizer` | `PlannerVisualizer` incl. `far_planner_local_boundary` | Native equivalent | Server test |
+| `PlannerVisualizer` | `PlannerVisualizer` incl. `far_planner_local_boundary` and yellow `far_navpoints` | Native equivalent | Server test |
 | RViz plugins | Autoviz markers, offline graph dump/renderer | Replaced | No native CLI (CMake untouched per instruction) |
 | `boundary_handler` | `BoundaryHandler` | Ported | Mapped-window edge ordered CCW and merged in topology mode |
 
@@ -47,7 +47,7 @@ behaviour, deliberately adapts it to the native map contract, or still differs.
 | `DynamicGraph::IsSimilarConnectInDiection` | adjacency pruning in `GraphUpdater::CreateEdges` | Adapted | Keeps the shorter chord within 30 degrees of the same direction; contour connections are exempt. FAR also checks navpoint/covered sets. |
 | `DynamicGraph::TopTwoContourConnector` | `GraphUpdater::EnforceTopTwoContourConnections` | Exact | Keeps the two strongest voted contour chords per vertex; ties prefer the shorter chord. |
 | `DynamicGraph::RecordContourVote` | `DynamicGraph::RecordContourVote` / `ContourMajority` plus `VisibilityEdge::contour_votes` | Exact | Independent sliding window with the strict 2/3 factor; `TopTwoContourConnector` ranks by contour votes. |
-| `graph_msger` (share/merge graphs) | `GraphMsger::Export` / `Import` | Native equivalent | `FARGRAPH 1` text (`VISTAGRAPH 1` still accepted on import), position-matched vertex merge at a configurable distance, duplicate chords skipped. |
+| `graph_msger` (share/merge graphs) | `GraphMsger::Export` / `Import` | Native equivalent | `FARGRAPH 2` text (`FARGRAPH`/`VISTAGRAPH` 1–2 accepted on import), position-matched vertex merge, duplicate chords skipped, and the FAR `is_navpoint` flag preserved. Version 1 payloads remain readable. |
 | `trajectory_connects` | `DynamicGraph::RecordTraversal` / `InTrajectoryCorridor` | Exact | Successful routes keep their corridor admitted; the corridor distance is measured to the traversed polyline. |
 | `is_navpoint` internav | `GraphUpdater::InsertInternav` | Ported | New internav vertex when the robot travels farther than `nav_clear_distance`; enabled in topology, image-contour, or 3D-scan mode. |
 | `node_ptr->frontier_votes`, `DynamicGraph::IsFrontierNode` | `DynamicGraph::UpdateFrontier` | Adapted | Sliding frontier vote window (`finalize_votes`), one observation per update. The `frontier_perimeter` guard applies only to polygon contours and is not enforced on raw frontier cells. |

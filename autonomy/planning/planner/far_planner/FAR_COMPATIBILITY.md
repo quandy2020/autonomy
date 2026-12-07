@@ -128,8 +128,8 @@ cell succeeded with 11.12 m length in 161 ms without the grid fallback. Artifact
 `far_planner_graph.png`, `far_planner_graph_zoom.png`, `summary.json`.
 
 The replay probe also accepts `--graph <path>` to dump the vertex classes and
-every chord flag as `VISTAGRAPH 1` text, which is what the screenshot renderer
-consumes.
+every chord flag as `FARGRAPH 2` text (`VISTAGRAPH` 1–2 still readable), which is
+what the screenshot renderer consumes. Version 2 adds the FAR `is_navpoint` flag.
 
 ## Code conventions
 

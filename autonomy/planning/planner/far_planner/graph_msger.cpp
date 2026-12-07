@@ -65,11 +65,12 @@ struct RemoteEdge {
 /**
  * @brief Read the fixed header and both section counts.
  */
-void ReadHeader(std::istream* input, std::size_t* node_count, std::size_t* edge_count) {
+void ReadHeader(std::istream* input, int* version, std::size_t* node_count,
+                std::size_t* edge_count) {
     std::string tag;
-    int version = 0;
-    if (!(*input >> tag >> version) ||
-        (tag != "FARGRAPH" && tag != "VISTAGRAPH") || version != 1) {
+    if (!(*input >> tag >> *version) ||
+        (tag != "FARGRAPH" && tag != "VISTAGRAPH") ||
+        (*version != 1 && *version != 2)) {
         throw std::invalid_argument("unsupported graph payload");
     }
     std::string section;
@@ -98,13 +99,14 @@ NodeId NextNodeId(const VisibilityGraph& graph) {
 
 std::string GraphMsger::Export(const VisibilityGraph& graph) {
     std::ostringstream output;
-    output << std::setprecision(6) << "FARGRAPH 1\n";
+    output << std::setprecision(6) << "FARGRAPH 2\n";
     output << "NODES " << graph.nodes.size() << '\n';
     for (const auto& entry : graph.nodes) {
         const auto& node = entry.second;
         output << "N " << node.id << ' ' << node.pose.x << ' ' << node.pose.y << ' '
                << static_cast<int>(node.direct) << ' ' << (node.frontier ? 1 : 0) << ' '
-               << (node.boundary ? 1 : 0) << ' ' << node.contour_id << '\n';
+               << (node.boundary ? 1 : 0) << ' ' << node.contour_id << ' '
+               << (node.navpoint ? 1 : 0) << '\n';
     }
     output << "EDGES " << graph.edges.size() << '\n';
     for (const auto& entry : graph.edges) {
@@ -126,9 +128,10 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         throw std::invalid_argument("invalid graph import target");
     }
     std::istringstream input(text);
+    int version = 0;
     std::size_t node_count = 0;
     std::size_t edge_count = 0;
-    ReadHeader(&input, &node_count, &edge_count);
+    ReadHeader(&input, &version, &node_count, &edge_count);
     std::vector<RemoteNode> nodes;
     nodes.reserve(node_count);
     for (std::size_t i = 0; i < node_count; ++i) {
@@ -136,12 +139,17 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         RemoteNode node;
         int frontier = 0;
         int boundary = 0;
+        int navpoint = 0;
         if (!(input >> tag >> node.id >> node.pose.x >> node.pose.y >> node.direct >>
               frontier >> boundary >> node.contour_id) || tag != "N") {
             throw std::invalid_argument("malformed graph node");
         }
+        if (version >= 2 && !(input >> navpoint)) {
+            throw std::invalid_argument("malformed graph node navpoint flag");
+        }
         node.frontier = frontier != 0;
         node.boundary = boundary != 0;
+        node.navpoint = navpoint != 0;
         nodes.push_back(node);
     }
     std::string section;
@@ -163,6 +171,7 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         }
         if (match) {
             mapping[remote.id] = match;
+            if (remote.navpoint) graph->nodes[match].navpoint = true;
             ++stats.nodes_merged;
             continue;
         }
@@ -174,6 +183,7 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         node.contour_id = remote.contour_id;
         node.frontier = remote.frontier;
         node.boundary = remote.boundary;
+        node.navpoint = remote.navpoint;
         graph->nodes[id] = node;
         mapping[remote.id] = id;
         ++stats.nodes_added;

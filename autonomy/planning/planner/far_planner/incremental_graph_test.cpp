@@ -24,6 +24,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@
 #include "autonomy/planning/planner/far_planner/graph_msger.hpp"
 #include "autonomy/planning/planner/far_planner/graph_planner.hpp"
 #include "autonomy/planning/planner/far_planner/contour_graph.hpp"
+#include "autonomy/planning/planner/far_planner/contour_polygon.hpp"
 #include "autonomy/planning/planner/far_planner/terrain_planner.hpp"
 
 namespace v = autonomy::planning::planner::far_planner;
@@ -800,6 +802,74 @@ void ScanOverlayAtSameMapRevision() {
             "cleared scan occupancy restores the original free route");
 }
 
+/**
+ * @brief Hole polygons block only their boundary; solid ones block their interior.
+ */
+void PolygonHoleClearance() {
+    n::GridMap map(40, 40, .2);
+    map.Fill({n::CellState::kFree, 0});
+    v::ContourPolygon solid;
+    solid.id = 1;
+    solid.vertices = {{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {2.0, 2.0, 0.0}, {0.0, 2.0, 0.0}};
+    v::ContourPolygon hole = solid;
+    hole.id = 2;
+    hole.hole = true;
+    for (auto& vertex : hole.vertices) {
+        vertex.x += 4.0;
+        vertex.y += 4.0;
+    }
+    std::map<std::uint64_t, v::ContourPolygon> polygons{{1, solid}, {2, hole}};
+    Require(!v::SegmentClearOfPolygons({1.0, 1.0, 0.0}, {3.0, 3.0, 0.0}, polygons, map,
+                                       true, false),
+            "a solid polygon must reject a chord from its interior");
+    Require(v::SegmentClearOfPolygons({5.0, 5.0, 0.0}, {5.6, 5.6, 0.0}, polygons, map,
+                                      true, false),
+            "a hole polygon must allow chords inside its free interior");
+    Require(!v::SegmentClearOfPolygons({5.0, 5.0, 0.0}, {1.0, 1.0, 0.0}, polygons, map,
+                                       true, false),
+            "a chord crossing a hole boundary must be rejected");
+}
+
+/**
+ * @brief Moving odometry seeds persistent FAR internavigation points.
+ */
+void TrajectoryNavpoints() {
+    auto map = Scene();
+    p::MapReader reader;
+    v::FarRoutePlannerOptions options;
+    options.safety.robot_radius = .05;
+    options.safety.horizontal_margin = 0;
+    options.maximum_nodes = 150;
+    options.topology_filter = true;
+    v::FarRoutePlanner planner(options);
+    planner.Update(reader.Read(map, 1, 0, 1), {2.6, 0.65, 0.0});
+    planner.Update(reader.Read(map, 2, 0, 2), {3.8, 0.65, 0.0});
+    const auto graph = planner.GraphSnapshot();
+    std::size_t navpoints = 0;
+    for (const auto& entry : graph.nodes) {
+        if (!entry.second.navpoint) continue;
+        ++navpoints;
+        bool connected = false;
+        for (const auto& edge : graph.edges) {
+            if (!edge.second.valid) continue;
+            if (edge.first.first == entry.first || edge.first.second == entry.first) {
+                connected = true;
+                break;
+            }
+        }
+        Require(connected, "FAR internavigation point has no valid link");
+    }
+    Require(navpoints >= 2, "moving robot did not seed FAR internavigation points");
+    v::VisibilityGraph imported;
+    v::ImportGraph(v::ExportGraph(graph), 0.05, &imported);
+    std::size_t imported_navpoints = 0;
+    for (const auto& entry : imported.nodes) {
+        if (entry.second.navpoint) ++imported_navpoints;
+    }
+    Require(imported_navpoints == navpoints,
+            "graph exchange did not preserve FAR internavigation points");
+}
+
 }  // namespace
 
 /**
@@ -831,9 +901,11 @@ int main(int argc, char** argv) {
         tests.emplace_back("frontier_votes", FrontierVotes);
         tests.emplace_back("contour_vote_window", ContourVoteWindow);
         tests.emplace_back("contour_chain_chord", ContourChainChord);
+        tests.emplace_back("polygon_hole_clearance", PolygonHoleClearance);
         tests.emplace_back("graph_exchange", GraphExchange);
         tests.emplace_back("trajectory_corridor", TrajectoryCorridor);
         tests.emplace_back("scan_overlay_same_map_revision", ScanOverlayAtSameMapRevision);
+        tests.emplace_back("trajectory_navpoints", TrajectoryNavpoints);
     }
     for (const auto& test : tests) {
         try { test.second(); std::cout << "PASS " << test.first << '\n'; }

@@ -81,7 +81,13 @@ bool PolygonGeometry::SegmentClear(const Pose2d& from, const Pose2d& to,
     for (const auto& entry : polygons) {
         const auto& polygon = entry.second.vertices;
         if (polygon.size() < 3) continue;
-        if (Contains(polygon, from) || Contains(polygon, to)) return false;
+        /*
+         * A hole contour encloses free space; only its boundary is an obstacle.
+         */
+        if (!entry.second.hole &&
+            (Contains(polygon, from) || Contains(polygon, to))) {
+            return false;
+        }
         if (SegmentIntersects(from, to, polygon)) return false;
     }
     if (!check_lattice) return true;

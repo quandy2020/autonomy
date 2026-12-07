@@ -110,6 +110,7 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
   auto* nodes_pillar = make_points("far_nodes_pillar", 7, 0.85F, 0.25F, 0.85F);
   auto* nodes_other = make_points("far_nodes", 8, 0.72F, 0.76F, 0.78F);
   auto* nodes_frontier = make_points("far_nodes_frontier", 9, 0.20F, 0.90F, 0.35F);
+  auto* nodes_navpoint = make_points("far_navpoints", 13, 0.98F, 0.92F, 0.20F);
 
   for (const auto& entry : graph.nodes) {
     const auto& node = entry.second;
@@ -118,7 +119,8 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
       continue;
     }
     Marker* target = nodes_other;
-    if (node.frontier) target = nodes_frontier;
+    if (node.navpoint) target = nodes_navpoint;
+    else if (node.frontier) target = nodes_frontier;
     else if (node.direct == ContourDirect::kConvex) target = nodes_convex;
     else if (node.direct == ContourDirect::kConcave) target = nodes_concave;
     else if (node.direct == ContourDirect::kPillar) target = nodes_pillar;

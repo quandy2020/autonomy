@@ -18,7 +18,7 @@
  * @class autonomy::planning::planner::far_planner::GraphMsger
  * @file graph_msger.hpp
  * @brief Native graph export and merge, replacing FAR graph_msger's role.
- * @details The wire format is the same `FARGRAPH 1` text the replay tool
+ * @details The wire format is the same `FARGRAPH 2` text the replay tool
  *          already emits. Importing merges vertices that land within a match
  *          distance, so a remote or previously saved graph can be fused into
  *          the live one without duplicating identities.

@@ -386,6 +386,17 @@ std::string BuildPlanJson(const ReplayOptions& options, const v::FarRoute& route
                           const v::VisibilityGraph& graph,
                           const v::GraphUpdateStats& update, long long elapsed_ms,
                           const LidarReplayMap& source) {
+    std::size_t contour_edges = 0;
+    std::size_t terrain_checked_edges = 0;
+    std::size_t navpoint_nodes = 0;
+    for (const auto& entry : graph.edges) {
+        if (!entry.second.valid) continue;
+        if (entry.second.contour_edge) ++contour_edges;
+        if (entry.second.terrain_checked) ++terrain_checked_edges;
+    }
+    for (const auto& entry : graph.nodes) {
+        if (entry.second.navpoint) ++navpoint_nodes;
+    }
     std::ostringstream json;
     json << std::setprecision(6) << std::boolalpha
          << "{\"success\":" << route.success
@@ -400,8 +411,9 @@ std::string BuildPlanJson(const ReplayOptions& options, const v::FarRoute& route
          << ",\"edges\":" << graph.edges.size()
          << ",\"new_nodes\":" << update.new_nodes
          << ",\"new_edges\":" << update.new_edges
-         << ",\"contour_edges\":" << update.contour_edges
-         << ",\"terrain_checked_edges\":" << update.terrain_checked_edges
+         << ",\"contour_edges\":" << contour_edges
+         << ",\"terrain_checked_edges\":" << terrain_checked_edges
+         << ",\"navpoint_nodes\":" << navpoint_nodes
          << ",\"start\":[" << options.start.x << ',' << options.start.y << ']'
          << ",\"goal\":[" << options.goal.x << ',' << options.goal.y << ']'
          << ",\"elapsed_ms\":" << elapsed_ms
@@ -454,6 +466,7 @@ int ReplayFromLidarMap(int argc, char** argv) {
             update.new_edges += stats.new_edges;
             update.contour_edges += stats.contour_edges;
             update.terrain_checked_edges += stats.terrain_checked_edges;
+            update.navpoint_nodes += stats.navpoint_nodes;
         }
     } else {
         const auto view = reader.Read(grid, 1.0, 1, 1);
