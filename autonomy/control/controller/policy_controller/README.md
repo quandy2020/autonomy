@@ -343,11 +343,23 @@ diffusion {
 官方 PyTorch `.pth` **不能**直接加载。用 [官方仓库](https://github.com/WangJinCheng1998/sandplanner) 的 `NoMax.pth` 导出单步 denoiser（权重放 `control/conf/models/`，不入库）：
 
 ```bash
-python3 autonomy/control/controller/policy_controller/tools/export_sand_planner_onnx.py \
-  --source-root /tmp/sandplanner_src/sandplanner \
+# Official NoMax.pth → contract ONNX (PyTorch vs ORT atol check).
+# Use the image venv (needs torch + onnxruntime), e.g. /opt/venv/bin/python.
+/opt/venv/bin/python autonomy/control/controller/policy_controller/tools/export_sand_planner_onnx.py \
+  --source-root /home/quandy/workspace/github/ros2/navigation2/sandplanner \
   --checkpoint autonomy/control/conf/models/NoMax.pth \
   --onnx autonomy/control/conf/models/sand_planner_nomax_denoiser_step.onnx
+
+# Toy graph for C++ PolicyModel tests (no checkpoint).
+/opt/venv/bin/python autonomy/control/controller/policy_controller/tools/export_sand_planner_onnx.py \
+  --default-toy-onnx
 ```
+
+`export_sand_planner_onnx.py --inspect` checks the five contract inputs
+(`observation_depth`, `observation_goal`, `observation_previous_velocity`,
+`sample`, `timestep`) and output `action`. C++ test
+`control.policy_sand_planner_onnx_test` loads the toy graph through
+`PolicyModel` + `PredictTwist`.
 
 现有 `ACTION_SPACE_TWIST` / `ACTION_SPACE_DIFFUSION_TWIST` sidecar 行为不变。
 
@@ -556,6 +568,24 @@ python3 tools/policy/validate_policy_contract.py \
 
 Toy 冒烟：`tools/policy/export_policy_onnx.py --toy` → `conf/models/policy_toy.onnx`。
 
+### AutoSim 端到端（深度 → 推理 → 差速）
+
+闭环走 **AutoSim 导航模式 + `task.launch`**，不往 autosim 包加脚本。仿真出机器人/环境（`/map` `/scan` `/tf` `/camera/depth/image_raw` `/cmd_vel`），`task.launch` 起 planning + control + task。`navigator.pb.txt` 默认 `far_planner` + `policy_controller`；depth 订 `/camera/depth/image_raw`。
+
+```bash
+# 1) AutoSim nav（overlay 在 control testdata，不改 autosim 包）
+python3 src/autonomy/autosim/scripts/run.py -b fake -m nav \
+  -c src/autonomy/autonomy/control/testdata/sand_planner/autosim_nav.yaml
+
+# 2) 另开终端：导航三件套
+cd /workspace/autonomy/src/autonomy
+export PATH=/workspace/autonomy/build/autonomy/bin:$PATH
+export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/task/launch
+autolink launch start task.launch
+
+# 3) Autoviz / OrbisView 发 /goal_pose（fixed_frame=map）
+```
+
 「支持任意模型」= **任意满足上述契约的导出图**，运行时不会猜测 head。
 
 ---
@@ -609,4 +639,5 @@ policy_controller/
 - Diffusion：[`conf/policy_config_diffusion_example.pb.txt`](../../conf/policy_config_diffusion_example.pb.txt)
 - Toy 冒烟：[`conf/policy_config_toy_example.pb.txt`](../../conf/policy_config_toy_example.pb.txt)
 - 量产 overlay：[`conf/policy_controller_production.pb.txt`](../../conf/policy_controller_production.pb.txt)
-- 主控片段：[`conf/controller.pb.txt`](../../conf/controller.pb.txt)（注释掉的 `policy_controller_options`）
+- 主控片段：[`conf/controller.pb.txt`](../../conf/controller.pb.txt)
+- AutoSim nav overlay：[`testdata/sand_planner/autosim_nav.yaml`](../../testdata/sand_planner/autosim_nav.yaml) + `task.launch`

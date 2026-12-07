@@ -483,15 +483,25 @@ class AutonomyRunner:
     def configure_gpu(self):
         """Configure GPU support."""
         nvidia_driver = check_nvidia_available()
+        driver_version = get_nvidia_driver_version()
         docker_gpu = check_docker_gpu_support()
+        if nvidia_driver and not driver_version:
+            print_warning(
+                "nvidia-smi is present but NVML failed "
+                "(typical: kernel/userspace driver mismatch, or nvidia-persistenced down)."
+            )
+            print_warning(
+                f"Kernel module vs NVML: check `cat /proc/driver/nvidia/version` "
+                f"and reboot after a driver upgrade. GPU passthrough is skipped."
+            )
+            nvidia_driver = False
         wants_gpu = (
             self.use_nvidia == "yes" or
             (self.use_nvidia == "auto" and nvidia_driver)
         )
 
-        if wants_gpu and docker_gpu:
+        if wants_gpu and docker_gpu and nvidia_driver:
             print_info("Enabling NVIDIA GPU support")
-            driver_version = get_nvidia_driver_version()
             if driver_version and not is_isaac_sim_driver_supported(driver_version):
                 print_warning(
                     f"NVIDIA driver {driver_version} is newer than Isaac Sim 5.x "
@@ -530,7 +540,10 @@ class AutonomyRunner:
             )
             print_warning("Starting container without GPU passthrough.")
         elif wants_gpu and not nvidia_driver:
-            print_warning("NVIDIA GPU requested but nvidia-smi not found.")
+            print_warning(
+                "NVIDIA GPU requested but the host driver is not usable "
+                "(missing nvidia-smi, NVML mismatch, or persistenced down)."
+            )
 
         self.use_gpu_in_container = False
         self._configure_software_rendering()
@@ -890,8 +903,10 @@ class AutonomyRunner:
         print_warning("All Docker GPU modes failed; retrying without GPU passthrough.")
         self.container_exist()
         self.use_gpu_in_container = False
+        # Flags must go before the image name. Appending after it made
+        # `--entrypoint /bin/bash` treat LIBGL_ALWAYS_SOFTWARE=1 as a script.
+        self._configure_software_rendering()
         fallback_cmd = self._build_docker_run_cmd()
-        fallback_cmd.extend(["-e", "LIBGL_ALWAYS_SOFTWARE=1"])
         last_result = subprocess.run(
             fallback_cmd, check=False, capture_output=not sys.stdin.isatty(), text=True
         )

@@ -199,9 +199,33 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
 
   # Run coverage, session, phase and BT checks against the real domain libraries.
   # Test sources are excluded from the task library's recursive source collection.
-  foreach(suite IN ITEMS acquisition_keypose_ledger momentum_tracker frontier_extractor surface_extractor frontier_queue region_manager visit_order_optimizer goal_pose_adapter route_lookahead_selector route_line_of_sight_view_producer multisensor_exploration exploration_session exploration_phase native_exploration_bt navigation_dispatcher exploration_owner hierarchical_coverage_strategy exploration_input_prefix exploration_loss_recovery exploration_observation_source native_session_factory)
+  foreach(suite IN ITEMS visit_order_optimizer goal_pose_adapter
+      multisensor_exploration exploration_session exploration_phase
+      native_exploration_bt navigation_dispatcher exploration_owner
+      hierarchical_coverage_strategy exploration_input_prefix
+      exploration_loss_recovery exploration_observation_source
+      native_session_factory)
     add_executable(autonomy_${suite}_test
       autonomy/task/exploration/${suite}_test.cpp)
+    target_link_libraries(autonomy_${suite}_test PRIVATE
+      autonomy_task autonomy_planning autonomy_common)
+    add_test(NAME autonomy.exploration.${suite} COMMAND autonomy_${suite}_test)
+    set_tests_properties(autonomy.exploration.${suite} PROPERTIES TIMEOUT 30)
+  endforeach()
+
+  # TARE coverage/routing tests that moved out of task/exploration.
+  foreach(rel IN ITEMS
+      routing/acquisition_keypose_ledger
+      routing/momentum_tracker
+      routing/route_lookahead_selector
+      routing/route_line_of_sight_view_producer
+      frontier/frontier_extractor
+      frontier/frontier_queue
+      region/region_manager
+      coverage/surface_extractor)
+    get_filename_component(suite "${rel}" NAME)
+    add_executable(autonomy_${suite}_test
+      autonomy/planning/planner/tare_planner/${rel}_test.cpp)
     target_link_libraries(autonomy_${suite}_test PRIVATE
       autonomy_task autonomy_planning autonomy_common)
     add_test(NAME autonomy.exploration.${suite} COMMAND autonomy_${suite}_test)

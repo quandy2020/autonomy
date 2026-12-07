@@ -137,6 +137,27 @@ struct VisibilityNode {
     // FAR is_navpoint internav vertex along the executed trajectory.
     bool navpoint = false;
 
+    // FAR is_active: vertex participates in the robot's current local set.
+    bool active = false;
+
+    // FAR is_near_nodes: vertex lies in the current navigation neighbourhood.
+    bool near_node = false;
+
+    // FAR is_wide_near: vertex lies in the wide local neighbourhood.
+    bool wide_near = false;
+
+    // FAR is_covered: free/navpoint vertex has confirmed coverage.
+    bool covered = false;
+
+    // FAR is_finalized: enough observations classified this vertex.
+    bool finalized = false;
+
+    // Number of observations used by the native finalize policy.
+    unsigned observation_count = 0;
+
+    // Consecutive local contour misses, FAR clear_dumper_count.
+    unsigned clear_dumper_count = 0;
+
     // FAR MapHandler terrain height of the vertex, metres.
     double height = 0.0;
 
@@ -170,6 +191,9 @@ struct VisibilityEdge {
 
     // Consecutive blocked observations.
     unsigned rejections = 0;
+
+    // Consecutive blocked observations used by deletion_votes.
+    unsigned blocked_streak = 0;
 
     // Minimum measured floor-to-ceiling gap, metres.
     double vertical_clearance = 0;
@@ -286,6 +310,13 @@ struct GraphUpdateStats {
 
     // Valid edges gated by measured terrain evidence.
     std::size_t terrain_checked_edges = 0;
+
+    // Active, covered and finalized vertices after this update.
+    std::size_t active_nodes = 0;
+    std::size_t near_nodes = 0;
+    std::size_t wide_nodes = 0;
+    std::size_t covered_nodes = 0;
+    std::size_t finalized_nodes = 0;
 };
 }  // namespace far_planner
 }  // namespace planner

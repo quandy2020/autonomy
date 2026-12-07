@@ -4,6 +4,8 @@
 
 #include "autonomy/control/controller/policy_controller/config.hpp"
 
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -215,6 +217,25 @@ bool PolicyConfig::LoadFromFile(const std::string& path, PolicyConfig* out,
                     "Failed to parse PolicyConfig text/binary: " + path;
             }
             return false;
+        }
+    }
+    if (proto.has_engine() && !proto.engine().model_path().empty()) {
+        std::filesystem::path model(proto.engine().model_path());
+        if (model.is_relative()) {
+            const std::filesystem::path sidecar_dir =
+                std::filesystem::path(path).parent_path();
+            const auto next_to_sidecar = sidecar_dir / model.filename();
+            if (std::filesystem::is_regular_file(next_to_sidecar)) {
+                proto.mutable_engine()->set_model_path(
+                    next_to_sidecar.lexically_normal().string());
+            } else if (const char* root = std::getenv("AUTONOMY_PATH");
+                       root != nullptr && root[0] != '\0') {
+                const auto under_root = std::filesystem::path(root) / model;
+                if (std::filesystem::is_regular_file(under_root)) {
+                    proto.mutable_engine()->set_model_path(
+                        under_root.lexically_normal().string());
+                }
+            }
         }
     }
     return LoadFromProto(proto, out, error);

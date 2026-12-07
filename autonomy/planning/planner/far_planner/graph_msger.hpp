@@ -48,6 +48,9 @@ struct GraphImportStats {
     // Chords inserted.
     std::size_t edges_added = 0;
 
+    // Chords merged into an existing identity.
+    std::size_t edges_merged = 0;
+
     // Chords dropped by validation.
     std::size_t edges_skipped = 0;
 };

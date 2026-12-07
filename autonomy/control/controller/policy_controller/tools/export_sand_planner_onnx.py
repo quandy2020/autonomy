@@ -12,7 +12,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Export SanD-Planner .pth as a single-step ONNX denoiser and compare runtimes."""
+"""Export SanD-Planner .pth as a single-step ONNX denoiser and verify I/O.
+
+Official checkpoints cannot be loaded by C++. This tool:
+  1. wraps NoMax.pth as a contract-named denoising step
+  2. exports a tiny toy graph for onboard PolicyModel tests
+  3. checks ONNX input/output names against policy_controller
+"""
 
 from __future__ import annotations
 
@@ -169,8 +175,88 @@ def build_step_module(model, stats_path: str) -> SandPlannerDenoiserStep:
     return step
 
 
-def dummy_inputs(num_control_points: int, device: torch.device):
-    depth = torch.rand(1, 4, 168, 224, device=device) * 8.0
+CONTRACT_INPUTS = (
+    "observation_depth",
+    "observation_goal",
+    "observation_previous_velocity",
+    "sample",
+    "timestep",
+)
+CONTRACT_OUTPUT = "action"
+
+
+def _script_dir() -> str:
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def default_models_dir() -> str:
+    return os.path.abspath(
+        os.path.join(_script_dir(), "..", "..", "..", "conf", "models")
+    )
+
+
+def default_testdata_dir() -> str:
+    return os.path.abspath(
+        os.path.join(_script_dir(), "..", "..", "..", "testdata", "sand_planner")
+    )
+
+
+def discover_source_root(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    env = os.environ.get("SAND_PLANNER_SRC")
+    if env:
+        return env
+    candidates = [
+        os.path.expanduser(
+            "~/workspace/github/ros2/navigation2/sandplanner"
+        ),
+        "/workspace/ros2/navigation2/sandplanner",
+        "/tmp/sandplanner_src/sandplanner",
+    ]
+    for path in candidates:
+        if os.path.isdir(os.path.join(path, "sand_planner")):
+            return path
+    return candidates[0]
+
+
+class ToySandDenoiserStep(nn.Module):
+    """Deterministic x0 along the goal; unused tensors are zero-gated in."""
+
+    def __init__(self, num_control_points: int = 8) -> None:
+        super().__init__()
+        self.num_control_points = int(num_control_points)
+
+    def forward(
+        self,
+        observation_depth: torch.Tensor,
+        observation_goal: torch.Tensor,
+        observation_previous_velocity: torch.Tensor,
+        sample: torch.Tensor,
+        timestep: torch.Tensor,
+    ) -> torch.Tensor:
+        count = self.num_control_points
+        frac = torch.linspace(
+            0.0, 1.0, count, device=observation_goal.device, dtype=observation_goal.dtype
+        ).view(1, count, 1)
+        x0 = (observation_goal.view(-1, 1, 3) * frac).reshape(-1, count * 3)
+        unused = (
+            observation_depth.reshape(observation_depth.shape[0], -1).mean(dim=1, keepdim=True)
+            + observation_previous_velocity.mean(dim=1, keepdim=True)
+            + sample.mean(dim=1, keepdim=True)
+            + timestep.reshape(-1, 1)
+        ) * 0.0
+        return x0 + unused
+
+
+def dummy_inputs(
+    num_control_points: int,
+    device: torch.device,
+    depth_hw: Tuple[int, int] = (168, 224),
+    history: int = 4,
+):
+    height, width = depth_hw
+    depth = torch.rand(1, history, height, width, device=device) * 8.0
     goal = torch.tensor([[4.0, 1.0, 0.0]], device=device)
     velocity = torch.zeros(1, 3, device=device)
     sample = torch.randn(1, num_control_points * 3, device=device)
@@ -179,18 +265,36 @@ def dummy_inputs(num_control_points: int, device: torch.device):
     return depth, goal, velocity, sample, timestep
 
 
+def inspect_onnx(onnx_path: str) -> dict:
+    import onnxruntime as ort
+
+    session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+    inputs = [
+        {"name": item.name, "shape": [int(d) if isinstance(d, int) else str(d) for d in item.shape]}
+        for item in session.get_inputs()
+    ]
+    outputs = [
+        {"name": item.name, "shape": [int(d) if isinstance(d, int) else str(d) for d in item.shape]}
+        for item in session.get_outputs()
+    ]
+    names = [item["name"] for item in inputs]
+    missing = [name for name in CONTRACT_INPUTS if name not in names]
+    if missing:
+        raise RuntimeError(f"ONNX missing contract inputs {missing}; have {names}")
+    out_names = [item["name"] for item in outputs]
+    if CONTRACT_OUTPUT not in out_names:
+        raise RuntimeError(f"ONNX missing output {CONTRACT_OUTPUT}; have {out_names}")
+    report = {"path": onnx_path, "inputs": inputs, "outputs": outputs}
+    print(json.dumps(report, indent=2))
+    print("CONTRACT_OK")
+    return report
+
+
 def export_onnx(step: nn.Module, onnx_path: str, inputs) -> None:
     os.makedirs(os.path.dirname(onnx_path) or ".", exist_ok=True)
-    names = (
-        "observation_depth",
-        "observation_goal",
-        "observation_previous_velocity",
-        "sample",
-        "timestep",
-    )
     kwargs = dict(
-        input_names=list(names),
-        output_names=["action"],
+        input_names=list(CONTRACT_INPUTS),
+        output_names=[CONTRACT_OUTPUT],
         opset_version=17,
         do_constant_folding=True,
     )
@@ -234,48 +338,92 @@ def verify(step: nn.Module, onnx_path: str, inputs, atol: float) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    default_root = os.environ.get(
-        "SAND_PLANNER_SRC", "/tmp/sandplanner_src/sandplanner"
-    )
-    default_models = os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "..",
-        "..",
-        "conf",
-        "models",
-    )
-    default_models = os.path.abspath(default_models)
+    models = default_models_dir()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-root", default=default_root)
-    parser.add_argument(
-        "--checkpoint",
-        default=os.path.join(default_models, "NoMax.pth"),
-    )
+    parser.add_argument("--source-root", default=None)
+    parser.add_argument("--checkpoint", default=os.path.join(models, "NoMax.pth"))
     parser.add_argument(
         "--stats",
-        default=os.path.join(default_models, "sand_planner_trajectory_stats.json"),
+        default=os.path.join(models, "sand_planner_trajectory_stats.json"),
     )
     parser.add_argument(
         "--onnx",
-        default=os.path.join(default_models, "sand_planner_nomax_denoiser_step.onnx"),
+        default=os.path.join(models, "sand_planner_nomax_denoiser_step.onnx"),
     )
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--atol", type=float, default=2.0e-4)
     parser.add_argument("--skip-export", action="store_true")
+    parser.add_argument(
+        "--toy",
+        action="store_true",
+        help="Export a tiny contract graph for C++ PolicyModel tests (no .pth).",
+    )
+    parser.add_argument("--control-points", type=int, default=8)
+    parser.add_argument("--depth-height", type=int, default=8)
+    parser.add_argument("--depth-width", type=int, default=8)
+    parser.add_argument("--history", type=int, default=4)
+    parser.add_argument(
+        "--inspect",
+        action="store_true",
+        help="Only check ONNX names/shapes against the C++ contract.",
+    )
+    parser.add_argument(
+        "--official-size",
+        action="store_true",
+        help="Toy export uses 4x168x224 depth instead of the tiny test size.",
+    )
+    parser.add_argument(
+        "--default-toy-onnx",
+        action="store_true",
+        help="Write toy ONNX under autonomy/control/testdata/sand_planner/.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    if not os.path.isfile(args.checkpoint):
-        raise FileNotFoundError(args.checkpoint)
+    if args.default_toy_onnx:
+        args.toy = True
+        args.onnx = os.path.join(
+            default_testdata_dir(), "sand_planner_toy_denoiser_step.onnx"
+        )
+    if args.inspect:
+        inspect_onnx(args.onnx)
+        return 0
+    if args.official_size:
+        args.depth_height = 168
+        args.depth_width = 224
     device = args.device
     if device.startswith("cuda") and not torch.cuda.is_available():
         device = "cpu"
-    print(f"loading checkpoint={args.checkpoint} device={device}")
+    if args.toy:
+        step = ToySandDenoiserStep(args.control_points).to(device)
+        inputs = dummy_inputs(
+            args.control_points,
+            torch.device(device),
+            depth_hw=(args.depth_height, args.depth_width),
+            history=args.history,
+        )
+        if not args.skip_export:
+            print(f"exporting toy {args.onnx}")
+            cpu_step = step.to("cpu")
+            cpu_inputs = tuple(tensor.detach().cpu() for tensor in inputs)
+            export_onnx(cpu_step, args.onnx, cpu_inputs)
+            step = cpu_step
+            inputs = cpu_inputs
+        inspect_onnx(args.onnx)
+        verify(step, args.onnx, inputs, args.atol)
+        print(f"onnx={args.onnx}")
+        return 0
+
+    source_root = discover_source_root(args.source_root)
+    if not os.path.isfile(args.checkpoint):
+        raise FileNotFoundError(
+            f"{args.checkpoint} (download NoMax.pth or pass --toy for CI)"
+        )
+    print(f"loading checkpoint={args.checkpoint} source={source_root} device={device}")
     model, num_cp = load_official_model(
-        args.source_root, args.checkpoint, args.stats, device
+        source_root, args.checkpoint, args.stats, device
     )
     step = build_step_module(model, args.stats).to(device)
     inputs = dummy_inputs(num_cp, torch.device(device))
@@ -286,6 +434,7 @@ def main() -> int:
         export_onnx(cpu_step, args.onnx, cpu_inputs)
         step = cpu_step
         inputs = cpu_inputs
+    inspect_onnx(args.onnx)
     print(f"verifying {args.onnx}")
     verify(step, args.onnx, inputs, args.atol)
     print(f"onnx={args.onnx}")

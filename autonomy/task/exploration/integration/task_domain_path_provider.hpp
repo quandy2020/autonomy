@@ -17,6 +17,8 @@
 namespace autonomy::task::exploration {
 
 using ::autonomy::planning::planner::tare_planner::PathProvider;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryContainsSegment;
+using ::autonomy::planning::planner::tare_planner::PolygonBoundaryDisjointFromSegment;
 using ::autonomy::planning::planner::tare_planner::Pose2d;
 using ::autonomy::planning::planner::tare_planner::RouteMapEvidence;
 using ::autonomy::planning::planner::tare_planner::ValidatePolygonBoundary;
@@ -119,13 +121,13 @@ private:
             return false;
         }
         if (allowed_polygon_ &&
-            !polygon_boundary_internal::ValidatedPolygonContainsSegment(
-                *allowed_polygon_, start.x, start.y, goal.x, goal.y)) {
+            !PolygonBoundaryContainsSegment(*allowed_polygon_, start.x, start.y,
+                                            goal.x, goal.y)) {
             return false;
         }
         for (const auto& polygon : no_go_areas_) {
-            if (!polygon_boundary_internal::ValidatedPolygonDisjointFromSegment(
-                    polygon, start.x, start.y, goal.x, goal.y)) {
+            if (!PolygonBoundaryDisjointFromSegment(polygon, start.x, start.y,
+                                                    goal.x, goal.y)) {
                 return false;
             }
         }

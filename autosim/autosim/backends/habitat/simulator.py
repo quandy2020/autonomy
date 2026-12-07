@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import warnings
 from pathlib import Path
@@ -205,7 +206,13 @@ class Simulator:
         2. Direct GLB mode (legacy): set ``habitat.path`` to the ``.glb`` file.
         """
         configuration = habitat_sim.SimulatorConfiguration()
-        configuration.gpu_device_id = int(self.settings["habitat"]["gpu"])
+        # ``AUTOSIM_HABITAT_GPU`` (set by run.py when libcuda is broken) overrides
+        # YAML ``habitat.gpu`` so Magnum can still open a windowless context.
+        gpu = int(self.settings["habitat"]["gpu"])
+        override = str(os.environ.get("AUTOSIM_HABITAT_GPU", "")).strip()
+        if override:
+            gpu = int(override)
+        configuration.gpu_device_id = gpu
         # cast_ray (Lidar/map) requires Bullet physics.
         configuration.enable_physics = True
         configuration.allow_sliding = True
@@ -661,6 +668,14 @@ class Simulator:
             if path.suffix.lower() in {".glb", ".gltf", ".ply"} and path.is_file():
                 return path
         return None
+
+    def semantic_ply_path(self) -> Path | None:
+        """MP3D ``{scene}_semantic.ply`` beside the loaded GLB, if present."""
+        mesh = self.scene_mesh_path()
+        if mesh is None:
+            return None
+        candidate = mesh.parent / f"{mesh.stem}_semantic.ply"
+        return candidate if candidate.is_file() else None
 
     def rebuild_navmesh(self) -> bool:
         """Bake a navmesh from the loaded stage when no ``.navmesh`` shipped."""
@@ -2996,7 +3011,16 @@ class Simulator:
         origin_x = float(min(float(lo[0]), float(hi[0])))
         origin_z = float(min(float(lo[2]), float(hi[2])))
         height, width = navigable.shape
-        grid = np.where(navigable, 0, 100).astype(np.int8)[::-1, :]
+        # Match Map.project_grid_from_navmesh (free / unknown + free-border walls).
+        grid = np.where(navigable, 0, -1).astype(np.int8)[::-1, :]
+        free = grid == 0
+        if np.any(free):
+            padded = np.pad(free, 1, mode="constant", constant_values=False)
+            from numpy.lib.stride_tricks import sliding_window_view
+
+            windows = sliding_window_view(padded, (3, 3))
+            near_free = windows.any(axis=(-1, -2)) & ~free
+            grid[near_free & (grid < 0)] = 100
         origin_y = -(origin_z + height * resolution)
         packed = (grid, resolution, origin_x, origin_y)
         self._navmesh_grid = packed

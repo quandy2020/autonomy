@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace autonomy {
 namespace planning {
@@ -117,6 +118,94 @@ Pose2d PolygonGeometry::Centroid(const std::vector<Pose2d>& vertices) {
     }
     const double count = std::max<std::size_t>(1, vertices.size());
     return {x / count, y / count, 0.0};
+}
+
+std::vector<Pose2d> PolygonGeometry::ConvexHull(
+    const std::vector<Pose2d>& vertices) {
+    std::vector<Pose2d> points = vertices;
+    std::sort(points.begin(), points.end(), [](const Pose2d& first,
+                                               const Pose2d& second) {
+        if (first.x != second.x) return first.x < second.x;
+        return first.y < second.y;
+    });
+    points.erase(std::unique(points.begin(), points.end(),
+                             [](const Pose2d& first, const Pose2d& second) {
+        return std::abs(first.x - second.x) < 1e-9 &&
+               std::abs(first.y - second.y) < 1e-9;
+    }), points.end());
+    if (points.size() < 3) return points;
+    const auto cross = [](const Pose2d& origin, const Pose2d& first,
+                          const Pose2d& second) {
+        return (first.x - origin.x) * (second.y - origin.y) -
+               (first.y - origin.y) * (second.x - origin.x);
+    };
+    std::vector<Pose2d> lower;
+    for (const auto& point : points) {
+        while (lower.size() >= 2 &&
+               cross(lower[lower.size() - 2], lower.back(), point) <= 0) {
+            lower.pop_back();
+        }
+        lower.push_back(point);
+    }
+    std::vector<Pose2d> upper;
+    for (auto point = points.rbegin(); point != points.rend(); ++point) {
+        while (upper.size() >= 2 &&
+               cross(upper[upper.size() - 2], upper.back(), *point) <= 0) {
+            upper.pop_back();
+        }
+        upper.push_back(*point);
+    }
+    lower.pop_back();
+    upper.pop_back();
+    lower.insert(lower.end(), upper.begin(), upper.end());
+    return lower;
+}
+
+Bounds2d PolygonGeometry::Bounds(const std::vector<Pose2d>& vertices) {
+    if (vertices.empty()) return {0.0, 0.0, 0.0, 0.0};
+    Bounds2d bounds{vertices.front().x, vertices.front().y,
+                    vertices.front().x, vertices.front().y};
+    for (const auto& vertex : vertices) {
+        bounds.min_x = std::min(bounds.min_x, vertex.x);
+        bounds.min_y = std::min(bounds.min_y, vertex.y);
+        bounds.max_x = std::max(bounds.max_x, vertex.x);
+        bounds.max_y = std::max(bounds.max_y, vertex.y);
+    }
+    return bounds;
+}
+
+double PolygonGeometry::Perimeter(const std::vector<Pose2d>& vertices) {
+    if (vertices.size() < 2) return 0.0;
+    double perimeter = 0.0;
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        const Pose2d& a = vertices[i];
+        const Pose2d& b = vertices[(i + 1) % vertices.size()];
+        perimeter += std::hypot(b.x - a.x, b.y - a.y);
+    }
+    return perimeter;
+}
+
+double PolygonGeometry::DistanceToBoundary(const std::vector<Pose2d>& vertices,
+                                           const Pose2d& point) {
+    if (vertices.size() < 2) return std::numeric_limits<double>::infinity();
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        const Pose2d& a = vertices[i];
+        const Pose2d& b = vertices[(i + 1) % vertices.size()];
+        const double dx = b.x - a.x;
+        const double dy = b.y - a.y;
+        const double length_squared = dx * dx + dy * dy;
+        if (length_squared <= 1e-12) {
+            best = std::min(best, std::hypot(point.x - a.x, point.y - a.y));
+            continue;
+        }
+        const double t = std::clamp(
+            ((point.x - a.x) * dx + (point.y - a.y) * dy) / length_squared,
+            0.0, 1.0);
+        best = std::min(best, std::hypot(point.x - (a.x + dx * t),
+                                         point.y - (a.y + dy * t)));
+    }
+    return best;
 }
 
 }  // namespace far_planner

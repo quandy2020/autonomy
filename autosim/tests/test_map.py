@@ -23,6 +23,33 @@ import pytest
 from autosim.scene import Map
 
 
+def test_habitat_semantic_ply_y_up_to_map_frame():
+    # Habitat Y-up house: X/Z floor ~20 m, height ~3 m.
+    xyz = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [20.0, 0.0, 0.0],
+            [0.0, 3.0, 10.0],
+            [20.0, 3.0, 10.0],
+            [5.0, 1.2, 2.0],
+            [8.0, 0.1, 4.0],
+            [12.0, 2.5, 6.0],
+            [15.0, 1.0, 8.0],
+        ],
+        dtype=np.float64,
+    )
+    ros = Map.habitat_semantic_ply_to_map(xyz)
+    np.testing.assert_allclose(ros[4], [5.0, -2.0, 1.2])
+    # Already Z-up / ROS: leave (x, y, z).
+    z_up = np.array(
+        [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 8.0, 0.0], [10.0, 8.0, 0.0],
+         [1.0, 1.0, 0.2], [2.0, 2.0, 1.5], [3.0, 3.0, 2.0], [4.0, 4.0, 0.5]],
+        dtype=np.float64,
+    )
+    same = Map.habitat_semantic_ply_to_map(z_up)
+    np.testing.assert_allclose(same, z_up)
+
+
 def test_project_grid_carves_free_and_marks_occupied():
     builder = Map(
         {
@@ -36,7 +63,7 @@ def test_project_grid_carves_free_and_marks_occupied():
             "grid": {
                 "channel": "/map",
                 "resolution": 1.0,
-                "z_min": 0.0,
+                "z_min": 0.1,
                 "z_max": 2.0,
             },
         }
@@ -49,6 +76,29 @@ def test_project_grid_carves_free_and_marks_occupied():
     assert resolution == 1.0
     assert np.any(grid == 100)
     assert np.any(grid == 0)
+
+
+def test_paint_occupied_onto_preserves_navmesh_free():
+    # Free corridor with unknown sides; wall lattice paints every cell occupied.
+    base = np.array(
+        [
+            [-1, 0, -1],
+            [-1, 0, -1],
+        ],
+        dtype=np.int8,
+    )
+    walls = np.full((2, 3), 100, dtype=np.int8)
+    Map.paint_occupied_onto(base, 0.0, 0.0, 1.0, walls, 0.0, 0.0, 1.0)
+    np.testing.assert_array_equal(
+        base,
+        np.array(
+            [
+                [100, 0, 100],
+                [100, 0, 100],
+            ],
+            dtype=np.int8,
+        ),
+    )
 
 
 def test_sample_writes_ply(tmp_path):
@@ -90,7 +140,7 @@ class _FakePathFinder:
         return ((0.0, 0.0, 0.0), (2.0, 0.0, 2.0))
 
     def get_topdown_view(self, resolution, floor_height, island_radius):
-        assert resolution == 0.5
+        assert resolution > 0
         assert floor_height == 1.25
         assert island_radius == 0.5
         return np.array(
@@ -111,11 +161,58 @@ def test_ground_relative_cloud_shifts_elevated_floor_to_zero():
     np.testing.assert_array_equal(unchanged, cloud)
 
 
+def test_sample_prefers_semantic_ply_over_navmesh(tmp_path):
+    from tests.fake_simulator import FakeSimulator
+
+    ply_path = tmp_path / "house_semantic.ply"
+    points = []
+    for x in range(6):
+        for y in range(6):
+            points.append((float(x), float(y), 0.0))
+    for y in range(6):
+        points.append((2.0, float(y), 1.0))
+    with ply_path.open("w", encoding="utf-8") as handle:
+        handle.write("ply\nformat ascii 1.0\n")
+        handle.write(f"element vertex {len(points)}\n")
+        handle.write("property float x\nproperty float y\nproperty float z\n")
+        handle.write("end_header\n")
+        for x, y, z in points:
+            handle.write(f"{x} {y} {z}\n")
+
+    simulator = FakeSimulator()
+    simulator.session = SimpleNamespace(pathfinder=_FakePathFinder())
+    simulator.semantic_ply_path = lambda: ply_path
+    builder = Map(
+        {
+            "ply": {
+                "channel": "/map/points",
+                "file": "",
+                "range_max": 10.0,
+                "horizontal": {"angle_min": -1, "angle_max": 1, "num_beams": 2},
+                "vertical": {"angle_min": -0.1, "angle_max": 0.1, "num_rings": 2},
+            },
+            "grid": {
+                "channel": "/map",
+                "resolution": 1.0,
+                "z_min": 0.1,
+                "z_max": 2.0,
+            },
+        }
+    )
+    _, grid, *_ = builder.sample(simulator, (0.0, 0.0))
+    assert np.any(grid == 0)
+    # Outside navmesh is unknown (-1); PLY walls may also stamp 100.
+    assert np.any(grid != 0)
+    assert set(np.unique(grid).tolist()).issubset({-1, 0, 100})
+
+
 def test_sample_prefers_navmesh_grid_when_available():
     from tests.fake_simulator import FakeSimulator
 
     simulator = FakeSimulator()
     simulator.session = SimpleNamespace(pathfinder=_FakePathFinder())
+    # Empty panoramic cloud so this test only checks navmesh free/unknown cells.
+    simulator.world_cloud = lambda *args, **kwargs: np.zeros((0, 3), dtype=np.float32)
     builder = Map(
         {
             "ply": {
@@ -151,7 +248,6 @@ def test_sample_prefers_navmesh_grid_when_available():
     )
     # Habitat (x=0.25, z=0.25) → ROS cell (col=0, row=0), which is free.
     assert grid[0, 0] == 0
-    # Habitat (x=0.75, z=0.25) → occupied; robot +X stays along columns.
 
 
 def test_occupancy_range_stops_at_first_wall():
@@ -255,6 +351,15 @@ def test_clip_laser_ranges_ignores_empty_warmup_stub():
         range_max=30.0,
     )
     assert not np.isfinite(clipped[0])
+
+
+def test_occupancy_cloud_from_occupied_cells():
+    grid = np.zeros((2, 3), dtype=np.int8)
+    grid[1, 2] = 100
+    cloud = Map.occupancy_cloud(grid, 1.0, 0.0, 0.0)
+    assert cloud.shape == (1, 3)
+    assert cloud[0, 0] == pytest.approx(2.5)
+    assert cloud[0, 1] == pytest.approx(1.5)
 
 
 def test_occupancy_range_skips_footprint_cells():

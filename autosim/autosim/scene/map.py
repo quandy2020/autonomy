@@ -149,6 +149,33 @@ class Map:
                 )
                 return xyz_arr, rgb_arr
 
+    @staticmethod
+    def habitat_semantic_ply_to_map(xyz: np.ndarray) -> np.ndarray:
+        """Put MP3D semantic vertices in the ROS map frame.
+
+        Habitat scene dataset: GLB ``up=[0,0,1]``, semantic PLY
+        ``semantic_up=[0,1,0]``. Raw PLY is therefore (X, Y-up, Z). Robot TF
+        uses map_x=Habitat_X, map_y=-Habitat_Z, map_z=Habitat_Y.
+
+        Already Z-up clouds (smallest span on Z) are left as (x, y, z).
+        """
+        points = np.asarray(xyz, dtype=np.float64).reshape(-1, 3)
+        if points.shape[0] == 0:
+            return points
+        finite = np.all(np.isfinite(points), axis=1)
+        sample = points[finite]
+        if sample.shape[0] < 8:
+            return points
+        spans = sample.max(axis=0) - sample.min(axis=0)
+        up = int(np.argmin(spans))
+        if up != 1:
+            return points
+        out = np.empty_like(points)
+        out[:, 0] = points[:, 0]
+        out[:, 1] = -points[:, 2]
+        out[:, 2] = points[:, 1]
+        return out
+
     def sample(
         self, simulator: Any, origin_xy: Tuple[float, float]
     ) -> Tuple[np.ndarray, np.ndarray, float, float, float, int, int]:
@@ -178,7 +205,15 @@ class Map:
 
         ply_cfg = self.settings.get("ply") or {}
         source_path = str(ply_cfg.get("source") or "").strip()
+        if not source_path:
+            discover = getattr(simulator, "semantic_ply_path", None)
+            if callable(discover):
+                found = discover()
+                if found is not None:
+                    source_path = str(found)
         self.cloud_rgb: Optional[np.ndarray] = None
+        occupancy_pts: Optional[np.ndarray] = None
+        loaded_mesh = False
         # ROS TF keeps base_footprint at z≈0; shift cloud so the current Habitat
         # floor (any scene elevation) lines up with the robot in Autoviz.
         floor_offset = float(getattr(simulator, "floor_y", 0.0) or 0.0)
@@ -186,12 +221,12 @@ class Map:
             loaded = self.load_ply_file(source_path)
             if loaded is not None:
                 xyz_raw, rgb_raw = loaded
-                # map_y = -Habitat_Z = PLY.y  (matches autonomy_ros convention).
-                # MP3D semantic PLY: PLY (x, y, z) = (Habitat_X, -Habitat_Z, height).
-                # Direct passthrough — no axis negation needed.
-                # Use float64 to avoid silent float32 overflow in corrupt PLY
-                # vertices that have finite-but-garbage values (e.g. 3e38).
-                converted = xyz_raw.astype(np.float64)
+                # Native MP3D ``*_semantic.ply`` is Y-up (scene dataset
+                # semantic_up=[0,1,0]). Passthrough treats height as map Y and
+                # paints a side-view smear. Convert to ROS: x, -z, y.
+                converted = self.habitat_semantic_ply_to_map(
+                    xyz_raw.astype(np.float64)
+                )
                 # 1. Drop NaN / Inf.
                 finite_mask = np.all(np.isfinite(converted), axis=1)
                 # 2. Coarse sanity guard: discard vertices beyond ±200 m on any
@@ -227,12 +262,17 @@ class Map:
                 grid_config = self.settings.get("grid") or {}
                 z_min = ply_cfg_inner.get("z_min", grid_config.get("z_min"))
                 z_max = ply_cfg_inner.get("z_max", grid_config.get("z_max"))
+                keep = finite_mask & coarse_mask & outlier_mask
+                occupancy_pts = self.ground_relative_cloud(
+                    converted[keep].astype(np.float32), floor_offset
+                )
+                loaded_mesh = occupancy_pts.shape[0] >= 32
                 if z_min is not None and z_max is not None:
                     z_rel = converted[:, 2] - floor_offset
                     z_mask = (z_rel >= float(z_min)) & (z_rel <= float(z_max))
                 else:
                     z_mask = np.ones(len(converted), dtype=bool)
-                mask = finite_mask & coarse_mask & outlier_mask & z_mask
+                mask = keep & z_mask
                 cloud = converted[mask].astype(np.float32)
                 if rgb_raw is not None:
                     self.cloud_rgb = rgb_raw[mask]
@@ -244,17 +284,48 @@ class Map:
         cloud = self.ground_relative_cloud(cloud, floor_offset)
 
         grid_cfg = self.settings["grid"]
+        eye = float(simulator.eye_height())
+        origin = (float(origin_xy[0]), float(origin_xy[1]), eye)
         navmesh_grid = self.project_grid_from_navmesh(simulator, grid_cfg)
+        ply_grid = None
+        if loaded_mesh and occupancy_pts is not None:
+            ply_grid = self.project_grid(occupancy_pts, grid_cfg, origin)
         if navmesh_grid is not None:
             grid, resolution, ox, oy, width, height = navmesh_grid
+            # Wall-only stamp (no conservative fill) so free corridors survive.
+            wall_cloud = occupancy_pts if loaded_mesh and occupancy_pts is not None else cloud
+            if np.asarray(wall_cloud).reshape(-1, 3).shape[0] > 0:
+                wall_grid = self.project_grid(
+                    wall_cloud,
+                    grid_cfg,
+                    origin,
+                    fill_unknown=False,
+                    mark_floors=False,
+                )
+                self.paint_occupied_onto(
+                    grid,
+                    ox,
+                    oy,
+                    resolution,
+                    wall_grid[0],
+                    wall_grid[2],
+                    wall_grid[3],
+                    wall_grid[1],
+                )
+        elif ply_grid is not None:
+            grid, resolution, ox, oy, width, height = ply_grid
         else:
-            eye = float(simulator.eye_height())
-            origin = (float(origin_xy[0]), float(origin_xy[1]), eye)
             grid, resolution, ox, oy, width, height = self.project_grid(
-                cloud, grid_cfg, origin)
+                cloud, grid_cfg, origin
+            )
         file_path = str(ply_cfg.get("file") or "").strip()
         if file_path:
             self.write_ply(self.resolve_ply_path(file_path), cloud)
+        # CPU Habitat / failed EGL often returns zero panoramic hits, so
+        # Autoviz ``/overall/map`` would be empty even when navmesh ``/map``
+        # is valid. Seed wall points from occupied cells.
+        if np.asarray(cloud).reshape(-1, 3).shape[0] == 0:
+            cloud = self.occupancy_cloud(grid, resolution, ox, oy)
         self.cached_cloud = cloud
         self.cached_grid = (grid, resolution, ox, oy, width, height)
         return cloud, grid, resolution, ox, oy, width, height
@@ -340,9 +411,76 @@ class Map:
         # map_y = -Habitat_Z (autonomy_ros convention).
         # get_topdown_view row-0 = min Habitat-Z = max map-y (north edge).
         # Flip rows so row-0 = min map-y; adjust origin_y accordingly.
-        grid = np.where(navigable, 0, 100).astype(np.int8)[::-1, :]
+        # Navigable → free (0); outside navmesh → unknown (-1), not lethal 100.
+        # Autoviz "map" palette paints 100 as black (invisible on a dark view) and
+        # 0 as white — filling the void with 100 made only sparse free islands
+        # show, looking like a broken OccupancyGrid next to /overall/map walls.
+        # Promote free-space boundary to occupied so room outlines stay visible;
+        # panoramic / semantic wall hits are stamped on top later.
+        grid = np.where(navigable, 0, -1).astype(np.int8)[::-1, :]
+        free = grid == 0
+        if np.any(free):
+            from numpy.lib.stride_tricks import sliding_window_view
+
+            # 3x3 any-neighbor of free, excluding the free cell itself.
+            padded = np.pad(free, 1, mode="constant", constant_values=False)
+            windows = sliding_window_view(padded, (3, 3))
+            near_free = windows.any(axis=(-1, -2)) & ~free
+            edge = near_free & (grid < 0)
+            grid[edge] = 100
         origin_y = -(origin_z + height * resolution)
         return grid, resolution, origin_x, origin_y, width, height
+
+    @staticmethod
+    def paint_occupied_onto(
+        grid: np.ndarray,
+        origin_x: float,
+        origin_y: float,
+        resolution: float,
+        occupied: np.ndarray,
+        occ_ox: float,
+        occ_oy: float,
+        occ_res: float,
+    ) -> None:
+        """Stamp wall cells onto ``grid`` without eating navmesh free space.
+
+        Panoramic / PLY hits often land inside navigable cells (floors,
+        thick walls). Overwriting free→100 fills rooms solid black in the
+        Autoviz map palette (0=white, 100=black). Only promote unknown.
+        """
+        source = np.asarray(occupied)
+        if source.ndim != 2 or source.size == 0 or resolution <= 0:
+            return
+        rows, cols = np.nonzero(source >= 50)
+        if rows.size == 0:
+            return
+        xs = float(occ_ox) + (cols.astype(np.float64) + 0.5) * float(occ_res)
+        ys = float(occ_oy) + (rows.astype(np.float64) + 0.5) * float(occ_res)
+        dst_c = np.floor((xs - float(origin_x)) / resolution).astype(np.int32)
+        dst_r = np.floor((ys - float(origin_y)) / resolution).astype(np.int32)
+        height, width = grid.shape
+        valid = (dst_c >= 0) & (dst_c < width) & (dst_r >= 0) & (dst_r < height)
+        dst_r = dst_r[valid]
+        dst_c = dst_c[valid]
+        # Preserve navigable free (0); only unknown (-1) becomes occupied.
+        paint = grid[dst_r, dst_c] < 0
+        grid[dst_r[paint], dst_c[paint]] = 100
+
+    @staticmethod
+    def occupancy_cloud(
+        grid: np.ndarray, resolution: float, origin_x: float, origin_y: float
+    ) -> np.ndarray:
+        """Occupied-cell centers as a sparse map-frame cloud (z≈0)."""
+        cells = np.asarray(grid)
+        if cells.ndim != 2 or cells.size == 0:
+            return np.zeros((0, 3), dtype=np.float32)
+        rows, cols = np.nonzero(cells >= 50)
+        if rows.size == 0:
+            return np.zeros((0, 3), dtype=np.float32)
+        xs = origin_x + (cols.astype(np.float32) + 0.5) * float(resolution)
+        ys = origin_y + (rows.astype(np.float32) + 0.5) * float(resolution)
+        zs = np.full(rows.shape, 0.05, dtype=np.float32)
+        return np.stack((xs, ys, zs), axis=1)
 
     def sample_ply_cloud(self, simulator: Any, origin_xy: Tuple[float, float]) -> np.ndarray:
         """Panoramic Habitat cloud in map frame (z-up) from ``map.ply`` FOV."""
@@ -400,49 +538,55 @@ class Map:
         cloud: np.ndarray,
         grid_cfg: Mapping[str, Any],
         origin: Tuple[float, float, float],
+        *,
+        fill_unknown: bool = True,
+        mark_floors: bool = True,
     ) -> Tuple[np.ndarray, float, float, float, int, int]:
         """Height-slice occupancy using wall/floor layered marking strategy.
 
-        Matches autonomy_ros ``_occupancy_from_ply_xyz``:
+        Matches autonomy_ros ``_occupancy_from_ply_xyz`` when ``fill_unknown``:
         - Points above ``WALL_Z_MIN`` (0.1 m) are walls → 100
         - Points at/below floor level (z ≤ 0) are free → 0
         - Remaining unknown cells → 100 (conservative)
+
+        When stamping walls onto a navmesh free/unknown lattice, pass
+        ``fill_unknown=False, mark_floors=False`` so only real wall hits become
+        100 — otherwise the conservative fill eats free corridors and the robot
+        looks stranded outside the map in Autoviz.
         """
-        WALL_Z_MIN = 0.1
+        del origin  # bbox comes from the cloud; kept for call-site compatibility
         resolution = float(grid_cfg["resolution"])
-        z_min = float(grid_cfg["z_min"])
-        z_max = float(grid_cfg["z_max"])
+        wall_min = float(grid_cfg.get("z_min", 0.1))
+        wall_max = float(grid_cfg.get("z_max", 2.5))
         if cloud.size == 0:
             return np.full((1, 1), -1, dtype=np.int8), resolution, 0.0, 0.0, 1, 1
 
-        points = np.asarray(cloud, dtype=np.float64).reshape(-1, 3)
-        mask = (points[:, 2] >= z_min) & (points[:, 2] <= z_max)
-        pts = points[mask]
+        pts = np.asarray(cloud, dtype=np.float64).reshape(-1, 3)
+        finite = np.all(np.isfinite(pts), axis=1)
+        pts = pts[finite]
         if pts.shape[0] == 0:
             return np.full((1, 1), -1, dtype=np.int8), resolution, 0.0, 0.0, 1, 1
 
-        # Compute grid bounds anchored to floor points (like autonomy_ros).
-        floor_pts = pts[pts[:, 2] <= 1e-6]
-        ref = floor_pts if floor_pts.size else pts
-        ox = float(ref[:, 0].min() - 0.5 * resolution)
-        oy = float(ref[:, 1].min() - 0.5 * resolution)
+        ox = float(pts[:, 0].min() - 0.5 * resolution)
+        oy = float(pts[:, 1].min() - 0.5 * resolution)
         width = max(1, int(math.ceil((pts[:, 0].max() - ox) / resolution)))
         height = max(1, int(math.ceil((pts[:, 1].max() - oy) / resolution)))
 
         gx = np.clip(((pts[:, 0] - ox) / resolution).astype(np.int32), 0, width - 1)
         gy = np.clip(((pts[:, 1] - oy) / resolution).astype(np.int32), 0, height - 1)
-        grid = np.full((height, width), -1, dtype=np.int8)
+        grid = np.full((height, width), np.int8(-1))
 
-        # Pass 1: walls.
-        for x, y, z in zip(gx.tolist(), gy.tolist(), pts[:, 2].tolist()):
-            if z >= WALL_Z_MIN - 1e-6:
-                grid[y, x] = 100
-        # Pass 2: free (floor points overwrite walls at their cell).
-        for x, y, z in zip(gx.tolist(), gy.tolist(), pts[:, 2].tolist()):
-            if z <= 1e-6:
-                grid[y, x] = 0
-        # Unknown cells → conservative occupied.
-        grid[grid < 0] = 100
+        walls = (pts[:, 2] >= wall_min) & (pts[:, 2] <= wall_max)
+        if np.any(walls):
+            grid[gy[walls], gx[walls]] = 100
+        if mark_floors:
+            floors = pts[:, 2] < wall_min
+            if np.any(floors):
+                fy, fx = gy[floors], gx[floors]
+                unset = grid[fy, fx] < 0
+                grid[fy[unset], fx[unset]] = 0
+        if fill_unknown:
+            grid[grid < 0] = 100
         return grid, resolution, ox, oy, width, height
 
     def disc_occupied(

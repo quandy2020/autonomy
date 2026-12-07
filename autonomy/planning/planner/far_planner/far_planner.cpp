@@ -314,16 +314,16 @@ uint32 FarPlanner::QueryRoute(const automsgs::msgs::geometry_msgs::PoseStamped& 
             if (!view->grid->WorldToCell(from)) return proto::PLANNER_INVALID_START;
             if (!view->grid->WorldToCell(to)) return proto::PLANNER_INVALID_GOAL;
             EdgeValidator validator(*view, settings.safety);
-            if (!validator.StartEscapable(from)) return proto::PLANNER_BLOCKED_START;
-
             /*
-             * A blocked/unknown goal is reprojected by the route planner, matching
-             * FAR Planner's free-space goal adjustment. Only a failed adjustment
-             * is reported as PLANNER_BLOCKED_GOAL.
+             * CreateRoute already reprojects an in-collision start (FindStartAnchor)
+             * the same way blocked goals are adjusted. Rejecting StartEscapable here
+             * skipped that and left AutoSim GT poses (body on lethal cells) as
+             * PLANNER_BLOCKED_START with route=0 even when the graph had a path.
              */
             route = routes->CreateRoute(from, to, canceled);
             if (route.canceled || canceled()) return proto::PLANNER_CANCELED;
             if (!route.success) {
+                if (!validator.StartEscapable(from)) return proto::PLANNER_BLOCKED_START;
                 if (!validator.PoseSafe(to)) return proto::PLANNER_BLOCKED_GOAL;
                 return proto::PLANNER_NO_PATH_FOUND;
             }

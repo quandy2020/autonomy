@@ -757,6 +757,10 @@ void ControllerServer::ComputeAndPublishVelocity() {
         throw common::ControllerTFError("Failed to obtain robot pose");
     }
 
+    if (pose.header().stamp().sec() == 0 && pose.header().stamp().nanosec() == 0) {
+        *pose.mutable_header()->mutable_stamp() = NowTime();
+    }
+
     automsgs::msgs::nav_msgs::Odometry odom;
     automsgs::msgs::geometry_msgs::TwistStamped velocity;
     velocity.mutable_header()->set_frame_id( robot_base_frame_);
@@ -765,6 +769,11 @@ void ControllerServer::ComputeAndPublishVelocity() {
         *velocity.mutable_twist() = odom.twist().twist();
     } else {
         if (native_io_) throw common::ControllerTFError("native control has no actual acquisition velocity feedback");
+        *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
+        velocity.mutable_twist();
+    }
+    if (velocity.header().stamp().sec() == 0 &&
+        velocity.header().stamp().nanosec() == 0) {
         *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
     }
 

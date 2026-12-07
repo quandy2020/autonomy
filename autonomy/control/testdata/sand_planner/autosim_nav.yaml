@@ -1,0 +1,43 @@
+# AutoSim nav overlay for SanD / task.launch (not part of the autosim package).
+#
+#   python3 src/autonomy/autosim/scripts/run.py -b fake -m nav \
+#     -c src/autonomy/autonomy/control/testdata/sand_planner/autosim_nav.yaml
+
+extends: ../../../../autosim/config/scenarios/coverage/rooms.yaml
+
+habitat:
+  mode: nav
+  scenario:
+    obstacle:
+      enabled: false
+    pedestrian:
+      enabled: false
+  robot:
+    cmd_vel_type: twist_stamped
+    truth:
+      enabled: true
+  sensors:
+    lidar_2d:
+      enabled: true
+      channel: /scan
+      frame: laser_link
+      num_beams: 90
+      rate_hz: 8.0
+    imu:
+      enabled: false
+    chase:
+      enabled: false
+    camera:
+      enabled: true
+      width: 160
+      height: 120
+      hfov_deg: 78.6
+      depth_points_stride: 8
+      depth_points_channel: ""
+      fov_marker_channel: ""
+      range_min: 0.1
+      range_max: 8.0
+      rgb_channel: /camera/rgb/image_raw
+      depth_channel: /camera/depth/image_raw
+      frame: camera_link
+      rate_hz: 2.0

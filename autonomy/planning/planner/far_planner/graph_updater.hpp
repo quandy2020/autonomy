@@ -214,6 +214,28 @@ private:
     void ReconcileNodes(UpdateContext* context,
                         const std::vector<ContourVertex>& candidates,
                         GraphUpdateStats* stats);
+    /**
+     * @brief Age vertices that no longer sit on any retained contour chain.
+     * @param[in,out] context Current update and graph.
+     * @param[in] contours Ordered contours rebuilt from the accepted graph.
+     * @param[in,out] stats Receives removals performed by clear votes.
+     * @details This is the native `ReEvaluateCorner` pass. It runs on every
+     *          observation, including a map revision without geometry changes,
+     *          so a vanished contour cannot stay alive just because the source
+     *          stopped publishing new cells.
+     */
+    void ReevaluateCorners(UpdateContext* context,
+                           const std::vector<OrderedContour>& contours,
+                           GraphUpdateStats* stats);
+    /**
+     * @brief Refresh FAR near/wide membership and sticky vertex activation.
+     * @param[in,out] context Current update and graph.
+     * @details FAR UpdateGlobalNearNodes recomputes the near and wide sets,
+     *          while IsActivateNavNode keeps a vertex active after its first
+     *          local observation. The graph owner stores both states so a
+     *          moving robot never deactivates evidence it has already used.
+     */
+    void RefreshNodeStates(UpdateContext* context);
     std::vector<OrderedContour> AnnotateSurfaces(VisibilityGraph* graph) const;
     /**
      * @brief Find edges touched by the update or by changed endpoint identities.

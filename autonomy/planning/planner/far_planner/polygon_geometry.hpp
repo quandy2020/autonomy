@@ -78,6 +78,36 @@ public:
      * @return Center in the vertex frame.
      */
     static Pose2d Centroid(const std::vector<Pose2d>& vertices);
+
+    /**
+     * @brief Compute the planar convex hull of a vertex set.
+     * @param[in] vertices Input vertices; duplicate points are ignored.
+     * @return Counter-clockwise hull vertices without collinear interior points.
+     */
+    static std::vector<Pose2d> ConvexHull(const std::vector<Pose2d>& vertices);
+
+    /**
+     * @brief Compute the axis-aligned extent of a closed polygon.
+     * @param[in] vertices Ordered perimeter vertices.
+     * @return World-frame bounds; empty polygons produce an empty box at zero.
+     */
+    static Bounds2d Bounds(const std::vector<Pose2d>& vertices);
+
+    /**
+     * @brief Compute the closed boundary length.
+     * @param[in] vertices Ordered perimeter vertices.
+     * @return Perimeter in metres.
+     */
+    static double Perimeter(const std::vector<Pose2d>& vertices);
+
+    /**
+     * @brief Distance from a point to the closest polygon edge.
+     * @param[in] vertices Ordered perimeter vertices.
+     * @param[in] point Query pose.
+     * @return Distance in metres; infinity for a degenerate polygon.
+     */
+    static double DistanceToBoundary(const std::vector<Pose2d>& vertices,
+                                     const Pose2d& point);
 };
 
 }  // namespace far_planner

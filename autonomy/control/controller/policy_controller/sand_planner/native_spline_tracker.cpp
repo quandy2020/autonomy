@@ -39,7 +39,8 @@ bool ValidPose(const automsgs::msgs::geometry_msgs::PoseStamped& pose) {
         HeaderStampSeconds(pose.header()) > 0.0 &&
         Eigen::Vector3d(p.x(), p.y(), p.z()).allFinite() &&
         rotation.coeffs().allFinite() && std::abs(rotation.norm() - 1.0) < 1e-3 &&
-        std::abs(rotation.toRotationMatrix()(2, 2) - 1.0) < 1e-3;
+        // Habitat / URDF bases are near-planar; 1e-3 rejected ~2.5° of pitch.
+        std::abs(rotation.toRotationMatrix()(2, 2) - 1.0) < 2e-2;
 }
 /** @brief Enforce differential-drive command axes before the outer safety filter. */
 bool PlanarTwist(const automsgs::msgs::geometry_msgs::Twist& twist) {
@@ -200,6 +201,9 @@ void NativeSplineTracker::Configure(const proto::ControllerOptions& options,
     const std::string backend = policy.sand_tracker().empty() ? "NMPCController" : policy.sand_tracker();
     const double period = policy.sand_replan_period() > 0.0 ? policy.sand_replan_period() : 0.1;
     if (!std::isfinite(period) || period > 1.0) throw std::invalid_argument("SanD replan period must be in (0,1]");
+    if (policy.max_obs_age() > 0.0) {
+        max_feedback_age_ = policy.max_obs_age();
+    }
     common::ControllerInterface::SharedPtr controller;
     if (backend == "NMPCController") {
         auto native = std::make_shared<nmpc_controller::NMPCController>();
@@ -289,10 +293,22 @@ bool NativeSplineTracker::ValidateFeedback(const automsgs::msgs::geometry_msgs::
                                            double now_sec, std::string* error) const {
     const double pose_stamp = HeaderStampSeconds(pose.header());
     const double velocity_stamp = HeaderStampSeconds(velocity.header());
-    if (!ValidPose(pose) || !std::isfinite(now_sec) || !velocity.has_twist() || velocity_stamp <= 0.0 ||
-        velocity.header().stamp().nanosec() >= 1000000000 ||
-        velocity.header().frame_id() != robot_frame_ || !FiniteTwist(velocity.twist())) {
-        return Reject("SanD tracker: Missing or invalid stamped feedback", error);
+    if (!ValidPose(pose)) {
+        return Reject("SanD tracker: Missing or invalid stamped pose", error);
+    }
+    if (!std::isfinite(now_sec) || !velocity.has_twist() || velocity_stamp <= 0.0 ||
+        velocity.header().stamp().nanosec() >= 1000000000) {
+        return Reject("SanD tracker: Missing or invalid stamped velocity", error);
+    }
+    if (velocity.header().frame_id() != robot_frame_ &&
+        !(robot_frame_ == "base_link" &&
+          velocity.header().frame_id() == "base_footprint") &&
+        !(robot_frame_ == "base_footprint" &&
+          velocity.header().frame_id() == "base_link")) {
+        return Reject("SanD tracker: velocity frame is not " + robot_frame_, error);
+    }
+    if (!FiniteTwist(velocity.twist())) {
+        return Reject("SanD tracker: nonfinite measured twist", error);
     }
     if (now_sec < pose_stamp || now_sec < velocity_stamp || now_sec - pose_stamp > max_feedback_age_ ||
         now_sec - velocity_stamp > max_feedback_age_ || std::abs(pose_stamp - velocity_stamp) > max_feedback_age_) {

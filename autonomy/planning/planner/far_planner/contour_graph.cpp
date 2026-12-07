@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 
 #include "autonomy/planning/planner/far_planner/contour_polygon.hpp"
@@ -83,29 +84,6 @@ bool Unit(double dx, double dy, double* ux, double* uy) {
 }
 
 /**
- * @brief Distance from a point to the closest polygon edge.
- */
-double DistanceToPolygon(const std::vector<Pose2d>& polygon, const Pose2d& point) {
-    double best = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < polygon.size(); ++i) {
-        const Pose2d& a = polygon[i];
-        const Pose2d& b = polygon[(i + 1) % polygon.size()];
-        const double dx = b.x - a.x;
-        const double dy = b.y - a.y;
-        const double length_squared = dx * dx + dy * dy;
-        if (length_squared <= 1e-12) {
-            best = std::min(best, std::hypot(point.x - a.x, point.y - a.y));
-            continue;
-        }
-        const double t = std::clamp(
-            ((point.x - a.x) * dx + (point.y - a.y) * dy) / length_squared, 0.0, 1.0);
-        best = std::min(best, std::hypot(point.x - (a.x + dx * t),
-                                         point.y - (a.y + dy * t)));
-    }
-    return best;
-}
-
-/**
  * @brief FAR ContourSurfDirs: tangent through a chord offset by one radius.
  * @return False when the three points are degenerate.
  */
@@ -139,11 +117,27 @@ bool ContourTangent(const Pose2d& center, const Pose2d& start, const Pose2d& end
 }  // namespace
 
 std::vector<OrderedContour> ContourGraph::Build(const VisibilityGraph& graph) {
+    /*
+     * Group vertices once by contour id. FAR owns one CTNode stack per
+     * polygon; scanning every graph node for every polygon made contour
+     * rebuilding O(polygons * nodes) on each map update.
+     */
+    std::unordered_map<std::uint64_t, std::vector<std::pair<NodeId, Pose2d>>>
+        nodes_by_contour;
+    nodes_by_contour.reserve(graph.polygons.size());
+    for (const auto& node_entry : graph.nodes) {
+        const VisibilityNode& node = node_entry.second;
+        if (!node.contour_id) continue;
+        nodes_by_contour[node.contour_id].push_back(
+            {node_entry.first, node.pose});
+    }
     std::vector<OrderedContour> contours;
     contours.reserve(graph.polygons.size());
     for (const auto& entry : graph.polygons) {
         const ContourPolygon& polygon = entry.second;
         if (polygon.vertices.size() < 2) continue;
+        const auto grouped = nodes_by_contour.find(polygon.id);
+        if (grouped == nodes_by_contour.end() || grouped->second.empty()) continue;
         std::vector<double> cumulative(polygon.vertices.size(), 0.0);
         double total = 0.0;
         for (std::size_t i = 0; i < polygon.vertices.size(); ++i) {
@@ -154,12 +148,10 @@ std::vector<OrderedContour> ContourGraph::Build(const VisibilityGraph& graph) {
         }
         if (!std::isfinite(total) || total <= 1e-12) continue;
         std::vector<std::pair<double, NodeId>> ordered;
-        for (const auto& node_entry : graph.nodes) {
-            const VisibilityNode& node = node_entry.second;
-            if (node.contour_id != polygon.id) continue;
+        ordered.reserve(grouped->second.size());
+        for (const auto& [id, pose] : grouped->second) {
             ordered.push_back(
-                {BoundaryParameter(polygon.vertices, cumulative, total, node.pose),
-                 node_entry.first});
+                {BoundaryParameter(polygon.vertices, cumulative, total, pose), id});
         }
         if (ordered.empty()) continue;
         std::sort(ordered.begin(), ordered.end());
@@ -239,7 +231,7 @@ ContourDirect ContourGraph::ClassifyConvexity(const OrderedContour& contour,
      * that sit on the contour. The probe must cross that offset before the
      * leaf length can decide which side of the boundary it lands on.
      */
-    const double offset = DistanceToPolygon(contour.polygon, position);
+    const double offset = PolygonGeometry::DistanceToBoundary(contour.polygon, position);
     const double reach = offset + options.leaf_size;
     const Pose2d probe{position.x + sum_x / length * reach,
                        position.y + sum_y / length * reach, 0.0};
@@ -300,6 +292,34 @@ bool ContourGraph::LeavesSurface(double dx, double dy,
         ux * directions.second_x + uy * directions.second_y > threshold &&
         ux * (-directions.first_x) + uy * (-directions.first_y) > threshold;
     return first_wedge || second_wedge;
+}
+
+bool ContourGraph::Covers(const SurfaceDirections& directions, ContourDirect direct,
+                          double dx, double dy, double distance,
+                          const SurfaceOptions& options) {
+    if (!directions.valid || direct == ContourDirect::kPillar ||
+        direct == ContourDirect::kUnknown) {
+        return false;
+    }
+    double ux = 0.0;
+    double uy = 0.0;
+    if (!Unit(dx, dy, &ux, &uy)) return false;
+    const double noise = AngleNoiseForDistance(
+        distance, options.near_distance, 2.0 * options.angle_noise);
+    const double dot_value = std::cos(std::min(
+        kPi, std::acos(std::clamp(
+                  directions.first_x * directions.second_x +
+                      directions.first_y * directions.second_y,
+                  -1.0, 1.0)) + noise));
+    if (direct == ContourDirect::kConcave) {
+        return ux * directions.first_x + uy * directions.first_y > dot_value &&
+               ux * directions.second_x + uy * directions.second_y > dot_value;
+    }
+    if (direct == ContourDirect::kConvex) {
+        return ux * (-directions.second_x) + uy * (-directions.second_y) > dot_value &&
+               ux * (-directions.first_x) + uy * (-directions.first_y) > dot_value;
+    }
+    return false;
 }
 
 bool ContourGraph::AdjacentOnContour(const OrderedContour& contour, NodeId a, NodeId b) {

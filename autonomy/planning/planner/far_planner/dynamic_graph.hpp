@@ -51,6 +51,9 @@ struct DynamicGraphOptions {
     // Consecutive blocked observations before removal.
     unsigned deletion_votes = kDefaultDeletionVotes;
 
+    // Consecutive contour misses before a vertex is cleared.
+    unsigned clear_votes = kDefaultClearVotes;
+
     // Near navigation set radius, metres.
     double near_distance = kDefaultNearDistance;
 

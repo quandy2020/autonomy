@@ -44,8 +44,9 @@
 #include "autonomy/control/controller/policy_controller/observation/defm_features.hpp"
 #include "autonomy/control/controller/policy_controller/observation/frame_align.hpp"
 #include "autonomy/control/controller/policy_controller/runtime.hpp"
-#include "autonomy/control/controller/policy_controller/sand_planner/options.hpp"
+#include "autonomy/control/controller/policy_controller/sand_planner/diffusion_visualizer.hpp"
 #include "autonomy/control/controller/policy_controller/sand_planner/native_spline_tracker.hpp"
+#include "autonomy/control/controller/policy_controller/sand_planner/options.hpp"
 #include "autonomy/control/proto/controller_options.pb.h"
 #include "autonomy/control/proto/policy_controller.pb.h"
 #include "autonomy/map/costmap_2d/costmap_2d_wrapper.hpp"
@@ -101,6 +102,7 @@ public:
                                     std::shared_ptr<transform::Buffer> tf_buffer,
                                     std::shared_ptr<map::costmap_2d::Costmap2DWrapper> costmap) {
         native_tracker_.Configure(options, name, std::move(tf_buffer), std::move(costmap));
+        sand_visualizer_.Configure(name);
     }
     /** @brief Activate the owned existing NMPC/MPPI implementation. */
     void ActivateTrajectoryTracker() { native_tracker_.Activate(); }
@@ -298,6 +300,7 @@ public:
         runtime_buffers_.outputs.clear();
         runtime_buffers_.action_sequence.clear();
         runtime_buffers_.selected_sand_controls.clear();
+        runtime_buffers_.sand_candidate_controls.clear();
         runtime_buffers_.reuse_sand_reference = false;
         native_tracker_.Reset();
         sand_model_.reset();
@@ -313,6 +316,7 @@ public:
         infer_watchdog_.Reset();
         native_tracker_.Reset();
         runtime_buffers_.selected_sand_controls.clear();
+        runtime_buffers_.sand_candidate_controls.clear();
         runtime_buffers_.reuse_sand_reference = false;
         sand_model_.reset();
         policy_manager_.Clear();
@@ -440,8 +444,14 @@ public:
                 return RecordFailure(error, command_velocity, message, true);
             }
             automsgs::msgs::geometry_msgs::TwistStamped tracked;
-            const double tracking_now = std::chrono::duration<double>(
-                std::chrono::system_clock::now().time_since_epoch()).count();
+            // Use the acquisition stamp, not wall time after diffusion/ESDF.
+            // Post-infer system_clock made 0.2s feedback look stale every tick.
+            const double pose_stamp = HeaderStampSeconds(pose.header());
+            const double velocity_stamp = HeaderStampSeconds(velocity.header());
+            const double tracking_now =
+                pose_stamp > 0.0
+                    ? std::max(pose_stamp, velocity_stamp)
+                    : encode_context_.now_sec;
             if (native_tracker_.Compute(pose, velocity, tracking_now, &tracked, &error) !=
                     proto::CONTROLLER_RESULT_SUCCESS || budget.Exceeded()) {
                 if (budget.Exceeded()) error = "SanD native tracking timeout";
@@ -474,6 +484,12 @@ public:
         }
         diagnostics_.clamp_or_rate_limit = clamp;
         diagnostics_.collision_blocked = collision;
+        if (is_sand && status == proto::CONTROLLER_RESULT_SUCCESS) {
+            sand_visualizer_.Publish(
+                pose, runtime_buffers_.selected_sand_controls,
+                runtime_buffers_.sand_candidate_controls,
+                encode_context_.sand_planner.waypoint_count());
+        }
         if (is_sand && status != proto::CONTROLLER_RESULT_SUCCESS) {
             native_tracker_.Reset();
             runtime_buffers_.reuse_sand_reference = false;
@@ -613,6 +629,7 @@ private:
     CommandSafetyFilter safety_filter_;
     PolicyRuntimeBuffers runtime_buffers_;
     sand_planner::NativeSplineTracker native_tracker_;  ///< Existing NMPC/MPPI implementation plus automsgs reference adapter.
+    sand_planner::DiffusionVisualizer sand_visualizer_;
     std::weak_ptr<const PolicyModel> sand_model_;  ///< Invalidates cached geometry on model replacement.
     InferWatchdog infer_watchdog_;
     PolicyDiagnostics diagnostics_;

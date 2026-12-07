@@ -143,9 +143,13 @@ bool SelectSandPlannerTrajectory(
     const std::vector<std::vector<float>>& candidates,
     const ObservationSnapshot& snapshot, const proto::SandPlanner& options,
     std::vector<Eigen::Vector3d>* selected_controls,
-    Eigen::Vector3d* selected_heading, std::string* error) {
+    Eigen::Vector3d* selected_heading, std::string* error,
+    std::vector<std::vector<Eigen::Vector3d>>* scored_controls) {
     if (selected_controls == nullptr) return false;
     selected_controls->clear();
+    if (scored_controls != nullptr) {
+        scored_controls->clear();
+    }
     if (candidates.empty()) {
         if (error != nullptr) {
             *error = "SanD-Planner produced no candidates";
@@ -174,6 +178,9 @@ bool SelectSandPlannerTrajectory(
             curve.Sample(std::max(waypoints, 16));
         const std::vector<Eigen::Vector3d> samples =
             math::ResamplePolylineArcLength(dense, waypoints);
+        if (scored_controls != nullptr) {
+            scored_controls->push_back(controls);
+        }
         const double cost =
             EvaluateSandPlannerCost(samples, goal, options, esdf.get());
         if (cost < best_cost) {

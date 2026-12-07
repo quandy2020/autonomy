@@ -21,6 +21,7 @@
 #include "autonomy/control/controller/policy_controller/sand_planner/local_esdf.hpp"
 #include "autonomy/control/controller/policy_controller/sand_planner/options.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -195,6 +196,41 @@ TEST(SandPlannerLocalEsdf, OccupiedWallFromDepth) {
     ASSERT_TRUE(std::isfinite(in_front));
     EXPECT_LT(on_wall, 0.25);
     EXPECT_GT(in_front, on_wall);
+}
+
+TEST(SandPlannerLocalEsdf, AutoSimDepthDoesNotStall) {
+    ObservationSnapshot snapshot;
+    auto image = std::make_shared<automsgs::msgs::sensor_msgs::Image>();
+    const int width = 160;
+    const int height = 120;
+    image->set_width(width);
+    image->set_height(height);
+    image->set_encoding("32FC1");
+    image->set_step(static_cast<uint32_t>(width * 4));
+    std::string payload(static_cast<std::size_t>(width * height * 4), 0);
+    const float depth = 3.0f;
+    for (int i = 0; i < width * height; ++i) {
+        std::memcpy(&payload[static_cast<std::size_t>(i) * 4], &depth, 4);
+    }
+    image->set_data(payload);
+    snapshot.depth_history.push_back(image);
+
+    proto::PolicyConfig proto;
+    proto.mutable_action()->set_type(proto::ACTION_SPACE_SAND_PLANNER);
+    proto.mutable_sand_planner()->set_depth_optical_frame(true);
+    const proto::SandPlanner options = MakeEffectiveSandPlanner(proto);
+
+    std::string error;
+    const auto start = std::chrono::steady_clock::now();
+    const auto map = BuildLocalEsdfFromDepth(snapshot, options, &error);
+    const double elapsed_ms =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start)
+            .count();
+    ASSERT_TRUE(map != nullptr) << error;
+    EXPECT_LT(elapsed_ms, 2000.0) << elapsed_ms;
+    EXPECT_TRUE(std::isfinite(
+        QueryLocalClearance(*map, Eigen::Vector3d(3.0, 0.0, 0.0))));
 }
 
 TEST(SandPlannerCritic, SelectsForwardCandidate) {

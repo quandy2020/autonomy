@@ -13,17 +13,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Validate the native Vista planner with AutoSim 3-D LiDAR.
+"""Validate the native FAR planner with AutoSim 3-D LiDAR.
 
 The script drives the procedural AutoSim world with the same ``lidar_3d``
 sensor model that publishes ``/points``, integrates the scans into a 2.5-D
-occupancy lattice, and then asks the native Vista replay probe to plan to the
+occupancy lattice, and then asks the native FAR replay probe to plan to the
 farthest measured free cell. Nothing here changes the planner or the map
 contracts: the harness only produces sensor evidence and consumes the route.
 
 Example::
 
-    python3 src/autonomy/autosim/scripts/validate_far_planner_lidar.py \
+    python3 src/autonomy/autosim/scripts/validate_vista_lidar.py \
         --out artifacts/far_planner_lidar
 """
 
@@ -55,7 +55,7 @@ for _proto_python in (
     if (_proto_python / "automsgs").is_dir() and str(_proto_python) not in sys.path:
         sys.path.insert(0, str(_proto_python))
 DEFAULT_CONFIG = (
-    REPO_ROOT / "src/autonomy/autosim/config/scenarios/coverage/far_planner_lidar.yaml"
+    REPO_ROOT / "src/autonomy/autosim/config/scenarios/coverage/vista_lidar.yaml"
 )
 DEFAULT_BINARY = REPO_ROOT / "build/autonomy/bin/autonomy_native_far_planner_test"
 

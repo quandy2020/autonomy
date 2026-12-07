@@ -7,16 +7,21 @@
 
 #include <memory>
 #include "autonomy/common/observation/observation_ingress.hpp"
-#include "autonomy/task/exploration/exploration_context.hpp"
+#include "autonomy/planning/planner/tare_planner/coverage/coverage_state.hpp"
 #include "autonomy/planning/planner/tare_planner/strategy/exploration_strategy.hpp"
+#include "autonomy/task/exploration/exploration_context.hpp"
 
 namespace autonomy::task::exploration {
 
+using ::autonomy::planning::planner::tare_planner::CoverageId;
+using ::autonomy::planning::planner::tare_planner::CoverageKind;
+using ::autonomy::planning::planner::tare_planner::CoverageState;
 using ::autonomy::planning::planner::tare_planner::CoverageUnit;
 using ::autonomy::planning::planner::tare_planner::ExplorationStrategy;
 using ::autonomy::planning::planner::tare_planner::MapReadView;
 using ::autonomy::planning::planner::tare_planner::PathProvider;
 using ::autonomy::planning::planner::tare_planner::Pose2d;
+using ::autonomy::planning::planner::tare_planner::StrategyDecision;
 
 
 /** @brief Owns exploration evidence, phases and versioned asynchronous

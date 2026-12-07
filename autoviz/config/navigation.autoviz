@@ -284,6 +284,45 @@ Displays:
       robot_frame: base_link
       show_flow_arrows: false
     Type: Path
+  - Channel: /policy_controller/candidate_trajectories
+    Enabled: true
+    Name: SandCandidates
+    Properties:
+      color: 107;168;255
+      mesh_style: solid
+      point_size: 1.8
+      use_custom_color: false
+    Type: MarkerArray
+  - Channel: /policy_controller/optimal_path
+    Enabled: true
+    Name: SandOptimal
+    Properties:
+      alpha: 0.95
+      arrive_distance: 0.35
+      buffer_length: 1
+      color: 94;240;176
+      dash_length: 0.28
+      flow_arrow_size: 0.12
+      flow_arrow_spacing: 0.55
+      flow_speed: 0.9
+      gap_length: 0.18
+      hide_when_arrived: true
+      line_style: Billboards
+      line_width: 0.1
+      offset: 0;0;0
+      path_pattern: Solid
+      pose_arrow_head_diameter: 0.3
+      pose_arrow_head_length: 0.2
+      pose_arrow_shaft_diameter: 0.1
+      pose_arrow_shaft_length: 0.1
+      pose_axes_length: 0.3
+      pose_axes_radius: 0.03
+      pose_color: 94;240;176
+      pose_style: None
+      prune_behind_robot: true
+      robot_frame: base_link
+      show_flow_arrows: false
+    Type: Path
   - Channel: /mppi_controller/candidate_trajectories
     Enabled: true
     Name: MppiCandidates

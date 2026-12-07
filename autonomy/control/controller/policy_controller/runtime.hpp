@@ -36,6 +36,8 @@ struct PolicyRuntimeBuffers {
     std::vector<float> action_sequence;
     /** @brief Complete selected robot-frame spline controls, retained for native tracking. */
     std::vector<Eigen::Vector3d> selected_sand_controls;
+    /** @brief All finite SanD candidate splines (robot frame) for Autoviz. */
+    std::vector<std::vector<Eigen::Vector3d>> sand_candidate_controls;
     /** @brief Set only while the native controller reference is reusable. */
     bool reuse_sand_reference{false};
     /**

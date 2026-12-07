@@ -93,12 +93,14 @@ bool SelectSandPlannerTwist(
  * @param selected_controls Full selected robot-frame control-point sequence.
  * @param selected_heading Tangent seed used for the next SanD v_prev token.
  * @param error Explicit rejection reason.
+ * @param scored_controls Optional finite candidate splines for Autoviz ribbons.
  */
 bool SelectSandPlannerTrajectory(
     const std::vector<std::vector<float>>& candidates,
     const ObservationSnapshot& snapshot, const proto::SandPlanner& options,
     std::vector<Eigen::Vector3d>* selected_controls,
-    Eigen::Vector3d* selected_heading, std::string* error);
+    Eigen::Vector3d* selected_heading, std::string* error,
+    std::vector<std::vector<Eigen::Vector3d>>* scored_controls = nullptr);
 
 }  // namespace policy_controller
 }  // namespace controller

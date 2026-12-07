@@ -102,7 +102,12 @@ std::vector<ContourPolygon> BoundaryHandler::Extract(
         polygon.bounds.max_y = std::max(polygon.bounds.max_y, a.y);
     }
     polygon.pillar = false;
-    polygon.hole = false;
+    /*
+     * The mapped-window ring encloses the exploration area; only its boundary
+     * is an obstacle. Marking it as a hole keeps SegmentClear from rejecting
+     * every graph chord whose endpoint lies inside the window.
+     */
+    polygon.hole = true;
     polygon.robot_inside =
         robot && PolygonGeometry::Contains(polygon.vertices, *robot);
     polygons.push_back(std::move(polygon));

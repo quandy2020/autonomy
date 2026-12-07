@@ -58,6 +58,10 @@ inline constexpr unsigned kDefaultConfirmationVotes = 1;
  */
 inline constexpr unsigned kDefaultDeletionVotes = 1;
 /**
+ * @brief Default FAR clear_dumper_thred for a missed contour vertex.
+ */
+inline constexpr unsigned kDefaultClearVotes = 4;
+/**
  * @brief Default FAR vote window size.
  */
 inline constexpr unsigned kDefaultVoteWindow = 10;
@@ -86,6 +90,10 @@ inline constexpr double kDefaultAngleNoise = 0.17;
  */
 inline constexpr std::size_t kFarParityFanout = 16;
 /**
+ * @brief Extra neighbour pairs reconsidered for one observed vertex.
+ */
+inline constexpr std::size_t kDefaultReconnectConnections = 8;
+/**
  * @brief FAR contour dilation that closes gaps before tracing, metres.
  */
 inline constexpr double kFarContourDilationMeters = 1.0;
@@ -109,6 +117,14 @@ inline constexpr double kDefaultMomentumDistance = 0.5;
  * @brief Default maximum consecutive momentum reuses.
  */
 inline constexpr unsigned kDefaultMomentumThreshold = 5;
+/**
+ * @brief Local radius for propagating a covered vertex to connected vertices.
+ */
+inline constexpr double kDefaultCoverageRadius = 2.0;
+/**
+ * @brief Number of local coverage propagation passes.
+ */
+inline constexpr unsigned kDefaultCoveragePasses = 2;
 
 }  // namespace far_planner
 }  // namespace planner

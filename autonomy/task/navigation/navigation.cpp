@@ -43,15 +43,13 @@
 #include "autonomy/common/logging.hpp"
 #include "autonomy/common/nav_log.hpp"
 #include "autonomy/task/navigation/navigation.hpp"
+#include "autonomy/task/navigation/options.hpp"
 #include "autonomy/task/navigation/path_update.hpp"
 
 namespace autonomy {
 namespace task {
 namespace {
 
-constexpr char kDefaultPlannerId[] = "navfn_planner";
-constexpr char kDefaultControllerId[] = "mppi_controller";
-constexpr char kDefaultSmootherId[] = "simple_smoother";
 constexpr double kDefaultGoalReachedTol = 0.10;
 constexpr float kMaxReportedDistance = 100.f;
 
@@ -399,6 +397,28 @@ bool NavigationTask::OnTreeInitialize(
         // Reinitialization is not an escape from unresolved physical ownership.
         if (!previous->Drained()) return false;
     }
+    try {
+        const auto navigator = navigation::CreateOptions();
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!navigator.global_frame().empty()) {
+            global_frame_ = navigator.global_frame();
+        }
+        if (!navigator.robot_base_frame().empty()) {
+            robot_base_frame_ = navigator.robot_base_frame();
+        }
+        if (!navigator.default_planner_id().empty()) {
+            default_planner_id_ = navigator.default_planner_id();
+        }
+        if (!navigator.default_controller_id().empty()) {
+            default_controller_id_ = navigator.default_controller_id();
+        }
+        if (!navigator.default_smoother_id().empty()) {
+            default_smoother_id_ = navigator.default_smoother_id();
+        }
+    } catch (const std::exception& error) {
+        AWARN << "NavigationTask: navigator.pb.txt not applied (" << error.what()
+              << "); using compiled defaults";
+    }
     const bool ready = EnsureNavigationClient();
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -461,9 +481,9 @@ void NavigationTask::PopulateBlackboard(const BT::Blackboard::Ptr& blackboard)
     blackboard->set(common::kMotionDispatchGateBlackboardKey, motion_gate_);
     blackboard->set("global_frame", global_frame_);
     blackboard->set("robot_base_frame", robot_base_frame_);
-    blackboard->set("default_planner_id", std::string(kDefaultPlannerId));
-    blackboard->set("default_controller_id", std::string(kDefaultControllerId));
-    blackboard->set("default_smoother_id", std::string(kDefaultSmootherId));
+    blackboard->set("default_planner_id", default_planner_id_);
+    blackboard->set("default_controller_id", default_controller_id_);
+    blackboard->set("default_smoother_id", default_smoother_id_);
     blackboard->set("goal_reached_tol", kDefaultGoalReachedTol);
     blackboard->set("initial_pose_received", true);
     blackboard->set("local_survival_timeout", 120.0);

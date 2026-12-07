@@ -1,221 +1,105 @@
-# CMU FAR algorithm alignment
+# CMU FAR Alignment
 
-Reference: `ros2/autonomous_exploration_development_environment/src/far_planner`
-(`contour_detector`, `contour_graph`, `dynamic_graph`, `graph_planner`,
-`terrain_planner`, `utility`).
+Reference: `/home/quandy/workspace/github/ros2/autonomous_exploration_development_environment/src/far_planner`
 
-## Status summary
+This document is the current, function-level parity summary. Historical replay
+numbers from the older 4.3 m/8.8 m fixture are intentionally not repeated here;
+use the final AutoSim measurements below.
 
-| FAR module | Vista replacement | Status | Evidence |
-| --- | --- | --- | --- |
-| `ContourDetector` | `ContourPolygonExtractor` (padded grid) and `ContourDetector` (pixel domain + 3D overlay) | Ported | Image mode paints a 1-pixel enclosing wall; ScanHandler occupancy is extra occupied cells |
-| `ContourGraph` | `ContourGraph` (chains, tangents, convexity, chain cylinder) | Ported | `far_surface_parity`, `contour_ordering` tests |
-| `DynamicGraph` | `DynamicGraph`, `GraphUpdater` (votes, top-two, similar-connect, frontier, trajectory) | Ported | `vote_window_*`, `contour_vote_window`, `frontier_votes`, `trajectory_corridor` |
-| `GraphPlanner` | `GraphPlanner` (Dijkstra, traversability, goal votes, attempted) | Ported | Three reference goals match FAR's success/failure |
-| `TerrainPlanner` | `TerrainPlanner` (measured 2.5D/3D cylinder A*) | Ported | `terrain_corridor` |
-| `MapHandler` / `ScanHandler` | `MapHandler` height adjust + `ScanHandler` PointCloud2 | Ported | 3D lidar `/lidar/*/points` and RGB-D PointCloudModule, autodriver channel names |
-| `GraphMsger` | `GraphMsger` | Native equivalent | `graph_exchange` |
-| `PlannerVisualizer` | `PlannerVisualizer` incl. `far_planner_local_boundary` and yellow `far_navpoints` | Native equivalent | Server test |
-| RViz plugins | Autoviz markers, offline graph dump/renderer | Replaced | No native CLI (CMake untouched per instruction) |
-| `boundary_handler` | `BoundaryHandler` | Ported | Mapped-window edge ordered CCW and merged in topology mode |
+## Module matrix
 
-This file records, function by function, whether Vista reproduces FAR's
-behaviour, deliberately adapts it to the native map contract, or still differs.
+| CMU FAR module | Native implementation | Status |
+| --- | --- | --- |
+| `ContourDetector` | `ContourPolygonExtractor` (padded grid) and `ContourDetector` (optional pixel mode) | Adapted; padded grid is the operational parity path |
+| `ContourGraph` | `ContourGraph` ordering, `SurfaceAt`, `LeavesSurface`, `ChainWithinChord` | Ported |
+| `FARUtil::IsInCoverageDirPairs` | `ContourGraph::Covers` + node coverage anchors | Ported as state semantics |
+| `DynamicGraph` | `DynamicGraph` vote windows, near/wide sets, sticky activation, clear_dumper votes, local reconnection, frontier, traversal, internav, deletion streak | Ported as state semantics |
+| `GraphUpdater` | named pipeline in `GraphUpdater` | Ported |
+| `GraphPlanner` | `GraphPlanner::PathToGoal`: anchor, adjust, momentum, A*, concave path omission, goal votes, attempted | Ported |
+| `TerrainPlanner` | measured 2.5D/3D corridor A* | Ported |
+| `MapHandler` | `MapHandler` Costmap snapshot + metadata; native height adjustment | Adapted |
+| `ScanHandler` | `ScanHandler` PointCloud2/TF/SCAN/OBS/RAY; dynamic obstacle detection | Ported for the local scan surface |
+| `boundary_handler` | `BoundaryHandler` ordered window ring | Ported; robot-enclosing ring is a hole |
+| `graph_msger` | `GraphMsger` `FARGRAPH 3` export/import; duplicate edges merge evidence | Native equivalent |
+| `PlannerVisualizer` | `PlannerVisualizer` Autoviz markers incl. active/covered, contour polygons and convex hulls | Native equivalent |
+| RViz plugins/control panel | Autoviz markers + native CLI/replay probe | Replaced; no ROS |
 
-## Geometry
+## Alignment increments
 
-| FAR | Vista | Status | Notes |
-| --- | --- | --- | --- |
-| `ContourDetector::UpdateImgMatWithCloud` / `ExtractRefinedContours` | `ContourPolygonExtractor` | Adapted | FAR builds an image and runs `findContours` + `approxPolyDP`; Vista traces 4-connected obstacle components and simplifies the lattice boundary. Same role: ordered closed contours. |
-| `TopoFilterContours` (drop contours that do not contain the robot) | `ContourPolygonExtractor` containment filter + synthetic window boundary, gated by `topology_filter` | Implemented, experimental | FAR closes contours against its sensor-window image; Vista adds an inset boundary polygon and keeps contours that enclose the robot or touch the window. The default remains off because native vertices need footprint-safe clearance, which FAR's raw boundary nodes do not provide. |
-| `CreateCTNode` per polygon vertex | `ObstacleContour` + `OffsetPolygon` | Exact topology, adapted geometry | One navigation vertex per contour vertex, offset outward by `robot_radius + horizontal_margin + 2 * resolution` so the chord checks stay collision-free without FAR's `ReprojectEdge`. |
-| `ContourGraph::AnalysisSurfAngleAndConvexity`, `FARUtil::ContourSurfDirs` | `ContourGraph::SurfaceAt` | Exact | Same walk to the first vertex at least `kNavClearDist` away and the same projection formula; `nav_clear = robot_radius + leaf`. |
-| `FARUtil::IsConvexPoint` (`inside != robot_inside`) | `ContourGraph::ClassifyConvexity` | Exact | Probe point is `pos + normalize(d1 + d2) * (offset_to_polygon + leaf)`, because Vista vertices sit one footprint outside the boundary. |
-| `FARUtil::IsOutReducedDirs` | `ContourGraph::LeavesSurface` | Exact | Threshold is `cos(acos(d1 . -d2) + noise)`. The earlier approximation used `cos(acos(d1 . d2) + noise)` and was wrong for sharp corners. |
-| `FARUtil::IsInContourDirPairs` | `ContourGraph::AlongContour` | Exact | |
-| `FARUtil::MarginAngleNoise` | `ContourGraph::AngleNoiseForDistance` | Exact | |
-| `ContourGraph::IsCTNodesConnectFromContour` | `ContourGraph::ChainWithinChord` | Adapted | Same "chain stays inside the chord cylinder" test; Vista exposes it as the `contour_edge` flag and always admits chains of two adjacent vertices. |
+- `RefreshNodeStates` mirrors `UpdateGlobalNearNodes`: `near_node` and
+  `wide_near` follow the robot every pass, while `active` follows FAR
+  `IsActivateNavNode` and stays set after the first local observation.
+- `ReconnectNearbyNodes` mirrors FAR's near-pair re-check for vertices whose
+  surroundings changed. The native port bounds the work to observed/affected
+  vertices and eight extra candidates, so a rolling map is not rebuilt as a
+  complete graph. The initial full build is already covered by `CreateEdges`.
+- `CreateEdges` and `ReconnectNearbyNodes` share one
+  `IsSimilarConnectInDiection` implementation; contour chords are exempt, the
+  remaining chords keep the shorter direction.
+- `GraphPlanner` expands with a Euclidean A* heuristic and omits concave
+  vertices from the executed path only when the replacement chord passes the
+  same polygon and safety checks as a graph edge.
+- `ReevaluateCorners` runs on every observation, including a repeated map
+  revision. A contour vertex missing from the rebuilt chains accumulates
+  `clear_dumper_count` and is removed only after `clear_dumper_thred`
+  consecutive misses; boundary/navpoint vertices and a shrunken map window
+  follow their own immediate rules.
 
-## Graph dynamics
+## Geometry and graph fixes
 
-| FAR | Vista | Status | Notes |
-| --- | --- | --- | --- |
-| `NodeFreeDirect` CONVEX / CONCAVE / PILLAR | `ContourDirect` | Exact | Classified from surface topology; pillars come from the perimeter threshold. |
-| `RecordPolygonVote` / `DeletePolygonVote` / `IsVoteTrue` | `DynamicGraph::RecordVote` / `VoteMajority` | Exact | Sliding window of `votes_size`, majority `sum > floor(N/2)`; strict 2/3 factor available for goal edges. |
-| `DynamicGraph::IsConvexConnect` | `EdgeAdmission::Validate`, `GraphPlanner` start/goal chords | Exact | Two CONCAVE vertices never connect; a CONCAVE vertex never joins the free start/goal node. |
-| `DynamicGraph::IsInDirectConstraint` | `EdgeAdmission::Validate`, `GraphPlanner` start/goal chords | Exact | Applied to graph chords and to start/goal chords, with the per-distance angular margin. |
-| `DynamicGraph::IsSimilarConnectInDiection` | adjacency pruning in `GraphUpdater::CreateEdges` | Adapted | Keeps the shorter chord within 30 degrees of the same direction; contour connections are exempt. FAR also checks navpoint/covered sets. |
-| `DynamicGraph::TopTwoContourConnector` | `GraphUpdater::EnforceTopTwoContourConnections` | Exact | Keeps the two strongest voted contour chords per vertex; ties prefer the shorter chord. |
-| `DynamicGraph::RecordContourVote` | `DynamicGraph::RecordContourVote` / `ContourMajority` plus `VisibilityEdge::contour_votes` | Exact | Independent sliding window with the strict 2/3 factor; `TopTwoContourConnector` ranks by contour votes. |
-| `graph_msger` (share/merge graphs) | `GraphMsger::Export` / `Import` | Native equivalent | `FARGRAPH 2` text (`FARGRAPH`/`VISTAGRAPH` 1–2 accepted on import), position-matched vertex merge, duplicate chords skipped, and the FAR `is_navpoint` flag preserved. Version 1 payloads remain readable. |
-| `trajectory_connects` | `DynamicGraph::RecordTraversal` / `InTrajectoryCorridor` | Exact | Successful routes keep their corridor admitted; the corridor distance is measured to the traversed polyline. |
-| `is_navpoint` internav | `GraphUpdater::InsertInternav` | Ported | New internav vertex when the robot travels farther than `nav_clear_distance`; enabled in topology, image-contour, or 3D-scan mode. |
-| `node_ptr->frontier_votes`, `DynamicGraph::IsFrontierNode` | `DynamicGraph::UpdateFrontier` | Adapted | Sliding frontier vote window (`finalize_votes`), one observation per update. The `frontier_perimeter` guard applies only to polygon contours and is not enforced on raw frontier cells. |
-| `DynamicGraph::UpdateGlobalNearNodes` | `DynamicGraph::Analyze` + near-set gate in `GraphUpdater::CreateEdges` | Adapted | A fresh vertex only connects to the robot's near set; farther vertices join through retained edges. Wide-set membership remains diagnostic. |
+- Robot-enclosing wall/window rings are marked `hole`: only their boundary
+  blocks a chord. A solid free-standing obstacle keeps a filled interior.
+- Multi-loop occupied components retain their inner free-space loop; the outer
+  wall loop is dropped instead of turning the room into one obstacle.
+- Padded contour corners use the padded lattice origin, eliminating the former
+  one-cell shift.
+- Start-to-goal, start-to-node and node-to-goal chords use the same
+  `ReprojectEdge`-style 0.1 m endpoint trim before polygon validation.
+- `ChainWithinChord` uses FAR `kNearDist = robot_dim`
+  (`surface.near_distance`), not the 12 m dynamic near-set.
+- Internavigation points are inserted from robot travel even when the map
+  revision is unchanged.
+- `FARGRAPH` writes finite clearance sentinels and restores infinity on import;
+  navpoint/contour identities are matched by type.
 
-## Planning
+## Final AutoSim measurements
 
-| FAR | Vista | Status | Notes |
-| --- | --- | --- | --- |
-| `GraphPlanner::UpdateGraphTraverability` | reachability pass before goal chords in `FarRoutePlanner::CreateRoute` | Exact | A BFS from the robot marks reachable vertices; only those may join the goal, so an isolated component cannot fabricate a path. |
-| `GraphPlanner::UpdateGoalNavNodeConnects` / `IsValidConnectToGoal` | `FarRoutePlanner::VoteGoalConnection` | Implemented with safety gate | Every goal chord is voted per goal cell with the strict 2/3 window; the start-to-goal chord stays direct like FAR's odom reset. A chord is only routed while its current geometry is also valid, whereas FAR can keep a majority edge through a transient block. |
-| `GraphPlanner::PathToGoal` attempted planning | `FarRoute::attempted` + grid fallback | Adapted | Native fallback uses `ReachabilityField` before reporting an attempted approach. FAR reports the attempt without a grid fallback. |
-| cost function | Euclidean chord length | Exact | |
-| `is_free_nav` direct goal connection | source -> target chord when the polygon check passes | Exact | |
+Configuration: `random_room`, seed 510, 141 LiDAR frames, 118,034 points,
+180x180 lattice at 0.1 m.
 
-## Terrain
+| Mode | Graph | Route |
+| --- | --- | --- |
+| Native default | 381 vertices / 113 polygons / 7,058 retained edges (736 valid) / 130 contour edges | 11.7547 m, 3 poses, 4 ms, no grid fallback |
+| FAR topology near goal | 395 vertices / 1 window contour / 5,020 edges (706 valid) / 115 contour edges | 1.13137 m, success |
+| FAR topology 5.6 m goal | same graph | no path |
+| FAR topology 12.1 m goal | same graph | no path |
 
-| FAR | Vista | Status | Notes |
-| --- | --- | --- | --- |
-| `TerrainPlanner::SetLocalTerrainObsCloud` | `TerrainPlanner::Update` over 2.5D heights and measured voxels | Adapted | Same "terrain occupied" cell semantics, but the evidence comes from the native immutable map instead of a local PCL cloud. |
-| `TerrainPlanner::PlanPathFromPToP` cylinder A* | `TerrainPlanner::PlanPath` | Exact | Eight-connected search inside the connection cylinder with the same inflation and expansion bound. |
-| `DynamicGraph::IsOnTerrainConnect` | per-edge `terrain_checked` gate | Exact | Edges whose cylinder has no terrain-feasible path are rejected; measured vertical clearance is reported per edge. |
+All 54 native tests pass: 35 graph, 8 planner, 2 server, 9 route-service.
+The 736 valid edges and the complete default route were sampled at 0.05 m
+against the occupancy lattice; no sample hit an occupied cell.
 
-## Online versus static graph construction
+## Known adaptations
 
-Instrumenting the reference FAR run showed that with a single static cloud every
-extracted contour fails `TopoFilterContours` (506 logged checks, none contained
-the free robot point), so a one-shot replay builds no contour graph. FAR's
-vertices come from the early frames while the cloud is still partial.
+1. `is_active` / `is_covered` / `is_finalized` fields, observation counts,
+   near/wide membership, local reconnection and `FARGRAPH 3` exchange are
+   implemented. `require_covered_nodes` is enabled by default for A*; failed
+   searches use a full-graph BFS only for attempted diagnostics.
+   FAR's RANSAC surface-direction pool is the remaining non-line-for-line part;
+   native mode uses exact polygon convexity for the same classification.
+2. Multi-robot graph export/import and position-based merge are implemented and
+   covered by `multi_robot_graph_merge`; the ROS `graph_msger` transport loop is
+   replaced by task-layer Autolink transport, not by a planner-owned ROS node.
+3. FAR's PCL `MapHandler` free/obs grids and dynamic decay are replaced by the
+   native Costmap plus ScanHandler planar overlay.
+4. RViz plugins/control panel are replaced by Autoviz markers and the native
+   replay probe.
+5. The optional pixel contour detector remains experimental; padded-grid
+   topology is the reproducible parity mode.
+6. Native default mode keeps free-standing obstacles and grid fallback; it is
+   deliberately more permissive than the FAR topology comparison mode.
 
-Replaying the cloud in growing batches reproduces that: 51 contours then contain
-the robot and FAR builds 534 vertices / 4,280 edges. Vista replay now supports
-the same mode (`--stream-frames N`): with 12 batches it builds 2,145 vertices /
-16,162 edges on the same data, reaches the near goal in 1.13 m and fails the
-8.8 m goal (attempted path only), matching FAR's success/failure behaviour.
-The parity mode resamples from a fixed anchor, uses a 0.5 m merge margin,
-associates contours by centroid and reuses the previous polygon id. The real
-defect was in vertex reconciliation: a candidate that matched an existing node
-exactly was skipped but never removed from the pending set, so the creation pass
-duplicated the whole ring every frame (1,966 vertices after 12 batches).
-Consuming exact matches, refreshing the node fields and marking the node as
-observed (without invalidating its edges) fixes it:
+## Related documents
 
-* streaming with FAR's frontier sampling (every 8th frontier cell) and a
-  16-neighbour fanout: **518 vertices / 4,167 edges**, versus FAR's
-  534 / 4,280 - the graph scale now matches;
-* near goal 1.13 m success, 4.3 m goal 3.88 m success, 8.8 m goal no path
-  (same as FAR on all three);
-* single-shot parity graph: 409 vertices / 6,544 edges;
-* all 37 native tests pass;
-* default (non-parity) mode unchanged: 399 vertices / 7,306 edges, 11.36 m.
-
-## Image-domain detector port
-
-`far_contour_detector.*` reproduces `ContourDetector` with OpenCV 5 (available
-to the planning target): local occupancy image at `voxel_size`, 3x3 point
-inflation, `resize_ratio` upsampling, `kBlurSize` box filter, `findContours`
-with `RETR_TREE` / `CHAIN_APPROX_TC89_L1`, `approxPolyDP(1.5 * ratio)` and the
-`TopoFilterContours` subtree removal. It is gated by `use_image_contours`
-(default off).
-
-The occupancy image now paints a 1-pixel occupied border so `findContours`
-yields a robot-enclosing free-space wall (FAR's ~104-pt `global_contour`).
-3D lidar / RGB-D ScanHandler hits are rasterized into the same image. The
-padded grid ring remains the default (non-scan) parity mode.
-
-## Image-contour mode in streaming
-
-`use_image_contours` is exposed through `FarPlannerOptions` / `FarRoutePlannerOptions`
-and the replay flag `--image-contours`. A live 3D lidar or RGB-D cloud (autodriver
-`PointCloud2` on `terrain_cloud_channel` / `rgbd_cloud_channel`) also switches
-the updater onto `ContourDetector`, overlaying ScanHandler planar occupancy.
-
-## Contour-chain edges and occupancy admission
-
-Contour-chain chords now take a polygon-only admission path: same-contour,
-non-pillar pairs skip the occupancy sweep (`EdgeValidator::PolygonOnly` plus
-`SegmentClearOfPolygons(..., check_lattice = false)`), matching FAR's polygon
-graph model, and start/goal chords additionally require
-`SegmentClearOfPolygons` (FAR `IsNavToGoalConnectFreePolygon`). Reference
-outcomes are unchanged (near and mid goals succeed, 8.8 m goal fails). The
-`contour_edges` counter still reads 0 on this map because the ring vertices sit
-at the near-set boundary and their chain chords do not become valid; the graph
-connectivity is carried by the frontier samples instead. This is a diagnostic
-difference only: vertex and edge counts (518 / 4,167) and the three reference
-outcomes match FAR.
-
-## Remaining work for full parity
-
-1. `ReprojectEdge` endpoint shortening is enabled in topology / image-contour
-   mode (`project_edge_endpoints`). Removing the footprint offset still needs a
-   dedicated parity fixture against the FAR reference cloud.
-
-## Reference FAR run
-
-The upstream `far_planner` package was built from source in the ROS 2 Humble
-container (system OpenCV 4.5 because the preinstalled OpenCV 5 removed
-`approxPolyDP`) and replayed with the same 18 m x 18 m AutoSim map through
-`/odom_world`, `/terrain_cloud`, `/terrain_local_cloud` and `/goal_point`.
-Parameters were `robot_dim 0.4`, `voxel_dim 0.1`, `sensor_range 20`.
-
-* FAR global graph on the map: about 98-113 vertices and 908-965 marker edges.
-  `/viz_poly_topic` reports a 104-point `global_contour` and a 74-point
-  `unmatched_contour`, i.e. the wall contours are kept and carry about one
-  vertex every 0.45 m.
-* Goal 1.1 m away: FAR returns a two-point path (robot -> goal).
-* Goal 4.3 m away: FAR publishes a waypoint 3.0 m ahead; Vista reaches the
-  requested goal with a 3.88 m two-point path, so both succeed.
-* Goal 8.8 m away: FAR reports no path (the published waypoint stays at the
-  robot pose).
-
-Vista parity mode (`topology_filter = true`, no grid fallback) on the same map
-returns the same outcomes: the near goal is a two-point success of 1.13 m, and
-the far goal is a failure. The parity mode places vertices directly on the
-simplified contours (no footprint offset), drops frontier cells, and resamples
-every retained boundary at FAR's `1.5 * resize_ratio * voxel` spacing. That
-also dilates the lattice by FAR's blur radius (0.5 m) before tracing, which
-closes partially observed walls into an enclosing contour. The parity mode now
-closes wall contours against a padded occupied window edge before tracing (the
-same role FAR's image border plays), then keeps only contours that enclose the
-robot. Both reference cases now match FAR:
-
-* 1.1 m goal: two-point success, 1.13 m.
-* 8.8 m goal: no path (attempted approach only, grid fallback disabled).
-
-With the padded window edge, 1.0 m dilation and the restored 0.45 m
-arc-length resampling, the retained contour spans the whole frame and the
-parity graph now has 161 vertices and 1,288 edges. FAR reported 113 logged
-vertices (286 marker endpoints) and 908-965 marker edges, so the graph is the
-same size. Both reference cases match FAR's success/failure behaviour:
-
-* 1.1 m goal: two-point success of 1.13 m.
-* 8.8 m goal: no path (no attempt, no grid fallback).
-
-Vertex-level comparison with the reference contour (104 `global_contour`
-points) gives a nearest-neighbour distance of 0.25 m minimum and 1.37 m median
-from FAR points to Vista vertices (max 8.05 m), and 4.86 m median the other way.
-The two sets have similar size but different geometry: FAR follows the raw wall
-cloud, Vista follows the padded window ring.
-
-Removing the padded border makes the graph reach the far goal (13.36 m path)
-even after the reachability pass, while FAR reports no path; the padded closure
-is what preserves the outcome parity and stays enabled in the parity mode. The
-trade-off is the geometric difference above: the ring follows the window edge
-instead of the raw wall cloud.
-
-The resampling post-pass had been dropped by an earlier edit while the helper
-stayed in the file; restoring it is what brought the vertex count from 44 to
-161. The 1.1 m goal gives the same
-two-point success. The 8.8 m goal succeeds in Vista (11.84 m, three points)
-while the reference FAR run returned no path, so the goal-connection policy is
-still more permissive than FAR's and remains the open behavioural gap. Edge
-density is also higher than FAR's ~900 marker edges because each vertex keeps a
-24-neighbour fanout instead of FAR's vote-gated local set.
-
-## Current verification
-
-* `far_surface_parity` asserts the two accepted and two rejected wedges of
-  `IsOutReducedDirs` and that a square obstacle corner classifies CONVEX.
-* `vote_window_semantics` and `vote_window_graph` assert the FAR majority
-  window, including the quick drop after one blocked observation and the
-  restore after a renewed valid observation.
-* `contour_chain_chord` asserts the chain-cylinder shortcut test for adjacent,
-  wrapped and opposite contour vertices.
-* All 38 native Vista tests pass (20 graph, 7 planner, 2 server, 9 route service).
-* AutoSim 3D-LiDAR run (default mode): 399 contour vertices, 7,238 edges,
-  11.36 m global route in 149 ms without the grid fallback.
-* Fixed the angular-margin argument: FAR `MarginAngleNoise` uses
-  `kNearDist = robot_dim`, not the dynamic-graph near-set radius. The previous
-  value (12 m) widened every surface wedge.
-* `frontier_perimeter` is enforced for polygon-attached frontier vertices.
+- `README.md`: build/test/quick start and final PNG index.
+- `FAR_ENGINEERING.md`: Apollo-style layering, performance, common/autolink/automsgs reuse.
+- `FAR_COMPATIBILITY.md`: interface/configuration and validation details.

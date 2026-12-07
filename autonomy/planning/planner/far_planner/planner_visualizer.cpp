@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
+/**
+ * @file planner_visualizer.cpp
+ * @brief FAR visibility graph, contours and route marker publication.
+ */
+
 #include "autonomy/planning/planner/far_planner/planner_visualizer.hpp"
+
+#include "autonomy/planning/planner/far_planner/polygon_geometry.hpp"
 
 #include <cmath>
 #include <utility>
@@ -111,7 +118,15 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
   auto* nodes_other = make_points("far_nodes", 8, 0.72F, 0.76F, 0.78F);
   auto* nodes_frontier = make_points("far_nodes_frontier", 9, 0.20F, 0.90F, 0.35F);
   auto* nodes_navpoint = make_points("far_navpoints", 13, 0.98F, 0.92F, 0.20F);
+  auto* nodes_active = make_points("far_nodes_active", 14, 0.30F, 0.65F, 1.0F);
+  auto* nodes_covered = make_points("far_nodes_covered", 15, 0.10F, 0.95F, 0.55F);
 
+  const auto append_point = [](Marker* marker, const Pose2d& pose) {
+    auto* point = marker->add_points();
+    point->set_x(pose.x);
+    point->set_y(pose.y);
+    point->set_z(0.055);
+  };
   for (const auto& entry : graph.nodes) {
     const auto& node = entry.second;
     const auto& pose = node.pose;
@@ -124,10 +139,9 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
     else if (node.direct == ContourDirect::kConvex) target = nodes_convex;
     else if (node.direct == ContourDirect::kConcave) target = nodes_concave;
     else if (node.direct == ContourDirect::kPillar) target = nodes_pillar;
-    auto* point = target->add_points();
-    point->set_x(pose.x);
-    point->set_y(pose.y);
-    point->set_z(0.055);
+    append_point(target, pose);
+    if (node.active) append_point(nodes_active, pose);
+    if (node.covered) append_point(nodes_covered, pose);
   }
 
   /*
@@ -169,6 +183,50 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
       point->set_x(b.x);
       point->set_y(b.y);
       point->set_z(0.02);
+    }
+  }
+
+  /*
+   * Convex hulls are a display aid, not a free-space certificate. The room
+   * boundary is a hole contour and would tint the entire map, so only solid
+   * obstacle components contribute a hull.
+   */
+  auto* hulls = AddMarker(output.add_markers(), frame,
+                          "far_planner_convex_hulls", 16, Marker::LINE_LIST);
+  hulls->mutable_scale()->set_x(0.02);
+  hulls->mutable_color()->set_r(1.0F);
+  hulls->mutable_color()->set_g(0.58F);
+  hulls->mutable_color()->set_b(0.10F);
+  hulls->mutable_color()->set_a(0.85F);
+  hulls->set_frame_locked(true);
+  auto* hull_fill = AddMarker(output.add_markers(), frame,
+                              "far_planner_convex_hull_fill", 17,
+                              Marker::TRIANGLE_LIST);
+  hull_fill->mutable_color()->set_r(1.0F);
+  hull_fill->mutable_color()->set_g(0.58F);
+  hull_fill->mutable_color()->set_b(0.10F);
+  hull_fill->mutable_color()->set_a(0.12F);
+  hull_fill->set_frame_locked(true);
+  const auto append_hull_point = [](Marker* marker, const Pose2d& point,
+                                    double z) {
+    auto* vertex = marker->add_points();
+    vertex->set_x(point.x);
+    vertex->set_y(point.y);
+    vertex->set_z(z);
+  };
+  for (const auto& entry : graph.polygons) {
+    const auto& polygon = entry.second;
+    if (polygon.hole || polygon.vertices.size() < 3) continue;
+    const auto hull = PolygonGeometry::ConvexHull(polygon.vertices);
+    if (hull.size() < 3) continue;
+    for (std::size_t i = 0; i < hull.size(); ++i) {
+      append_hull_point(hulls, hull[i], 0.015);
+      append_hull_point(hulls, hull[(i + 1) % hull.size()], 0.015);
+    }
+    for (std::size_t i = 1; i + 1 < hull.size(); ++i) {
+      append_hull_point(hull_fill, hull[0], 0.01);
+      append_hull_point(hull_fill, hull[i], 0.01);
+      append_hull_point(hull_fill, hull[i + 1], 0.01);
     }
   }
 

@@ -179,6 +179,62 @@ def default_python() -> Path:
     return Path(sys.executable)
 
 
+def _libcuda_usable() -> bool:
+    """True when ``libcuda.so.1`` loads and reports at least one device."""
+    try:
+        import ctypes
+
+        lib = ctypes.CDLL("libcuda.so.1")
+    except OSError:
+        return False
+    # cuInit(0); cuDeviceGetCount(&n)
+    try:
+        if hasattr(lib, "cuInit") and lib.cuInit(0) != 0:
+            return False
+        count = ctypes.c_int(0)
+        if not hasattr(lib, "cuDeviceGetCount"):
+            return False
+        if lib.cuDeviceGetCount(ctypes.byref(count)) != 0:
+            return False
+        return int(count.value) > 0
+    except Exception:
+        return False
+
+
+def prepare_habitat_gpu_env() -> None:
+    """Make Magnum/Habitat headless EGL usable; fall back to CPU if CUDA is dead.
+
+    Containers often ship 0-byte ``libcuda.so.*`` stubs and both NVIDIA + Mesa
+    EGL ICDs. Magnum then fails with ``unable to find CUDA device 0 among N EGL
+    devices`` / ``WindowlessContext: Unable to create windowless context``.
+
+    - CUDA OK: prefer the NVIDIA EGL ICD (skip Mesa devices).
+    - CUDA dead: force ``AUTOSIM_HABITAT_GPU=-1`` and do **not** pin NVIDIA
+      EGL (broken stubs make ``EGL_BAD_PARAMETER``); Magnum CPU path can use
+      Mesa / software.
+    """
+    cuda_ok = _libcuda_usable()
+    nvidia_icd = Path("/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
+    if cuda_ok and nvidia_icd.is_file():
+        os.environ.setdefault(
+            "__EGL_VENDOR_LIBRARY_FILENAMES", str(nvidia_icd)
+        )
+        return
+    if os.environ.get("AUTOSIM_HABITAT_GPU", "").strip():
+        return
+    if cuda_ok:
+        return
+    # Avoid a pinned NVIDIA ICD when libcuda is a 0-byte stub.
+    os.environ.pop("__EGL_VENDOR_LIBRARY_FILENAMES", None)
+    os.environ["AUTOSIM_HABITAT_GPU"] = "-1"
+    print(
+        "[autosim] CUDA/libcuda unavailable — Habitat using gpu=-1 (CPU). "
+        "Recreate the container with --gpus all and fix host "
+        "nvidia driver/userspace mismatch to restore GPU.",
+        file=sys.stderr,
+    )
+
+
 def py_tag(python: Path) -> str:
     out = subprocess.check_output(
         [
@@ -269,6 +325,7 @@ def setup_runtime(backend: str) -> Path:
         # Magnum prints Renderer / OpenGL / workarounds to stdout by default.
         os.environ.setdefault("MAGNUM_LOG", "quiet")
         os.environ.setdefault("HABITAT_SIM_LOG", "quiet")
+        prepare_habitat_gpu_env()
 
     tag = py_tag(python)
     autolink_dir = find_autolink_python_dir(tag)

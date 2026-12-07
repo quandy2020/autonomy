@@ -60,6 +60,135 @@ PositionKey Key(const Pose2d& pose) {
     return {x, y};
 }
 
+/**
+ * @brief Uniform-grid view of retained vertices.
+ * @details ReconcileNodes and CreateEdges only need vertices within one merge
+ *          or near-set radius. A grid keeps those lookups local instead of
+ *          scanning the complete persistent graph for every candidate.
+ */
+class NodeGrid {
+public:
+    /** @brief Create buckets whose side is at least one query radius. */
+    explicit NodeGrid(double cell_size)
+        : cell_size_(std::max(cell_size, 1e-3)) {}
+
+    /** @brief Add one immutable vertex position. */
+    void Insert(NodeId id, const Pose2d& pose) {
+        buckets_[Bucket(pose)].emplace_back(id, pose);
+    }
+
+    /**
+     * @brief Visit every vertex whose bucket intersects a query radius.
+     * @param[in] pose Query center.
+     * @param[in] radius Non-negative query radius, metres.
+     * @param[in] visitor Callback receiving (NodeId, Pose2d).
+     */
+    template <typename Visitor>
+    void VisitNear(const Pose2d& pose, double radius, Visitor visitor) const {
+        const long long min_x = BucketCoordinate(pose.x - radius);
+        const long long max_x = BucketCoordinate(pose.x + radius);
+        const long long min_y = BucketCoordinate(pose.y - radius);
+        const long long max_y = BucketCoordinate(pose.y + radius);
+        std::vector<std::pair<NodeId, Pose2d>> found;
+        found.reserve(32);
+        for (long long x = min_x; x <= max_x; ++x) {
+            for (long long y = min_y; y <= max_y; ++y) {
+                const auto bucket = buckets_.find({x, y});
+                if (bucket == buckets_.end()) continue;
+                for (const auto& entry : bucket->second) {
+                    found.push_back(entry);
+                }
+            }
+        }
+        /*
+         * Restore the NodeId order of the former full-graph scan. This keeps
+         * nearest-node ties and similar-direction pruning reproducible while
+         * still examining only the local buckets.
+         */
+        std::sort(found.begin(), found.end(),
+                  [](const auto& left, const auto& right) {
+                      return left.first < right.first;
+                  });
+        for (const auto& entry : found) visitor(entry.first, entry.second);
+    }
+
+private:
+    using BucketKey = std::pair<long long, long long>;
+
+    long long BucketCoordinate(double value) const {
+        return static_cast<long long>(std::floor(value / cell_size_));
+    }
+
+    BucketKey Bucket(const Pose2d& pose) const {
+        return {BucketCoordinate(pose.x), BucketCoordinate(pose.y)};
+    }
+
+    double cell_size_;
+    std::map<BucketKey, std::vector<std::pair<NodeId, Pose2d>>> buckets_;
+};
+
+/**
+ * @brief One admitted neighbour used by FAR IsSimilarConnectInDiection.
+ */
+struct Neighbour {
+    Pose2d pose;
+    double distance = 0.0;
+};
+
+/**
+ * @brief Admitted-edge adjacency for local direction pruning.
+ */
+using Adjacency = std::unordered_map<NodeId, std::vector<Neighbour>>;
+
+/**
+ * @brief Accepted map extent used by the corner pass and full refresh.
+ */
+Bounds2d MapExtent(const perception::MapReadView& view) {
+    const auto& map = *view.grid;
+    return {map.origin_x(), map.origin_y(),
+            map.origin_x() + map.width() * map.resolution(),
+            map.origin_y() + map.height() * map.resolution()};
+}
+
+Adjacency BuildAdjacency(const VisibilityGraph& graph) {
+    Adjacency adjacency;
+    adjacency.reserve(graph.nodes.size());
+    for (const auto& entry : graph.edges) {
+        if (!entry.second.valid) continue;
+        adjacency[entry.first.first].push_back(
+            {graph.nodes.at(entry.first.second).pose, entry.second.length});
+        adjacency[entry.first.second].push_back(
+            {graph.nodes.at(entry.first.first).pose, entry.second.length});
+    }
+    return adjacency;
+}
+
+void AddAdjacency(Adjacency* adjacency, NodeId a, const Pose2d& from,
+                  NodeId b, const Pose2d& to, double length) {
+    (*adjacency)[a].push_back({to, length});
+    (*adjacency)[b].push_back({from, length});
+}
+
+/**
+ * @brief FAR IsSimilarConnectInDiection: a shorter chord wins within 30 deg.
+ */
+bool HasSimilarShorter(const Adjacency& adjacency, NodeId node,
+                       const Pose2d& origin, double dx, double dy,
+                       double length) {
+    constexpr double kSimilarDirectionCos = 0.866;
+    const auto found = adjacency.find(node);
+    if (found == adjacency.end()) return false;
+    for (const auto& neighbour : found->second) {
+        if (neighbour.distance >= length || neighbour.distance <= 1e-9) continue;
+        const double cosine =
+            ((neighbour.pose.x - origin.x) * dx +
+             (neighbour.pose.y - origin.y) * dy) /
+            (neighbour.distance * length);
+        if (cosine > kSimilarDirectionCos) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 GraphUpdater::GraphUpdater(GraphUpdaterOptions options)
@@ -125,9 +254,7 @@ GraphUpdater::UpdateContext GraphUpdater::MakeContext(
     VisibilityGraph& graph, bool full_refresh, bool reset, GraphUpdateStats* stats) {
     UpdateContext context{view, validator, graph};
     const auto& map = *view.grid;
-    context.extent = {map.origin_x(), map.origin_y(),
-                      map.origin_x() + map.width() * map.resolution(),
-                      map.origin_y() + map.height() * map.resolution()};
+    context.extent = MapExtent(view);
     context.regions = view.dirty_regions;
     const bool skipped = !reset && view.geometry_revision > graph.geometry_revision &&
                          view.geometry_revision - graph.geometry_revision > 1;
@@ -179,11 +306,35 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
                                   const std::vector<ContourVertex>& candidates,
                                   GraphUpdateStats* stats) {
     VisibilityGraph& graph = context->graph;
+    /*
+     * GraphMsger can import vertices above the local monotonic counter.
+     * Adopt the imported high-water mark so a later update cannot overwrite
+     * an imported identity.
+     */
+    if (!graph.nodes.empty() && graph.nodes.rbegin()->first >= next_id_) {
+        if (graph.nodes.rbegin()->first == std::numeric_limits<NodeId>::max()) {
+            throw std::length_error("visibility node identities exhausted");
+        }
+        next_id_ = graph.nodes.rbegin()->first + 1;
+    }
     std::map<PositionKey, ContourVertex> wanted;
     for (const auto& vertex : candidates) wanted[Key(vertex.pose)] = vertex;
     const std::size_t wanted_initial = wanted.size();
     std::set<NodeId> merged_nodes;
     const double merge_distance = merge_margin_ + context->view.grid->resolution();
+    NodeGrid merge_grid(merge_distance);
+    for (const auto& node : graph.nodes) {
+        if (!node.second.navpoint) merge_grid.Insert(node.first, node.second.pose);
+    }
+    const unsigned finalize_votes =
+        dynamic_ ? dynamic_->options().finalize_votes : 1;
+    auto observe_node = [&](VisibilityNode* node) {
+        if (!node) return;
+        if (node->observation_count < std::numeric_limits<unsigned>::max()) {
+            ++node->observation_count;
+        }
+        node->finalized = node->observation_count >= finalize_votes;
+    };
 
     /*
      * A vertex observed at the exact same lattice position is not a moved
@@ -213,6 +364,8 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
             node.contour_id = it->second.contour_id;
             node.frontier = it->second.frontier;
             node.boundary = it->second.boundary;
+            observe_node(&node);
+            node.clear_dumper_count = 0;
             context->observed_nodes.insert(exact->second);
             exact_matched.insert(exact->second);
             it = wanted.erase(it);
@@ -220,27 +373,31 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
         }
         NodeId best_id = 0;
         double best_distance = merge_distance;
-        for (const auto& node : graph.nodes) {
-            if (node.second.navpoint) continue;
-
-            /*
-             * FAR UpdateNodePosition: identity follows the position and the
-             * free-direction class. Requiring the same component id broke
-             * continuity as a growing contour re-labelled its cells.
-             */
-            const bool compatible =
-                project_edge_endpoints_ ||
-                node.second.direct == it->second.direct ||
-                node.second.direct == ContourDirect::kUnknown ||
-                it->second.direct == ContourDirect::kUnknown;
-            if (!compatible) continue;
-            const double distance =
-                autonomy::navigation::Distance(node.second.pose, it->second.pose);
-            if (distance <= best_distance) {
-                best_distance = distance;
-                best_id = node.first;
-            }
-        }
+        merge_grid.VisitNear(
+            it->second.pose, merge_distance,
+            [&](NodeId id, const Pose2d& pose) {
+                if (merged_nodes.count(id)) return;
+                const auto found = graph.nodes.find(id);
+                if (found == graph.nodes.end() || found->second.navpoint) return;
+                const VisibilityNode& node = found->second;
+                /*
+                 * FAR UpdateNodePosition: identity follows the position and
+                 * the free-direction class. Requiring the same component id
+                 * broke continuity as a growing contour re-labelled its cells.
+                 */
+                const bool compatible =
+                    project_edge_endpoints_ ||
+                    node.direct == it->second.direct ||
+                    node.direct == ContourDirect::kUnknown ||
+                    it->second.direct == ContourDirect::kUnknown;
+                if (!compatible) return;
+                const double distance =
+                    autonomy::navigation::Distance(pose, it->second.pose);
+                if (distance <= best_distance) {
+                    best_distance = distance;
+                    best_id = id;
+                }
+            });
         if (!best_id) {
             ++it;
             continue;
@@ -252,6 +409,9 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
         node.contour_id = it->second.contour_id;
         node.frontier = it->second.frontier;
         node.boundary = it->second.boundary;
+        observe_node(&node);
+        node.clear_dumper_count = 0;
+        merge_grid.Insert(best_id, node.pose);
         merged_nodes.insert(best_id);
         context->affected_nodes.insert(best_id);
         context->observed_nodes.insert(best_id);
@@ -268,9 +428,14 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
         }
         const auto matching = wanted.find(Key(it->second.pose));
         if (matching == wanted.end()) {
+            /*
+             * FAR keeps a missed vertex until ReEvaluateCorner accumulates
+             * clear votes. Keep the identity here and let the shared corner
+             * pass decide, so a map revision and an observation-only update
+             * follow the same state machine.
+             */
             context->affected_nodes.insert(it->first);
-            it = graph.nodes.erase(it);
-            ++stats->removed_nodes;
+            ++it;
         } else {
             it->second.validation_revision = context->view.geometry_revision;
             it->second.direct = matching->second.pillar
@@ -279,6 +444,8 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
             it->second.contour_id = matching->second.contour_id;
             it->second.frontier = matching->second.frontier;
             it->second.boundary = matching->second.boundary;
+            observe_node(&it->second);
+            it->second.clear_dumper_count = 0;
             context->observed_nodes.insert(it->first);
             wanted.erase(matching);
             ++it;
@@ -294,15 +461,128 @@ void GraphUpdater::ReconcileNodes(UpdateContext* context,
         }
         const NodeId id = next_id_++;
         const auto& vertex = entry.second;
-        graph.nodes[id] = {id, vertex.pose, context->view.geometry_revision,
-                           vertex.pillar ? ContourDirect::kPillar : vertex.direct,
-                           vertex.contour_id, vertex.frontier, vertex.boundary};
+        VisibilityNode node;
+        node.id = id;
+        node.pose = vertex.pose;
+        node.validation_revision = context->view.geometry_revision;
+        node.direct = vertex.pillar ? ContourDirect::kPillar : vertex.direct;
+        node.contour_id = vertex.contour_id;
+        node.frontier = vertex.frontier;
+        node.boundary = vertex.boundary;
+        node.observation_count = 1;
+        node.finalized = finalize_votes <= 1;
+        graph.nodes[id] = node;
         context->created_nodes.insert(id);
         context->observed_nodes.insert(id);
         ++stats->new_nodes;
     }
 }
 
+void GraphUpdater::RefreshNodeStates(UpdateContext* context) {
+    VisibilityGraph& graph = context->graph;
+    const DynamicGraph::Locality locality =
+        dynamic_ ? dynamic_->SnapshotLocality() : DynamicGraph::Locality{};
+    const double near_distance =
+        dynamic_ ? dynamic_->options().near_distance
+                 : std::numeric_limits<double>::infinity();
+    const double wide_distance =
+        dynamic_ ? dynamic_->options().wide_distance
+                 : std::numeric_limits<double>::infinity();
+    for (auto& entry : graph.nodes) {
+        VisibilityNode& node = entry.second;
+        const double distance =
+            locality.has_robot
+                ? std::hypot(node.pose.x - locality.robot.x,
+                             node.pose.y - locality.robot.y)
+                : 0.0;
+        node.near_node = !locality.has_robot || distance <= near_distance;
+        node.wide_near = !locality.has_robot || distance <= wide_distance;
+        if (node.navpoint) {
+            node.active = true;
+            continue;
+        }
+        if (node.active || !context->observed_nodes.count(entry.first) ||
+            !node.wide_near) {
+            continue;
+        }
+        /*
+         * FAR IsPointNearNewPoints activates a retained vertex only when the
+         * current observation touches its neighbourhood. Dirty rectangles are
+         * the native equivalent of FAR's new-point counter: a full refresh
+         * observes every vertex, while an incremental pass activates only the
+         * vertices whose contours were re-measured.
+         */
+        const bool near_new = std::any_of(
+            context->regions.begin(), context->regions.end(),
+            [&](const Bounds2d& region) { return region.Contains(node.pose); });
+        if (near_new) node.active = true;
+    }
+}
+
+void GraphUpdater::ReevaluateCorners(
+    UpdateContext* context, const std::vector<OrderedContour>& contours,
+    GraphUpdateStats* stats) {
+    VisibilityGraph& graph = context->graph;
+    std::set<NodeId> matched;
+    for (const auto& contour : contours) {
+        matched.insert(contour.nodes.begin(), contour.nodes.end());
+    }
+    const DynamicGraph::Locality locality =
+        dynamic_ ? dynamic_->SnapshotLocality() : DynamicGraph::Locality{};
+    const double range =
+        dynamic_ ? dynamic_->options().wide_distance
+                 : std::numeric_limits<double>::infinity();
+    const unsigned clear_votes =
+        dynamic_ ? dynamic_->options().clear_votes : kDefaultClearVotes;
+    const double pad = context->view.grid->resolution();
+    for (auto it = graph.nodes.begin(); it != graph.nodes.end();) {
+        VisibilityNode& node = it->second;
+        const bool outside_window =
+            node.pose.x < context->extent.min_x - pad ||
+            node.pose.y < context->extent.min_y - pad ||
+            node.pose.x > context->extent.max_x + pad ||
+            node.pose.y > context->extent.max_y + pad;
+        if (outside_window) {
+            context->affected_nodes.insert(it->first);
+            it = graph.nodes.erase(it);
+            ++stats->removed_nodes;
+            continue;
+        }
+        if (node.boundary || node.navpoint) {
+            node.clear_dumper_count = 0;
+            ++it;
+            continue;
+        }
+        if (matched.count(it->first)) {
+            node.clear_dumper_count = 0;
+            ++it;
+            continue;
+        }
+        /*
+         * Without a robot pose there is no extend-match neighbourhood, so a
+         * missing observation cannot age a vertex. A window shrink still
+         * removes out-of-extent vertices above.
+         */
+        if (!locality.has_robot) {
+            ++it;
+            continue;
+        }
+        const double distance = std::hypot(
+            node.pose.x - locality.robot.x, node.pose.y - locality.robot.y);
+        if (distance > range) {
+            ++it;
+            continue;
+        }
+        if (++node.clear_dumper_count > clear_votes) {
+            context->affected_nodes.insert(it->first);
+            it = graph.nodes.erase(it);
+            ++stats->removed_nodes;
+            continue;
+        }
+        context->affected_nodes.insert(it->first);
+        ++it;
+    }
+}
 
 std::vector<OrderedContour> GraphUpdater::AnnotateSurfaces(VisibilityGraph* graph) const {
     auto contours = ContourGraph::Build(*graph);
@@ -398,38 +678,7 @@ void GraphUpdater::CreateEdges(UpdateContext* context,
      * FAR IsSimilarConnectInDiection works on the admitted neighbourhood; one
      * adjacency snapshot keeps the check linear instead of scanning the graph.
      */
-    struct Neighbour {
-        Pose2d pose;
-        double distance = 0.0;
-    };
-    std::unordered_map<NodeId, std::vector<Neighbour>> adjacency;
-    adjacency.reserve(graph.nodes.size());
-    for (const auto& entry : graph.edges) {
-        if (!entry.second.valid) continue;
-        adjacency[entry.first.first].push_back(
-            {graph.nodes.at(entry.first.second).pose, entry.second.length});
-        adjacency[entry.first.second].push_back(
-            {graph.nodes.at(entry.first.first).pose, entry.second.length});
-    }
-
-    /*
-     * cos(30 deg)
-     */
-    constexpr double kSimilarDirectionCos = 0.866;
-    auto has_similar_shorter = [&](NodeId node, const Pose2d& origin, double dx, double dy,
-                                   double length) {
-        const auto found = adjacency.find(node);
-        if (found == adjacency.end()) return false;
-        for (const auto& neighbour : found->second) {
-            if (neighbour.distance >= length || neighbour.distance <= 1e-9) continue;
-            const double cosine =
-                ((neighbour.pose.x - origin.x) * dx +
-                 (neighbour.pose.y - origin.y) * dy) /
-                (neighbour.distance * length);
-            if (cosine > kSimilarDirectionCos) return true;
-        }
-        return false;
-    };
+    Adjacency adjacency = BuildAdjacency(graph);
     const DynamicGraph::Locality locality =
         dynamic_ ? dynamic_->SnapshotLocality() : DynamicGraph::Locality{};
     auto in_local = [&](const Pose2d& pose) {
@@ -437,28 +686,42 @@ void GraphUpdater::CreateEdges(UpdateContext* context,
         return std::hypot(pose.x - locality.robot.x, pose.y - locality.robot.y) <=
                locality.near_distance;
     };
+    const double search_radius = std::max(
+        map.resolution(),
+        (dynamic_ && locality.has_robot)
+            ? std::min(maximum_edge_length_, locality.near_distance)
+            : maximum_edge_length_);
+    NodeGrid node_grid(search_radius);
+    for (const auto& node : graph.nodes) {
+        node_grid.Insert(node.first, node.second.pose);
+    }
     for (const NodeId id : context->created_nodes) {
+        const auto created = graph.nodes.find(id);
+        if (created == graph.nodes.end()) continue;
         /*
          * FAR connects a fresh vertex to its neighbourhood, not to every
          * retained vertex. Sorting by chord length keeps contour shortcuts and
          * the nearest free-space links while bounding memory.
          */
-        const Pose2d& from_pose = graph.nodes.at(id).pose;
+        const Pose2d& from_pose = created->second.pose;
         std::vector<std::pair<double, NodeId>> candidates;
-        candidates.reserve(graph.nodes.size());
-        for (const auto& other : graph.nodes) {
-            if (id == other.first || graph.edges.count(EdgeKey(id, other.first))) continue;
+        candidates.reserve(64);
+        node_grid.VisitNear(from_pose, search_radius,
+                            [&](NodeId other_id, const Pose2d& other_pose) {
+            if (id == other_id || graph.edges.count(EdgeKey(id, other_id))) return;
 
             /*
              * FAR UpdateGlobalNearNodes: a fresh vertex only reaches its near
              * set; farther vertices connect through the retained graph.
              */
-            if (!in_local(other.second.pose)) continue;
+            if (!in_local(other_pose)) return;
+            const VisibilityNode& other = graph.nodes.at(other_id);
+            if (!other.active && !other.boundary && !other.navpoint) return;
             const double distance =
-                autonomy::navigation::Distance(from_pose, other.second.pose);
-            if (distance > maximum_edge_length_) continue;
-            candidates.push_back({distance, other.first});
-        }
+                autonomy::navigation::Distance(from_pose, other_pose);
+            if (distance > maximum_edge_length_) return;
+            candidates.push_back({distance, other_id});
+        });
         if (maximum_connections_ && candidates.size() > maximum_connections_) {
             std::nth_element(candidates.begin(),
                              candidates.begin() + maximum_connections_,
@@ -484,16 +747,17 @@ void GraphUpdater::CreateEdges(UpdateContext* context,
              */
             const double length = candidate.first;
             if (edge.valid && !edge.contour_edge &&
-                (has_similar_shorter(id, from, to.x - from.x, to.y - from.y, length) ||
-                 has_similar_shorter(other_id, to, from.x - to.x, from.y - to.y, length))) {
+                (HasSimilarShorter(adjacency, id, from, to.x - from.x,
+                                   to.y - from.y, length) ||
+                 HasSimilarShorter(adjacency, other_id, to, from.x - to.x,
+                                   from.y - to.y, length))) {
                 continue;
             }
             if (!edge.valid && edge.confirmations > 0) ++stats->pending_edges;
             index_.Insert(edge);
             graph.edges[key] = edge;
             if (edge.valid) {
-                adjacency[id].push_back({to, length});
-                adjacency[other_id].push_back({from, length});
+                AddAdjacency(&adjacency, id, from, other_id, to, length);
             }
             ++stats->new_edges;
         }
@@ -503,45 +767,66 @@ void GraphUpdater::CreateEdges(UpdateContext* context,
 void GraphUpdater::ReconnectNearbyNodes(UpdateContext* context,
                                         const std::vector<OrderedContour>& contours,
                                         GraphUpdateStats* stats) {
-    if (!project_edge_endpoints_) return;
+    if (!dynamic_) return;
     VisibilityGraph& graph = context->graph;
     const auto& map = *context->view.grid;
     const double chord_step = map.resolution() > 0 ? map.resolution()
                                                    : kMinimumChordSampleStep;
     EdgeAdmission admission(&graph, contours, context->validator, terrain_, dynamic_,
                             confirmation_votes_, chord_step, surface_,
-                            context->has_scan_overlay ? 0.0 : map.resolution());
+                            project_edge_endpoints_ && !context->has_scan_overlay
+                                ? map.resolution() : 0.0);
+    const DynamicGraph::Locality locality = dynamic_->SnapshotLocality();
+    if (!locality.has_robot) return;
+    /*
+     * FAR UpdateNavGraph re-evaluates every pair in near_nav_nodes_, while
+     * existing links to farther nodes are refreshed separately. Native mode
+     * bounds that work to vertices touched by this observation, so a rolling
+     * map never becomes a complete graph rebuild.
+     */
+    std::set<NodeId> changed;
+    changed.insert(context->created_nodes.begin(), context->created_nodes.end());
+    changed.insert(context->affected_nodes.begin(), context->affected_nodes.end());
+    changed.insert(context->observed_nodes.begin(), context->observed_nodes.end());
+    if (changed.empty()) return;
     struct NearNode {
         NodeId id = 0;
         Pose2d pose;
     };
     std::vector<NearNode> near;
     near.reserve(graph.nodes.size());
-    const DynamicGraph::Locality locality =
-        dynamic_ ? dynamic_->SnapshotLocality() : DynamicGraph::Locality{};
+    NodeGrid near_grid(locality.near_distance);
     for (const auto& entry : graph.nodes) {
-        if (dynamic_ && locality.has_robot &&
-            std::hypot(entry.second.pose.x - locality.robot.x,
-                       entry.second.pose.y - locality.robot.y) >
-                locality.near_distance) {
+        const VisibilityNode& node = entry.second;
+        if (std::hypot(node.pose.x - locality.robot.x,
+                       node.pose.y - locality.robot.y) > locality.near_distance)
             continue;
-        }
+        if (!node.active && !node.boundary && !node.navpoint) continue;
         near.push_back({entry.first, entry.second.pose});
+        near_grid.Insert(entry.first, entry.second.pose);
     }
+    const double search_radius =
+        std::min(maximum_edge_length_, locality.near_distance);
+    Adjacency adjacency = BuildAdjacency(graph);
     for (const auto& a : near) {
+        if (!changed.count(a.id)) continue;
         std::vector<std::pair<double, NodeId>> candidates;
-        candidates.reserve(near.size());
-        for (const auto& b : near) {
-            if (a.id == b.id || graph.edges.count(EdgeKey(a.id, b.id))) continue;
-            const double distance = autonomy::navigation::Distance(a.pose, b.pose);
-            if (distance > maximum_edge_length_) continue;
-            candidates.push_back({distance, b.id});
-        }
-        if (maximum_connections_ && candidates.size() > maximum_connections_) {
-            std::nth_element(candidates.begin(),
-                             candidates.begin() + maximum_connections_,
-                             candidates.end());
-            candidates.resize(maximum_connections_);
+        candidates.reserve(64);
+        near_grid.VisitNear(a.pose, search_radius,
+                            [&](NodeId id, const Pose2d& pose) {
+            if (id == a.id || graph.edges.count(EdgeKey(a.id, id))) return;
+            const VisibilityNode& other = graph.nodes.at(id);
+            if (!other.active && !other.boundary && !other.navpoint) return;
+            const double distance = autonomy::navigation::Distance(a.pose, pose);
+            if (distance > maximum_edge_length_) return;
+            candidates.push_back({distance, id});
+        });
+        std::sort(candidates.begin(), candidates.end());
+        const std::size_t fanout = std::min(
+            maximum_connections_ ? maximum_connections_ : kDefaultReconnectConnections,
+            kDefaultReconnectConnections);
+        if (candidates.size() > fanout) {
+            candidates.resize(fanout);
         }
         for (const auto& candidate : candidates) {
             const NodeId b = candidate.second;
@@ -555,9 +840,18 @@ void GraphUpdater::ReconnectNearbyNodes(UpdateContext* context,
             edge.rejections = 0;
             admission.ApplyVotes(&edge, geometric);
             admission.ApplyTrajectory(&edge, from, to);
+            const double length = candidate.first;
             if (!edge.valid) continue;
+            if (!edge.contour_edge &&
+                (HasSimilarShorter(adjacency, a.id, from, to.x - from.x,
+                                   to.y - from.y, length) ||
+                 HasSimilarShorter(adjacency, b, to, from.x - to.x,
+                                   from.y - to.y, length))) {
+                continue;
+            }
             index_.Insert(edge);
             graph.edges[key] = edge;
+            AddAdjacency(&adjacency, a.id, from, b, to, length);
             ++stats->new_edges;
         }
     }
@@ -638,6 +932,14 @@ void GraphUpdater::PublishStats(const VisibilityGraph& graph, GraphUpdateStats* 
         if (edge.trajectory_edge) ++stats->trajectory_edges;
         if (edge.terrain_checked) ++stats->terrain_checked_edges;
     }
+    for (const auto& entry : graph.nodes) {
+        const VisibilityNode& node = entry.second;
+        if (node.active) ++stats->active_nodes;
+        if (node.near_node) ++stats->near_nodes;
+        if (node.wide_near) ++stats->wide_nodes;
+        if (node.covered) ++stats->covered_nodes;
+        if (node.finalized) ++stats->finalized_nodes;
+    }
 }
 
 GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
@@ -655,15 +957,45 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
          !(view.observation_cut == graph.observation_cut));
     auto pending_before = new_observation ? PendingConfirmations(graph) : std::vector<EdgeId>{};
     if (!geometry_changed && !full_refresh && !scan_overlay_changed) {
-        if (!pending_before.empty()) {
-            UpdateContext context{view, validator, graph};
-            context.new_observation = true;
-            context.has_scan_overlay = has_scan_overlay;
-            AgePendingVotes(&context, ContourGraph::Build(graph), pending_before, &stats);
-            EnforceTopTwoContourConnections(&context);
-            PublishStats(graph, &stats);
+        UpdateContext context{view, validator, graph};
+        context.extent = MapExtent(view);
+        context.new_observation = true;
+        context.has_scan_overlay = has_scan_overlay;
+        /*
+         * FAR inserts internavigation points from robot travel even when the
+         * map revision is unchanged. The geometry-first fast path must still
+         * grow the navpoint trail and connect it to the local graph.
+         */
+        InsertInternav(&context, robot, &stats);
+        const bool navpoint_added = !context.created_nodes.empty();
+        const std::vector<OrderedContour> contours =
+            (navpoint_added || !pending_before.empty() || robot)
+                ? ContourGraph::Build(graph) : std::vector<OrderedContour>{};
+        ReevaluateCorners(&context, contours, &stats);
+        for (auto edge = graph.edges.begin(); edge != graph.edges.end();) {
+            if (graph.nodes.count(edge->first.first) &&
+                graph.nodes.count(edge->first.second)) {
+                ++edge;
+                continue;
+            }
+            index_.Erase(edge->first);
+            edge = graph.edges.erase(edge);
         }
-        if (new_observation) graph.observation_revision = ++observation_revision_;
+        RefreshNodeStates(&context);
+        if (navpoint_added) {
+            CreateEdges(&context, contours, &stats);
+            ReconnectNearbyNodes(&context, contours, &stats);
+        }
+        if (!pending_before.empty()) {
+            AgePendingVotes(&context, contours, pending_before, &stats);
+        }
+        if (navpoint_added || !pending_before.empty()) {
+            EnforceTopTwoContourConnections(&context);
+        }
+        PublishStats(graph, &stats);
+        if (new_observation || navpoint_added) {
+            graph.observation_revision = ++observation_revision_;
+        }
         PublishObservation(view, &graph);
         return stats;
     }
@@ -750,10 +1082,13 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
                    &stats);
     InsertInternav(&context, robot, &stats);
     const auto contours = AnnotateSurfaces(&graph);
+    ReevaluateCorners(&context, contours, &stats);
     if (dynamic_) {
         for (const NodeId id : context.observed_nodes) {
-            auto& node = graph.nodes.at(id);
-            node.frontier = dynamic_->UpdateFrontier(id, node.frontier);
+            const auto node = graph.nodes.find(id);
+            if (node == graph.nodes.end()) continue;
+            node->second.frontier =
+                dynamic_->UpdateFrontier(id, node->second.frontier);
         }
     }
 
@@ -772,16 +1107,121 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
             node.frontier = false;
         }
     }
+    /*
+     * FAR UpdateGlobalNearNodes runs before edge growth so a fresh vertex is
+     * already in the near set when it looks for neighbours.
+     */
+    RefreshNodeStates(&context);
     const auto affected = CollectAffectedEdges(&context);
     RefreshAffectedEdges(&context, affected, contours, &stats);
     CreateEdges(&context, contours, &stats);
-    ReconnectNearbyNodes(&context, contours, &stats);
+    /*
+     * CreateEdges already visited every near neighbourhood when the whole
+     * graph is new. Reconnection is only needed for a retained vertex whose
+     * surroundings changed, which keeps the first full build within budget.
+     */
+    if (context.created_nodes.size() < graph.nodes.size()) {
+        ReconnectNearbyNodes(&context, contours, &stats);
+    }
     pending_before.erase(
         std::remove_if(pending_before.begin(), pending_before.end(),
                        [&](const auto& id) { return affected.count(id) != 0; }),
         pending_before.end());
     if (new_observation) AgePendingVotes(&context, contours, pending_before, &stats);
     EnforceTopTwoContourConnections(&context);
+    /*
+     * FAR is_active/is_covered state is evaluated after the edge set is final.
+     * A contour node is covered when it is close to the robot/navpoint or the
+     * corresponding navpoint edge lies inside its surface wedge. This is the
+     * native counterpart of IsNodeFullyCovered; routing remains separately
+     * validated.
+     */
+    const double match_distance =
+        std::max(merge_margin_, view.grid->resolution());
+    std::map<NodeId, std::vector<NodeId>> navpoint_links;
+    std::vector<Pose2d> coverage_anchors;
+    if (robot) coverage_anchors.push_back(*robot);
+    for (const auto& entry : graph.nodes) {
+        if (entry.second.navpoint) {
+            coverage_anchors.push_back(entry.second.pose);
+        }
+    }
+    for (const auto& entry : graph.edges) {
+        if (!entry.second.valid) continue;
+        const auto first = graph.nodes.find(entry.first.first);
+        const auto second = graph.nodes.find(entry.first.second);
+        if (first == graph.nodes.end() || second == graph.nodes.end()) continue;
+        if (first->second.navpoint) navpoint_links[entry.first.second].push_back(entry.first.first);
+        if (second->second.navpoint) navpoint_links[entry.first.first].push_back(entry.first.second);
+    }
+    for (auto& entry : graph.nodes) {
+        VisibilityNode& node = entry.second;
+        if (node.navpoint) {
+            node.covered = true;
+            continue;
+        }
+        bool covered = false;
+        for (const auto& anchor : coverage_anchors) {
+            const double distance =
+                autonomy::navigation::Distance(node.pose, anchor);
+            if (distance <= match_distance) {
+                covered = true;
+                break;
+            }
+            if (node.surface.valid &&
+                ContourGraph::Covers(node.surface, node.direct,
+                                     anchor.x - node.pose.x,
+                                     anchor.y - node.pose.y, distance, surface_)) {
+                covered = true;
+                break;
+            }
+        }
+        if (!covered) {
+            for (const NodeId nav_id : navpoint_links[entry.first]) {
+                const auto nav = graph.nodes.find(nav_id);
+                if (nav == graph.nodes.end()) continue;
+                const double distance =
+                    autonomy::navigation::Distance(node.pose, nav->second.pose);
+                if (node.surface.valid &&
+                    ContourGraph::Covers(node.surface, node.direct,
+                                         nav->second.pose.x - node.pose.x,
+                                         nav->second.pose.y - node.pose.y,
+                                         distance, surface_)) {
+                    covered = true;
+                    break;
+                }
+            }
+        }
+        node.covered = covered;
+    }
+    /*
+     * FAR coverage is established through odom/navpoint connections. Native
+     * graphs do not persist a separate odom node, so propagate the locally
+     * observed coverage over valid graph edges for two bounded hops. This
+     * supplies the missing local evidence without turning coverage into a
+     * global connected-component flag.
+     */
+    for (unsigned pass = 0; pass < kDefaultCoveragePasses; ++pass) {
+        std::set<NodeId> add;
+        for (const auto& entry : graph.edges) {
+            if (!entry.second.valid) continue;
+            const auto first = graph.nodes.find(entry.first.first);
+            const auto second = graph.nodes.find(entry.first.second);
+            if (first == graph.nodes.end() || second == graph.nodes.end()) continue;
+            if (autonomy::navigation::Distance(first->second.pose, second->second.pose) >
+                kDefaultCoverageRadius) {
+                continue;
+            }
+            if (first->second.covered && !second->second.covered) {
+                add.insert(entry.first.second);
+            }
+            if (second->second.covered && !first->second.covered) {
+                add.insert(entry.first.first);
+            }
+        }
+        if (add.empty()) break;
+        for (const NodeId id : add) graph.nodes.at(id).covered = true;
+    }
     graph.map_epoch = view.map_epoch;
     graph.geometry_revision = view.geometry_revision;
     if (new_observation || scan_overlay_changed || full_refresh) {
@@ -801,7 +1241,11 @@ void GraphUpdater::InsertInternav(UpdateContext* context,
         !context->has_scan_overlay) {
         return;
     }
-    if (!dynamic_->IsInternavNecessary(surface_.nav_clear_distance)) return;
+    /*
+     * FAR IsInterNavpointNecessary compares against kNearDist (robot_dim),
+     * which is surface.near_distance in the route planner.
+     */
+    if (!dynamic_->IsInternavNecessary(surface_.near_distance)) return;
     VisibilityGraph& graph = context->graph;
     if (graph.nodes.size() >= maximum_nodes_) {
         stats->candidate_limit_reached = true;
@@ -816,6 +1260,10 @@ void GraphUpdater::InsertInternav(UpdateContext* context,
     node.pose = *robot;
     node.validation_revision = context->view.geometry_revision;
     node.navpoint = true;
+    node.active = true;
+    node.covered = true;
+    node.finalized = true;
+    node.observation_count = 1;
     graph.nodes[id] = node;
     dynamic_->CommitInternav(*robot, id);
     context->created_nodes.insert(id);

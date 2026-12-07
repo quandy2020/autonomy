@@ -67,6 +67,20 @@ struct FarMapEvidence {
     // In-process, includes transient scan updates.
     std::uint64_t observation_revision = 0;
 };
+
+/**
+ * @brief Build the provenance certificate from one graph snapshot.
+ * @param[in] graph Accepted graph carrying the observation prefix.
+ * @param[in] frame Explicit map frame.
+ * @return Evidence owned by the caller and valid only with that graph snapshot.
+ */
+inline FarMapEvidence MakeMapEvidence(const VisibilityGraph& graph,
+                                      const std::string& frame) {
+    return {graph.map_epoch, graph.geometry_revision, graph.observation_watermark,
+            graph.observation_cut, graph.observation_baseline,
+            graph.observation_recovery_generation, frame,
+            graph.observation_revision};
+}
 /**
  * @brief Route result and its source geometry; execution safety is a separate authority.
  */
@@ -153,11 +167,40 @@ struct FarRoutePlannerOptions {
     // FAR TopoFilterContours; needs boundary-node semantics.
     bool topology_filter = false;
 
+    // Follow FAR GraphPlanner coverage filtering in the search adjacency.
+    bool require_covered_nodes = true;
+
     // Use the pixel-domain FAR contour detector.
     bool use_image_contours = false;
 
     // 3D lidar / RGB-D voxel occupancy.
     ScanHandlerOptions scan;
+};
+/**
+ * @brief Lightweight, lock-protected planner counters for runtime diagnostics.
+ * @details Durations are wall-clock milliseconds around successful graph
+ *          updates and completed route queries. They are not execution-safety
+ *          evidence and do not imply a control deadline was met.
+ */
+struct FarPlannerMetrics {
+    // Successful graph updates.
+    std::uint64_t updates = 0;
+
+    // Completed route queries, successful or not.
+    std::uint64_t queries = 0;
+
+    // Latest and cumulative update duration, milliseconds.
+    double last_update_ms = 0.0;
+    double total_update_ms = 0.0;
+
+    // Latest and cumulative query duration, milliseconds.
+    double last_query_ms = 0.0;
+    double total_query_ms = 0.0;
+
+    // Published graph scale.
+    std::size_t nodes = 0;
+    std::size_t edges = 0;
+    std::size_t covered_nodes = 0;
 };
 /**
  * @brief Own one persistent graph and prevent routes from observing partial updates.
@@ -236,6 +279,11 @@ public:
      * @return Snapshot evidence, or std::nullopt when no usable graph is published.
      */
     std::optional<FarMapEvidence> Evidence() const;
+    /**
+     * @brief Copy runtime update/query counters and published graph scale.
+     * @return Counters under the graph-owner lock.
+     */
+    FarPlannerMetrics Metrics() const;
     /**
      * @brief Store independently measured traversal for corridor tagging.
      * @param[in] map_epoch Alignment epoch in which the poses were measured.
@@ -317,6 +365,9 @@ private:
 
     // False after an update failure; old geometry cannot authorize routing.
     bool ready_ = false;
+
+    // Runtime observability; never part of route evidence.
+    mutable FarPlannerMetrics metrics_;
 };
 }  // namespace far_planner
 }  // namespace planner

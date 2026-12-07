@@ -1,0 +1,20 @@
+# Control-side robot overlay (not in the autosim package).
+extends: ../../../../autosim/config/robots/turtlebot3_burger.yaml
+
+habitat:
+  sensors:
+    chase:
+      enabled: false
+    imu:
+      enabled: false
+    camera:
+      enabled: true
+      width: 160
+      height: 120
+      rate_hz: 2.0
+      depth_points_channel: ""
+      fov_marker_channel: ""
+    lidar_2d:
+      enabled: true
+      num_beams: 90
+      rate_hz: 8.0

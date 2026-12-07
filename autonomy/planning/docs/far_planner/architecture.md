@@ -16,7 +16,7 @@ Autonomy 将这一思路接到带版本的地图视图和原生规划服务。�
 | `FarRoutePlanner` | 持有地图、图、更新器和搜索器；在锁下取得同一地图、图和配置快照，搜索在锁外进行 |
 | `GraphUpdater`、`ContourPolygonExtractor`、`ContourDetector` | 提取轮廓并关联顶点，使用空间索引定位受影响的边，维护保留边和候选连接 |
 | `EdgeValidator`、`EdgeAdmission`、`DynamicGraph`、`TerrainPlanner` | 校验栅格、轮廓方向和地形，维护边与前沿的投票、近邻集合和路线走廊 |
-| `GraphPlanner` | 临时接入起终点，验证并复用近期路线，执行 Dijkstra，必要时走栅格回退或报告部分路线 |
+| `GraphPlanner` | 临时接入起终点，验证并复用近期路线，执行带欧氏启发式的 A*，输出时省略凹点，必要时走栅格回退或报告部分路线 |
 | `PlannerVisualizer`、`GraphMsger` | 分别生成原生 MarkerArray 和离线图文本，供观察与分析 |
 
 ## 输入与输出

@@ -150,6 +150,20 @@ public:
                               ContourDirect direct, double noise_cos);
 
     /**
+     * @brief Test FAR IsInCoverageDirPairs for an anchor direction.
+     * @param[in] directions Signed contour tangents.
+     * @param[in] direct Convex/concave class.
+     * @param[in] dx Anchor minus vertex X.
+     * @param[in] dy Anchor minus vertex Y.
+     * @param[in] distance Anchor distance, metres (angle-noise scale).
+     * @param[in] options Surface angle/noise constants.
+     * @return True when the anchor lies in the allowed coverage wedge.
+     */
+    static bool Covers(const SurfaceDirections& directions, ContourDirect direct,
+                       double dx, double dy, double distance,
+                       const SurfaceOptions& options);
+
+    /**
      * @brief Test adjacency on a closed, ordered chain.
      * @param[in] contour Ordered contour chain.
      * @param[in] a First node ID.

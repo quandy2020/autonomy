@@ -27,6 +27,7 @@
 
 #include <vector>
 
+#include "autolink/common/macros.hpp"
 #include "autonomy/common/observation/data/map_reader.hpp"
 #include "autonomy/planning/planner/far_planner/visibility_graph.hpp"
 

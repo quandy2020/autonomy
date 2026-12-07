@@ -31,6 +31,7 @@ file(GLOB_RECURSE AUTONOMY_CONTROL_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 list(FILTER AUTONOMY_CONTROL_SRCS EXCLUDE REGEX "main\\.cpp$")
 list(FILTER AUTONOMY_CONTROL_SRCS EXCLUDE REGEX "_test\\.cpp$")
+list(FILTER AUTONOMY_CONTROL_SRCS EXCLUDE REGEX "sand_planner_autosim_probe\\.cpp$")
 
 # --- library -----------------------------------------------------------------
 autocmake_library(autonomy_control
@@ -105,6 +106,21 @@ if(BUILD_TEST OR AUTONOMY_BUILD_EXPLORATION_TESTS)
     set_tests_properties(control.policy_${suite}_test PROPERTIES TIMEOUT 30)
   endforeach()
 endif()
+
+add_executable(control.policy_sand_planner_onnx_test
+  controller/policy_controller/sand_planner_onnx_test.cpp)
+target_link_libraries(control.policy_sand_planner_onnx_test PRIVATE
+  autonomy_control autonomy_common)
+target_compile_definitions(control.policy_sand_planner_onnx_test PRIVATE
+  AUTONOMY_CONTROL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME control.policy_sand_planner_onnx_test
+  COMMAND control.policy_sand_planner_onnx_test)
+set_tests_properties(control.policy_sand_planner_onnx_test PROPERTIES TIMEOUT 60)
+
+add_executable(control.policy_sand_planner_autosim_probe
+  controller/policy_controller/sand_planner_autosim_probe.cpp)
+target_link_libraries(control.policy_sand_planner_autosim_probe PRIVATE
+  autonomy_control autonomy_common)
 
 # --- install -----------------------------------------------------------------
 autocmake_install_share(control

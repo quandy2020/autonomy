@@ -113,33 +113,33 @@ void AddSide(CornerOrder* order, const Corner& from, const Corner& to) {
  */
 CornerOrder BuildBoundary(const autonomy::navigation::GridMap& map,
                           const std::vector<std::uint64_t>& labels,
+                          const std::vector<int>& component_cells,
                           std::uint64_t id) {
     CornerOrder order;
     const int width = map.width();
     const int height = map.height();
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            if (labels[static_cast<std::size_t>(y) * width + x] != id) continue;
-            const Corner bottom_left{x, y};
-            const Corner bottom_right{x + 1, y};
-            const Corner top_right{x + 1, y + 1};
-            const Corner top_left{x, y + 1};
-            if (y == 0 ||
-                labels[static_cast<std::size_t>(y - 1) * width + x] != id) {
-                AddSide(&order, bottom_left, bottom_right);
-            }
-            if (x + 1 >= width ||
-                labels[static_cast<std::size_t>(y) * width + (x + 1)] != id) {
-                AddSide(&order, bottom_right, top_right);
-            }
-            if (y + 1 >= height ||
-                labels[static_cast<std::size_t>(y + 1) * width + x] != id) {
-                AddSide(&order, top_right, top_left);
-            }
-            if (x == 0 ||
-                labels[static_cast<std::size_t>(y) * width + (x - 1)] != id) {
-                AddSide(&order, top_left, bottom_left);
-            }
+    for (const int cell : component_cells) {
+        const int y = cell / width;
+        const int x = cell % width;
+        const Corner bottom_left{x, y};
+        const Corner bottom_right{x + 1, y};
+        const Corner top_right{x + 1, y + 1};
+        const Corner top_left{x, y + 1};
+        if (y == 0 ||
+            labels[static_cast<std::size_t>(y - 1) * width + x] != id) {
+            AddSide(&order, bottom_left, bottom_right);
+        }
+        if (x + 1 >= width ||
+            labels[static_cast<std::size_t>(y) * width + (x + 1)] != id) {
+            AddSide(&order, bottom_right, top_right);
+        }
+        if (y + 1 >= height ||
+            labels[static_cast<std::size_t>(y + 1) * width + x] != id) {
+            AddSide(&order, top_right, top_left);
+        }
+        if (x == 0 ||
+            labels[static_cast<std::size_t>(y) * width + (x - 1)] != id) {
+            AddSide(&order, top_left, bottom_left);
         }
     }
     return order;
@@ -264,35 +264,6 @@ std::vector<Pose2d> CleanPolygon(std::vector<Pose2d> polygon) {
     return polygon.size() >= 3 ? polygon : std::vector<Pose2d>{};
 }
 
-Bounds2d PolygonBounds(const std::vector<Pose2d>& polygon) {
-    Bounds2d bounds{std::numeric_limits<double>::infinity(),
-                    std::numeric_limits<double>::infinity(),
-                    -std::numeric_limits<double>::infinity(),
-                    -std::numeric_limits<double>::infinity()};
-    for (const auto& point : polygon) {
-        bounds.min_x = std::min(bounds.min_x, point.x);
-        bounds.min_y = std::min(bounds.min_y, point.y);
-        bounds.max_x = std::max(bounds.max_x, point.x);
-        bounds.max_y = std::max(bounds.max_y, point.y);
-    }
-    return bounds;
-}
-
-double Perimeter(const std::vector<Pose2d>& polygon) {
-    double length = 0;
-    for (std::size_t i = 0; i < polygon.size(); ++i) {
-        const auto& a = polygon[i];
-        const auto& b = polygon[(i + 1) % polygon.size()];
-        length += std::hypot(b.x - a.x, b.y - a.y);
-    }
-    return length;
-}
-
-bool BoundsOverlap(const Bounds2d& a, const Bounds2d& b) {
-    return a.max_x >= b.min_x && a.min_x <= b.max_x &&
-           a.max_y >= b.min_y && a.min_y <= b.max_y;
-}
-
 }  // namespace
 
 ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
@@ -355,7 +326,14 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
                                                    : std::max(1e-6, resolution * 0.25);
     const double pillar_perimeter = 8.0 * (validator.safety().options().robot_radius +
                                             validator.safety().options().horizontal_margin);
+    constexpr std::uint64_t kLoopIdStride = 256;
     std::set<std::uint64_t> active;
+    std::map<std::uint64_t, std::vector<int>> component_cells;
+    std::map<std::uint64_t, int> loop_counts;
+    std::map<std::uint64_t, int> hole_counts;
+    std::vector<bool> structural_holes;
+    const std::uint64_t window_component =
+        (robot && add_window_boundary && !labels.empty()) ? labels.front() : 0;
 
     /*
      * labels follow the traced lattice, which may be padded one cell around
@@ -364,12 +342,24 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
     for (int y = 0; y < traced->height(); ++y) {
         for (int x = 0; x < traced->width(); ++x) {
             const auto id = labels[static_cast<std::size_t>(y) * traced->width() + x];
-            if (id) active.insert(id);
+            if (id) {
+                active.insert(id);
+                component_cells[id].push_back(y * traced->width() + x);
+            }
         }
     }
     for (const auto id : active) {
-        auto order = BuildBoundary(*traced, labels, id);
+        if (window_component && id == window_component) {
+            /*
+             * The padded one-cell window ring is an artificial closure. The
+             * BoundaryHandler supplies the real mapped-window contour, so
+             * keeping this component would duplicate the same boundary.
+             */
+            continue;
+        }
+        auto order = BuildBoundary(*traced, labels, component_cells[id], id);
         if (order.empty()) continue;
+        int loop_index = 0;
 
         /*
          * Trace all closed loops of this component. Diagonal contacts can
@@ -416,8 +406,10 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
             std::vector<Pose2d> world;
             world.reserve(loop.size() + 1);
             for (const auto& corner : loop) {
-                world.push_back({map.origin_x() + corner.first * resolution,
-                                 map.origin_y() + corner.second * resolution, 0.0});
+                // traced may be padded one cell outside the source lattice.
+                // Its own origin is the only correct corner-to-world frame.
+                world.push_back({traced->origin_x() + corner.first * resolution,
+                                 traced->origin_y() + corner.second * resolution, 0.0});
             }
             world.push_back(world.front());
             auto simplified = loop.size() <= 4 ? world : Simplify(world, epsilon);
@@ -426,11 +418,11 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
             const bool hole = SignedArea(cleaned) < 0;
             if (hole) std::reverse(cleaned.begin(), cleaned.end());
 
-            const auto bounds = PolygonBounds(cleaned);
+            const auto bounds = PolygonGeometry::Bounds(cleaned);
             if (!regions.empty()) {
                 bool intersects = false;
                 for (const auto& region : regions) {
-                    if (BoundsOverlap(bounds, region)) {
+                    if (bounds.Intersects(region)) {
                         intersects = true;
                         break;
                     }
@@ -438,13 +430,26 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
                 if (!intersects) continue;
             }
             ContourPolygon polygon;
-            polygon.id = id;
+            /*
+             * One occupied component can trace multiple closed loops (outer
+             * boundary, hole, diagonal contact). Keep every loop as a separate
+             * contour identity instead of overwriting the previous loop in the
+             * id-keyed polygon map.
+             */
+            polygon.id = id * kLoopIdStride +
+                         static_cast<std::uint64_t>(loop_index++);
             polygon.vertices = std::move(cleaned);
             polygon.bounds = bounds;
-            polygon.perimeter = Perimeter(polygon.vertices);
+            polygon.perimeter = PolygonGeometry::Perimeter(polygon.vertices);
             polygon.pillar = polygon.perimeter <= pillar_perimeter;
-            polygon.hole = hole;
             polygon.robot_inside = robot && PointInPolygon(polygon.vertices, *robot);
+            /*
+             * A contour that encloses the robot is a wall/window ring: the
+             * robot occupies its free interior, so only the ring boundary is
+             * an obstacle. A solid obstacle normally has robot_inside=false
+             * and keeps its filled interior.
+             */
+            polygon.hole = hole || polygon.robot_inside;
 
             /*
              * FAR ContourDetector::TopoFilterContours keeps only contours that
@@ -460,9 +465,40 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
                     map.width() * map.resolution() - bounds_epsilon ||
                 polygon.bounds.max_y >= map.origin_y() +
                     map.height() * map.resolution() - bounds_epsilon;
-            if (robot && !polygon.robot_inside && !touches_boundary) continue;
+            if (add_window_boundary && robot && !polygon.robot_inside &&
+                !touches_boundary) {
+                continue;
+            }
+            ++loop_counts[id];
+            structural_holes.push_back(hole);
+            if (hole) ++hole_counts[id];
             result.polygons.push_back(std::move(polygon));
         }
+    }
+    /*
+     * A closed wall/window ring yields an outer loop and an inner free-space
+     * hole. Keeping the outer loop would make SegmentClear treat the whole
+     * room as a solid obstacle. Retain the hole loop as the navigable wall
+     * boundary and drop the outer loop. A single-loop component stays solid.
+     */
+    if (!result.polygons.empty()) {
+        std::vector<ContourPolygon> filtered;
+        filtered.reserve(result.polygons.size());
+        for (std::size_t index = 0; index < result.polygons.size(); ++index) {
+            auto& polygon = result.polygons[index];
+            const std::uint64_t component = polygon.id / kLoopIdStride;
+            const bool structural_hole = structural_holes[index];
+            if (loop_counts[component] > 1 && hole_counts[component] > 0 &&
+                !structural_hole) {
+                continue;
+            }
+            if (loop_counts[component] > 1 && hole_counts[component] > 0 &&
+                structural_hole) {
+                polygon.hole = true;
+            }
+            filtered.push_back(std::move(polygon));
+        }
+        result.polygons = std::move(filtered);
     }
     if (simplify_epsilon > 0.0) {
         /*
@@ -474,7 +510,7 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
             auto resampled = ResampleClosed(polygon.vertices, simplify_epsilon);
             if (resampled.size() < 3) continue;
             polygon.vertices = std::move(resampled);
-            polygon.perimeter = Perimeter(polygon.vertices);
+            polygon.perimeter = PolygonGeometry::Perimeter(polygon.vertices);
         }
     }
     return result;

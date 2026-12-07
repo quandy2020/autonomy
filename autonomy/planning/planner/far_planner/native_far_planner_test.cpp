@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+/**
+ * @file native_far_planner_test.cpp
+ * @brief FAR plugin contracts, graph exchange and AutoSim replay probe.
+ */
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -88,6 +93,31 @@ void NativeSnapshotOwnership() {
     const auto d=reader.Read(map,"map",meta);
     Require(d.map_epoch>c.map_epoch && d.observation_cut.sequence[0]==9 &&
             !d.mapping_synchronized,"realignment and source cut are explicit independent evidence");
+}
+void NativePlannerMetrics() {
+    m::Costmap2D map;
+    InitializeMap(map, 20, 20, .2);
+    for (unsigned y = 8; y <= 10; ++y) {
+        for (unsigned x = 8; x <= 10; ++x) map.setCost(x, y, m::LETHAL_OBSTACLE);
+    }
+    v::MapHandler reader;
+    v::FarPlanner planner;
+    planner.Configure({}, "far_planner", [&] { return reader.Read(map, "map"); },
+                      Settings());
+    Path path;
+    Require(planner.CreatePlan(At(.7, .7), At(2.5, .7), path, {}) ==
+                p::PLANNER_SUCCESS,
+            "metric fixture did not produce a native plan");
+    const auto metrics = planner.SharedRoutePlanner()->Metrics();
+    Require(metrics.updates >= 1 && metrics.queries >= 1,
+            "planner metrics did not count an update and a query");
+    Require(metrics.nodes > 0 && metrics.edges > 0 &&
+                metrics.covered_nodes <= metrics.nodes,
+            "planner metrics did not capture the published graph scale");
+    Require(metrics.last_update_ms >= 0.0 && metrics.last_query_ms >= 0.0 &&
+                metrics.total_update_ms >= metrics.last_update_ms &&
+                metrics.total_query_ms >= metrics.last_query_ms,
+            "planner metrics contain an invalid duration");
 }
 void GlobalPlannerContractAndSharing() {
     m::Costmap2D map; InitializeMap(map, 30, 20, .2); v::MapHandler reader;
@@ -384,11 +414,17 @@ void WriteGraphFile(const std::string& path, const v::VisibilityGraph& graph) {
  */
 std::string BuildPlanJson(const ReplayOptions& options, const v::FarRoute& route,
                           const v::VisibilityGraph& graph,
-                          const v::GraphUpdateStats& update, long long elapsed_ms,
+                          const v::GraphUpdateStats& update, long long update_ms,
+                          long long elapsed_ms,
                           const LidarReplayMap& source) {
     std::size_t contour_edges = 0;
     std::size_t terrain_checked_edges = 0;
     std::size_t navpoint_nodes = 0;
+    std::size_t active_nodes = 0;
+    std::size_t near_nodes = 0;
+    std::size_t wide_nodes = 0;
+    std::size_t covered_nodes = 0;
+    std::size_t finalized_nodes = 0;
     for (const auto& entry : graph.edges) {
         if (!entry.second.valid) continue;
         if (entry.second.contour_edge) ++contour_edges;
@@ -396,6 +432,11 @@ std::string BuildPlanJson(const ReplayOptions& options, const v::FarRoute& route
     }
     for (const auto& entry : graph.nodes) {
         if (entry.second.navpoint) ++navpoint_nodes;
+        if (entry.second.active) ++active_nodes;
+        if (entry.second.near_node) ++near_nodes;
+        if (entry.second.wide_near) ++wide_nodes;
+        if (entry.second.covered) ++covered_nodes;
+        if (entry.second.finalized) ++finalized_nodes;
     }
     std::ostringstream json;
     json << std::setprecision(6) << std::boolalpha
@@ -414,9 +455,15 @@ std::string BuildPlanJson(const ReplayOptions& options, const v::FarRoute& route
          << ",\"contour_edges\":" << contour_edges
          << ",\"terrain_checked_edges\":" << terrain_checked_edges
          << ",\"navpoint_nodes\":" << navpoint_nodes
+         << ",\"active_nodes\":" << active_nodes
+         << ",\"near_nodes\":" << near_nodes
+         << ",\"wide_nodes\":" << wide_nodes
+         << ",\"covered_nodes\":" << covered_nodes
+         << ",\"finalized_nodes\":" << finalized_nodes
          << ",\"start\":[" << options.start.x << ',' << options.start.y << ']'
          << ",\"goal\":[" << options.goal.x << ',' << options.goal.y << ']'
          << ",\"elapsed_ms\":" << elapsed_ms
+         << ",\"update_ms\":" << update_ms
          << ",\"map_cells\":" << static_cast<long long>(source.width) * source.height
          << ",\"map_resolution\":" << source.resolution << '}';
     return json.str();
@@ -444,6 +491,7 @@ int ReplayFromLidarMap(int argc, char** argv) {
         std::max(planner_options.dynamic.wide_distance, options.near_distance);
     v::FarRoutePlanner planner(planner_options);
     v::GraphUpdateStats update{};
+    const auto update_started = std::chrono::steady_clock::now();
     if (options.stream_frames > 1) {
         std::vector<std::pair<int, int>> occupied;
         for (int y = 0; y < grid.height(); ++y)
@@ -466,12 +514,14 @@ int ReplayFromLidarMap(int argc, char** argv) {
             update.new_edges += stats.new_edges;
             update.contour_edges += stats.contour_edges;
             update.terrain_checked_edges += stats.terrain_checked_edges;
-            update.navpoint_nodes += stats.navpoint_nodes;
+            update.new_navpoints += stats.new_navpoints;
         }
     } else {
         const auto view = reader.Read(grid, 1.0, 1, 1);
         update = planner.Update(view, options.start);
     }
+    const auto update_elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - update_started).count();
     const auto started = std::chrono::steady_clock::now();
     const auto route = planner.CreateRoute(options.start, options.goal);
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -479,7 +529,8 @@ int ReplayFromLidarMap(int argc, char** argv) {
     const auto graph = planner.GraphSnapshot();
     WriteRouteFile(options.route_path, route);
     WriteGraphFile(options.graph_path, graph);
-    const std::string json = BuildPlanJson(options, route, graph, update, elapsed, source);
+    const std::string json = BuildPlanJson(options, route, graph, update, update_elapsed,
+                                           elapsed, source);
     std::cout << json << '\n';
     if (!options.json_path.empty()) {
         std::ofstream output(options.json_path);
@@ -501,7 +552,8 @@ int main(int argc, char** argv) {
     }
     int failures=0;
     for(const auto& test:std::vector<std::pair<const char*,std::function<void()>>>{
-        {"native_snapshot",NativeSnapshotOwnership},{"native_global_interface",GlobalPlannerContractAndSharing},
+        {"native_snapshot",NativeSnapshotOwnership},{"native_metrics",NativePlannerMetrics},
+        {"native_global_interface",GlobalPlannerContractAndSharing},
         {"native_door_epoch",DoorFallbackAndOldEpoch},
         {"native_goal_adjustment",GoalAdjustmentAndFreeNav},
         {"native_plugin_factory",NativePluginFactory},

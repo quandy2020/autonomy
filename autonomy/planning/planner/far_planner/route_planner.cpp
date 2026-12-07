@@ -22,6 +22,7 @@
 #include "autonomy/planning/planner/far_planner/graph_planner.hpp"
 #include "autonomy/planning/planner/far_planner/map_handler.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
@@ -32,14 +33,6 @@ namespace planning {
 namespace planner {
 namespace far_planner {
 namespace {
-/**
- * @brief Copy only evidence belonging to the locked graph/map pair.
- */
-FarMapEvidence CopyEvidence(const VisibilityGraph& graph, const std::string& frame) {
-    return {graph.map_epoch, graph.geometry_revision, graph.observation_watermark,
-        graph.observation_cut, graph.observation_baseline,
-        graph.observation_recovery_generation, frame, graph.observation_revision};
-}
 /**
  * @brief Project scan voxels into the map lattice, including their XY extent.
  */
@@ -197,6 +190,7 @@ GraphUpdateStats FarRoutePlanner::Update(const perception::MapReadView& map,
 GraphUpdateStats FarRoutePlanner::UpdateMap(const perception::MapReadView& map,
                                               const Pose2d& center,
                                               const std::optional<Pose2d>& topology_robot) {
+    const auto started = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     if (map_ && (map.map_epoch < map_->map_epoch ||
         (map.map_epoch == map_->map_epoch &&
@@ -314,7 +308,17 @@ GraphUpdateStats FarRoutePlanner::UpdateMap(const perception::MapReadView& map,
         scan_cells_ = std::move(scan_cells);
         scan_sample_revision_ = scan.sample_revision;
         validator_ = std::move(validator);
-        map_ = std::move(pending); ready_ = true; return stats;
+        map_ = std::move(pending);
+        ready_ = true;
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started).count();
+        ++metrics_.updates;
+        metrics_.last_update_ms = elapsed_ms;
+        metrics_.total_update_ms += elapsed_ms;
+        metrics_.nodes = graph_->nodes.size();
+        metrics_.edges = graph_->edges.size();
+        metrics_.covered_nodes = stats.covered_nodes;
+        return stats;
     } catch (...) {
         /*
          * Retain only the admission contract, never route over a partial graph
@@ -356,11 +360,17 @@ std::shared_ptr<const VisibilityGraph> FarRoutePlanner::SharedGraph() const {
 std::optional<FarMapEvidence> FarRoutePlanner::Evidence() const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ready_ || !map_ || !graph_) return {};
-    return CopyEvidence(*graph_, map_->frame_id);
+    return MakeMapEvidence(*graph_, map_->frame_id);
+}
+
+FarPlannerMetrics FarRoutePlanner::Metrics() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return metrics_;
 }
 
 FarRoute FarRoutePlanner::CreateRoute(const Pose2d& start, const Pose2d& goal,
                                          const std::function<bool()>& canceled) const {
+    const auto started = std::chrono::steady_clock::now();
     std::optional<perception::MapReadView> map;
     std::shared_ptr<const VisibilityGraph> graph;
     std::shared_ptr<const EdgeValidator> validator;
@@ -379,6 +389,11 @@ FarRoute FarRoutePlanner::CreateRoute(const Pose2d& start, const Pose2d& goal,
     FarRoute result;
     if (!map || !graph || !validator || !autonomy::navigation::IsFinite(start) ||
         !autonomy::navigation::IsFinite(goal)) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        ++metrics_.queries;
+        metrics_.last_query_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started).count();
+        metrics_.total_query_ms += metrics_.last_query_ms;
         return result;
     }
     result = graph_planner_->PathToGoal(*graph, *map, validator, options, start, goal, canceled,
@@ -389,6 +404,10 @@ FarRoute FarRoutePlanner::CreateRoute(const Pose2d& start, const Pose2d& goal,
         result = {};
         result.canceled = true;
     }
+    ++metrics_.queries;
+    metrics_.last_query_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    metrics_.total_query_ms += metrics_.last_query_ms;
     return result;
 }
 }  // namespace far_planner

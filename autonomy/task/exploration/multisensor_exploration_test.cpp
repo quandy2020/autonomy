@@ -12,7 +12,6 @@
 #include "autonomy/planning/planner/tare_planner/map_types.hpp"
 
 namespace p = autonomy::perception;
-namespace e = autonomy::task::exploration;
 namespace tare = ::autonomy::planning::planner::tare_planner;
 namespace v = autonomy::planning::planner::far_planner;
 namespace n = autonomy::navigation;

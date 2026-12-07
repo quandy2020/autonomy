@@ -23,7 +23,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <stdexcept>
 #include <unordered_set>
 #include <vector>
@@ -39,26 +38,6 @@ namespace planning {
 namespace planner {
 namespace far_planner {
 namespace {
-
-/**
- * @brief Distance from one point to a polygon boundary, metres.
- */
-double PointPolygonDistance(const std::vector<Pose2d>& polygon, const Pose2d& point) {
-    double best = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < polygon.size(); ++i) {
-        const Pose2d& a = polygon[i];
-        const Pose2d& b = polygon[(i + 1) % polygon.size()];
-        const double dx = b.x - a.x;
-        const double dy = b.y - a.y;
-        const double length_squared = dx * dx + dy * dy;
-        if (length_squared <= 1e-12) continue;
-        const double t = std::clamp(
-            ((point.x - a.x) * dx + (point.y - a.y) * dy) / length_squared, 0.0, 1.0);
-        best = std::min(best, std::hypot(point.x - (a.x + dx * t),
-                                         point.y - (a.y + dy * t)));
-    }
-    return best;
-}
 
 /**
  * @brief True when the middle of three points is an almost straight wall.
@@ -246,21 +225,8 @@ std::vector<ContourPolygon> ContourDetector::Detect(
                 {robot.x + (point.x - half) * scale, robot.y - (point.y - half) * scale,
                  0.0});
         }
-        polygon.bounds = perception::Bounds2d{
-            polygon.vertices.front().x, polygon.vertices.front().y,
-            polygon.vertices.front().x, polygon.vertices.front().y};
-        for (const auto& vertex : polygon.vertices) {
-            polygon.bounds.min_x = std::min(polygon.bounds.min_x, vertex.x);
-            polygon.bounds.min_y = std::min(polygon.bounds.min_y, vertex.y);
-            polygon.bounds.max_x = std::max(polygon.bounds.max_x, vertex.x);
-            polygon.bounds.max_y = std::max(polygon.bounds.max_y, vertex.y);
-        }
-        polygon.perimeter = 0.0;
-        for (std::size_t v = 0; v < polygon.vertices.size(); ++v) {
-            const Pose2d& a = polygon.vertices[v];
-            const Pose2d& b = polygon.vertices[(v + 1) % polygon.vertices.size()];
-            polygon.perimeter += std::hypot(b.x - a.x, b.y - a.y);
-        }
+        polygon.bounds = PolygonGeometry::Bounds(polygon.vertices);
+        polygon.perimeter = PolygonGeometry::Perimeter(polygon.vertices);
         polygon.pillar = false;
         polygon.robot_inside = PointInPolygon(polygon.vertices, robot);
         polygon.hole = polygon.robot_inside;

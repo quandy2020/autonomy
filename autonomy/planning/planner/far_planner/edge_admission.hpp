@@ -23,6 +23,7 @@
  */
 #pragma once
 
+#include <unordered_map>
 #include <vector>
 
 #include "autonomy/planning/planner/far_planner/contour_graph.hpp"
@@ -102,6 +103,9 @@ private:
 
     // Ordered chains of this pass.
     const std::vector<OrderedContour>& contours_;
+
+    // O(1) contour id lookup used by every candidate chord.
+    std::unordered_map<std::uint64_t, const OrderedContour*> contour_by_id_;
 
     // Snapshot-bound geometry checks.
     const EdgeValidator& validator_;

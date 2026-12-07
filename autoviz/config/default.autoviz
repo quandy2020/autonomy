@@ -304,6 +304,16 @@ Displays:
       use_fixed_frame: true
       use_rainbow: true
     Type: PointCloud2
+  - Channel: /map
+    Enabled: true
+    Name: OccupancyMap
+    Properties:
+      alpha: 0.7
+      color_scheme: map
+      decimate: 1
+      draw_behind: true
+      use_timestamp: false
+    Type: Map
   - Channel: /atlas/occupancy_grid
     Enabled: false
     Name: occupancy_grid Map

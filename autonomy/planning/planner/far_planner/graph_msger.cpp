@@ -42,6 +42,11 @@ struct RemoteNode {
     int direct = 0;
     bool frontier = false;
     bool boundary = false;
+    bool navpoint = false;
+    bool active = false;
+    bool covered = false;
+    bool finalized = false;
+    unsigned observation_count = 0;
     std::uint64_t contour_id = 0;
 };
 
@@ -70,7 +75,7 @@ void ReadHeader(std::istream* input, int* version, std::size_t* node_count,
     std::string tag;
     if (!(*input >> tag >> *version) ||
         (tag != "FARGRAPH" && tag != "VISTAGRAPH") ||
-        (*version != 1 && *version != 2)) {
+        (*version != 1 && *version != 2 && *version != 3)) {
         throw std::invalid_argument("unsupported graph payload");
     }
     std::string section;
@@ -99,20 +104,24 @@ NodeId NextNodeId(const VisibilityGraph& graph) {
 
 std::string GraphMsger::Export(const VisibilityGraph& graph) {
     std::ostringstream output;
-    output << std::setprecision(6) << "FARGRAPH 2\n";
+    output << std::setprecision(6) << "FARGRAPH 3\n";
     output << "NODES " << graph.nodes.size() << '\n';
     for (const auto& entry : graph.nodes) {
         const auto& node = entry.second;
         output << "N " << node.id << ' ' << node.pose.x << ' ' << node.pose.y << ' '
                << static_cast<int>(node.direct) << ' ' << (node.frontier ? 1 : 0) << ' '
                << (node.boundary ? 1 : 0) << ' ' << node.contour_id << ' '
-               << (node.navpoint ? 1 : 0) << '\n';
+               << (node.navpoint ? 1 : 0) << ' ' << (node.active ? 1 : 0) << ' '
+               << (node.covered ? 1 : 0) << ' ' << (node.finalized ? 1 : 0) << ' '
+               << node.observation_count << '\n';
     }
     output << "EDGES " << graph.edges.size() << '\n';
     for (const auto& entry : graph.edges) {
         const auto& edge = entry.second;
+        const double clearance =
+            std::isfinite(edge.clearance) ? edge.clearance : -1.0;
         output << "E " << edge.id.first << ' ' << edge.id.second << ' '
-               << edge.length << ' ' << edge.clearance << ' '
+               << edge.length << ' ' << clearance << ' '
                << (edge.valid ? 1 : 0) << ' ' << edge.confirmations << ' '
                << edge.rejections << ' ' << (edge.contour_edge ? 1 : 0) << ' '
                << (edge.trajectory_edge ? 1 : 0) << ' '
@@ -140,6 +149,9 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         int frontier = 0;
         int boundary = 0;
         int navpoint = 0;
+        int active = 0;
+        int covered = 0;
+        int finalized = 0;
         if (!(input >> tag >> node.id >> node.pose.x >> node.pose.y >> node.direct >>
               frontier >> boundary >> node.contour_id) || tag != "N") {
             throw std::invalid_argument("malformed graph node");
@@ -147,9 +159,16 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         if (version >= 2 && !(input >> navpoint)) {
             throw std::invalid_argument("malformed graph node navpoint flag");
         }
+        if (version >= 3 &&
+            !(input >> active >> covered >> finalized >> node.observation_count)) {
+            throw std::invalid_argument("malformed graph node state flags");
+        }
         node.frontier = frontier != 0;
         node.boundary = boundary != 0;
         node.navpoint = navpoint != 0;
+        node.active = version >= 3 ? active != 0 : node.navpoint;
+        node.covered = version >= 3 ? covered != 0 : node.navpoint;
+        node.finalized = version >= 3 ? finalized != 0 : node.navpoint;
         nodes.push_back(node);
     }
     std::string section;
@@ -162,6 +181,7 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         NodeId match = 0;
         double best = match_distance;
         for (const auto& entry : graph->nodes) {
+            if (entry.second.navpoint != remote.navpoint) continue;
             const double distance =
                 autonomy::navigation::Distance(entry.second.pose, remote.pose);
             if (distance <= best) {
@@ -171,7 +191,14 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         }
         if (match) {
             mapping[remote.id] = match;
-            if (remote.navpoint) graph->nodes[match].navpoint = true;
+            VisibilityNode& local = graph->nodes[match];
+            // Coverage/activity/finalization are evidence flags: importing a
+            // graph must not erase evidence already observed locally.
+            local.active = local.active || remote.active;
+            local.covered = local.covered || remote.covered;
+            local.finalized = local.finalized || remote.finalized;
+            local.observation_count =
+                std::max(local.observation_count, remote.observation_count);
             ++stats.nodes_merged;
             continue;
         }
@@ -184,6 +211,10 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         node.frontier = remote.frontier;
         node.boundary = remote.boundary;
         node.navpoint = remote.navpoint;
+        node.active = remote.active;
+        node.covered = remote.covered;
+        node.finalized = remote.finalized;
+        node.observation_count = remote.observation_count;
         graph->nodes[id] = node;
         mapping[remote.id] = id;
         ++stats.nodes_added;
@@ -213,14 +244,32 @@ GraphImportStats GraphMsger::Import(const std::string& text, double match_distan
         }
         const EdgeId key = EdgeKey(first->second, second->second);
         if (graph->edges.count(key)) {
-            ++stats.edges_skipped;
+            VisibilityEdge& local = graph->edges.at(key);
+            const double remote_clearance = edge.clearance < 0.0
+                                                ? std::numeric_limits<double>::infinity()
+                                                : edge.clearance;
+            const double remote_vertical = edge.vertical_clearance < 0.0
+                                               ? std::numeric_limits<double>::infinity()
+                                               : edge.vertical_clearance;
+            local.valid = local.valid || edge.valid;
+            local.confirmations = std::max(local.confirmations, edge.confirmations);
+            local.rejections = std::min(local.rejections, edge.rejections);
+            local.clearance = std::min(local.clearance, remote_clearance);
+            local.vertical_clearance =
+                std::min(local.vertical_clearance, remote_vertical);
+            local.contour_edge = local.contour_edge || edge.contour_edge;
+            local.trajectory_edge = local.trajectory_edge || edge.trajectory_edge;
+            local.terrain_checked = local.terrain_checked || edge.terrain_checked;
+            ++stats.edges_merged;
             continue;
         }
         VisibilityEdge local;
         local.id = key;
         local.length = autonomy::navigation::Distance(
             graph->nodes.at(key.first).pose, graph->nodes.at(key.second).pose);
-        local.clearance = edge.clearance;
+        local.clearance = edge.clearance < 0.0
+                              ? std::numeric_limits<double>::infinity()
+                              : edge.clearance;
         local.valid = edge.valid;
         local.confirmations = edge.confirmations;
         local.rejections = edge.rejections;

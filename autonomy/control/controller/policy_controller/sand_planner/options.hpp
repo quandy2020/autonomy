@@ -94,7 +94,7 @@ inline proto::SandPlanner MakeEffectiveSandPlanner(
         options.set_pixel_stride(4);
     }
     if (options.esdf_resolution() <= 0.0f) {
-        options.set_esdf_resolution(0.05f);
+        options.set_esdf_resolution(0.1f);
     }
     if (options.esdf_size_x() <= 0.0f || options.esdf_size_y() <= 0.0f ||
         options.esdf_size_z() <= 0.0f) {

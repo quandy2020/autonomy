@@ -26,6 +26,7 @@
 #include <memory>
 #include <queue>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -39,18 +40,6 @@ namespace autonomy {
 namespace planning {
 namespace planner {
 namespace far_planner {
-namespace {
-
-/**
- * @brief Copy only evidence belonging to the locked graph/map pair.
- */
-FarMapEvidence CopyEvidence(const VisibilityGraph& graph, const std::string& frame) {
-    return {graph.map_epoch, graph.geometry_revision, graph.observation_watermark,
-            graph.observation_cut, graph.observation_baseline,
-            graph.observation_recovery_generation, frame, graph.observation_revision};
-}
-
-}  // namespace
 
 void GraphPlanner::ClearGoalVotes() {
     std::lock_guard<std::mutex> lock(goal_votes_mutex_);
@@ -99,39 +88,44 @@ std::optional<Pose2d> GraphPlanner::FindStartAnchor(const perception::MapReadVie
                                                     const Pose2d& start) {
     if (!map.grid) return {};
     const auto center = map.grid->WorldToCell(start);
-    if (!center || map.grid->At(center->x, center->y).state ==
-                       autonomy::navigation::CellState::kOccupied) return {};
+    if (!center) return {};
     const double resolution = map.grid->resolution();
 
     /*
-     * A 0.30 m ring can be entirely inside the footprint band in a corner or
-     * doorway, which left the route planner with no admissible origin at all.
-     * The anchor only seeds the search; the command gate still certifies the
-     * actual motion, so a bounded 0.60 m ring keeps the planner usable.
+     * GT occupancy often marks the cell under the chassis as occupied (Habitat
+     * furniture). Search nearby free cells even then. PoseSafe (full radius)
+     * can reject every free cell at a wall; a second pass keeps the nearest
+     * free cell so CreateRoute can still seed the graph.
      */
-    const int span = std::max(1, static_cast<int>(std::ceil(.60 / resolution)));
-    std::optional<Pose2d> best;
-    double best_distance = std::numeric_limits<double>::infinity();
-    for (int dy = -span; dy <= span; ++dy) {
-        for (int dx = -span; dx <= span; ++dx) {
-            const int x = center->x + dx;
-            const int y = center->y + dy;
-            if (!map.grid->Contains(x, y) ||
-                map.grid->At(x, y).state != autonomy::navigation::CellState::kFree) {
-                continue;
+    constexpr double kMaxAnchorDistance = 4.0;
+    const int span =
+        std::max(1, static_cast<int>(std::ceil(kMaxAnchorDistance / resolution)));
+    auto search = [&](bool require_pose_safe) -> std::optional<Pose2d> {
+        std::optional<Pose2d> best;
+        double best_distance = std::numeric_limits<double>::infinity();
+        for (int dy = -span; dy <= span; ++dy) {
+            for (int dx = -span; dx <= span; ++dx) {
+                const int x = center->x + dx;
+                const int y = center->y + dy;
+                if (!map.grid->Contains(x, y) ||
+                    map.grid->At(x, y).state != autonomy::navigation::CellState::kFree) {
+                    continue;
+                }
+                auto candidate = map.grid->CellCenter(x, y);
+                candidate.yaw = start.yaw;
+                const double distance = autonomy::navigation::Distance(start, candidate);
+                if (distance > kMaxAnchorDistance + 1e-9 || distance >= best_distance) {
+                    continue;
+                }
+                if (require_pose_safe && !validator.PoseSafe(candidate)) continue;
+                best = candidate;
+                best_distance = distance;
             }
-            auto candidate = map.grid->CellCenter(x, y);
-            candidate.yaw = start.yaw;
-            const double distance = autonomy::navigation::Distance(start, candidate);
-            if (distance <= 1e-9 || distance > .60 + 1e-9 || distance >= best_distance) {
-                continue;
-            }
-            if (!validator.PoseSafe(candidate)) continue;
-            best = candidate;
-            best_distance = distance;
         }
-    }
-    return best;
+        return best;
+    };
+    if (const auto safe = search(true)) return safe;
+    return search(false);
 }
 
 std::optional<Pose2d> GraphPlanner::FindAdjustedGoal(const perception::MapReadView& map,
@@ -195,7 +189,7 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
     result.map_epoch = map.map_epoch;
     result.geometry_revision = map.geometry_revision;
     result.path.frame_id = map.frame_id;
-    result.evidence = CopyEvidence(graph, map.frame_id);
+    result.evidence = MakeMapEvidence(graph, map.frame_id);
     Pose2d route_goal = goal;
     result.goal_pose = goal;
     auto is_canceled = [&] { return canceled && canceled(); };
@@ -206,6 +200,23 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
     const auto& validator = *geometry;
     const double project_distance =
         options.topology_filter && !has_scan_overlay ? map.grid->resolution() : 0.0;
+    auto polygon_clear = [&](const Pose2d& from, const Pose2d& to) {
+        Pose2d check_from = from;
+        Pose2d check_to = to;
+        const double length = autonomy::navigation::Distance(from, to);
+        if (project_distance > 0.0 && length > 1e-9) {
+            const double trim = std::min(0.4 * length, project_distance);
+            if (length > 2.0 * trim) {
+                const double ux = (to.x - from.x) / length;
+                const double uy = (to.y - from.y) / length;
+                check_from = {from.x + ux * trim, from.y + uy * trim, from.yaw};
+                check_to = {to.x - ux * trim, to.y - uy * trim, to.yaw};
+            }
+        }
+        return PolygonGeometry::SegmentClear(
+            check_from, check_to, graph.polygons, *map.grid,
+            options.safety.allow_unknown, false);
+    };
     Pose2d route_start = start;
     if (!validator.PoseSafe(start)) {
         const auto check = validator.safety().VerifyPose(start);
@@ -226,11 +237,41 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
                             << " ceiling=" << map.startup_support->ceiling_height;
         }
         const auto anchor = FindStartAnchor(map, validator, start);
-        if (!anchor) return result;
-        route_start = *anchor;
-        AINFO_EVERY(20) << "FAR_ROUTE_START_ESCAPE anchor=" << route_start.x << ","
-                        << route_start.y
-                        << " distance=" << autonomy::navigation::Distance(start, route_start);
+        if (anchor) {
+            route_start = *anchor;
+        } else {
+            std::optional<Pose2d> graph_start;
+            double best_safe = std::numeric_limits<double>::infinity();
+            double best_any = std::numeric_limits<double>::infinity();
+            std::optional<Pose2d> any_node;
+            constexpr double kMaxGraphStart = 8.0;
+            for (const auto& n : graph.nodes) {
+                if (n.second.direct == ContourDirect::kConcave) continue;
+                const double distance =
+                    autonomy::navigation::Distance(start, n.second.pose);
+                if (distance > kMaxGraphStart) continue;
+                if (distance < best_any) {
+                    best_any = distance;
+                    any_node = n.second.pose;
+                }
+                if (validator.PoseSafe(n.second.pose) && distance < best_safe) {
+                    best_safe = distance;
+                    graph_start = n.second.pose;
+                }
+            }
+            if (!graph_start) graph_start = any_node;
+            if (!graph_start) {
+                AWARN << "FAR_ROUTE_START_NO_ANCHOR x=" << start.x << " y=" << start.y
+                      << " nodes=" << graph.nodes.size();
+                return result;
+            }
+            route_start = *graph_start;
+            route_start.yaw = start.yaw;
+        }
+        AINFO << "FAR_ROUTE_START_ESCAPE anchor=" << route_start.x << ","
+              << route_start.y
+              << " distance=" << autonomy::navigation::Distance(start, route_start)
+              << " pose_safe=" << validator.PoseSafe(route_start);
     }
     if (!validator.PoseSafe(goal)) {
         const auto check = validator.safety().VerifyPose(goal);
@@ -284,7 +325,7 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
                     if (!checked.valid ||
                         !PolygonGeometry::SegmentClear(from, recorded_path_[i], graph.polygons,
                                                        *map.grid,
-                                                       options.safety.allow_unknown)) {
+                                                       options.safety.allow_unknown, false)) {
                         valid = false;
                         break;
                     }
@@ -327,7 +368,8 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         }
     };
     if (validator.Validate(0, route_start, std::numeric_limits<NodeId>::max(),
-                           route_goal, project_distance).valid) {
+                           route_goal, project_distance).valid &&
+        polygon_clear(route_start, route_goal)) {
         if (is_canceled()) {
             result.canceled = true;
             return result;
@@ -357,13 +399,21 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         return ContourGraph::LeavesSurface(to.x - from.x, to.y - from.y, node.surface,
                                            node.direct, std::cos(noise));
     };
+    auto node_usable = [&](const VisibilityNode& node) {
+        return !options.require_covered_nodes || node.covered ||
+               node.navpoint || node.boundary;
+    };
     auto connect = [&](NodeId a, NodeId b, double length) {
         adjacency[a].push_back({b, length});
         adjacency[b].push_back({a, length});
     };
     for (const auto& n : graph.nodes) poses[n.first] = n.second.pose;
     for (const auto& e : graph.edges) {
-        if (e.second.valid) connect(e.first.first, e.first.second, e.second.length);
+        if (e.second.valid &&
+            node_usable(graph.nodes.at(e.first.first)) &&
+            node_usable(graph.nodes.at(e.first.second))) {
+            connect(e.first.first, e.first.second, e.second.length);
+        }
     }
     for (const auto& n : poses) {
         if (is_canceled()) {
@@ -373,6 +423,8 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         if (n.first != source && n.first != target &&
             validator.Validate(source, route_start, n.first, n.second, project_distance)
                 .valid &&
+            polygon_clear(route_start, n.second) &&
+            node_usable(graph.nodes.at(n.first)) &&
             node_allows(graph.nodes.at(n.first), route_start, n.second)) {
             connect(source, n.first, autonomy::navigation::Distance(route_start, n.second));
         }
@@ -402,12 +454,12 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         }
         if (n.first != target && n.first != source) {
             if (!reachable.count(n.first)) continue;
+            if (!node_usable(graph.nodes.at(n.first))) continue;
             const bool allowed =
                 validator.Validate(target, route_goal, n.first, n.second, project_distance)
                     .valid &&
                 node_allows(graph.nodes.at(n.first), n.second, route_goal) &&
-                PolygonGeometry::SegmentClear(n.second, route_goal, graph.polygons, *map.grid,
-                                              options.safety.allow_unknown);
+                polygon_clear(n.second, route_goal);
             const bool majority = VoteGoalConnection(
                 goal_key, n.first, allowed, options.dynamic.votes_size, graph.observation_revision);
             if (allowed && majority) {
@@ -415,14 +467,22 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             }
         }
     }
-    using QueueEntry = std::pair<double, NodeId>;
+    /*
+     * FAR expands with gscore + Euclidean fgscore. Both costs are
+     * non-negative and the heuristic is consistent, so A* keeps the shortest
+     * route while inspecting fewer vertices than the former Dijkstra queue.
+     */
+    auto heuristic = [&](NodeId id) {
+        return autonomy::navigation::Distance(poses.at(id), route_goal);
+    };
+    using QueueEntry = std::tuple<double, double, NodeId>;
     std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry>> queue;
     std::unordered_map<NodeId, double> distances;
     std::unordered_map<NodeId, NodeId> parent;
     distances.reserve(graph.nodes.size() + 2);
     parent.reserve(graph.nodes.size() + 2);
     distances[source] = 0;
-    queue.push({0, source});
+    queue.push({heuristic(source), 0.0, source});
     while (!queue.empty()) {
         if (is_canceled()) {
             result.canceled = true;
@@ -430,37 +490,108 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         }
         auto current = queue.top();
         queue.pop();
-        const auto distance = distances.find(current.second);
-        if (distance == distances.end() || current.first != distance->second) continue;
-        if (current.second == target) break;
-        const auto neighbours = adjacency.find(current.second);
+        const NodeId current_id = std::get<2>(current);
+        const double current_g = std::get<1>(current);
+        const auto distance = distances.find(current_id);
+        if (distance == distances.end() || current_g != distance->second) continue;
+        if (current_id == target) break;
+        const auto neighbours = adjacency.find(current_id);
         if (neighbours == adjacency.end()) continue;
         for (const auto& next : neighbours->second) {
-            const double d = current.first + next.second;
+            const double d = current_g + next.second;
             if (!distances.count(next.first) || d < distances[next.first]) {
                 distances[next.first] = d;
-                parent[next.first] = current.second;
-                queue.push({d, next.first});
+                parent[next.first] = current_id;
+                queue.push({d + heuristic(next.first), d, next.first});
             }
         }
     }
     if (distances.count(target)) {
         NodeId n = target;
+        std::vector<NodeId> chain;
         while (n != source) {
-            result.path.poses.push_back(poses.at(n));
+            chain.push_back(n);
             n = parent.at(n);
         }
-        result.path.poses.push_back(route_start);
-        std::reverse(result.path.poses.begin(), result.path.poses.end());
+        chain.push_back(source);
+        std::reverse(chain.begin(), chain.end());
+        /*
+         * FAR ReconstructPath omits concave vertices from the executed path.
+         * Native output keeps the skip only when the replacement chord passes
+         * the same polygon and safety checks as a graph edge, so smoothing
+         * cannot cut through a corner.
+         */
+        result.path.poses.reserve(chain.size());
+        for (std::size_t index = 0; index < chain.size(); ++index) {
+            if (index > 0 && index + 1 < chain.size() &&
+                !result.path.poses.empty()) {
+                const auto node = graph.nodes.find(chain[index]);
+                if (node != graph.nodes.end() &&
+                    node->second.direct == ContourDirect::kConcave) {
+                    const Pose2d& previous = result.path.poses.back();
+                    const Pose2d& next = poses.at(chain[index + 1]);
+                    if (validator.Validate(0, previous,
+                                           std::numeric_limits<NodeId>::max(),
+                                           next, project_distance).valid &&
+                        polygon_clear(previous, next)) {
+                        continue;
+                    }
+                }
+            }
+            result.path.poses.push_back(poses.at(chain[index]));
+        }
         prepend_start();
-        result.length += distances.at(target);
+        for (std::size_t index = 1; index < result.path.poses.size(); ++index) {
+            result.length += autonomy::navigation::Distance(
+                result.path.poses[index - 1], result.path.poses[index]);
+        }
         result.success = true;
     } else {
         result.used_grid_fallback = !options.topology_filter;
+        /*
+         * A covered-only search may intentionally have no goal path. FAR still
+         * reports an attempted approach in that case; use the full graph only
+         * for that diagnostic path, never to promote an uncovered chord to a
+         * successful route.
+         */
+        std::unordered_map<NodeId, double> attempt_distances = distances;
+        std::unordered_map<NodeId, NodeId> attempt_parent = parent;
+        if (options.require_covered_nodes) {
+            std::unordered_map<NodeId, std::vector<NodeId>> all_adjacency;
+            for (const auto& edge : graph.edges) {
+                if (!edge.second.valid) continue;
+                all_adjacency[edge.first.first].push_back(edge.first.second);
+                all_adjacency[edge.first.second].push_back(edge.first.first);
+            }
+            for (const auto& node : graph.nodes) {
+                if (!validator.Validate(source, route_start, node.first, node.second.pose,
+                                        project_distance).valid ||
+                    !node_allows(node.second, route_start, node.second.pose)) {
+                    continue;
+                }
+                all_adjacency[source].push_back(node.first);
+                all_adjacency[node.first].push_back(source);
+            }
+            attempt_distances.clear();
+            attempt_parent.clear();
+            std::queue<NodeId> fallback_queue;
+            attempt_distances[source] = 0.0;
+            fallback_queue.push(source);
+            while (!fallback_queue.empty()) {
+                const NodeId current = fallback_queue.front();
+                fallback_queue.pop();
+                for (const NodeId next : all_adjacency[current]) {
+                    if (attempt_distances.count(next)) continue;
+                    attempt_distances[next] = attempt_distances[current] + 1.0;
+                    attempt_parent[next] = current;
+                    fallback_queue.push(next);
+                }
+            }
+        }
         std::vector<Pose2d> attempted;
         double best_remaining = std::numeric_limits<double>::infinity();
         NodeId best = std::numeric_limits<NodeId>::max();
-        for (const auto& entry : distances) {
+        for (const auto& entry : attempt_distances) {
             if (entry.first == source) continue;
             const double remaining = autonomy::navigation::Distance(poses.at(entry.first), goal);
             if (remaining < best_remaining) {
@@ -472,7 +603,7 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             NodeId n = best;
             while (n != source) {
                 attempted.push_back(poses.at(n));
-                n = parent.at(n);
+                n = attempt_parent.at(n);
             }
             attempted.push_back(route_start);
             std::reverse(attempted.begin(), attempted.end());

@@ -164,6 +164,32 @@ void ConsecutiveDelta() {
             planner.GraphSnapshot().observation_watermark == 4,
             "unchanged geometry did not preserve the evidence-only update path");
 }
+
+/**
+ * @brief Repeated bounded deltas must stay within the node budget and keep routing.
+ */
+void LongRunStability() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions options;
+    options.robot_radius = .05;
+    options.horizontal_margin = 0;
+    v::FarRoutePlanner planner(options, 150);
+    for (int frame = 1; frame <= 40; ++frame) {
+        map.Set(42, 2, {frame % 2 ? n::CellState::kOccupied : n::CellState::kFree, 0});
+        const auto view = reader.Read(map, frame, 0, frame);
+        const auto stats = planner.Update(view, {2.6, .65, 0.0});
+        Require(!stats.candidate_limit_reached,
+                "long run hit the vertex budget unexpectedly");
+        Require(planner.GraphSnapshot().nodes.size() <= 150,
+                "long run exceeded the configured vertex budget");
+        if (frame % 10 == 0) {
+            Require(planner.CreateRoute({2.6, .65, 0.0}, {7.0, 2.0, 0.0}).success,
+                    "long run lost the reference route");
+        }
+    }
+}
+
 /**
  * @brief A changing same-epoch window removes vanished vertices and keeps surviving identities.
  */
@@ -305,6 +331,23 @@ void VoteWindowEvictsOldEvidence() {
     }
 }
 
+/** @brief edge_deletion_votes retires an edge only after consecutive blocks. */
+void DeletionVotes() {
+    v::DynamicGraphOptions options;
+    options.votes_size = 10;
+    options.deletion_votes = 3;
+    v::DynamicGraph dynamic(options);
+    v::VisibilityEdge edge;
+    for (int i = 0; i < 5; ++i) dynamic.RecordVote(&edge, true);
+    dynamic.RecordVote(&edge, false);
+    dynamic.RecordVote(&edge, false);
+    Require(dynamic.VoteMajority(edge) && !dynamic.Deleted(edge),
+            "two blocked observations must not retire a three-vote policy");
+    dynamic.RecordVote(&edge, false);
+    Require(dynamic.Deleted(edge),
+            "the configured consecutive block count must retire the edge");
+}
+
 void GoalAdjustmentRespectsRadius() {
     n::GridMap grid(20, 20, .2);
     grid.Fill({n::CellState::kFree, 0});
@@ -368,7 +411,7 @@ void ContourClasses() {
     auto map = Scene(); p::MapReader reader;
     n::SafetyOptions options; options.robot_radius = .05; options.horizontal_margin = 0;
     v::FarRoutePlanner planner(options, 150);
-    planner.Update(reader.Read(map, 1, 0, 1));
+    planner.Update(reader.Read(map, 1, 0, 1), {2.0, 2.0, 0.0});
     const auto graph = planner.GraphSnapshot();
     Require(!graph.nodes.empty(), "scene produced no contour vertices");
     std::size_t convex = 0, identified = 0;
@@ -384,6 +427,17 @@ void ContourClasses() {
             Require(graph.polygons.count(entry.second.contour_id) > 0,
                     "contour vertex references a missing closed polygon");
     }
+}
+
+/** @brief The hull drops interior points and keeps the planar outer corners. */
+void ConvexHull() {
+    const std::vector<v::Pose2d> vertices = {
+        {0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {2.0, 2.0, 0.0},
+        {0.0, 2.0, 0.0}, {1.0, 1.0, 0.0}, {1.0, 0.0, 0.0}};
+    const auto hull = v::PolygonGeometry::ConvexHull(vertices);
+    Require(hull.size() == 4, "convex hull retained an interior or collinear point");
+    Require(hull[0].x == 0.0 && hull[0].y == 0.0,
+            "convex hull did not start at the lower-left corner");
 }
 /**
  * @brief A walled goal yields a FAR style attempted path instead of silence.
@@ -576,8 +630,62 @@ void GraphExchange() {
     const auto second = v::ImportGraph(payload, .05, &imported);
     Require(second.nodes_added == 0 && second.nodes_merged == graph.nodes.size(),
             "re-import must merge onto existing identities");
+    Require(second.edges_merged == graph.edges.size(),
+            "re-import must merge existing chord evidence instead of discarding it");
     Require(imported.nodes.size() == graph.nodes.size(),
             "re-import duplicated vertices");
+}
+
+/**
+ * @brief Two robots can fuse independently observed graph regions by position.
+ */
+void MultiRobotGraphMerge() {
+    auto full = Scene();
+    n::GridMap left(25, 30, .2);
+    for (int y = 0; y < left.height(); ++y) {
+        for (int x = 0; x < left.width(); ++x) left.Set(x, y, full.At(x, y));
+    }
+    p::MapReader full_reader;
+    p::MapReader left_reader;
+    n::SafetyOptions safety;
+    safety.robot_radius = .05;
+    safety.horizontal_margin = 0;
+    v::FarRoutePlanner robot_a(safety, 200);
+    v::FarRoutePlanner robot_b(safety, 200);
+    robot_a.Update(full_reader.Read(full, 1, 0, 1));
+    robot_b.Update(left_reader.Read(left, 1, 0, 1));
+    const auto local = robot_b.GraphSnapshot();
+    v::VisibilityGraph merged = local;
+    const auto first = v::ImportGraph(
+        v::ExportGraph(robot_a.GraphSnapshot()), .05, &merged);
+    Require(first.nodes_added > 0 && merged.nodes.size() > local.nodes.size(),
+            "remote robot graph did not contribute new vertices");
+    const auto second = v::ImportGraph(
+        v::ExportGraph(robot_a.GraphSnapshot()), .05, &merged);
+    Require(second.nodes_added == 0 && merged.nodes.size() ==
+                local.nodes.size() + first.nodes_added,
+            "repeated multi-robot exchange duplicated identities");
+}
+
+/** @brief Imported non-coverage evidence must not erase local coverage flags. */
+void GraphEvidenceMerge() {
+    v::VisibilityGraph local;
+    v::VisibilityNode node;
+    node.id = 1;
+    node.pose = {1.0, 1.0, 0.0};
+    node.direct = v::ContourDirect::kConvex;
+    node.active = true;
+    node.covered = true;
+    node.finalized = true;
+    node.observation_count = 4;
+    local.nodes[1] = node;
+    const std::string remote =
+        "FARGRAPH 3\nNODES 1\nN 1 1 1 1 0 0 1 0 0 0 0 0\nEDGES 0\n";
+    v::ImportGraph(remote, .05, &local);
+    Require(local.nodes.at(1).active && local.nodes.at(1).covered &&
+                local.nodes.at(1).finalized &&
+                local.nodes.at(1).observation_count == 4,
+            "remote bare vertex erased local state evidence");
 }
 
 /**
@@ -696,6 +804,12 @@ void TopologyFilter() {
     Require(encloses_robot, "no retained contour encloses the robot");
     Require(!table_present,
             "topology filter must drop the free-standing table contour");
+    std::size_t valid_edges = 0;
+    for (const auto& edge : graph.edges) {
+        if (edge.second.valid) ++valid_edges;
+    }
+    Require(valid_edges > 0,
+            "window boundary must not reject every chord inside the topology graph");
 }
 
 /**
@@ -727,6 +841,13 @@ void FarSurfaceParity() {
     v::SurfaceOptions options;
     options.nav_clear_distance = .3;
     options.leaf_size = .2;
+    options.near_distance = 0.4;
+    Require(v::ContourGraph::Covers(dirs, v::ContourDirect::kConvex,
+                                    -1.0, -1.0, 1.0, options),
+            "convex coverage wedge must admit the free-space anchor");
+    Require(!v::ContourGraph::Covers(dirs, v::ContourDirect::kConvex,
+                                     1.0, 1.0, 1.0, options),
+            "convex coverage wedge must reject the obstacle-side anchor");
     const auto surface = v::ContourGraph::SurfaceAt(contour, 0, options);
     Require(surface.valid, "square contour lost its surface tangents");
     Require(v::ContourGraph::ClassifyConvexity(contour, 0, surface, options) ==
@@ -802,6 +923,25 @@ void ScanOverlayAtSameMapRevision() {
             "cleared scan occupancy restores the original free route");
 }
 
+/** @brief FAR RAY/SCAN ordering exposes a nearer point occluding a farther one. */
+void ScanDynamicObstacle() {
+    v::ScanHandlerOptions options;
+    options.terrain_range = 5.0;
+    options.voxel_size = .1;
+    options.ceil_height = 1.0;
+    v::ScanHandler scan(options);
+    scan.SetMapFrame("map", 1);
+    scan.SetRobotPose(0.0, 0.0, 0.0);
+    /*
+     * Process the farther return first: its RAY passes through the nearer
+     * voxel, which is then marked SCAN. The nearer return is therefore
+     * visible as a dynamic obstruction relative to the farther ray.
+     */
+    scan.FeedPoints({{2.0, 0.0, 0.0}, {1.0, 0.0, 0.0}}, true);
+    Require(!scan.DynamicObstacles().empty(),
+            "a nearer scan point must mark the farther point's voxel as RAY");
+}
+
 /**
  * @brief Hole polygons block only their boundary; solid ones block their interior.
  */
@@ -849,6 +989,8 @@ void TrajectoryNavpoints() {
     for (const auto& entry : graph.nodes) {
         if (!entry.second.navpoint) continue;
         ++navpoints;
+        Require(entry.second.active && entry.second.covered && entry.second.finalized,
+                "navpoint must be active, covered and finalized");
         bool connected = false;
         for (const auto& edge : graph.edges) {
             if (!edge.second.valid) continue;
@@ -868,6 +1010,118 @@ void TrajectoryNavpoints() {
     }
     Require(imported_navpoints == navpoints,
             "graph exchange did not preserve FAR internavigation points");
+    for (const auto& entry : imported.nodes) {
+        if (entry.second.navpoint) {
+            Require(entry.second.active && entry.second.covered &&
+                        entry.second.finalized,
+                    "FARGRAPH did not preserve navpoint state flags");
+        }
+    }
+}
+
+/** @brief Node observations drive the explicit active/finalized state model. */
+void NodeStateFlags() {
+    auto map = Scene();
+    p::MapReader reader;
+    v::FarRoutePlannerOptions options;
+    options.safety.robot_radius = .05;
+    options.safety.horizontal_margin = 0;
+    options.maximum_nodes = 200;
+    v::FarRoutePlanner planner(options);
+    planner.Update(reader.Read(map, 1, 0, 1), {2.6, .65, 0.0});
+    auto first = planner.GraphSnapshot();
+    bool saw_active = false;
+    for (const auto& entry : first.nodes) {
+        if (entry.second.active) saw_active = true;
+    }
+    Require(saw_active, "near vertices did not become active");
+    map.Set(42, 2, {n::CellState::kOccupied, 0});
+    auto second_view = reader.Read(map, 2, 0, 2);
+    second_view.dirty_regions.clear();  // force one complete re-observation
+    planner.Update(second_view, {2.6, .65, 0.0});
+    const auto second = planner.GraphSnapshot();
+    bool saw_finalized = false;
+    for (const auto& entry : second.nodes) {
+        if (entry.second.observation_count >= 2 && entry.second.finalized) {
+            saw_finalized = true;
+        }
+    }
+    Require(saw_finalized,
+            "a re-observed vertex did not reach the finalize threshold");
+}
+
+/**
+ * @brief FAR near/wide membership follows the robot while activation persists.
+ */
+void NearWideActivation() {
+    auto map = Scene();
+    p::MapReader reader;
+    v::FarRoutePlannerOptions options;
+    options.safety.robot_radius = .05;
+    options.safety.horizontal_margin = 0;
+    options.maximum_nodes = 200;
+    options.dynamic.near_distance = 2.0;
+    options.dynamic.wide_distance = 3.0;
+    v::FarRoutePlanner planner(options);
+    const auto view = reader.Read(map, 1, 0, 1);
+    planner.Update(view, {2.6, .65, 0.0});
+    const auto first = planner.GraphSnapshot();
+    v::NodeId probe = 0;
+    for (const auto& entry : first.nodes) {
+        if (entry.second.near_node && entry.second.active) {
+            probe = entry.first;
+            break;
+        }
+    }
+    Require(probe != 0, "near subset contained no active contour vertex");
+    planner.Update(view, {8.0, 5.0, 0.0});
+    const auto second = planner.GraphSnapshot();
+    const auto retained = second.nodes.find(probe);
+    Require(retained != second.nodes.end(), "robot motion removed a retained vertex");
+    Require(retained->second.active,
+            "FAR IsActivateNavNode must keep an observed vertex active");
+    Require(!retained->second.near_node && !retained->second.wide_near,
+            "near/wide membership did not follow the new robot pose");
+}
+
+/**
+ * @brief FAR clear_dumper_thred keeps a missed contour vertex for four passes.
+ */
+void ClearDumperVotes() {
+    auto map = Scene();
+    p::MapReader reader;
+    n::SafetyOptions safety;
+    safety.robot_radius = .05;
+    safety.horizontal_margin = 0;
+    v::FarRoutePlanner planner(safety, 200);
+    planner.Update(reader.Read(map, 1, 0, 1));
+    const auto initial = planner.GraphSnapshot();
+    v::NodeId probe = 0;
+    for (const auto& entry : initial.nodes) {
+        const v::Pose2d& pose = entry.second.pose;
+        if (pose.x > 1.0 && pose.x < 3.0 && pose.y > 1.0 && pose.y < 3.0) {
+            probe = entry.first;
+            break;
+        }
+    }
+    Require(probe != 0, "fixture contained no vertex on the removable obstacle");
+    for (int y = 8; y <= 11; ++y) {
+        for (int x = 8; x <= 11; ++x) {
+            map.Set(x, y, {n::CellState::kFree, 0});
+        }
+    }
+    auto first_miss = reader.Read(map, 2, 0, 2);
+    first_miss.dirty_regions.clear();
+    planner.Update(first_miss, {2.0, 2.0, 0.0});
+    Require(planner.GraphSnapshot().nodes.count(probe) == 1,
+            "first contour miss cleared a vertex immediately");
+    for (int revision = 3; revision <= 6; ++revision) {
+        auto missed = reader.Read(map, revision, 0, revision);
+        missed.dirty_regions.clear();
+        planner.Update(missed, {2.0, 2.0, 0.0});
+    }
+    Require(planner.GraphSnapshot().nodes.count(probe) == 0,
+            "vertex survived more than clear_dumper_thred contour misses");
 }
 
 }  // namespace
@@ -886,12 +1140,15 @@ int main(int argc, char** argv) {
         tests.emplace_back("spatial_numerics", SpatialNumerics);
         tests.emplace_back("delta_preflight", DeltaPreflight);
         tests.emplace_back("consecutive_delta", ConsecutiveDelta);
+        tests.emplace_back("long_run_stability", LongRunStability);
         tests.emplace_back("changing_extent", ChangingExtent);
         tests.emplace_back("vote_window_semantics", VoteWindowSemantics);
         tests.emplace_back("vote_window_evicts_old_evidence", VoteWindowEvictsOldEvidence);
+        tests.emplace_back("deletion_votes", DeletionVotes);
         tests.emplace_back("goal_adjustment_respects_radius", GoalAdjustmentRespectsRadius);
         tests.emplace_back("grid_fallback_route_contract", GridFallbackPreservesRouteContract);
         tests.emplace_back("contour_classes", ContourClasses);
+        tests.emplace_back("convex_hull", ConvexHull);
         tests.emplace_back("attempted_path", AttemptedPath);
         tests.emplace_back("terrain_corridor", TerrainCorridor);
         tests.emplace_back("vote_window_graph", VoteWindowGraph);
@@ -903,9 +1160,15 @@ int main(int argc, char** argv) {
         tests.emplace_back("contour_chain_chord", ContourChainChord);
         tests.emplace_back("polygon_hole_clearance", PolygonHoleClearance);
         tests.emplace_back("graph_exchange", GraphExchange);
+        tests.emplace_back("multi_robot_graph_merge", MultiRobotGraphMerge);
+        tests.emplace_back("graph_evidence_merge", GraphEvidenceMerge);
         tests.emplace_back("trajectory_corridor", TrajectoryCorridor);
         tests.emplace_back("scan_overlay_same_map_revision", ScanOverlayAtSameMapRevision);
+        tests.emplace_back("scan_dynamic_obstacle", ScanDynamicObstacle);
         tests.emplace_back("trajectory_navpoints", TrajectoryNavpoints);
+        tests.emplace_back("node_state_flags", NodeStateFlags);
+        tests.emplace_back("near_wide_activation", NearWideActivation);
+        tests.emplace_back("clear_dumper_votes", ClearDumperVotes);
     }
     for (const auto& test : tests) {
         try { test.second(); std::cout << "PASS " << test.first << '\n'; }

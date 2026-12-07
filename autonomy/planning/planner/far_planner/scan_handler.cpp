@@ -282,7 +282,8 @@ std::optional<std::vector<Point3d>> ScanHandler::ExtractWorldPoints(
              * BufferCore uses the exact sample time. Buffer's convenience API
              * may fall back to the latest transform on future extrapolation.
              */
-            const auto& buffer = static_cast<const tf2::BufferCore&>(*transform::Buffer::Instance());
+            const auto& buffer = static_cast<const autonomy::transform::tf2::BufferCore&>(
+                *transform::Buffer::Instance());
             const auto tf = buffer.lookupTransform(map_frame, source_frame, stamp_ns);
             const auto& q = tf.transform.rotation;
             const auto& t = tf.transform.translation;
@@ -291,7 +292,7 @@ std::optional<std::vector<Point3d>> ScanHandler::ExtractWorldPoints(
             if (!rotation.coeffs().allFinite() || rotation.squaredNorm() < 1e-12 ||
                 !translation.allFinite()) return std::nullopt;
             rotation.normalize();
-        } catch (const tf2::TransformException&) {
+        } catch (const autonomy::transform::tf2::TransformException&) {
             return std::nullopt;
         }
     }
@@ -374,8 +375,12 @@ void ScanHandler::Rematerialize() {
             last_scan_ = entry.second.points;
             for (const auto& point : last_scan_) {
                 MarkScan(point);
-            }
-            for (const auto& point : last_scan_) {
+                /*
+                 * FAR SetScanCloud calls SetRayCloud immediately after each
+                 * scan point. Keeping that order lets a nearer point's ray
+                 * mark a farther point's still-unmarked voxel as RAY; the
+                 * later SCAN bit makes DynamicObstacles observable.
+                 */
                 MarkRay(point);
             }
             continue;

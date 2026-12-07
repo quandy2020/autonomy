@@ -68,6 +68,9 @@ DynamicGraph::DynamicGraph(DynamicGraphOptions options) : options_(options) {
     if (!options_.deletion_votes || options_.deletion_votes > options_.votes_size) {
         throw std::invalid_argument("dynamic graph deletion votes must be within [1, votes_size]");
     }
+    if (!options_.clear_votes) {
+        throw std::invalid_argument("dynamic graph clear votes must be positive");
+    }
     if (!std::isfinite(options_.near_distance) || options_.near_distance <= 0 ||
         !std::isfinite(options_.wide_distance) ||
         options_.wide_distance < options_.near_distance ||
@@ -118,9 +121,9 @@ DynamicGraphStats DynamicGraph::Analyze(const VisibilityGraph& graph) const {
     for (const auto& entry : graph.nodes) {
         const VisibilityNode& node = entry.second;
         if (!InWideRangeLocked(node.pose)) continue;
-        ++stats.active_nodes;
+        if (node.active) ++stats.active_nodes;
         if (node.frontier) ++stats.frontier_nodes;
-        if (InLocalRangeLocked(node.pose)) ++stats.near_nodes;
+        if (node.near_node) ++stats.near_nodes;
     }
     for (const auto& entry : graph.edges) {
         if (!entry.second.valid) continue;
@@ -151,7 +154,12 @@ void DynamicGraph::RecordVote(VisibilityEdge* edge, bool valid) const {
     }
     edge->votes[slot] = valid;
     edge->vote_head = static_cast<unsigned char>((slot + 1) % window);
-    if (valid) ++edge->vote_sum;
+    if (valid) {
+        ++edge->vote_sum;
+        edge->blocked_streak = 0;
+    } else {
+        ++edge->blocked_streak;
+    }
 
     /*
      * Keep the legacy counters in step with the window for diagnostics.
@@ -172,7 +180,8 @@ bool DynamicGraph::Admitted(const VisibilityEdge& edge) const {
 }
 
 bool DynamicGraph::Deleted(const VisibilityEdge& edge) const {
-    return edge.vote_count > 0 && !VoteMajority(edge, false);
+    return edge.vote_count > 0 &&
+           edge.blocked_streak >= options_.deletion_votes;
 }
 
 void DynamicGraph::RecordTraversal(const std::vector<Pose2d>& path) {

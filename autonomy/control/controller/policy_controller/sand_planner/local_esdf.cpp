@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 #include <opencv2/core.hpp>
@@ -76,7 +77,26 @@ map::esdf::Options MakeLocalEsdfOptions(const proto::SandPlanner& options) {
         options.esdf_origin_z());
     map_options.map_size = Eigen::Vector3d(
         options.esdf_size_x(), options.esdf_size_y(), options.esdf_size_z());
-    map_options.resolution = options.esdf_resolution();
+    if (map_options.map_size.minCoeff() <= 0.0) {
+        map_options.origin = Eigen::Vector3d(-0.5, -2.0, -1.5);
+        map_options.map_size = Eigen::Vector3d(5.5, 4.0, 3.0);
+    }
+    map_options.resolution = options.esdf_resolution() > 1e-4
+                                 ? options.esdf_resolution()
+                                 : 0.1;
+    constexpr int kMaxVoxels = 120000;
+    for (int grow = 0; grow < 8; ++grow) {
+        int64_t voxels = 1;
+        for (int axis = 0; axis < 3; ++axis) {
+            voxels *= static_cast<int64_t>(std::max(
+                1.0, std::ceil(map_options.map_size(axis) /
+                               map_options.resolution)));
+        }
+        if (voxels <= kMaxVoxels || map_options.resolution >= 0.4) {
+            break;
+        }
+        map_options.resolution *= 1.5;
+    }
     map_options.min_ray_length = 0.0;
     map_options.max_ray_length =
         options.max_depth() > 0.0f ? options.max_depth() : 8.0;
@@ -97,7 +117,13 @@ std::vector<Eigen::Vector3d> UnprojectDepthToRobot(
     if (!DecodeDepthMetres(image, &metres, error) || metres.empty()) {
         return points;
     }
-    const int stride = std::max(1, options.pixel_stride());
+    int stride = std::max(1, options.pixel_stride());
+    const int max_axis = std::max(metres.cols, metres.rows);
+    constexpr int kMaxAxisSamples = 48;
+    if (max_axis / stride > kMaxAxisSamples) {
+        stride = std::max(stride, (max_axis + kMaxAxisSamples - 1) /
+                                      kMaxAxisSamples);
+    }
     const float max_depth =
         options.max_depth() > 0.0f ? options.max_depth() : 8.0f;
     const float scale_x =
@@ -124,6 +150,18 @@ std::vector<Eigen::Vector3d> UnprojectDepthToRobot(
             }
         }
     }
+    constexpr std::size_t kMaxHits = 400;
+    if (points.size() > kMaxHits) {
+        std::vector<Eigen::Vector3d> thinned;
+        thinned.reserve(kMaxHits);
+        const double step =
+            static_cast<double>(points.size()) / static_cast<double>(kMaxHits);
+        for (std::size_t i = 0; i < kMaxHits; ++i) {
+            thinned.push_back(
+                points[static_cast<std::size_t>(i * step)]);
+        }
+        points.swap(thinned);
+    }
     return points;
 }
 
@@ -137,9 +175,12 @@ std::unique_ptr<map::esdf::EsdfMap> BuildLocalEsdfFromDepth(
     if (cloud.empty()) {
         return map;
     }
-    const Eigen::Vector3d sensor = Eigen::Vector3d::Zero();
+    // Hits only: full free-space raycast on 160×120+ depth stalls the control
+    // tick. Two occupied observations still satisfy FIESTA's two-hit occupancy.
     for (int round = 0; round < 2; ++round) {
-        map->IntegrateCloud(sensor, cloud);
+        for (const auto& point : cloud) {
+            map->SetOccupancy(point, true);
+        }
         map->UpdateOccupancy(true);
     }
     map->UpdateESDF();

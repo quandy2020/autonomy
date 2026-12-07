@@ -46,7 +46,12 @@ EdgeAdmission::EdgeAdmission(VisibilityGraph* graph,
       confirmation_votes_(confirmation_votes),
       chord_sample_step_(chord_sample_step),
       surface_(surface),
-      project_distance_(project_distance) {}
+      project_distance_(project_distance) {
+    contour_by_id_.reserve(contours_.size());
+    for (const auto& contour : contours_) {
+        contour_by_id_[contour.id] = &contour;
+    }
+}
 
 VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
                                        const Pose2d& to) const {
@@ -77,10 +82,14 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
             check_to = {to.x - ux * trim, to.y - uy * trim, to.yaw};
         }
     }
+    /*
+     * EdgeValidator already performed the occupancy/footprint sweep.
+     * SegmentClear here is polygon-only, avoiding a second full lattice walk.
+     */
     if (checked.valid &&
         !PolygonGeometry::SegmentClear(check_from, check_to, graph_->polygons, map,
                                        validator_.safety().options().allow_unknown,
-                                       !(project_distance_ > 0.0 && chain_eligible))) {
+                                       false)) {
         checked.valid = false;
     }
 
@@ -116,13 +125,15 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
     if (node_a.contour_id && node_a.contour_id == node_b.contour_id &&
         node_a.direct != ContourDirect::kPillar) {
         checked.contour_candidate = true;
-        const double near_distance =
-            dynamic_ ? dynamic_->options().near_distance : kDefaultNearDistance;
-        for (const auto& contour : contours_) {
-            if (contour.id != node_a.contour_id) continue;
-            checked.contour_edge =
-                ContourGraph::ChainWithinChord(contour, a, b, near_distance);
-            break;
+        /*
+         * FAR IsCTNodesConnectFromContour uses kNearDist (robot_dim), not
+         * the dynamic-graph near-set radius. surface_.near_distance is
+         * exactly 2 * robot_radius in the route planner.
+         */
+        const auto contour = contour_by_id_.find(node_a.contour_id);
+        if (contour != contour_by_id_.end()) {
+            checked.contour_edge = ContourGraph::ChainWithinChord(
+                *contour->second, a, b, surface_.near_distance);
         }
     }
     if (terrain_ && terrain_->HasEvidence()) {
@@ -138,6 +149,7 @@ void EdgeAdmission::ApplyVotes(VisibilityEdge* edge, bool geometric,
     if (previous) {
         edge->confirmations = previous->confirmations;
         edge->rejections = previous->rejections;
+        edge->blocked_streak = previous->blocked_streak;
         edge->votes = previous->votes;
         edge->vote_count = previous->vote_count;
         edge->vote_head = previous->vote_head;
@@ -157,12 +169,14 @@ void EdgeAdmission::ApplyVotes(VisibilityEdge* edge, bool geometric,
             }
         }
         edge->valid = geometric && dynamic_->VoteMajority(*edge, false) &&
+            !dynamic_->Deleted(*edge) &&
             (!edge->contour_candidate || dynamic_->ContourMajority(*edge, true));
         return;
     }
     if (!previous || new_observation) {
         edge->confirmations = geometric ? edge->confirmations + 1 : 0;
         edge->rejections = geometric ? 0 : edge->rejections + 1;
+        edge->blocked_streak = geometric ? 0 : edge->blocked_streak + 1;
     }
     edge->valid = geometric && edge->confirmations >= confirmation_votes_;
 }

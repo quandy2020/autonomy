@@ -143,6 +143,9 @@ protected:
 private:
     std::string global_frame_{"map"};  ///< Idle-configured native navigation world default.
     std::string robot_base_frame_{"base_link"};  ///< Actual embedding application's robot TF frame.
+    std::string default_planner_id_{"navfn_planner"};
+    std::string default_controller_id_{"mppi_controller"};
+    std::string default_smoother_id_{"simple_smoother"};
     /**
      * @brief Domain admission with one immutable candidate execution gate.
      */

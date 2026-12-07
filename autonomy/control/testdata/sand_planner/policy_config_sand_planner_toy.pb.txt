@@ -1,0 +1,61 @@
+# Tiny SanD denoiser for PolicyModel ONNX tests (not the RSS NoMax weights).
+# Generate:
+#   python3 autonomy/control/controller/policy_controller/tools/export_sand_planner_onnx.py \
+#     --default-toy-onnx
+name: "sand_planner_toy"
+version: "0.1"
+mode: INFERENCE_DIFFUSION
+
+observation {
+  depth: true
+  goal: true
+  previous_velocity: true
+  depth_input {
+    name: "observation_depth"
+    shape: 1
+    shape: 4
+    shape: 8
+    shape: 8
+  }
+}
+
+action {
+  type: ACTION_SPACE_SAND_PLANNER
+  name: "action"
+  limits {
+    max_vx: 0.5
+    max_wz: 1.0
+  }
+}
+
+engine {
+  backend: "onnx"
+  model_path: "autonomy/control/testdata/sand_planner/sand_planner_toy_denoiser_step.onnx"
+}
+
+diffusion {
+  steps: 1
+  horizon: 8
+  dim: 3
+  prediction_type: DIFFUSION_PRED_SAMPLE
+  candidates: 8
+  ddim: true
+}
+
+sand_planner {
+  control_points: 8
+  waypoint_count: 16
+  depth_history: 4
+  depth_height: 8
+  depth_width: 8
+  execute_speed: 0.5
+  pixel_stride: 4
+  depth_optical_frame: true
+  esdf_resolution: 0.15
+  esdf_origin_x: -0.5
+  esdf_origin_y: -2.0
+  esdf_origin_z: -1.5
+  esdf_size_x: 5.5
+  esdf_size_y: 4.0
+  esdf_size_z: 3.0
+}

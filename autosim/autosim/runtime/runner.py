@@ -1622,6 +1622,18 @@ class Runner:
             "map_grid",
             Messages.encode_occupancy_grid(grid, resolution, ox, oy, stamp, frame),
         )
+        if not getattr(self, "_logged_map_grid", False):
+            cells = np.asarray(grid)
+            logger.info(
+                "map OccupancyGrid /map %dx%d origin=(%.2f,%.2f) res=%.3f occupied=%d",
+                int(cells.shape[1]) if cells.ndim == 2 else 0,
+                int(cells.shape[0]) if cells.ndim == 2 else 0,
+                float(ox),
+                float(oy),
+                float(resolution),
+                int(np.count_nonzero(cells >= 50)) if cells.size else 0,
+            )
+            self._logged_map_grid = True
 
     def emit(self, name: str, action: Any, *args: Any) -> None:
         """Run a publisher; log and continue on failure.

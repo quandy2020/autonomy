@@ -159,9 +159,17 @@ bool PredictTwist(PolicyModel::ConstSharedPointer model,
             }
             Eigen::Vector3d heading = Eigen::Vector3d::Zero();
             buffers->selected_sand_controls.clear();
+            buffers->sand_candidate_controls.clear();
             if (!SelectSandPlannerTrajectory(
                     candidates, snapshot, model->config().effective_sand_planner(),
-                    &buffers->selected_sand_controls, &heading, error)) {
+                    &buffers->selected_sand_controls, &heading, error,
+                    &buffers->sand_candidate_controls)) {
+                return false;
+            }
+            if (budget != nullptr && budget->Exceeded()) {
+                if (error != nullptr) {
+                    *error = "Inference timeout after SanD critic";
+                }
                 return false;
             }
             buffers->action_sequence.clear();

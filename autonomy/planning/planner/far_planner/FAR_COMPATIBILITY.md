@@ -89,13 +89,14 @@ Still deliberately different:
   enables FAR `ContourDetector` (findContours, enclosing window wall, OpenCV).
   `TopoFilterContours` is behind `topology_filter`;
 * `BoundaryHandler` orders the mapped-window edge into a closed contour in
-  topology mode, matching FAR `boundary_handler`;
+  topology mode, matching FAR `boundary_handler`; robot-enclosing wall/window
+  rings are holes, so only their boundary blocks graph chords;
 * `ScanHandler` voxelizes autodriver 3D lidar / RGB-D `PointCloud2` channels
   (`terrain_cloud_channel`, `scan_cloud_channel`, `rgbd_cloud_channel`);
-* persistent `is_navpoint` internav vertices are created in topology, image-
-  contour, or 3D-scan mode when the robot travels farther than
-  `nav_clear_distance`; the start and goal remain the free nodes of one
-  planning request;
+* persistent `is_navpoint` internav vertices are created whenever the robot
+  travels farther than `surface.near_distance` (FAR `kNearDist`), including
+  unchanged map revisions;
+  the start and goal remain the free nodes of one planning request;
 * ROS nodes, RViz plugins and FAR's local planner are replaced by the native
   `GlobalPlanner` contract, Autoviz markers and the separate execution-safety
   chain.
@@ -105,31 +106,42 @@ FAR component, including the remaining gaps.
 
 ## AutoSim 3D LiDAR validation
 
-`src/autonomy/autosim/scripts/validate_far_planner_lidar.py` drives the procedural
+`src/autonomy/autosim/scripts/validate_vista_lidar.py` drives the procedural
 AutoSim world with the same `lidar_3d` model that publishes `/points`,
 integrates the scans into a 2.5D lattice, then calls the native replay probe in
 `autonomy_native_far_planner_test` to plan a global route:
 
-    python3 src/autonomy/autosim/scripts/validate_far_planner_lidar.py \
-        --out artifacts/far_planner_lidar_2026-12-04 --max-scans 400
+    python3 src/autonomy/autosim/scripts/validate_vista_lidar.py \
+        --out artifacts/far_planner_paper
 
 The replay mode is `autonomy_native_far_planner_test --vista-map <map> --start x y
 --goal x y [--json out] [--route out]`. It builds a native `GridMap`, runs the
 same `FarRoutePlanner` used by the plugin, and prints route and graph
 evidence as JSON.
 
-Recorded run (`config/scenarios/coverage/far_planner_lidar.yaml`, random_room seed
-510, 360×16 lidar, 12 m range): 225 scan frames, 176,778 points, 58.7% of the
-18 m × 18 m window measured, 399 contour vertices and 6,177 edges after the
-FAR-aligned vertex placement, wedge constraints, similar-direction pruning and
-top-two contour connectors; the global route to the farthest measured free
-cell succeeded with 11.12 m length in 161 ms without the grid fallback. Artifacts: `far_planner_lidar.map`,
-`far_planner_plan.json`, `far_planner_route.txt`, `far_planner_graph.txt`, `far_planner_lidar.png`,
-`far_planner_graph.png`, `far_planner_graph_zoom.png`, `summary.json`.
+Recorded run (`config/scenarios/coverage/vista_lidar.yaml`, random_room seed
+510, 360×16 lidar, 12 m range): 141 scan frames, 118,034 points, 58.6% of the
+18 m × 18 m window measured. The native default graph has 381 vertices,
+113 polygons and 7,058 retained edges (736 geometrically valid); the global
+route to the farthest measured free cell succeeded with 11.7547 m length in
+4 ms without the grid fallback. The topology parity graph has 395 vertices,
+5,020 edges (706 valid) and 115 contour edges; near goal succeeds, while the 5.6 m and
+12.1 m goals have no path. Artifacts: `far_planner_lidar.map`,
+`far_planner_plan.json`, `far_planner_route.txt`, `far_planner_graph.txt`,
+`far_planner_lidar.png`, `far_planner_graph.png`,
+`far_planner_graph_zoom.png`, `far_planner_paper_figure.png`,
+`far_planner_paper_map.png`, `far_planner_paper_graph.png`,
+`far_planner_paper_zoom.png`, `summary.json`.
+
+All 54 native tests pass: 35 graph, 8 planner, 2 server and 9 route-service
+tests. The paper-style figure labels 736 valid edges separately from 7,058
+retained edges; every valid edge and route segment was checked against the
+occupancy lattice with zero occupied samples.
 
 The replay probe also accepts `--graph <path>` to dump the vertex classes and
-every chord flag as `FARGRAPH 2` text (`VISTAGRAPH` 1–2 still readable), which is
-what the screenshot renderer consumes. Version 2 adds the FAR `is_navpoint` flag.
+every chord flag as `FARGRAPH 3` text (`VISTAGRAPH` 1–2 still readable), which
+the screenshot renderer consumes. Version 3 adds active/covered/finalized and
+observation count alongside the FAR `is_navpoint` flag.
 
 ## Code conventions
 

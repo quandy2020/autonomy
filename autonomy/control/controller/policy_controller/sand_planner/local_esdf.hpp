@@ -64,10 +64,11 @@ std::vector<Eigen::Vector3d> UnprojectDepthToRobot(
     std::string* error = nullptr);
 
 /**
- * @brief Integrate the depth cloud twice, then UpdateOccupancy + UpdateESDF.
+ * @brief Mark depth hits occupied twice, then UpdateOccupancy + UpdateESDF.
  *
- * The map lives in the robot frame with the sensor at the origin. Two
- * IntegrateCloud / UpdateOccupancy passes match FIESTA's two-hit occupancy.
+ * The map lives in the robot frame with the sensor at the origin. Free-space
+ * ray marching is skipped so 160×120 AutoSim depth stays inside a control
+ * tick; two occupied hits still match FIESTA occupancy.
  *
  * @param[in] snapshot Latest depth.
  * @param[in] options Geometry and unprojection knobs.
