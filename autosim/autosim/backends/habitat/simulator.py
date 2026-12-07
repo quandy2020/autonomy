@@ -2999,29 +2999,15 @@ class Simulator:
             return None
         if not bool(getattr(pathfinder, "is_loaded", False)):
             return None
-        resolution = 0.05
-        floor_height = self.navmesh_floor_y()
-        navigable = np.asarray(
-            get_topdown_view(resolution, float(floor_height), 0.5),
-            dtype=bool,
-        )
-        if navigable.size == 0 or navigable.shape[0] < 8 or navigable.shape[1] < 8:
-            return None
-        lo, hi = get_bounds()
-        origin_x = float(min(float(lo[0]), float(hi[0])))
-        origin_z = float(min(float(lo[2]), float(hi[2])))
-        height, width = navigable.shape
-        # Match Map.project_grid_from_navmesh (free / unknown + free-border walls).
-        grid = np.where(navigable, 0, -1).astype(np.int8)[::-1, :]
-        free = grid == 0
-        if np.any(free):
-            padded = np.pad(free, 1, mode="constant", constant_values=False)
-            from numpy.lib.stride_tricks import sliding_window_view
+        # Delegate to Map so floor-slice search stays in one place.
+        from autosim.scene.map import Map as _Map
 
-            windows = sliding_window_view(padded, (3, 3))
-            near_free = windows.any(axis=(-1, -2)) & ~free
-            grid[near_free & (grid < 0)] = 100
-        origin_y = -(origin_z + height * resolution)
+        built = _Map({"grid": {"resolution": 0.05}}).project_grid_from_navmesh(
+            self, {"resolution": 0.05, "island_radius": 0.5}
+        )
+        if built is None:
+            return None
+        grid, resolution, origin_x, origin_y, _, _ = built
         packed = (grid, resolution, origin_x, origin_y)
         self._navmesh_grid = packed
         return packed

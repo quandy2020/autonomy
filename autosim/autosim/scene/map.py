@@ -381,53 +381,67 @@ class Map:
 
         resolution = float(grid_cfg["resolution"])
         island_radius = float(grid_cfg.get("island_radius", 0.5))
-        floor_height = float(getattr(simulator, "floor_y", 0.0) or 0.0)
-        if abs(floor_height) < 1e-6:
-            random_nav = getattr(pathfinder, "get_random_navigable_point", None)
-            if callable(random_nav):
-                try:
-                    point = random_nav()
-                    if point is not None and len(point) >= 2:
-                        floor_height = float(point[1])
-                except Exception:
-                    pass
-
+        # Mesh-refined floor_y can sit slightly off the navmesh island; then
+        # get_topdown_view returns sparse free pockets (incomplete Autoviz map).
+        # Prefer snap-to-navmesh height and keep the densest nearby slice.
+        candidates: list[float] = []
+        nav_floor = getattr(simulator, "navmesh_floor_y", None)
+        if callable(nav_floor):
+            try:
+                candidates.append(float(nav_floor()))
+            except Exception:
+                pass
+        candidates.append(float(getattr(simulator, "floor_y", 0.0) or 0.0))
+        random_nav = getattr(pathfinder, "get_random_navigable_point", None)
+        if callable(random_nav):
+            try:
+                point = random_nav()
+                if point is not None and len(point) >= 2:
+                    candidates.append(float(point[1]))
+            except Exception:
+                pass
         get_topdown_view = getattr(pathfinder, "get_topdown_view", None)
         get_bounds = getattr(pathfinder, "get_bounds", None)
         if not callable(get_topdown_view) or not callable(get_bounds):
             return None
 
-        navigable = np.asarray(
-            get_topdown_view(resolution, floor_height, island_radius),
-            dtype=bool,
-        )
-        if navigable.size == 0:
+        best = None
+        best_count = -1
+        seen: set[float] = set()
+        for base in candidates:
+            if not math.isfinite(base):
+                continue
+            for delta in (0.0, -0.05, 0.05, -0.10, 0.10, -0.20, 0.20):
+                height_y = round(float(base) + float(delta), 4)
+                if height_y in seen:
+                    continue
+                seen.add(height_y)
+                navigable = np.asarray(
+                    get_topdown_view(resolution, height_y, island_radius),
+                    dtype=bool,
+                )
+                if navigable.size == 0:
+                    continue
+                count = int(np.count_nonzero(navigable))
+                if count > best_count:
+                    best = navigable
+                    best_count = count
+        if best is None or best_count <= 0:
             return None
 
         lo, hi = get_bounds()
         origin_x = float(min(float(lo[0]), float(hi[0])))
         origin_z = float(min(float(lo[2]), float(hi[2])))
-        height, width = navigable.shape
+        height, width = best.shape
         # map_y = -Habitat_Z (autonomy_ros convention).
         # get_topdown_view row-0 = min Habitat-Z = max map-y (north edge).
         # Flip rows so row-0 = min map-y; adjust origin_y accordingly.
-        # Navigable → free (0); outside navmesh → unknown (-1), not lethal 100.
-        # Autoviz "map" palette paints 100 as black (invisible on a dark view) and
-        # 0 as white — filling the void with 100 made only sparse free islands
-        # show, looking like a broken OccupancyGrid next to /overall/map walls.
-        # Promote free-space boundary to occupied so room outlines stay visible;
-        # panoramic / semantic wall hits are stamped on top later.
-        grid = np.where(navigable, 0, -1).astype(np.int8)[::-1, :]
-        free = grid == 0
-        if np.any(free):
-            from numpy.lib.stride_tricks import sliding_window_view
-
-            # 3x3 any-neighbor of free, excluding the free cell itself.
-            padded = np.pad(free, 1, mode="constant", constant_values=False)
-            windows = sliding_window_view(padded, (3, 3))
-            near_free = windows.any(axis=(-1, -2)) & ~free
-            edge = near_free & (grid < 0)
-            grid[edge] = 100
+        # Navigable → free (0); non-navigable → occupied (100).
+        # Autoviz map palette: 0=white rooms, 100=black. Using unknown (-1) for
+        # the void made a solid teal rectangle; with costmap overlays free looks
+        # "punched out" and the map appears incomplete. Lethal outside the
+        # navmesh matches GT navigation (robot must stay on free).
+        grid = np.where(best, 0, 100).astype(np.int8)[::-1, :]
         origin_y = -(origin_z + height * resolution)
         return grid, resolution, origin_x, origin_y, width, height
 
@@ -442,12 +456,7 @@ class Map:
         occ_oy: float,
         occ_res: float,
     ) -> None:
-        """Stamp wall cells onto ``grid`` without eating navmesh free space.
-
-        Panoramic / PLY hits often land inside navigable cells (floors,
-        thick walls). Overwriting free→100 fills rooms solid black in the
-        Autoviz map palette (0=white, 100=black). Only promote unknown.
-        """
+        """Stamp wall hits onto ``grid`` without eating navmesh free (0)."""
         source = np.asarray(occupied)
         if source.ndim != 2 or source.size == 0 or resolution <= 0:
             return
@@ -462,8 +471,8 @@ class Map:
         valid = (dst_c >= 0) & (dst_c < width) & (dst_r >= 0) & (dst_r < height)
         dst_r = dst_r[valid]
         dst_c = dst_c[valid]
-        # Preserve navigable free (0); only unknown (-1) becomes occupied.
-        paint = grid[dst_r, dst_c] < 0
+        # Never overwrite navigable free — wall clouds often hit floors.
+        paint = grid[dst_r, dst_c] != 0
         grid[dst_r[paint], dst_c[paint]] = 100
 
     @staticmethod

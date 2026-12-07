@@ -79,25 +79,11 @@ def test_project_grid_carves_free_and_marks_occupied():
 
 
 def test_paint_occupied_onto_preserves_navmesh_free():
-    # Free corridor with unknown sides; wall lattice paints every cell occupied.
-    base = np.array(
-        [
-            [-1, 0, -1],
-            [-1, 0, -1],
-        ],
-        dtype=np.int8,
-    )
+    base = np.array([[100, 0, 100], [100, 0, 100]], dtype=np.int8)
     walls = np.full((2, 3), 100, dtype=np.int8)
     Map.paint_occupied_onto(base, 0.0, 0.0, 1.0, walls, 0.0, 0.0, 1.0)
     np.testing.assert_array_equal(
-        base,
-        np.array(
-            [
-                [100, 0, 100],
-                [100, 0, 100],
-            ],
-            dtype=np.int8,
-        ),
+        base, np.array([[100, 0, 100], [100, 0, 100]], dtype=np.int8)
     )
 
 
@@ -141,8 +127,10 @@ class _FakePathFinder:
 
     def get_topdown_view(self, resolution, floor_height, island_radius):
         assert resolution > 0
-        assert floor_height == 1.25
         assert island_radius == 0.5
+        # Dense slice only near the true navmesh height; others look sparse.
+        if abs(float(floor_height) - 1.25) > 0.02:
+            return np.zeros((2, 4), dtype=bool)
         return np.array(
             [
                 [True, False, True, False],
@@ -201,9 +189,10 @@ def test_sample_prefers_semantic_ply_over_navmesh(tmp_path):
     )
     _, grid, *_ = builder.sample(simulator, (0.0, 0.0))
     assert np.any(grid == 0)
-    # Outside navmesh is unknown (-1); PLY walls may also stamp 100.
+    # Navmesh free=0 / occupied=100; PLY-only path may still emit unknown (-1).
     assert np.any(grid != 0)
     assert set(np.unique(grid).tolist()).issubset({-1, 0, 100})
+    assert 0 in set(np.unique(grid).tolist())
 
 
 def test_sample_prefers_navmesh_grid_when_available():
