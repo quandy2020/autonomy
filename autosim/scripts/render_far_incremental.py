@@ -79,6 +79,37 @@ def _hull(points: Sequence[Tuple[float, float]]) -> List[Tuple[float, float]]:
     return lower[:-1] + upper[:-1]
 
 
+def _polygon_area(points: Sequence[Tuple[float, float]]) -> float:
+    """Absolute shoelace area of an ordered polygon."""
+    if len(points) < 3:
+        return 0.0
+    twice = 0.0
+    for first, second in zip(points, list(points[1:]) + [points[0]]):
+        twice += first[0] * second[1] - second[0] * first[1]
+    return abs(twice) * 0.5
+
+
+def read_polygons(path: Path):
+    """Read the exact FARPOLY dump."""
+    polygons = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if not parts or parts[0] != "P":
+            continue
+        count = int(parts[5])
+        values = [float(value) for value in parts[6:6 + 2 * count]]
+        if len(values) != 2 * count:
+            continue
+        polygons.append({
+            "id": int(parts[1]),
+            "hole": int(parts[2]) == 1,
+            "pillar": int(parts[3]) == 1,
+            "robot_inside": int(parts[4]) == 1,
+            "vertices": list(zip(values[0::2], values[1::2])),
+        })
+    return polygons
+
+
 def _pixel(point: Tuple[float, float], lattice: vista.OccupancyLattice,
            scale: int) -> Tuple[int, int]:
     """World point to PIL pixel; PNG rows increase downward, world Y upward."""
@@ -96,42 +127,50 @@ def _font(size: int):
 
 
 def _overlay_hulls(image: Image.Image, lattice: vista.OccupancyLattice,
-                    nodes, scale: int, label: str) -> Image.Image:
-    """Draw contour hulls and the explored-node envelope on one panel."""
+                    polygons, scale: int, label: str) -> Image.Image:
+    """Draw exact contour boundaries, compact hulls and node envelope."""
     image = image.convert("RGBA")
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    # Group retained vertices by contour identity. A room boundary encloses the
-    # whole map; keep it as a thin envelope and emphasize obstacle components.
-    groups = {}
-    for node in nodes.values():
-        contour_id = int(node[5])
-        if contour_id:
-            groups.setdefault(contour_id, []).append((node[0], node[1]))
-    map_area = float(lattice.width * lattice.height)
-    for points in groups.values():
-        hull = _hull(points)
+    for entry in polygons:
+        vertices = entry["vertices"]
+        if len(vertices) < 3:
+            continue
+        # The boundary is the exact polygon. Do not replace it by a hull.
+        if entry["hole"] or entry["robot_inside"]:
+            colour = (90, 160, 230, 130)
+            width = 1
+        elif entry["pillar"]:
+            colour = (220, 80, 220, 220)
+            width = max(1, scale // 2)
+        else:
+            colour = (0, 210, 230, 215)
+            width = max(1, scale // 2)
+        boundary = [_pixel(point, lattice, scale) for point in vertices]
+        draw.line(boundary + [boundary[0]], fill=colour, width=width)
+
+        # Hull only when the contour is a compact obstacle. A connected wall
+        # network or enclosing ring would otherwise tint free space.
+        if entry["hole"] or entry["robot_inside"] or entry["pillar"]:
+            continue
+        if len(vertices) > 40:
+            continue
+        hull = _hull(vertices)
         if len(hull) < 3:
             continue
-        area = 0.0
-        for first, second in zip(hull, hull[1:] + hull[:1]):
-            area += first[0] * second[1] - second[0] * first[1]
-        area = abs(area) * 0.5
-        if area > map_area * 0.45:
-            # The enclosing wall contour would tint the whole free space.
+        polygon_area = _polygon_area(vertices)
+        hull_area = _polygon_area(hull)
+        width = max(point[0] for point in hull) - min(point[0] for point in hull)
+        height = max(point[1] for point in hull) - min(point[1] for point in hull)
+        if (hull_area < 0.12 or hull_area > 1.5 or width > 2.5 or height > 2.5 or
+                (polygon_area > 1e-6 and hull_area > 2.0 * polygon_area + 0.1)):
             continue
-        polygon = [_pixel(point, lattice, scale) for point in hull]
-        draw.polygon(polygon, fill=(255, 145, 32, 48), outline=(255, 145, 32, 235))
-        draw.line(polygon + [polygon[0]], fill=(255, 170, 48, 235),
+        hull_pixels = [_pixel(point, lattice, scale) for point in hull]
+        draw.polygon(hull_pixels, fill=(255, 145, 32, 36),
+                     outline=(255, 145, 32, 225))
+        draw.line(hull_pixels + [hull_pixels[0]], fill=(255, 170, 48, 225),
                   width=max(1, scale // 2))
-
-    all_points = [(node[0], node[1]) for node in nodes.values()]
-    envelope = _hull(all_points)
-    if len(envelope) >= 3:
-        polygon = [_pixel(point, lattice, scale) for point in envelope]
-        draw.line(polygon + [polygon[0]], fill=(40, 235, 242, 150),
-                  width=max(1, scale // 3))
 
     image = Image.alpha_composite(image, overlay)
     draw = ImageDraw.Draw(image)
@@ -141,12 +180,12 @@ def _overlay_hulls(image: Image.Image, lattice: vista.OccupancyLattice,
 
 
 def _render_panel(base: Path, panel: Path, lattice: vista.OccupancyLattice,
-                  nodes, edges, start, goal, scale: int, label: str) -> None:
+                  nodes, edges, polygons, start, goal, scale: int, label: str) -> None:
     vista.draw_visibility_graph(base, lattice, nodes, edges, [],
                                 (start[0], start[1]), goal,
                                 scale=scale)
     image = Image.open(base)
-    _overlay_hulls(image, lattice, nodes, scale, label).save(panel)
+    _overlay_hulls(image, lattice, polygons, scale, label).save(panel)
 
 
 def _compose(panels: Sequence[Tuple[str, Path]], out: Path, title: str) -> None:
@@ -167,17 +206,18 @@ def _compose(panels: Sequence[Tuple[str, Path]], out: Path, title: str) -> None:
         canvas.paste(image, (x, y))
         draw.rectangle((x, y, x + width - 1, y + height - 1), outline=(55, 55, 65))
     draw.text((24, header + height * rows + 20),
-              "orange: obstacle contour convex hull   cyan: explored-node envelope",
+              "cyan/magenta: exact contour boundary   orange: compact obstacle hull",
               font=_font(18), fill=(220, 220, 225))
     canvas.save(out)
 
 
 def _plan_snapshot(binary: Path, map_path: Path, start, goal, graph_path: Path,
-                   plan_path: Path, timeout: float) -> Tuple[object, object]:
+                   polygon_path: Path, plan_path: Path, timeout: float):
     command = [str(binary), "--vista-map", str(map_path),
                "--start", str(start[0]), str(start[1]),
                "--goal", str(goal[0]), str(goal[1]),
-               "--graph", str(graph_path), "--json", str(plan_path)]
+               "--graph", str(graph_path), "--polygons", str(polygon_path),
+               "--json", str(plan_path)]
     subprocess.run(command, check=False, capture_output=True, text=True, timeout=timeout)
     return vista.read_graph(graph_path)
 
@@ -242,21 +282,26 @@ def run(args: argparse.Namespace) -> int:
         snapshot.data = data.copy()
         map_path = frames_dir / f"frame_{index:02d}.map"
         graph_path = frames_dir / f"frame_{index:02d}.graph.txt"
+        polygon_path = frames_dir / f"frame_{index:02d}.polygons.txt"
         plan_path = frames_dir / f"frame_{index:02d}.json"
         snapshot.write_vista2d(map_path)
         goal = vista.farthest_goal(snapshot, (spawn[0], spawn[1]), args.goal_clearance)
         if goal is None:
             goal = (spawn[0], spawn[1])
         nodes, edges = _plan_snapshot(Path(args.binary), map_path, spawn, goal,
-                                      graph_path, plan_path, args.timeout)
+                                      graph_path, polygon_path, plan_path,
+                                      args.timeout)
+        polygons = read_polygons(polygon_path) if polygon_path.exists() else []
         base = frames_dir / f"frame_{index:02d}.base.png"
         panel = frames_dir / f"frame_{index:02d}.png"
-        _render_panel(base, panel, snapshot, nodes, edges, spawn, goal,
+        _render_panel(base, panel, snapshot, nodes, edges, polygons, spawn, goal,
                       args.scale, f"{frame} scans")
         panels.append((f"{frame} scans", panel))
         records.append({"frame": frame, "nodes": len(nodes),
-                        "edges": len(edges), "goal": list(goal),
-                        "map": str(map_path), "graph": str(graph_path)})
+                        "edges": len(edges), "polygons": len(polygons),
+                        "goal": list(goal), "map": str(map_path),
+                        "graph": str(graph_path),
+                        "polygon_dump": str(polygon_path)})
 
     _compose(panels, out_dir / "far_planner_incremental.png",
              "FAR visibility graph: incremental growth + contour convex hulls")

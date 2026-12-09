@@ -179,6 +179,37 @@ std::optional<Pose2d> GraphPlanner::FindAdjustedGoal(const perception::MapReadVi
     return best;
 }
 
+std::vector<Pose2d> GraphPlanner::ShortcutPath(const std::vector<Pose2d>& path,
+                                                const EdgeValidator& validator) {
+    if (path.size() < 3) return path;
+    /*
+     * Greedy string pulling: from each retained waypoint, keep the farthest
+     * pose whose chord the footprint checker certifies. The scan is bounded by
+     * kLookahead so one long corridor cannot turn the pass quadratic in the
+     * number of grid cells.
+     */
+    constexpr std::size_t kLookahead = 96;
+    std::vector<Pose2d> result;
+    result.reserve(path.size());
+    result.push_back(path.front());
+    std::size_t current = 0;
+    while (current + 1 < path.size()) {
+        const std::size_t limit = std::min(path.size() - 1, current + kLookahead);
+        std::size_t next = current + 1;
+        for (std::size_t candidate = limit; candidate > current + 1; --candidate) {
+            const auto checked =
+                validator.ValidateFootprint(0, path[current], 1, path[candidate]);
+            if (checked.valid) {
+                next = candidate;
+                break;
+            }
+        }
+        result.push_back(path[next]);
+        current = next;
+    }
+    return result;
+}
+
 FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
                                   const perception::MapReadView& map,
                                   const std::shared_ptr<const EdgeValidator>& geometry,
@@ -198,8 +229,14 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         return result;
     }
     const auto& validator = *geometry;
+    /*
+     * FAR ContourGraph::ReprojectEdge always pulls both chord ends inward by
+     * kProjectDist before the polygon test. Contour vertices sit exactly on the
+     * obstacle outline, so an untrimmed chord touches the polygon boundary and
+     * every wall-adjacent connection would be rejected.
+     */
     const double project_distance =
-        options.topology_filter && !has_scan_overlay ? map.grid->resolution() : 0.0;
+        has_scan_overlay ? 0.0 : map.grid->resolution();
     auto polygon_clear = [&](const Pose2d& from, const Pose2d& to) {
         Pose2d check_from = from;
         Pose2d check_to = to;
@@ -213,9 +250,7 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
                 check_to = {to.x - ux * trim, to.y - uy * trim, to.yaw};
             }
         }
-        return PolygonGeometry::SegmentClear(
-            check_from, check_to, graph.polygons, *map.grid,
-            options.safety.allow_unknown, false);
+        return PolygonGeometry::VisibleThrough(check_from, check_to, graph.polygons);
     };
     Pose2d route_start = start;
     if (!validator.PoseSafe(start)) {
@@ -362,7 +397,13 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
         momentum_revision_ = graph.observation_revision;
     };
     const auto prepend_start = [&] {
-        if (autonomy::navigation::Distance(start, route_start) > 1e-9) {
+        /*
+         * A centimetre-scale first segment makes the pure-pursuit lookahead
+         * degenerate: the controller repeatedly flips its heading target and
+         * spins in place. Drop the start pose when the anchored route already
+         * begins there.
+         */
+        if (autonomy::navigation::Distance(start, route_start) > 1.0e-2) {
             result.path.poses.insert(result.path.poses.begin(), start);
             result.length += autonomy::navigation::Distance(start, route_start);
         }
@@ -415,20 +456,32 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             connect(e.first.first, e.first.second, e.second.length);
         }
     }
+    unsigned source_poly_reject = 0;
+    unsigned source_usable_reject = 0;
+    unsigned source_dir_reject = 0;
     for (const auto& n : poses) {
         if (is_canceled()) {
             result.canceled = true;
             return result;
         }
-        if (n.first != source && n.first != target &&
-            validator.Validate(source, route_start, n.first, n.second, project_distance)
-                .valid &&
-            polygon_clear(route_start, n.second) &&
-            node_usable(graph.nodes.at(n.first)) &&
-            node_allows(graph.nodes.at(n.first), route_start, n.second)) {
-            connect(source, n.first, autonomy::navigation::Distance(route_start, n.second));
+        if (n.first == source || n.first == target) continue;
+        if (!polygon_clear(route_start, n.second)) {
+            ++source_poly_reject;
+            continue;
         }
+        if (!node_usable(graph.nodes.at(n.first))) {
+            ++source_usable_reject;
+            continue;
+        }
+        if (!node_allows(graph.nodes.at(n.first), route_start, n.second)) {
+            ++source_dir_reject;
+            continue;
+        }
+        connect(source, n.first, autonomy::navigation::Distance(route_start, n.second));
     }
+    AINFO_EVERY(20) << "FAR_ROUTE_SOURCE v2 poly_reject=" << source_poly_reject
+                    << " usable_reject=" << source_usable_reject
+                    << " dir_reject=" << source_dir_reject;
     std::unordered_set<NodeId> reachable{source};
     reachable.reserve(graph.nodes.size() + 2);
     {
@@ -443,6 +496,9 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             }
         }
     }
+    AINFO_EVERY(20) << "FAR_ROUTE_SEARCH nodes=" << poses.size()
+                    << " reachable=" << reachable.size()
+                    << " edges=" << graph.edges.size();
     const double resolution = map.grid->resolution();
     const GoalKey goal_key{graph.map_epoch,
         static_cast<long long>(std::llround(route_goal.x / resolution)),
@@ -456,8 +512,6 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             if (!reachable.count(n.first)) continue;
             if (!node_usable(graph.nodes.at(n.first))) continue;
             const bool allowed =
-                validator.Validate(target, route_goal, n.first, n.second, project_distance)
-                    .valid &&
                 node_allows(graph.nodes.at(n.first), n.second, route_goal) &&
                 polygon_clear(n.second, route_goal);
             const bool majority = VoteGoalConnection(
@@ -472,6 +526,9 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
      * non-negative and the heuristic is consistent, so A* keeps the shortest
      * route while inspecting fewer vertices than the former Dijkstra queue.
      */
+    AINFO_EVERY(20) << "FAR_ROUTE_GOAL_LINKS links=" << adjacency.count(target)
+                    << " usable=" << node_usable(graph.nodes.at(
+                           graph.nodes.begin()->first));
     auto heuristic = [&](NodeId id) {
         return autonomy::navigation::Distance(poses.at(id), route_goal);
     };
@@ -647,7 +704,70 @@ FarRoute GraphPlanner::PathToGoal(const VisibilityGraph& graph,
             }
         }
     }
-    if (result.success) remember_route();
+    if (result.success) {
+        /*
+         * FAR certifies graph chords on the extracted polygons, which is what
+         * keeps the graph connected along wall offsets. The published polyline
+         * additionally has to be free in the occupancy lattice; when a graph
+         * chord cuts measured obstacle cells, rebuild the route from the
+         * reachability field instead.
+         */
+        const auto lattice_certified = [&](const std::vector<Pose2d>& poses) {
+            for (std::size_t i = 1; i < poses.size(); ++i) {
+                if (!validator.ValidateFootprint(0, poses[i - 1], 1, poses[i])
+                         .valid) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!lattice_certified(result.path.poses)) {
+            autonomy::navigation::ReachabilityField field(
+                std::shared_ptr<const autonomy::navigation::GeometrySafety>(
+                    geometry, &validator.safety()),
+                route_start, 0, canceled);
+            auto route = field.PathTo(route_goal);
+            if (!field.canceled() && !route.poses.empty()) {
+                result.path = std::move(route);
+                result.length = 0.0;
+                result.used_grid_fallback = true;
+            }
+        }
+        /*
+         * A grid route can repeat a cell once its arc length resolution is
+         * coarser than the lattice step. A repeated pose makes the pure-pursuit
+         * lookahead divide by zero, so collapse duplicates before publishing.
+         */
+        {
+            std::vector<Pose2d> unique;
+            unique.reserve(result.path.poses.size());
+            for (const auto& pose : result.path.poses) {
+                /*
+                 * One millimetre: below any meaningful path resolution, and
+                 * above the float noise produced by frame transforms. A pair
+                 * that close makes the pure-pursuit lookahead degenerate.
+                 */
+                if (!unique.empty() &&
+                    autonomy::navigation::Distance(unique.back(), pose) <= 1.0e-3) {
+                    continue;
+                }
+                unique.push_back(pose);
+            }
+            if (unique.size() >= 2) result.path.poses = std::move(unique);
+        }
+        /*
+         * Publish the certified chord chain instead of the sampling lattice.
+         */
+        if (result.path.poses.size() > 2) {
+            result.path.poses = ShortcutPath(result.path.poses, validator);
+            result.length = 0.0;
+            for (std::size_t i = 1; i < result.path.poses.size(); ++i) {
+                result.length += autonomy::navigation::Distance(result.path.poses[i - 1],
+                                                                result.path.poses[i]);
+            }
+        }
+        remember_route();
+    }
     result.execution_verified = false;
     return result;
 }

@@ -231,7 +231,15 @@ bool PassesTimeChecks(const ObservationSnapshot& snapshot,
         const double skew = std::fabs(modality_stamp - pose_stamp);
         if (skew > context.max_observation_skew_sec) {
             if (error != nullptr) {
-                *error = "Observation skew too large for " + input.name();
+                std::ostringstream detail;
+                detail.setf(std::ios::fixed);
+                detail.precision(3);
+                detail << "Observation skew too large for " << input.name()
+                       << " skew_ms=" << skew * 1000.0
+                       << " limit_ms=" << context.max_observation_skew_sec * 1000.0
+                       << " modality=" << modality_stamp
+                       << " pose=" << pose_stamp;
+                *error = detail.str();
             }
             return false;
         }

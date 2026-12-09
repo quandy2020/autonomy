@@ -20,6 +20,11 @@
 #include <automsgs/msgs/geometry_msgs/pose2d.pb.h>
 
 namespace autonomy {
+namespace {
+/** Planar half turn, radians. */
+constexpr double kPi = 3.14159265358979323846;
+}  // namespace
+
 namespace control {
 namespace checker {
 
@@ -40,6 +45,14 @@ bool SimpleProgressChecker::Check(
     // Nav2 semantics: reset baseline when unset or moved enough; otherwise
     // allow up to movement_time_allowance before declaring no progress.
     if (!baseline_pose_set_ || IsRobotMovedEnough(current_pose2d)) {
+        ResetBaselinePose(current_pose2d);
+        return true;
+    }
+    double yaw_delta = current_pose2d.theta() - baseline_pose_.theta();
+    while (yaw_delta > kPi) yaw_delta -= 2.0 * kPi;
+    while (yaw_delta < -kPi) yaw_delta += 2.0 * kPi;
+    yaw_delta = std::abs(yaw_delta);
+    if (yaw_delta >= yaw_progress_rad_) {
         ResetBaselinePose(current_pose2d);
         return true;
     }

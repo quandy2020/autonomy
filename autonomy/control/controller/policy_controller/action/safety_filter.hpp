@@ -47,7 +47,9 @@ public:
                    double elapsed_seconds,
                    automsgs::msgs::geometry_msgs::TwistStamped* command_velocity,
                    std::string* message, bool* clamp_or_rate_limit = nullptr,
-                   bool* collision_blocked = nullptr);
+                   bool* collision_blocked = nullptr,
+                   const automsgs::msgs::geometry_msgs::PoseStamped*
+                       current_pose = nullptr);
 
     uint32_t ApplyFailure(
         const std::string& reason,
@@ -59,6 +61,7 @@ public:
 private:
     bool MotionCollisionBlocked(
         const ObservationSnapshot& snapshot,
+        const automsgs::msgs::geometry_msgs::PoseStamped* current_pose,
         map::costmap_2d::Costmap2DWrapper* costmap_wrapper, double linear_x,
         double linear_y, double angular_z) const;
 

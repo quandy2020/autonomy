@@ -51,9 +51,6 @@ struct DynamicGraphOptions {
     // Consecutive blocked observations before removal.
     unsigned deletion_votes = kDefaultDeletionVotes;
 
-    // Consecutive contour misses before a vertex is cleared.
-    unsigned clear_votes = kDefaultClearVotes;
-
     // Near navigation set radius, metres.
     double near_distance = kDefaultNearDistance;
 
@@ -65,6 +62,10 @@ struct DynamicGraphOptions {
 
     // Minimum contour perimeter for a frontier vertex.
     double frontier_perimeter = 2.0;
+
+    // Consecutive contour misses before a vertex is cleared. Declared last so
+    // older positional aggregate initialisers keep their original meaning.
+    unsigned clear_votes = kDefaultClearVotes;
 };
 
 /**

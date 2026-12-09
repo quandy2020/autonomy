@@ -475,7 +475,7 @@ public:
         bool collision = false;
         const uint32_t status = safety_filter_.Apply(
             action, snapshot, costmap_wrapper, elapsed_seconds, command_velocity,
-            message, &clamp, &collision);
+            message, &clamp, &collision, &pose);
         if (is_sand && command_velocity) command_velocity->mutable_header()->set_frame_id(options_.robot_frame());
         if (!ValidateRawTensorLifetimes(snapshot, model->config(),
                 encode_context_.now_sec + std::chrono::duration<double>(

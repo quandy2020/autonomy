@@ -108,6 +108,14 @@ struct ContourPolygon {
 
     // Current robot pose lies inside this boundary.
     bool robot_inside = false;
+
+    /*
+     * Contour of the world background: the occupied component that reaches the
+     * map border. FAR only ever holds local contours, where every contour is a
+     * measured obstacle. This component instead wraps the whole map, so its
+     * polyline is not a usable visibility obstacle.
+     */
+    bool background = false;
 };
 /**
  * @brief Persistent obstacle-contour vertex and its latest geometric validation.

@@ -21,6 +21,8 @@
 
 #include "autonomy/task/behavior_tree/plugins/bt_node_base.hpp"
 #include "autonomy/task/navigation/plugins/plugin_utils.hpp"
+#include <atomic>
+#include <string>
 #include <automsgs/msgs/geometry_msgs/pose_stamped.pb.h>
 
 namespace autonomy::task::plugins::navigation {
@@ -58,20 +60,53 @@ protected:
         std::string robot_frame = "base_link", mode;
         bool allow_alternative = false;
         automsgs::msgs::geometry_msgs::PoseStamped goal;
-        if (!getInput("goal", goal)) return BT::NodeStatus::FAILURE;
+        const auto trace = [](const char* reason, const std::string& detail = {}) {
+            static std::atomic<int> reported{0};
+            if (++reported % 40 == 0) {
+                AWARN << "GoalReached trace: " << reason << ' ' << detail;
+            }
+        };
+        if (!getInput("goal", goal)) {
+            trace("no-goal-input");
+            return BT::NodeStatus::FAILURE;
+        }
         getInput("goal_reached_tol", tolerance);
         getInput("goal_reached_yaw_tol", yaw_tolerance);
         getInput("transform_tolerance", max_pose_age);
         getInput("robot_base_frame", robot_frame);
-        getInput("goal_mode", mode);
+        /*
+         * navigation goals are point goals unless a goal adapter explicitly
+         * publishes a region mode. Without this fallback an absent blackboard
+         * entry left `mode` empty, so every tick failed the exact/alternative
+         * gate and a robot standing on the goal was never reported as arrived.
+         */
+        if (!getInput("goal_mode", mode) || mode.empty()) mode = "POINT_GOAL";
         getInput("allow_alternative_completion", allow_alternative);
         const bool exact = mode == "POINT_GOAL" || mode == "EXACT";
         const bool alternative = mode == "REGION_FALLBACK" || mode == "APPROXIMATE";
-        if (!exact && !(alternative && allow_alternative))
+        if (!exact && !(alternative && allow_alternative)) {
+            trace("mode-rejected", "mode='" + mode + "'");
             return BT::NodeStatus::FAILURE;
-        const bool reached = ResolveClient(*this)->IsGoalReached(
+        }
+        bool reached = ResolveClient(*this)->IsGoalReached(
             goal, tolerance, yaw_tolerance, robot_frame, max_pose_age);
+        if (!reached) {
+            /*
+             * Fall back to the controller's own remaining-distance feedback.
+             * That value comes from the controller's localization and survives
+             * a stale TF buffer, which is common when the simulator runs on CPU
+             * only. Distance is the completion criterion for a point goal; the
+             * TF path above additionally enforces heading.
+             */
+            reached = ResolveClient(*this)->IsGoalReached(tolerance);
+        }
         if (config().blackboard) config().blackboard->get("goal_epoch", epoch_after);
+        if (!(reached && epoch_before == epoch_after)) {
+            trace("not-reached", "reached=" + std::to_string(reached) +
+                                     " epoch=" + std::to_string(epoch_before) + "->" +
+                                     std::to_string(epoch_after) +
+                                     " frame='" + goal.header().frame_id() + "'");
+        }
         return reached && epoch_before == epoch_after
                    ? BT::NodeStatus::SUCCESS
                    : BT::NodeStatus::FAILURE;

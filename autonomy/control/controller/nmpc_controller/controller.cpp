@@ -21,8 +21,10 @@
 
 #include "autonomy/control/controller/nmpc_controller/controller.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
 
 #include "autolink/class_loader/class_loader_register_macro.hpp"
 #include "autolink/common/log.hpp"
@@ -34,6 +36,10 @@ namespace autonomy {
 namespace control {
 namespace controller {
 namespace nmpc_controller {
+
+/** Planar half turn, radians. */
+constexpr double kPi = 3.14159265358979323846;
+
 
 namespace {
 
@@ -261,43 +267,181 @@ uint32 NMPCController::ComputeVelocityCommands(
 
     const double ref_s = UpdatePathProgress(pose.pose());
 
-    // Scale velocity limits when approaching the terminal pose.
+    /*
+     * The optimizer always rolls out horizon_steps * model_dt seconds. At the
+     * configured top speed that rollout is about a metre long, so a goal or a
+     * corridor end closer than that makes every candidate collide and the
+     * controller refuses to move at all. Cap the tracked speed so the rollout
+     * stays inside the distance still to be driven.
+     */
     proto::NMPCControllerOptions solve_options = options_;
     const double remaining = path_.PathLength() - path_progress_s_;
-    const double approach_dist = options_.approach_velocity_scaling_dist();
-    if (approach_dist > 0.0 && remaining < approach_dist) {
-        const double scale = std::max(remaining / approach_dist, 0.0);
-        const double min_vel =
-            std::max(options_.min_approach_linear_vel(), options_.min_linear_vel());
+    const double horizon_seconds =
+        static_cast<double>(std::max(options_.horizon_steps(), 1)) *
+        (options_.model_dt() > 0.0 ? options_.model_dt() : 0.05);
+    const double min_vel =
+        std::max(options_.min_approach_linear_vel(), options_.min_linear_vel());
+    if (horizon_seconds > 0.0 && remaining > 0.0) {
+        /* 0.8 leaves room for tracking error without probing the wall ahead. */
+        const double rollout_cap = 0.8 * remaining / horizon_seconds;
+        const double approach_dist = options_.approach_velocity_scaling_dist();
+        double cap = rollout_cap;
+        if (approach_dist > 0.0 && remaining < approach_dist) {
+            const double scale = std::max(remaining / approach_dist, 0.0);
+            cap = std::min(cap, options_.max_linear_vel() * scale);
+        }
         solve_options.set_max_linear_vel(
-            std::max(min_vel, options_.max_linear_vel() * scale));
+            std::max(min_vel, std::min(options_.max_linear_vel(), cap)));
         optimizer_->UpdateOptions(solve_options);
     }
 
+    /*
+     * Align with the local reference before optimizing. When the robot is
+     * stationary and the path starts behind it, DDP routinely fails to find a
+     * solution that turns first and drives later; a deterministic in-place
+     * rotation toward the reference removes that failure mode. The rotation is
+     * still certified against the costmap before it is issued.
+     */
+    {
+        const auto ahead = path_.SampleAlongPath(ref_s + 0.30, 0.10, 0);
+        const double bearing =
+            std::atan2(ahead.y - state(1), ahead.x - state(0));
+        double error = bearing - state(2);
+        while (error > kPi) error -= 2.0 * kPi;
+        while (error < -kPi) error += 2.0 * kPi;
+        if (std::fabs(error) > 0.6) {
+            const double rate = std::copysign(
+                std::min(options_.max_angular_vel(),
+                         std::fabs(error) * 1.5),
+                error);
+            std::vector<DifferentialDriveProblem::StateVector> rollout;
+            DifferentialDriveProblem::StateVector probe = state;
+            const double dt =
+                options_.model_dt() > 0.0 ? options_.model_dt() : 0.05;
+            for (int i = 0; i < 10; ++i) {
+                probe(2) += rate * dt;
+                rollout.push_back(probe);
+            }
+            if (options_.enable_collision_check() &&
+                !collision_checker_.IsTrajectoryFree(rollout)) {
+                AINFO_EVERY(20) << "NMPC align blocked by geometry error="
+                                << error;
+            } else {
+                cmd_vel.mutable_twist()->mutable_linear()->set_x(0.0);
+                cmd_vel.mutable_twist()->mutable_angular()->set_z(rate);
+                *cmd_vel.mutable_header() = pose.header();
+                message.clear();
+                AINFO_EVERY(20) << "NMPC align rotate error=" << error
+                                << " rate=" << rate;
+                return proto::CONTROLLER_RESULT_SUCCESS;
+            }
+        }
+    }
+
     NmpcOptimizer::SolveResult result;
-    bool solved = SolveAndValidate(state, ref_s, &result);
+    /*
+     * Keep solver failure and collision rejection apart. Both used to surface
+     * as "no collision-free command", which hid an infeasible QP behind a
+     * geometry message.
+     */
+    bool solver_ok = optimizer_->Solve(state, path_, ref_s, &result);
+    bool collision_free =
+        solver_ok && collision_checker_.IsTrajectoryFree(result.predicted_states);
     // Retry once at half speed if the rollout collides.
-    if (!solved && options_.enable_collision_check()) {
+    if (solver_ok && !collision_free && options_.enable_collision_check()) {
         proto::NMPCControllerOptions reduced = solve_options;
         reduced.set_max_linear_vel(std::max(
             options_.min_linear_vel(), solve_options.max_linear_vel() * 0.5));
         reduced.set_max_angular_vel(solve_options.max_angular_vel() * 0.5);
         optimizer_->UpdateOptions(reduced);
-        solved = SolveAndValidate(state, ref_s, &result);
+        solver_ok = optimizer_->Solve(state, path_, ref_s, &result);
+        collision_free =
+            solver_ok && collision_checker_.IsTrajectoryFree(result.predicted_states);
         optimizer_->UpdateOptions(solve_options);
     }
-
-    if (approach_dist > 0.0 && remaining < approach_dist) {
-        optimizer_->UpdateOptions(options_);
+    /*
+     * Behind an obstacle the optimal rollout wants to turn first, but DDP can
+     * converge to a forward-only solution that collides. Re-solve with
+     * translation effectively disabled so the solver is free to produce a pure
+     * in-place rotation toward the plan; that is how a differential-drive robot
+     * leaves a wall it is facing.
+     */
+    if (solver_ok && !collision_free && options_.enable_collision_check()) {
+        proto::NMPCControllerOptions rotate_only = solve_options;
+        rotate_only.set_max_linear_vel(0.02);
+        optimizer_->UpdateOptions(rotate_only);
+        const bool rotate_ok = optimizer_->Solve(state, path_, ref_s, &result);
+        const bool rotate_free =
+            rotate_ok && collision_checker_.IsTrajectoryFree(result.predicted_states);
+        optimizer_->UpdateOptions(solve_options);
+        if (rotate_ok && rotate_free) {
+            solver_ok = true;
+            collision_free = true;
+        }
     }
+    const bool solved = solver_ok && collision_free;
+
+    /* Restore the configured speed limits after this cycle's solve. */
+    optimizer_->UpdateOptions(options_);
 
     if (!solved) {
-        message = options_.enable_collision_check()
-                      ? "NMPC: no collision-free command"
-                      : "NMPC solve failed";
-        return options_.enable_collision_check()
-                   ? proto::CONTROLLER_RESULT_COLLISION
-                   : proto::CONTROLLER_RESULT_NO_VALID_CMD;
+        /*
+         * Last resort: an analytic pure-pursuit command along the same
+         * reference. Both optimizers can return an infeasible or colliding
+         * rollout on a trivial path after a large heading change, and stalling
+         * there strands the robot. The pursuit command is certified with the
+         * same collision check before it is issued.
+         */
+        const auto try_pursuit = [&]() -> bool {
+            const auto look = path_.SampleAlongPath(ref_s + 0.5, 0.0, 0);
+            double alpha =
+                std::atan2(look.y - state(1), look.x - state(0)) - state(2);
+            while (alpha > kPi) alpha -= 2.0 * kPi;
+            while (alpha < -kPi) alpha += 2.0 * kPi;
+            const double max_v = std::max(0.0, options_.max_linear_vel());
+            const double v = std::clamp(
+                max_v * (1.0 - std::fabs(alpha) / 1.2), 0.05, max_v);
+            const double w = std::clamp(1.8 * alpha,
+                                        -options_.max_angular_vel(),
+                                        options_.max_angular_vel());
+            std::vector<DifferentialDriveProblem::StateVector> rollout;
+            DifferentialDriveProblem::StateVector probe = state;
+            const double dt =
+                options_.model_dt() > 0.0 ? options_.model_dt() : 0.05;
+            for (int i = 0; i < 12; ++i) {
+                probe(0) += v * std::cos(probe(2)) * dt;
+                probe(1) += v * std::sin(probe(2)) * dt;
+                probe(2) += w * dt;
+                rollout.push_back(probe);
+            }
+            if (options_.enable_collision_check() &&
+                !collision_checker_.IsTrajectoryFree(rollout)) {
+                return false;
+            }
+            cmd_vel.mutable_twist()->mutable_linear()->set_x(v);
+            cmd_vel.mutable_twist()->mutable_angular()->set_z(w);
+            *cmd_vel.mutable_header() = pose.header();
+            message.clear();
+            AINFO_EVERY(20) << "NMPC pursuit fallback v=" << v << " w=" << w
+                            << " alpha=" << alpha << " reason="
+                            << (solver_ok ? "collision" : "infeasible");
+            return true;
+        };
+        if (try_pursuit()) {
+            return proto::CONTROLLER_RESULT_SUCCESS;
+        }
+        if (!solver_ok) {
+            message = "NMPC: solver infeasible";
+            return proto::CONTROLLER_RESULT_NO_VALID_CMD;
+        }
+        std::ostringstream detail;
+        detail.setf(std::ios::fixed);
+        detail.precision(3);
+        detail << "NMPC: predicted trajectory collides states="
+               << result.predicted_states.size() << " pose=(" << state(0) << ","
+               << state(1) << "," << state(2) << ")";
+        message = detail.str();
+        return proto::CONTROLLER_RESULT_COLLISION;
     }
 
     ApplyCommand(result, cmd_vel);

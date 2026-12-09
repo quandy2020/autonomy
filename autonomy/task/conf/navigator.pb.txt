@@ -11,11 +11,11 @@ global_frame: "map"
 robot_base_frame: "base_link"
 
 # Default plugin ids (must exist in planning / control conf)
-default_planner_id: "navfn_planner"
+default_planner_id: "far_planner"
 default_controller_id: "policy_controller"
 default_goal_checker_id: "goal_checker"
 default_smoother_id: "simple_smoother"
-goal_reached_tolerance: 0.1
+goal_reached_tolerance: 0.20
 
 # BT tick period (ms) and action-server timeouts
 bt_loop_duration: 10

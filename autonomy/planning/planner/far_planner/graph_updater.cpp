@@ -24,6 +24,7 @@
 #include "autonomy/planning/planner/far_planner/graph_updater.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -642,8 +643,7 @@ void GraphUpdater::RefreshAffectedEdges(UpdateContext* context,
                                                    : kMinimumChordSampleStep;
     EdgeAdmission admission(&graph, contours, context->validator, terrain_, dynamic_,
                             confirmation_votes_, chord_step, surface_,
-                            project_edge_endpoints_ && !context->has_scan_overlay
-                                ? map.resolution() : 0.0);
+                            context->has_scan_overlay ? 0.0 : map.resolution());
     for (const auto& id : affected) {
         VisibilityEdge& edge = graph.edges.at(id);
         const bool had_admission = edge.valid;
@@ -891,6 +891,43 @@ void GraphUpdater::AgePendingVotes(UpdateContext* context,
     }
 }
 
+void GraphUpdater::ConnectContourChains(UpdateContext* context,
+                                        const std::vector<OrderedContour>& contours) {
+    VisibilityGraph& graph = context->graph;
+    if (context->view.grid == nullptr) return;
+    const auto& map = *context->view.grid;
+    const bool allow_unknown = context->validator.safety().options().allow_unknown;
+    std::size_t created = 0;
+    for (const auto& contour : contours) {
+        const std::size_t count = contour.nodes.size();
+        if (count < 2) continue;
+        for (std::size_t index = 0; index < count; ++index) {
+            const NodeId a = contour.nodes[index];
+            const NodeId b = contour.nodes[(index + 1) % count];
+            if (a == b) continue;
+            const auto first = graph.nodes.find(a);
+            const auto second = graph.nodes.find(b);
+            if (first == graph.nodes.end() || second == graph.nodes.end()) continue;
+            const EdgeId key = EdgeKey(a, b);
+            if (graph.edges.count(key)) continue;
+            const Pose2d& from = first->second.pose;
+            const Pose2d& to = second->second.pose;
+            if (!PolygonGeometry::SegmentClear(from, to, graph.polygons, map,
+                                               allow_unknown, false)) {
+                continue;
+            }
+            VisibilityEdge edge = context->validator.PolygonOnly(a, from, b, to);
+            edge.valid = true;
+            edge.contour_candidate = true;
+            edge.contour_edge = true;
+            edge.confirmations = 1;
+            index_.Insert(edge);
+            graph.edges[key] = edge;
+            ++created;
+        }
+    }
+}
+
 void GraphUpdater::EnforceTopTwoContourConnections(UpdateContext* context) {
     VisibilityGraph& graph = context->graph;
     std::map<NodeId, std::vector<EdgeId>> incident;
@@ -909,6 +946,14 @@ void GraphUpdater::EnforceTopTwoContourConnections(UpdateContext* context) {
         std::sort(ids.begin(), ids.end(), [&](const EdgeId& left, const EdgeId& right) {
             const auto& first = graph.edges.at(left);
             const auto& second = graph.edges.at(right);
+            /*
+             * The outline chain is the routing backbone FAR builds with
+             * AddPolygonContour, so it outranks a shortcut that merely carries
+             * more observation votes.
+             */
+            if (first.contour_edge != second.contour_edge) {
+                return first.contour_edge;
+            }
             const unsigned first_votes = first.contour_candidate
                                              ? first.contour_sum : first.vote_sum;
             const unsigned second_votes = second.contour_candidate
@@ -990,6 +1035,7 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
             AgePendingVotes(&context, contours, pending_before, &stats);
         }
         if (navpoint_added || !pending_before.empty()) {
+            ConnectContourChains(&context, contours);
             EnforceTopTwoContourConnections(&context);
         }
         PublishStats(graph, &stats);
@@ -1008,8 +1054,21 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
         Clear();
     }
     const bool far_parity = project_edge_endpoints_;
-    const double simplify_epsilon =
+    /*
+     * FAR Fig. 2 keeps a dense contour: the polygon follows the measured
+     * surface vertex by vertex and only the near-collinear runs are dropped.
+     * The routing vertices below are derived from that same dense polygon, so
+     * the lattice epsilon stays for the native extractor.
+     */
+    double simplify_epsilon =
         far_parity ? kFarContourSimplifyFactor * view.grid->resolution() : -1.0;
+    /*
+     * Diagnostic override used to calibrate the contour scale against the
+     * connectivity of the derived graph. Unset in production.
+     */
+    if (const char* eps = std::getenv("AUTONOMY_FAR_CONTOUR_EPS")) {
+        simplify_epsilon = std::atof(eps);
+    }
     const int dilation_cells =
         far_parity ? std::max(1, static_cast<int>(std::ceil(
                         kFarContourDilationMeters / view.grid->resolution())))
@@ -1114,6 +1173,13 @@ GraphUpdateStats GraphUpdater::Update(const perception::MapReadView& view,
     RefreshNodeStates(&context);
     const auto affected = CollectAffectedEdges(&context);
     RefreshAffectedEdges(&context, affected, contours, &stats);
+    /*
+     * Lay the contour backbone first. CreateEdges ranks candidate neighbours by
+     * chord length; without the chain links already present, the whole fanout
+     * budget goes to the vertices next to a node on its own wall and the graph
+     * never reaches across open space.
+     */
+    ConnectContourChains(&context, contours);
     CreateEdges(&context, contours, &stats);
     /*
      * CreateEdges already visited every near neighbourhood when the whole

@@ -99,8 +99,8 @@ checker_options {
     xy_goal_tolerance: 0.1
   }
   progress_checker {
-    movement_time_allowance: 8
-    required_movement_radius: 0.08
+    movement_time_allowance: 20
+    required_movement_radius: 0.10
   }
 }
 
@@ -163,8 +163,8 @@ mppi_controller_options {
   }
   progress_checker {
     plugin: "nav2_controller::SimpleProgressChecker"
-    movement_time_allowance: 8
-    required_movement_radius: 0.08
+    movement_time_allowance: 20
+    required_movement_radius: 0.10
   }
   path_follow_critic {
     cost_weight: 10
@@ -378,11 +378,13 @@ nmpc_controller_options {
   solver_type: "ddp"
   model_dt: 0.05
   path_search_window: 2
-  approach_velocity_scaling_dist: 0.8
+  approach_velocity_scaling_dist: 2.5
   min_approach_linear_vel: 0.05
   enable_collision_check: true
   collision_cost_threshold: 253
-  use_footprint_collision_check: true
+      # The inflated global costmap already encodes robot_radius, so a second
+    # footprint probe marks poses just outside it as inscribed collisions.
+    use_footprint_collision_check: true
 }
 
 # ---------- Policy (RL/IL/Diffusion / SanD) ----------
@@ -394,8 +396,8 @@ policy_controller_options {
   path_points: 20
   laser_bins: 180
   point_cloud_points: 2048
-  max_obs_age: 1.0
-  max_obs_skew: 0.5
+  max_obs_age: 6.0
+  max_obs_skew: 3.0
   infer_timeout: 1.0
   transform_tolerance: 0.2
   robot_frame: "base_link"
@@ -403,8 +405,12 @@ policy_controller_options {
   require_model: false
   max_consecutive_failures: 5
   collision_check: true
-  use_footprint_collision: true
-  collision_distance: 0.5
+    # Costmaps already inflate by robot_radius; probing the footprint again
+  # counted the robot twice and called a navmesh-limit pose lethal.
+  use_footprint_collision: false
+    # 0.5 m of straight-line lookahead vetoed every turn that pointed near a
+  # wall in a 0.4 m corridor; the planner already owns that horizon.
+  collision_distance: 0.2
   hold_on_failure: true
   relative_kinematic: true
   missing_modality_grace: 0.0

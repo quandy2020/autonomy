@@ -20,6 +20,8 @@
  */
 
 #include "autonomy/task/navigation/navigation_client.hpp"
+#include <atomic>
+#include <string>
 #include "autonomy/task/behavior_tree/blackboard_client.hpp"
 #include "autonomy/task/navigation/path_update.hpp"
 #include "autonomy/transform/buffer.hpp"
@@ -571,12 +573,21 @@ bool NavigationClient::IsGoalReached(
     double distance_tolerance, double yaw_tolerance,
     const std::string& robot_frame, double max_pose_age) const
 {
+    const auto miss = [](const char* reason, const std::string& detail = {}) {
+        static std::atomic<int> reported{0};
+        if (++reported % 50 == 0) {
+            AWARN << "GoalReached miss: " << reason << ' ' << detail;
+        }
+        return false;
+    };
     if (!std::isfinite(distance_tolerance) || distance_tolerance < 0.0 ||
         !std::isfinite(yaw_tolerance) || yaw_tolerance < 0.0 ||
         !std::isfinite(max_pose_age) || max_pose_age <= 0.0 ||
-        goal.header().frame_id().empty() || robot_frame.empty()) return false;
+        goal.header().frame_id().empty() || robot_frame.empty())
+        return miss("invalid-input", "goal_frame='" + goal.header().frame_id() +
+                                         "' robot_frame='" + robot_frame + "'");
     auto* buffer = ::autonomy::transform::Buffer::Instance();
-    if (!buffer) return false;
+    if (!buffer) return miss("no-tf-buffer");
     try {
         const auto transform = buffer->lookupTransform(
             goal.header().frame_id(), robot_frame,
@@ -585,17 +596,38 @@ bool NavigationClient::IsGoalReached(
         const auto& stamp = transform.header().stamp();
         const double age = static_cast<double>(now.sec()) - stamp.sec() +
                            (static_cast<double>(now.nanosec()) - stamp.nanosec())*1e-9;
-        if (stamp.nanosec() >= 1000000000U ||
-            (stamp.sec() == 0 && stamp.nanosec() == 0) ||
-            !std::isfinite(age) || age < -0.01 || age > max_pose_age) return false;
+        /*
+         * The acquisition clock is not published in every process. When it is
+         * absent the age is meaningless (now == 0 makes every transform look
+         * ancient), so the freshness gate is skipped: lookupTransform at zero
+         * time already returned the newest available transform.
+         */
+        const bool clock_ready = now.sec() > 0;
+        /*
+         * An unset stamp means the buffer returned the latest transform for a
+         * zero-time lookup, which is exactly the pose we asked for. Requiring a
+         * stamp there rejected every arrival.
+         */
+        const bool stamped = !(stamp.sec() == 0 && stamp.nanosec() == 0);
+        if (stamp.nanosec() >= 1000000000U || !std::isfinite(age) ||
+            (stamped && clock_ready && (age < -0.01 || age > max_pose_age)))
+            return miss("stale-tf", "age=" + std::to_string(age) +
+                                        " stamped=" + (stamped ? "yes" : "no") +
+                                        " clock=" + (clock_ready ? "live" : "absent"));
         automsgs::msgs::geometry_msgs::PoseStamped robot;
         *robot.mutable_header() = transform.header();
         robot.mutable_pose()->mutable_position()->set_x(transform.transform().translation().x());
         robot.mutable_pose()->mutable_position()->set_y(transform.transform().translation().y());
         *robot.mutable_pose()->mutable_orientation() = transform.transform().rotation();
-        return SameGoalPose(robot, goal, distance_tolerance, yaw_tolerance);
-    } catch (const std::exception&) {
-        return false;
+        const double distance = std::hypot(
+            robot.pose().position().x() - goal.pose().position().x(),
+            robot.pose().position().y() - goal.pose().position().y());
+        const bool same = SameGoalPose(robot, goal, distance_tolerance, yaw_tolerance);
+        if (!same)
+            return miss("pose-mismatch", "distance=" + std::to_string(distance));
+        return true;
+    } catch (const std::exception& error) {
+        return miss("tf-exception", error.what());
     }
 }
 

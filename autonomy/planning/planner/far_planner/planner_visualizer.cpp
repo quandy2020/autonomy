@@ -36,6 +36,20 @@ namespace far_planner {
 namespace {
 using Marker = automsgs::msgs::visualization_msgs::Marker;
 
+/**
+ * @brief Shoelace area of an ordered planar polygon.
+ */
+double PolygonArea(const std::vector<Pose2d>& polygon) {
+  if (polygon.size() < 3) return 0.0;
+  double twice = 0.0;
+  for (std::size_t i = 0; i < polygon.size(); ++i) {
+    const auto& a = polygon[i];
+    const auto& b = polygon[(i + 1) % polygon.size()];
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return std::abs(twice) * 0.5;
+}
+
 Marker* AddMarker(Marker* markers, const std::string& frame_id,
                   const std::string& name, int id, Marker::Type type) {
   markers->mutable_header()->set_frame_id(frame_id);
@@ -216,9 +230,23 @@ bool PlannerVisualizer::Publish(const VisibilityGraph& graph,
   };
   for (const auto& entry : graph.polygons) {
     const auto& polygon = entry.second;
-    if (polygon.hole || polygon.vertices.size() < 3) continue;
+    if (polygon.hole || polygon.robot_inside || polygon.pillar ||
+        polygon.vertices.size() < 3 || polygon.vertices.size() > 40) {
+      continue;
+    }
     const auto hull = PolygonGeometry::ConvexHull(polygon.vertices);
     if (hull.size() < 3) continue;
+    /*
+     * A convex hull is meaningful only for a compact obstacle. A connected
+     * wall network can have a small polygon area but a hull that encloses an
+     * entire room; drawing that hull would paint free space as occupied.
+     */
+    const double polygon_area = PolygonArea(polygon.vertices);
+    const double hull_area = PolygonArea(hull);
+    if (hull_area > 2.0 ||
+        (polygon_area > 1e-6 && hull_area > 2.5 * polygon_area + 0.25)) {
+      continue;
+    }
     for (std::size_t i = 0; i < hull.size(); ++i) {
       append_hull_point(hulls, hull[i], 0.015);
       append_hull_point(hulls, hull[(i + 1) % hull.size()], 0.015);

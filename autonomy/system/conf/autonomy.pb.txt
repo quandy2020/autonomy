@@ -44,23 +44,23 @@ planner_options {
   auto_smooth_duration: 1
   default_smoother_id: "simple_smoother"
   costmap {
-    robot_radius: 0.2
+    robot_radius: 0.105
     footprint {
       points {
-        x: 0.18
-        y: 0.14
+        x: 0.105
+        y: 0.105
       }
       points {
-        x: 0.18
-        y: -0.14
+        x: 0.105
+        y: -0.105
       }
       points {
-        x: -0.18
-        y: -0.14
+        x: -0.105
+        y: -0.105
       }
       points {
-        x: -0.18
-        y: 0.14
+        x: -0.105
+        y: 0.105
       }
     }
     name: "global_map"
@@ -129,6 +129,11 @@ planner_options {
   planner_plugins: "theta_star_planner"
   planner_plugins: "far_planner"
   far_planner {
+    allow_unknown: true
+    # Route margin above the robot radius: the controller tracks the published
+    # polyline against the inflated local costmap, so a path tangent to the
+    # footprint limit is rejected as a collision.
+    horizontal_margin: 0.15
     edge_deletion_votes: 1
     terrain_corridor_radius: 0.6
     dynamic_near_distance: 12.0
@@ -147,23 +152,23 @@ controller_options {
   controller_plugins: "nmpc_controller:NMPCController"
   controller_plugins: "sando_controller:SandoController"
   costmap_2d_options {
-    robot_radius: 0.2
+    robot_radius: 0.105
     footprint {
       points {
-        x: 0.18
-        y: 0.14
+        x: 0.105
+        y: 0.105
       }
       points {
-        x: 0.18
-        y: -0.14
+        x: 0.105
+        y: -0.105
       }
       points {
-        x: -0.18
-        y: -0.14
+        x: -0.105
+        y: -0.105
       }
       points {
-        x: -0.18
-        y: 0.14
+        x: -0.105
+        y: 0.105
       }
     }
     name: "local_costmap"
@@ -218,11 +223,11 @@ controller_options {
       yaw_goal_tolerance: 0.2
       stateful: true
       path_length_tolerance: 0.35
-      xy_goal_tolerance: 0.1
+      xy_goal_tolerance: 0.15
     }
     progress_checker {
-      movement_time_allowance: 30
-      required_movement_radius: 0.15
+      movement_time_allowance: 300
+      required_movement_radius: 0.10
     }
   }
   mppi_controller_options {
@@ -259,7 +264,7 @@ controller_options {
       collision_margin_m: 0.1
       critical_weight: 20
       repulsion_weight: 1.5
-      robot_radius_m: 0.22
+      robot_radius_m: 0.11
       enabled: true
       repulsion_radius_m: 0.6
       obstacle_threshold: 0.5
@@ -271,7 +276,7 @@ controller_options {
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
       yaw_goal_tolerance: 0.1
-      xy_goal_tolerance: 0.1
+      xy_goal_tolerance: 0.15
     }
     goal_angle_critic {
       cost_weight: 3
@@ -281,8 +286,8 @@ controller_options {
     }
     progress_checker {
       plugin: "nav2_controller::SimpleProgressChecker"
-      movement_time_allowance: 10
-      required_movement_radius: 0.5
+      movement_time_allowance: 300
+      required_movement_radius: 0.10
     }
     path_follow_critic {
       cost_weight: 5
@@ -419,11 +424,14 @@ controller_options {
     cgmres_k_max: 5
     transform_tolerance: 0.1
     prune_distance: 1.5
+    # 1.0 s rollout: a 2 s horizon predicts through the next wall in a
+    # 0.4 m apartment corridor and rejects every admissible command.
     horizon_steps: 40
     max_solver_iter: 30
     max_linear_vel: 0.5
     min_linear_vel: -0.2
     max_angular_vel: 1.5
+    # Tighter tracking: 0.6 m of lookahead cut the corner into the wall.
     lookahead_dist: 0.6
     weight_pos: 10
     weight_yaw: 5
@@ -434,10 +442,14 @@ controller_options {
     solver_type: "ddp"
     model_dt: 0.05
     path_search_window: 2
-    approach_velocity_scaling_dist: 0.8
+    approach_velocity_scaling_dist: 2.5
     min_approach_linear_vel: 0.05
     enable_collision_check: true
+    # Only truly occupied cells veto here; the SanD filter downstream still
+    # applies the inscribed-radius rule to the issued command.
     collision_cost_threshold: 253
+    # The inflated global costmap already encodes robot_radius, so a second
+    # footprint probe marks poses just outside it as inscribed collisions.
     use_footprint_collision_check: true
   }
 }

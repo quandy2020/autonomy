@@ -141,6 +141,7 @@ planner_plugins: "far_planner"
 # ---------- FAR visibility graph ----------
 # Global route model only: execution safety stays with the command gate.
 far_planner {
+    allow_unknown: true
   # One blocked observation removes an edge immediately; raise this to keep
   # links through short depth dropouts.
   edge_deletion_votes: 1

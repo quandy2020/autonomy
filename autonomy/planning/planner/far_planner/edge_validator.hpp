@@ -63,6 +63,21 @@ public:
      */
     VisibilityEdge Validate(NodeId a, const Pose2d& from, NodeId b, const Pose2d& to,
                             double project_distance = 0.0) const;
+
+    /**
+     * @brief Certify a published chord with the full robot footprint.
+     * @details Graph chords use the obstacle surface so the visibility graph
+     *          stays connected along walls. The polyline handed to the
+     *          controller needs the footprint certificate instead: a path that
+     *          grazes a wall cannot be tracked.
+     * @param[in] a First identity (diagnostics only).
+     * @param[in] from First endpoint in the map frame.
+     * @param[in] b Second identity (diagnostics only).
+     * @param[in] to Second endpoint in the map frame.
+     * @return Edge with the footprint clearance verdict.
+     */
+    VisibilityEdge ValidateFootprint(NodeId a, const Pose2d& from, NodeId b,
+                                     const Pose2d& to) const;
     /**
      * @brief Construct an edge record for subsequent polygon validation.
      * @param[in] a First graph node ID.
@@ -80,6 +95,14 @@ private:
 
     // Snapshot geometry and effective footprint.
     autonomy::navigation::GeometrySafety safety_;
+
+    /*
+     * Chords follow FAR ContourGraph::IsPointsConnectFreePolygon: visibility
+     * against the measured occupancy, with the robot footprint handled by the
+     * execution layer. Checking the full footprint here rejects every chord
+     * that passes within one radius of a wall, which fragments the graph.
+     */
+    autonomy::navigation::GeometrySafety chord_safety_;
 
     // Source geometric validation revision.
     std::uint64_t revision_;

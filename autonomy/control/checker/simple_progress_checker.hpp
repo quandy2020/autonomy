@@ -71,6 +71,14 @@ protected:
 
     double radius_{0.5};
     double time_allowance_sec_{10.0};
+
+    /*
+     * A differential-drive robot must rotate before it can drive, and that
+     * rotation carries no translation. Counting a heading change as progress
+     * keeps the checker from aborting a legitimate turn-in-place, while a
+     * robot that neither moves nor turns still fails.
+     */
+    double yaw_progress_rad_{0.35};
     automsgs::msgs::geometry_msgs::Pose2D baseline_pose_;
     std::chrono::steady_clock::time_point baseline_time_{};
 

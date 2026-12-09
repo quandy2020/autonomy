@@ -36,6 +36,7 @@ planner_options {
   planner_plugins: "theta_star_planner"
   planner_plugins: "far_planner"
   far_planner {
+    allow_unknown: true
     edge_deletion_votes: 1
     terrain_corridor_radius: 0.6
     dynamic_near_distance: 12.0

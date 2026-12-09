@@ -63,4 +63,7 @@ message FarPlannerOptions {
   optional double sensor_range = 22;
   // FAR ceil_height of the scan voxel stack. Default: 2.0 m.
   optional double ceil_height = 23;
+  // Route through unmapped cells. FAR explores unknown space; the command
+  // gate still certifies every executed motion. Default: false (strict map).
+  optional bool allow_unknown = 24;
 }

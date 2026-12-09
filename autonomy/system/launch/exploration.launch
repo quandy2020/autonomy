@@ -4,8 +4,8 @@
   Closed-loop exploration stack: planning + control + task + perception.
 
   Data flow:
-    perception --/exploration/waypoint--> task (NavigationGoal)
-    perception <--/exploration/waypoint_reached-- task
+    perception -> /exploration/waypoint -> task (NavigationGoal)
+    perception <- /exploration/waypoint_reached <- task
 
   Prerequisites:
     - system/conf/exploration.pb.txt

@@ -987,7 +987,8 @@ public:
                     !job->evidence_only) {
                     auto select_waypoint = [&](planning::planner::far_planner::
                                                    FarRoute route,
-                                               const Pose2d& goal) {
+                                               const Pose2d& goal,
+                                               bool require_progress) {
                         if (!RouteEvidenceMatchesMap(route, job->map))
                             throw std::runtime_error(
                                 "observation route evidence is stale");
@@ -999,16 +1000,50 @@ public:
                                 throw std::runtime_error(
                                     "route line of sight is unavailable");
                         }
-                        const auto waypoint = RouteLookaheadSelector{}.Select(
-                            route, job->pose, goal,
-                            options_.lookahead_distance_m, job->map.map_epoch,
-                            job->map.geometry_revision, job->map.frame_id,
-                            line_of_sight ? line_of_sight->field_generation : 0,
-                            line_of_sight ? &*line_of_sight : nullptr,
-                            canceled);
+                        auto choose = [&](double lookahead) {
+                            return RouteLookaheadSelector{}.Select(
+                                route, job->pose, goal, lookahead,
+                                job->map.map_epoch, job->map.geometry_revision,
+                                job->map.frame_id,
+                                line_of_sight ? line_of_sight->field_generation
+                                              : 0,
+                                line_of_sight ? &*line_of_sight : nullptr,
+                                canceled);
+                        };
+                        auto waypoint = choose(options_.lookahead_distance_m);
+                        /*
+                         * A continuation leg must approach the final goal. FAR
+                         * may anchor the route behind the robot (a safe cell a
+                         * few centimetres back), and a short lookahead would
+                         * then command that backward anchor forever. Extend the
+                         * lookahead along the same admitted route until the
+                         * selected pose actually reduces the remaining distance.
+                         */
+                        if (require_progress &&
+                            waypoint.status == RouteLookaheadStatus::kSelected) {
+                            const double remaining =
+                                autonomy::navigation::Distance(job->pose, goal);
+                            double lookahead = options_.lookahead_distance_m;
+                            for (int guard = 0;
+                                 guard < 12 && lookahead < route.length &&
+                                 autonomy::navigation::Distance(waypoint.pose,
+                                                                goal) >
+                                     remaining - 1e-3;
+                                 ++guard) {
+                                lookahead = std::min(route.length, lookahead * 2.0);
+                                waypoint = choose(lookahead);
+                                if (waypoint.status != RouteLookaheadStatus::kSelected)
+                                    break;
+                            }
+                        }
                         if (waypoint.status != RouteLookaheadStatus::kSelected)
                             throw std::runtime_error(
-                                "observation route lookahead is unavailable");
+                                "observation route lookahead is unavailable status=" +
+                                std::to_string(static_cast<int>(waypoint.status)) +
+                                " start=" + std::to_string(job->pose.x) + "," +
+                                std::to_string(job->pose.y) + " front=" +
+                                std::to_string(route.path.poses.front().x) + "," +
+                                std::to_string(route.path.poses.front().y));
                         result.observation_route = std::move(route);
                         result.observation_waypoint = waypoint;
                     };
@@ -1020,7 +1055,7 @@ public:
                         select_waypoint(
                             paths_->Route(job->pose, *job->final_goal,
                                           canceled),
-                            *job->final_goal);
+                            *job->final_goal, true);
                     } else {
                         if (job->phase == ExplorationPhase::kAdapt)
                             result.decision.goal = job->selected_goal;
@@ -1042,7 +1077,7 @@ public:
                                 job->coverage, job->sensors, canceled);
                         if (result.adapted && !canceled())
                             select_waypoint(result.adapted->route,
-                                            result.adapted->execution_pose);
+                                            result.adapted->execution_pose, false);
                         if (result.adapted && job->require_return &&
                             !canceled()) {
                             const auto route =

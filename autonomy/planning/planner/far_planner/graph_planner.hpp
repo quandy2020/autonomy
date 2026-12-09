@@ -121,6 +121,21 @@ private:
                                                  const Pose2d& start);
 
     /**
+     * @brief Collapse a dense path into the visibility-graph waypoint chain.
+     * @details A grid fallback or a contour-following graph route visits one
+     *          cell per step, which reads as a staircase hugging the wall. FAR
+     *          publishes the same geometry as long chords between the vertices
+     *          that actually turn. Pull each waypoint as far forward as the
+     *          footprint checker allows so the drawn route is the chord chain
+     *          the planner really certified.
+     * @param[in] path Ordered poses from start to goal.
+     * @param[in] validator Footprint checker bound to the current snapshot.
+     * @return Shortened pose chain; the first and last pose never move.
+     */
+    static std::vector<Pose2d> ShortcutPath(const std::vector<Pose2d>& path,
+                                            const EdgeValidator& validator);
+
+    /**
      * @brief Find a safe goal near a blocked or unknown target.
      * @param[in] map Immutable geometry view.
      * @param[in] validator Checker for that view.

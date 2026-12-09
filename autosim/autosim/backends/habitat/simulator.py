@@ -2070,6 +2070,35 @@ class Simulator:
                 else:
                     self.floor_y = use_h
                 return float(placed_x), float(placed_y)
+
+        # Recovery: a base nudged a few centimetres off the navmesh makes every
+        # try_step fail forever, so kinematic cmd_vel turns into a permanent
+        # freeze (the robot still yaws). Snap the start onto the nearest
+        # navigable point once and retry; the correction is bounded so the
+        # recovery cannot teleport through a wall.
+        snapped = self.try_snap_point(pathfinder, start_x, self.floor_y, -start_y)
+        if snapped is None:
+            return None
+        snap_x, snap_h, snap_z = snapped
+        snap_y = -float(snap_z)
+        if not all(math.isfinite(value) for value in (snap_x, snap_h, snap_y)):
+            return None
+        if math.hypot(snap_x - float(start_x), snap_y - float(start_y)) > 0.35:
+            return None
+        for stepper in steppers:
+            xyz = self._invoke_try_step(
+                stepper,
+                (snap_x, snap_h, snap_z),
+                (float(end_x), snap_h, -float(end_y)),
+            )
+            if xyz is None:
+                continue
+            placed_x, placed_y = float(xyz[0]), -float(xyz[2])
+            if math.hypot(placed_x - float(end_x), placed_y - float(end_y)) > 0.5:
+                continue
+            if math.isfinite(float(xyz[1])):
+                self.floor_y = float(xyz[1])
+            return placed_x, placed_y
         return None
 
     def constrain_motion(

@@ -104,6 +104,8 @@ FarPlannerSettings ReadFarPlannerSettings(const proto::FarPlannerOptions& option
         settings.dynamic_wide_distance = options.dynamic_wide_distance();
     }
     if (options.has_topology_filter()) settings.topology_filter = options.topology_filter();
+    if (options.has_allow_unknown())
+        settings.safety.allow_unknown = options.allow_unknown();
     if (options.has_use_image_contours())
         settings.use_image_contours = options.use_image_contours();
     if (options.has_terrain_cloud_channel())

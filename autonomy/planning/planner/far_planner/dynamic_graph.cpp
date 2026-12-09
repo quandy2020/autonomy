@@ -68,9 +68,9 @@ DynamicGraph::DynamicGraph(DynamicGraphOptions options) : options_(options) {
     if (!options_.deletion_votes || options_.deletion_votes > options_.votes_size) {
         throw std::invalid_argument("dynamic graph deletion votes must be within [1, votes_size]");
     }
-    if (!options_.clear_votes) {
-        throw std::invalid_argument("dynamic graph clear votes must be positive");
-    }
+    // Zero means "unset": callers that build this struct positionally predate
+    // the field, so fall back to the documented default instead of failing.
+    if (!options_.clear_votes) options_.clear_votes = kDefaultClearVotes;
     if (!std::isfinite(options_.near_distance) || options_.near_distance <= 0 ||
         !std::isfinite(options_.wide_distance) ||
         options_.wide_distance < options_.near_distance ||

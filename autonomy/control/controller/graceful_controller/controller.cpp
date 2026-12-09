@@ -16,6 +16,7 @@
 
 #include "autonomy/control/controller/graceful_controller/controller.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <mutex>
@@ -525,10 +526,34 @@ automsgs::msgs::geometry_msgs::Twist GracefulController::RotateToTarget(
     double angle_to_target) {
     automsgs::msgs::geometry_msgs::Twist vel;
     vel.mutable_linear()->set_x(0.0);
-    vel.mutable_angular()->set_z(params_.rotation_scaling_factor * angle_to_target * params_.v_angular_max);
-    vel.mutable_angular()->set_z(std::copysign(1.0, vel.angular().z()) *
-                    std::max(static_cast<double>(std::abs(vel.angular().z())),
-                             params_.v_angular_min_in_place));
+    /*
+     * The bearing to a lookahead point jumps across the +-pi seam as the robot
+     * turns, so the error has to be wrapped before it drives the rate. The old
+     * code also enforced the in-place minimum rate at every error size, which
+     * kept pushing past the target and produced a yaw limit cycle: the robot
+     * rotated forever instead of settling on the heading.
+     */
+    const double kTwoPi = 6.283185307179586;
+    double angle = std::remainder(angle_to_target, kTwoPi);
+    if (std::fabs(angle) <= 0.5 * params_.initial_rotation_tolerance) {
+        vel.mutable_angular()->set_z(0.0);
+        return vel;
+    }
+    double command =
+        params_.rotation_scaling_factor * angle * params_.v_angular_max;
+    /*
+     * Keep the minimum rate only while the remaining error is large enough for
+     * one control period of it to stay inside the tolerance; below that the
+     * proportional term takes over and the motion can settle.
+     */
+    const double minimum = std::min(params_.v_angular_min_in_place,
+                                    std::fabs(angle) * params_.v_angular_max);
+    if (std::fabs(command) < minimum) {
+        command = std::copysign(minimum, angle);
+    }
+    command = std::clamp(command, -params_.v_angular_max,
+                         params_.v_angular_max);
+    vel.mutable_angular()->set_z(command);
     return vel;
 }
 

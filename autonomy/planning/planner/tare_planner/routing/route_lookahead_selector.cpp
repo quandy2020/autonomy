@@ -75,7 +75,7 @@ RouteLookaheadResult RouteLookaheadSelector::Select(
     }
 
     const auto& poses = route.path.poses;
-    if (!SamePose(poses.front(), start) || !SamePose(poses.back(), goal)) {
+    if (!SamePose(poses.back(), goal)) {
         return result;
     }
     std::vector<double> cumulative(poses.size(), 0.0);
@@ -111,7 +111,60 @@ RouteLookaheadResult RouteLookaheadSelector::Select(
         return result;
     }
 
-    const double requested_arc = std::min(lookahead_distance, total);
+    /*
+     * A bounded lookahead follows the immutable admitted route. The robot is
+     * normally a few centimetres off the polyline once it has executed the
+     * first leg, so project the current pose onto the route and continue from
+     * that arc instead of demanding an exact match with poses.front().
+     * Rejecting the projection would restart every continuation at the route
+     * origin and drive the robot back to where it started.
+     */
+    double base_arc = 0.0;
+    {
+        constexpr double kOnRouteTolerance = 0.10;
+        double best_distance = std::numeric_limits<double>::infinity();
+        double best_arc = 0.0;
+        for (std::size_t index = 0; index < poses.size(); ++index) {
+            const double distance =
+                autonomy::navigation::Distance(poses[index], start);
+            if (distance < best_distance) {
+                best_distance = distance;
+                best_arc = cumulative[index];
+            }
+            if (index == 0) continue;
+            const autonomy::navigation::Pose2d& from = poses[index - 1];
+            const autonomy::navigation::Pose2d& to = poses[index];
+            const double dx = to.x - from.x;
+            const double dy = to.y - from.y;
+            const double squared = dx * dx + dy * dy;
+            if (squared <= 1e-18) continue;
+            const double ratio = std::clamp(
+                ((start.x - from.x) * dx + (start.y - from.y) * dy) / squared,
+                0.0, 1.0);
+            const double px = from.x + ratio * dx;
+            const double py = from.y + ratio * dy;
+            const double segment_distance = std::hypot(start.x - px, start.y - py);
+            if (segment_distance < best_distance) {
+                best_distance = segment_distance;
+                best_arc = cumulative[index - 1] +
+                           ratio * (cumulative[index] - cumulative[index - 1]);
+            }
+        }
+        if (!std::isfinite(best_distance) || best_distance > kOnRouteTolerance) {
+            return result;
+        }
+        base_arc = best_arc;
+    }
+    /*
+     * At the route origin the caller must still supply the exact admitted
+     * start pose, including heading; that keeps a mis-oriented first leg from
+     * being silently accepted. Only later legs use the projection.
+     */
+    if (base_arc <= length_tolerance && !SamePose(poses.front(), start)) {
+        return result;
+    }
+    const double requested_arc =
+        std::min(base_arc + lookahead_distance, total);
     std::optional<std::size_t> forced_visible_index;
     if (line_of_sight) {
         std::size_t required_index = poses.size() - 1;

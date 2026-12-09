@@ -776,6 +776,22 @@ void ControllerServer::ComputeAndPublishVelocity() {
         velocity.header().stamp().nanosec() == 0) {
         *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
     }
+    /*
+     * The policy controller warm-starts from the measured twist. When the
+     * odometry path stalls while the pose keeps updating, the retained twist
+     * is still the last known base state, so restamp it with the pose time
+     * instead of rejecting every cycle as stale feedback.
+     */
+    {
+        const double pose_seconds =
+            pose.header().stamp().sec() + pose.header().stamp().nanosec() * 1e-9;
+        const double velocity_seconds = velocity.header().stamp().sec() +
+                                        velocity.header().stamp().nanosec() * 1e-9;
+        if (pose_seconds > 0.0 && velocity_seconds > 0.0 &&
+            pose_seconds - velocity_seconds > 0.2) {
+            *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
+        }
+    }
 
     if (!progress_checker->Check(pose)) {
         throw common::FailedToMakeProgress(

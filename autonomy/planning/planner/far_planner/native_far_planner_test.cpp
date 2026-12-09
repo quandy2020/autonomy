@@ -296,6 +296,9 @@ struct ReplayOptions {
     // Optional FARGRAPH dump path.
     std::string graph_path;
 
+    // Optional exact contour-polygon dump path.
+    std::string polygon_path;
+
     // Route origin in the map frame.
     v::Pose2d start;
 
@@ -338,6 +341,8 @@ ReplayOptions ParseReplayOptions(int argc, char** argv) {
             options.route_path = next("--route");
         } else if (argument == "--graph") {
             options.graph_path = next("--graph");
+        } else if (argument == "--polygons") {
+            options.polygon_path = next("--polygons");
         } else if (argument == "--stream-frames") {
             options.stream_frames = std::stoi(next("--stream-frames"));
         } else if (argument == "--near-distance") {
@@ -407,6 +412,27 @@ void WriteGraphFile(const std::string& path, const v::VisibilityGraph& graph) {
     std::ofstream output(path);
     if (!output) throw std::runtime_error("cannot write " + path);
     output << v::ExportGraph(graph);
+}
+
+/**
+ * @brief Persist exact contour polygons for boundary/hull rendering.
+ */
+void WritePolygonFile(const std::string& path, const v::VisibilityGraph& graph) {
+    if (path.empty()) return;
+    std::ofstream output(path);
+    if (!output) throw std::runtime_error("cannot write " + path);
+    output << std::setprecision(9) << "FARPOLY 1\n";
+    for (const auto& entry : graph.polygons) {
+        const auto& polygon = entry.second;
+        output << "P " << entry.first << ' ' << (polygon.hole ? 1 : 0) << ' '
+               << (polygon.pillar ? 1 : 0) << ' '
+               << (polygon.robot_inside ? 1 : 0) << ' '
+               << polygon.vertices.size();
+        for (const auto& vertex : polygon.vertices) {
+            output << ' ' << vertex.x << ' ' << vertex.y;
+        }
+        output << '\n';
+    }
 }
 
 /**
@@ -529,6 +555,7 @@ int ReplayFromLidarMap(int argc, char** argv) {
     const auto graph = planner.GraphSnapshot();
     WriteRouteFile(options.route_path, route);
     WriteGraphFile(options.graph_path, graph);
+    WritePolygonFile(options.polygon_path, graph);
     const std::string json = BuildPlanJson(options, route, graph, update, update_elapsed,
                                            elapsed, source);
     std::cout << json << '\n';

@@ -35,6 +35,12 @@ namespace planner {
 namespace far_planner {
 namespace {
 
+/**
+ * @brief FAR util/accept_max_align_angle halved, in radians.
+ * @details A vertex is treated as lying on a straight wall when the angle
+ *          between its two incident edges is within this tolerance.
+ */
+constexpr double kWallAcceptAngle = 0.034906585;
 using Corner = std::pair<int, int>;
 using CornerSet = std::set<Corner>;
 using CornerOrder = std::map<Corner, std::vector<Corner>>;
@@ -264,6 +270,49 @@ std::vector<Pose2d> CleanPolygon(std::vector<Pose2d> polygon) {
     return polygon.size() >= 3 ? polygon : std::vector<Pose2d>{};
 }
 
+/**
+ * @brief FAR ContourDetector::RemoveWallConnection on a closed boundary.
+ * @details A vertex whose two incident edges are within the acceptance angle
+ *          of a straight line carries no routing information. FAR drops it, so
+ *          one straight wall yields two corner vertices instead of one vertex
+ *          per lattice step. Keeping those wall vertices is what turned the
+ *          native graph into a wall-hugging mesh.
+ */
+std::vector<Pose2d> RemoveWallVertices(const std::vector<Pose2d>& polygon,
+                                       double tolerance_radians) {
+    if (polygon.size() < 3) return polygon;
+    const double limit = std::cos(std::max(1e-6, tolerance_radians));
+    auto collinear = [&](const Pose2d& a, const Pose2d& b, const Pose2d& c) {
+        const double ax = b.x - a.x;
+        const double ay = b.y - a.y;
+        const double bx = c.x - b.x;
+        const double by = c.y - b.y;
+        const double an = std::hypot(ax, ay);
+        const double bn = std::hypot(bx, by);
+        if (an <= 1e-9 || bn <= 1e-9) return true;
+        return std::abs((ax * bx + ay * by) / (an * bn)) >= limit;
+    };
+    std::vector<Pose2d> result;
+    result.reserve(polygon.size());
+    for (const auto& point : polygon) {
+        while (result.size() >= 2 &&
+               collinear(result[result.size() - 2], result.back(), point)) {
+            result.pop_back();
+        }
+        result.push_back(point);
+    }
+    /*
+     * The walk above cannot see the seam between the last and first vertex.
+     * Drop the closing vertex while it stays on the line through its
+     * neighbours so a wall spanning the seam also collapses.
+     */
+    while (result.size() >= 3 &&
+           collinear(result[result.size() - 2], result.back(), result.front())) {
+        result.pop_back();
+    }
+    return result.size() >= 3 ? result : polygon;
+}
+
 }  // namespace
 
 ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
@@ -415,6 +464,13 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
             auto simplified = loop.size() <= 4 ? world : Simplify(world, epsilon);
             auto cleaned = CleanPolygon(std::move(simplified));
             if (cleaned.size() < 3) continue;
+            /*
+             * FAR ContourDetector::AdjecentDistanceFilter removes the vertices
+             * that only describe a straight run of wall. Apply the same
+             * acceptance angle here; without it every lattice step becomes a
+             * routing vertex.
+             */
+            cleaned = RemoveWallVertices(cleaned, kWallAcceptAngle);
             const bool hole = SignedArea(cleaned) < 0;
             if (hole) std::reverse(cleaned.begin(), cleaned.end());
 
@@ -465,6 +521,7 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
                     map.width() * map.resolution() - bounds_epsilon ||
                 polygon.bounds.max_y >= map.origin_y() +
                     map.height() * map.resolution() - bounds_epsilon;
+            polygon.background = touches_boundary;
             if (add_window_boundary && robot && !polygon.robot_inside &&
                 !touches_boundary) {
                 continue;
@@ -499,19 +556,6 @@ ContourMap ContourPolygonExtractor::Extract(const perception::MapReadView& view,
             filtered.push_back(std::move(polygon));
         }
         result.polygons = std::move(filtered);
-    }
-    if (simplify_epsilon > 0.0) {
-        /*
-         * FAR's blurred image contour carries vertices every
-         * 1.5 * resize_ratio * voxel. Resample every retained polygon,
-         * including the padded window boundary, at that spacing.
-         */
-        for (auto& polygon : result.polygons) {
-            auto resampled = ResampleClosed(polygon.vertices, simplify_epsilon);
-            if (resampled.size() < 3) continue;
-            polygon.vertices = std::move(resampled);
-            polygon.perimeter = PolygonGeometry::Perimeter(polygon.vertices);
-        }
     }
     return result;
 }

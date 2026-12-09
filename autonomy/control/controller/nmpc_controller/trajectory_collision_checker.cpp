@@ -21,6 +21,7 @@
 
 #include "autonomy/control/controller/nmpc_controller/trajectory_collision_checker.hpp"
 
+#include "autonomy/common/logging.hpp"
 #include "autonomy/map/costmap_2d/cost_values.hpp"
 #include "autonomy/map/costmap_2d/footprint_collision_checker.hpp"
 
@@ -56,9 +57,24 @@ double TrajectoryCollisionChecker::PoseCost(double x, double y,
 
     if (options_.use_footprint_collision_check()) {
         const auto footprint = costmap_wrapper_->getRobotFootprint();
-        return checker.footprintCostAtPose(x, y, yaw, footprint);
+        const double cost = checker.footprintCostAtPose(x, y, yaw, footprint);
+        AINFO_EVERY(200) << "NMPC posecost x=" << x << " y=" << y
+                          << " yaw=" << yaw << " cell=" << mx << "," << my
+                          << " cost=" << cost << " frame="
+                          << costmap_wrapper_->getGlobalFrameID() << " size="
+                          << costmap->getSizeInCellsX() << "x"
+                          << costmap->getSizeInCellsY() << " res="
+                          << costmap->getResolution() << " origin="
+                          << costmap->getOriginX() << "," << costmap->getOriginY()
+                          << " footprint_pts=" << footprint.size();
+        return cost;
     }
-    return static_cast<double>(checker.pointCost(mx, my));
+    const double point_cost = static_cast<double>(checker.pointCost(mx, my));
+    AINFO_EVERY(200) << "NMPC posecost x=" << x << " y=" << y << " cell=" << mx
+                     << "," << my << " point_cost=" << point_cost << " frame="
+                     << costmap_wrapper_->getGlobalFrameID() << " origin="
+                     << costmap->getOriginX() << "," << costmap->getOriginY();
+    return point_cost;
 }
 
 bool TrajectoryCollisionChecker::IsTrajectoryFree(
@@ -72,10 +88,18 @@ bool TrajectoryCollisionChecker::IsTrajectoryFree(
                                  : static_cast<double>(
                                        map::costmap_2d::INSCRIBED_INFLATED_OBSTACLE);
 
+    std::size_t index = 0;
     for (const auto& state : states) {
-        if (PoseCost(state(0), state(1), state(2)) >= threshold) {
+        const double cost = PoseCost(state(0), state(1), state(2));
+        if (cost >= threshold) {
+            first_collision_index_ = index;
+            AINFO_EVERY(40) << "NMPC collision at state " << index << "/"
+                            << states.size() << " pose=(" << state(0) << ","
+                            << state(1) << "," << state(2) << ") cost=" << cost
+                            << " threshold=" << threshold;
             return false;
         }
+        ++index;
     }
     return true;
 }

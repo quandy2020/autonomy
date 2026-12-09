@@ -42,6 +42,31 @@ bool PolygonGeometry::Contains(const std::vector<Pose2d>& polygon, const Pose2d&
     return inside;
 }
 
+bool PolygonGeometry::SegmentCrosses(const Pose2d& from, const Pose2d& to,
+                                     const std::vector<Pose2d>& polygon) {
+    if (polygon.size() < 3) return false;
+    const double dx = to.x - from.x;
+    const double dy = to.y - from.y;
+    constexpr double kTolerance = 1e-6;
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        const double ex = b.x - a.x;
+        const double ey = b.y - a.y;
+        const double denominator = dx * ey - dy * ex;
+        if (std::abs(denominator) < 1e-12) continue;
+        const double qx = a.x - from.x;
+        const double qy = a.y - from.y;
+        const double t = (qx * ey - qy * ex) / denominator;
+        const double u = (qx * dy - qy * dx) / denominator;
+        if (t > kTolerance && t < 1.0 - kTolerance &&
+            u > kTolerance && u < 1.0 - kTolerance) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool PolygonGeometry::SegmentIntersects(const Pose2d& from, const Pose2d& to,
                                         const std::vector<Pose2d>& polygon) {
     if (polygon.size() < 3) return false;
@@ -69,6 +94,31 @@ bool PolygonGeometry::SegmentIntersects(const Pose2d& from, const Pose2d& to,
         }
     }
     return false;
+}
+
+bool PolygonGeometry::VisibleThrough(
+    const Pose2d& from, const Pose2d& to,
+    const std::map<std::uint64_t, ContourPolygon>& polygons) {
+    const Pose2d center{(from.x + to.x) * 0.5, (from.y + to.y) * 0.5, 0.0};
+    for (const auto& entry : polygons) {
+        const ContourPolygon& polygon = entry.second;
+        if (polygon.pillar || polygon.vertices.size() < 3) continue;
+        /*
+         * The background component wraps the whole map, so its polyline is not
+         * a measured obstacle edge. FAR never holds such a contour: its local
+         * set only carries obstacles inside sensor range.
+         */
+        if (polygon.background) continue;
+        if (!polygon.hole) {
+            if (Contains(polygon.vertices, from) || Contains(polygon.vertices, to)) {
+                return false;
+            }
+            const bool center_inside = Contains(polygon.vertices, center);
+            if (polygon.robot_inside != center_inside) return false;
+        }
+        if (SegmentCrosses(from, to, polygon.vertices)) return false;
+    }
+    return true;
 }
 
 bool PolygonGeometry::SegmentClear(const Pose2d& from, const Pose2d& to,

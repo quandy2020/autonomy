@@ -44,7 +44,9 @@ habitat:
     sync_hz: 30
     snap_navmesh: true
   # (0,0) is unspecified: snap to navmesh and fill /scan from navmesh walls.
-  spawn: [0.5, 0.0, 0.0]  # x, y, yaw
+  # Free-space spawn in the 2azQ1b91cZZ apartment. The previous (0.5, 0.0)
+  # landed inside a 0.4 m alcove, where no footprint can turn.
+  spawn: [5.101, -7.072, 0.0]  # x, y, yaw
   gpu: 0
 
   robot:
@@ -53,6 +55,10 @@ habitat:
     description_channel: /robot_description               # Autoviz RobotModel (when urdf set)
     max_linear: 0.5
     max_angular: 1.0
+    # autonomy.control publishes geometry_msgs/TwistStamped on /cmd_vel. A bare
+    # Twist reader decodes those bytes as garbage (NaN) and drops every
+    # command, so the robot never moves.
+    cmd_vel_type: twist_stamped
     # Habitat has no PhysX; reject cmd_vel steps that leave the navmesh / map.
     block_motion: true
     # First-order twist dynamics (m/s², rad/s²). 0 = unlimited (snap).
@@ -119,16 +125,18 @@ habitat:
 
     camera:
       enabled: true
-      width: 640
-      height: 480
+      # CPU-only Habitat: 640x480 RGB+depth+semantic costs ~2 s/frame, which
+      # starves the observation pipeline. 320x240 keeps the policy fed.
+      width: 320
+      height: 240
       hfov_deg: 90.0       # horizontal FOV → CameraInfo K
       sensor_height: 0.6   # Habitat agent camera Y (matches autonomy_ros sensor_height)
       rgb_channel: /camera/rgb/image_raw
       depth_channel: /camera/depth/image_raw
       depth_points_channel: /camera/depth/points
-      depth_points_stride: 1
+      depth_points_stride: 8
       info_channel: /camera/camera_info
-      semantic_enabled: true
+      semantic_enabled: false
       semantic_channel: /camera/semantic/image_raw   # rgb8 colored (Habitat semantic_to_rgb)
       semantic_ids_channel: /camera/semantic/instance_ids  # mono16 ids for Atlas PLP
       frame: camera_link

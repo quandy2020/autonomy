@@ -56,6 +56,15 @@ class TrajectoryCollisionChecker {
     bool IsTrajectoryFree(
         const std::vector<DifferentialDriveProblem::StateVector>& states) const;
 
+    /**
+     * @brief Index of the first colliding rollout state from the last check
+     * @details A small index means the current pose already sits inside the
+     *          inflated footprint band, so the robot has to back away before any
+     *          path-following command becomes admissible. The value is a
+     *          diagnostic for the controller; the check itself stays const.
+     */
+    std::size_t first_collision_index() const { return first_collision_index_; }
+
  private:
     /**
      * @brief Cost at a single SE(2) pose (point or footprint)
@@ -64,6 +73,9 @@ class TrajectoryCollisionChecker {
      * @param yaw Heading [rad]
      */
     double PoseCost(double x, double y, double yaw) const;
+
+    // Index of the first colliding state in the most recent check.
+    mutable std::size_t first_collision_index_ = 0;
 
     // Costmap used to evaluate trajectory poses
     std::shared_ptr<map::costmap_2d::Costmap2DWrapper> costmap_wrapper_;

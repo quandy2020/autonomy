@@ -262,6 +262,18 @@ private:
     void ReconnectNearbyNodes(UpdateContext* context,
                               const std::vector<OrderedContour>& contours,
                               GraphUpdateStats* stats);
+    /**
+     * @brief Link every consecutive vertex pair of each ordered contour.
+     * @param[in,out] context Snapshot, graph and dirty regions being updated.
+     * @param[in] contours Ordered chains rebuilt for this update.
+     * @details FAR GraphManager::AddPolygonContour keeps one chain link between
+     *          neighbours on an obstacle outline. Without that backbone a dense
+     *          contour decomposes into single-vertex components because the
+     *          surface wedge rejects chords that run along the wall.
+     */
+    void ConnectContourChains(UpdateContext* context,
+                              const std::vector<OrderedContour>& contours);
+
     void EnforceTopTwoContourConnections(UpdateContext* context);
     /**
      * @brief Recheck pending edges that were outside the affected-edge pass.

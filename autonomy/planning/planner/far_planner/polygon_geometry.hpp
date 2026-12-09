@@ -58,6 +58,36 @@ public:
                                   const std::vector<Pose2d>& polygon);
 
     /**
+     * @brief Test a chord for a proper crossing of a closed contour.
+     * @details Contour vertices lie on their own polyline, so a chord that ends
+     *          at a vertex touches that contour by construction. FAR's
+     *          POLYOPS::doIntersect reports no intersection for a shared
+     *          endpoint or a collinear overlap, which is what lets a vertex
+     *          connect along its own wall. This predicate keeps that behaviour.
+     * @param[in] from First chord endpoint.
+     * @param[in] to Second chord endpoint.
+     * @param[in] polygon Closed contour polyline.
+     * @return True only when the chord crosses the polyline transversally.
+     */
+    static bool SegmentCrosses(const Pose2d& from, const Pose2d& to,
+                               const std::vector<Pose2d>& polygon);
+
+    /**
+     * @brief Certify a chord against the extracted contour set.
+     * @details Port of FAR ContourGraph::IsPointsConnectFreePolygon for the
+     *          grid-derived contour model: a solid contour rejects a chord that
+     *          ends inside it or whose midpoint lies on the opposite side of the
+     *          robot; every contour rejects a chord that crosses its polyline.
+     *          Enclosure rings contribute their boundary only.
+     * @param[in] from First chord endpoint.
+     * @param[in] to Second chord endpoint.
+     * @param[in] polygons Contours keyed by their stable IDs.
+     * @return True when no contour blocks the chord.
+     */
+    static bool VisibleThrough(const Pose2d& from, const Pose2d& to,
+                               const std::map<std::uint64_t, ContourPolygon>& polygons);
+
+    /**
      * @brief Check a chord against obstacle contours and optionally the occupancy lattice.
      * @param[in] from First chord endpoint.
      * @param[in] to Second chord endpoint.

@@ -7,7 +7,11 @@
   <BehaviorTree ID="MainTree">
     <RecoveryNode name="SafeNavigate" number_of_retries="3">
       <ReactiveFallback name="NavigateOrArrive">
-        <GoalReached goal="{goal}" goal_reached_tol="{goal_reached_tol}" transform_tolerance="0.1"/>
+        <!-- A-to-B arrival is positional here: the navigator runs with
+             use_final_approach_orientation=false, so a full-pose yaw gate
+             would block every goal the planner reached without a final turn. -->
+        <GoalReached goal="{goal}" goal_reached_tol="{goal_reached_tol}"
+                     goal_reached_yaw_tol="3.15" transform_tolerance="1.0"/>
 
         <Sequence name="GlobalMode">
           <InitialPoseReceived/>

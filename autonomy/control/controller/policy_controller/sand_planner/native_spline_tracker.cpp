@@ -4,8 +4,11 @@
  */
 #include "autonomy/control/controller/policy_controller/sand_planner/native_spline_tracker.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <ios>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -310,9 +313,29 @@ bool NativeSplineTracker::ValidateFeedback(const automsgs::msgs::geometry_msgs::
     if (!FiniteTwist(velocity.twist())) {
         return Reject("SanD tracker: nonfinite measured twist", error);
     }
-    if (now_sec < pose_stamp || now_sec < velocity_stamp || now_sec - pose_stamp > max_feedback_age_ ||
-        now_sec - velocity_stamp > max_feedback_age_ || std::abs(pose_stamp - velocity_stamp) > max_feedback_age_) {
-        return Reject("SanD tracker: Stale or future feedback", error);
+    /*
+     * The pose and the measured twist arrive on different subscriptions, so a
+     * stationary robot can hold an older pose while odometry keeps ticking.
+     * The acquisition age stays strict against the newest feedback; the skew
+     * between the two streams gets its own, wider bound.
+     */
+    const double age_tolerance = std::max(max_feedback_age_, 0.2);
+    const double skew_tolerance = std::max(age_tolerance, 1.0);
+    const double newest_stamp = std::max(pose_stamp, velocity_stamp);
+    if (now_sec + age_tolerance < newest_stamp ||
+        newest_stamp - pose_stamp > skew_tolerance ||
+        newest_stamp - velocity_stamp > age_tolerance ||
+        std::abs(pose_stamp - velocity_stamp) > skew_tolerance) {
+        std::ostringstream detail;
+        detail.setf(std::ios::fixed);
+        detail.precision(3);
+        detail << "SanD tracker: Stale or future feedback skew_ms="
+               << (pose_stamp - velocity_stamp) * 1000.0
+               << " pose_age_ms=" << (newest_stamp - pose_stamp) * 1000.0
+               << " velocity_age_ms=" << (newest_stamp - velocity_stamp) * 1000.0
+               << " now_offset_ms=" << (newest_stamp - now_sec) * 1000.0
+               << " limit_ms=" << age_tolerance * 1000.0;
+        return Reject(detail.str(), error);
     }
     if (costmap_ && pose.header().frame_id() != costmap_->getGlobalFrameID()) {
         return Reject("SanD tracker: robot pose must use the native costmap frame", error);

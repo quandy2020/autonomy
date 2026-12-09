@@ -66,9 +66,34 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
      * sweep is skipped for these chords so a ring vertex can reach its
      * neighbour on the mapped edge.
      */
-    auto checked = (project_distance_ > 0.0 && chain_eligible)
-                       ? validator_.PolygonOnly(a, from, b, to)
-                       : validator_.Validate(a, from, b, to, project_distance_);
+    /*
+     * FAR ContourGraph::IsCTNodesConnectFromContour admits two vertices of the
+     * same contour on a polygon test alone; the ring chord necessarily passes
+     * close to the surface it belongs to. The occupancy sweep stays for every
+     * free-space shortcut.
+     */
+    /*
+     * FAR keeps two kinds of connection. A free-space shortcut must be visible
+     * in the occupancy and must leave each vertex inside its surface wedge. A
+     * contour-chain link between consecutive vertices only needs the polygon
+     * test: DynamicGraph::AddPolygonContour never runs IsInDirectConstraint,
+     * which is what lets the graph follow an obstacle outline.
+     */
+    bool chain_adjacent = false;
+    if (chain_eligible) {
+        const auto contour = contour_by_id_.find(node_a.contour_id);
+        chain_adjacent = contour != contour_by_id_.end() &&
+                         ContourGraph::ChainWithinChord(*contour->second, a, b,
+                                                        surface_.near_distance);
+    }
+    /*
+     * FAR ContourGraph::IsPointsConnectFreePolygon certifies a chord against
+     * the extracted polygons only. The occupancy lattice cannot serve here:
+     * every contour vertex sits on the obstacle surface, so a lattice sweep
+     * rejects essentially every chord that touches the wall it belongs to.
+     * The published route is certified separately in GraphPlanner.
+     */
+    auto checked = validator_.PolygonOnly(a, from, b, to);
     const auto& map = validator_.safety().map();
     const double length = autonomy::navigation::Distance(from, to);
     Pose2d check_from = from;
@@ -87,9 +112,7 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
      * SegmentClear here is polygon-only, avoiding a second full lattice walk.
      */
     if (checked.valid &&
-        !PolygonGeometry::SegmentClear(check_from, check_to, graph_->polygons, map,
-                                       validator_.safety().options().allow_unknown,
-                                       false)) {
+        !PolygonGeometry::VisibleThrough(check_from, check_to, graph_->polygons)) {
         checked.valid = false;
     }
 
@@ -99,12 +122,12 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
      * surface wedges. Free nodes (start, goal, navpoints) carry no surface
      * and therefore bypass both rules.
      */
-    if (checked.valid && node_a.surface.valid && node_b.surface.valid &&
-        node_a.direct == ContourDirect::kConcave &&
+    if (checked.valid && !chain_adjacent && node_a.surface.valid &&
+        node_b.surface.valid && node_a.direct == ContourDirect::kConcave &&
         node_b.direct == ContourDirect::kConcave) {
         checked.valid = false;
     }
-    if (checked.valid && node_a.surface.valid) {
+    if (checked.valid && !chain_adjacent && node_a.surface.valid) {
         const double distance = autonomy::navigation::Distance(from, to);
         const double noise = ContourGraph::AngleNoiseForDistance(
             distance, surface_.near_distance, surface_.angle_noise);
@@ -113,7 +136,7 @@ VisibilityEdge EdgeAdmission::Validate(NodeId a, const Pose2d& from, NodeId b,
             checked.valid = false;
         }
     }
-    if (checked.valid && node_b.surface.valid) {
+    if (checked.valid && !chain_adjacent && node_b.surface.valid) {
         const double distance = autonomy::navigation::Distance(from, to);
         const double noise = ContourGraph::AngleNoiseForDistance(
             distance, surface_.near_distance, surface_.angle_noise);

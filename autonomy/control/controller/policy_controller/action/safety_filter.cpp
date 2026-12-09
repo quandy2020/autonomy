@@ -4,6 +4,8 @@
 
 #include "autonomy/control/controller/policy_controller/action/safety_filter.hpp"
 
+#include "autonomy/common/logging.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -126,17 +128,30 @@ void CommandSafetyFilter::Reset() {
 
 bool CommandSafetyFilter::MotionCollisionBlocked(
     const ObservationSnapshot& snapshot,
+    const automsgs::msgs::geometry_msgs::PoseStamped* current_pose,
     map::costmap_2d::Costmap2DWrapper* costmap_wrapper, double linear_x,
     double linear_y, double angular_z) const {
     if (!enable_collision_check_ || costmap_wrapper == nullptr ||
-        costmap_wrapper->getCostmap() == nullptr ||
-        !snapshot.pose.has_value()) {
+        costmap_wrapper->getCostmap() == nullptr) {
+        return false;
+    }
+    /*
+     * The probe has to start where the robot is now. The snapshot pose is the
+     * pose stamped with the observation, and the depth stream lags the base
+     * state by the render/inference latency, so probing from it made a moving
+     * robot look like it was about to hit geometry it had already passed.
+     */
+    const automsgs::msgs::geometry_msgs::PoseStamped* probe_pose =
+        current_pose != nullptr ? current_pose
+                                : (snapshot.pose.has_value() ? &*snapshot.pose
+                                                             : nullptr);
+    if (probe_pose == nullptr) {
         return false;
     }
     const double speed = std::hypot(linear_x, linear_y);
-    const double x0 = snapshot.pose->pose().position().x();
-    const double y0 = snapshot.pose->pose().position().y();
-    const double yaw0 = YawFromQuaternion(snapshot.pose->pose().orientation());
+    const double x0 = probe_pose->pose().position().x();
+    const double y0 = probe_pose->pose().position().y();
+    const double yaw0 = YawFromQuaternion(probe_pose->pose().orientation());
 
     // Pure rotation (or near-zero translation): probe footprint at current
     // pose and at a small yaw step in the commanded turn direction.
@@ -163,6 +178,16 @@ bool CommandSafetyFilter::MotionCollisionBlocked(
     const double x = x0 + dir_x * collision_check_distance_;
     const double y = y0 + dir_y * collision_check_distance_;
     const double probe_yaw = std::atan2(dir_y, dir_x);
+    {
+        const bool blocked = FootprintOrPointBlocked(
+            costmap_wrapper, x, y, probe_yaw, use_footprint_collision_,
+            collision_cost_threshold_);
+        AINFO_EVERY(50) << "SAND_SAFETY from=(" << x0 << "," << y0 << ","
+                        << yaw0 << ") cmd_v=" << linear_x << " cmd_w=" << angular_z
+                        << " probe=(" << x << "," << y << ") blocked=" << blocked;
+        if (blocked) return true;
+        return false;
+    }
     return FootprintOrPointBlocked(costmap_wrapper, x, y, probe_yaw,
                                    use_footprint_collision_,
                                    collision_cost_threshold_);
@@ -174,7 +199,8 @@ uint32_t CommandSafetyFilter::Apply(
     map::costmap_2d::Costmap2DWrapper* costmap_wrapper, double elapsed_seconds,
     automsgs::msgs::geometry_msgs::TwistStamped* command_velocity,
     std::string* message, bool* clamp_or_rate_limit,
-    bool* collision_blocked) {
+    bool* collision_blocked,
+    const automsgs::msgs::geometry_msgs::PoseStamped* current_pose) {
     if (clamp_or_rate_limit != nullptr) {
         *clamp_or_rate_limit = false;
     }
@@ -231,8 +257,8 @@ uint32_t CommandSafetyFilter::Apply(
     }
 
     if (enable_collision &&
-        MotionCollisionBlocked(snapshot, costmap_wrapper, linear_x, linear_y,
-                               angular_z)) {
+        MotionCollisionBlocked(snapshot, current_pose, costmap_wrapper, linear_x,
+                               linear_y, angular_z)) {
         if (collision_blocked != nullptr) {
             *collision_blocked = true;
         }

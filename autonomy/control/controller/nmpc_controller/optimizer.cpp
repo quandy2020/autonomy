@@ -83,6 +83,17 @@ void NmpcOptimizer::InitializeBackend() {
             ddp_solver_->config().print_level = 0;
             ddp_solver_->setInputLimitsFunc(
                 [this](double /*t*/) { return problem_->InputLimits(); });
+            /*
+             * DDP fails to converge on some cold starts, typically when the
+             * robot is stationary and the path begins behind it. Keep an FMPC
+             * solver on the same problem so Solve() can retry with a different
+             * algorithm instead of reporting the whole cycle infeasible.
+             */
+            fmpc_solver_ =
+                std::make_unique<fmpc::FmpcSolver<3, 2, 4>>(problem_);
+            fmpc_solver_->config().horizon_steps = horizon_steps;
+            fmpc_solver_->config().max_iter = max_iter;
+            fmpc_solver_->config().print_level = 0;
             break;
         }
         case Backend::kFmpc: {
@@ -258,7 +269,14 @@ bool NmpcOptimizer::Solve(const DifferentialDriveProblem::StateVector& state,
     BuildReferences(path, path_progress_s);
     switch (backend_) {
         case Backend::kDdp:
-            return SolveDdp(state, result);
+            if (SolveDdp(state, result)) {
+                return true;
+            }
+            if (fmpc_solver_ && SolveFmpc(state, result)) {
+                AINFO_EVERY(20) << "NMPC DDP failed, FMPC fallback succeeded";
+                return true;
+            }
+            return false;
         case Backend::kFmpc:
             return SolveFmpc(state, result);
         case Backend::kCgmres:
