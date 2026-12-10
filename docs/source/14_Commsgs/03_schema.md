@@ -1,5 +1,5 @@
 (commsgs-schema)=
-# 3. 消息模型与 Schema
+# 消息模型与 Schema
 
 查 Header/Stamped/协方差约定，或 Action、error_code 分段。
 
@@ -43,10 +43,10 @@ Action：Goal / Feedback / Result（含 error_code）。分段见下表。
 
 ### 已知问题
 
-Duration proto 与 C++ 拆分方式；shape_msgs 命名空间；部分 ToProto stub — [§9](09_survey.md)。
+Duration proto 与 C++ 拆分方式；shape_msgs 命名空间；部分 ToProto stub — [消息体系综述](09_survey.md)。
 
-字段分册：[§6–§8](06_core_msgs.md)。
+字段分册：[–§8](06_core_msgs.md)。
 
 ### 延伸阅读
 
-[§4 用法](04_usage.md)
+[用法](04_usage.md)

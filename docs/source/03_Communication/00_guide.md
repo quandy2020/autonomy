@@ -1,4 +1,4 @@
-# 0. Communication 指南
+# Communication 指南
 
 ## 背景
 
@@ -23,7 +23,7 @@ export AUTOLINK_PATH=<含 conf/autolink.pb.conf 的目录>
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -46,7 +46,7 @@ export AUTOLINK_PATH=<含 conf/autolink.pb.conf 的目录>
 **加可 launch 组件** → [10](10_component.md) → [09 Launch](09_launch.md)。  
 **从 ROS 2 迁过来** → [04](04_service.md)–[06](06_parameter.md) 语义对照；勿假定 QoS 与 DDS 完全同款。
 
-### 2. 动手时记住
+### 动手时记住
 
 1. **先 `Init()`，再造 Node** — 顺序反了会很隐蔽地挂。  
 2. **`node_name` 全局唯一** — 多进程复制粘贴最容易撞名。  
@@ -54,7 +54,7 @@ export AUTOLINK_PATH=<含 conf/autolink.pb.conf 的目录>
 4. **车上长期跑的是 dag + launch**，不是临时 `main` 小例子。  
 5. **本章只管「怎么传」** — 类型在 commsgs / [14 Commsgs](../14_Commsgs/00_guide.md)。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

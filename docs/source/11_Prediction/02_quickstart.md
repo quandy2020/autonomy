@@ -1,4 +1,4 @@
-# 2. 快速开始
+# 快速开始
 
 若需在单元测试或离线工具里调用运动模型，而不是启动「预测服务」。
 
@@ -27,7 +27,7 @@ state.Set(2, 0.5); state.Set(3, 0.0);
 State2D predicted = model.predict(state, std::chrono::milliseconds(100));
 ```
 
-差速、静止模型见 [§6](06_motion_models.md)。
+差速、静止模型见 [运动模型](06_motion_models.md)。
 
 ### 测试目标
 
@@ -63,4 +63,4 @@ AUTONOMY_PREDICTION = {
 
 ### 延伸阅读
 
-[§6](06_motion_models.md) · [§4](04_usage.md)
+[运动模型](06_motion_models.md) · [使用指南](04_usage.md)

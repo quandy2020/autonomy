@@ -1,4 +1,4 @@
-# 11. Follow
+# Follow
 
 跟人走、配 MPPI GridMap critic，或订阅 `/perception/follow/*`。
 
@@ -18,7 +18,7 @@ CameraInfo + Odom + TF  ─┘              └─> ControllerServer → MPPI
 | `/perception/follow/grid` | elevation / obstacle / traversability |
 
 - 必须先有 base tracks/depth。  
-- 与激光 costmap **并行、不替代**（[§8](08_obstacle_perception.md)）。  
+- 与激光 costmap **并行、不替代**（[障碍感知与代价地图](08_obstacle_perception.md)）。  
 - 组件：`localizer`、`planner`、`grid`、`follow_component`；launch 见 follow DAG。
 
 ### 常见坑

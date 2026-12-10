@@ -37,4 +37,4 @@ Client → Navigate/… → （接受或拒绝帧）→ 进度帧* → FAILED/CA
 | goal_id 不一致 | Cancel 用了旧 id → 无效果 |
 | 混用 TaskType 与 service 名 | 以 `GetActiveGoal` + proto 为准 |
 
-TaskType 表见 [02 §2.3](02_service_overview.md)。
+TaskType 表见 [服务概览](02_service_overview.md)。

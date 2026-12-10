@@ -1,4 +1,4 @@
-# 8. 综述
+# 综述
 
 和 Nav2 对照、哪些能力已经定型、哪些入口已删除。不确定该改 Framework 还是 Communication 时先看这里。
 

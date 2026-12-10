@@ -1,4 +1,4 @@
-# 14. 可选 FastDDS（跨机 RTPS）
+# 可选 FastDDS（跨机 RTPS）
 
 默认同机 INTRA + SHM 就够。只有**跨主机**传 channel 时才编 `AUTOLINK_ENABLE_FASTDDS` 并配 RTPS 环境变量。
 

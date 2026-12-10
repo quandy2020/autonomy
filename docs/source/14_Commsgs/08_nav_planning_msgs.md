@@ -1,4 +1,4 @@
-# 8. 导航与规划消息
+# 导航与规划消息
 
 发 Path、调 NavigateToPose Action，或解析 error_code。
 
@@ -43,7 +43,7 @@ planning_msgs 承载路径与里程计；nav 相关 **Action/Service 在 proto**
 | 包 | 说明 |
 |----|------|
 | vision_msgs | Detection2D/3D、BoundingBox*；Perception base 输出相关 |
-| visualization_msgs | Marker 等；**ToProto 多为 stub**，见 [§9](09_survey.md) |
+| visualization_msgs | Marker 等；**ToProto 多为 stub**，见 [消息体系综述](09_survey.md) |
 
 ### 其他包（低优先）
 
@@ -101,4 +101,4 @@ worker 退出后撤销拓扑端点，保留已进入请求发送回复的机会�
 
 ### 延伸阅读
 
-[§3 错误码段](03_schema.md) · [13 Visualization](../13_Visualization/00_guide.md)
+[错误码段](03_schema.md) · [13 Visualization](../13_Visualization/00_guide.md)

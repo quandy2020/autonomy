@@ -1,4 +1,4 @@
-# 1. 参数配置
+# 参数配置
 
 Bridge 机载选项来自 `bridge/proto/*_options.proto`（**非**对外 RPC 契约）。写客户端前仍应读 [rpcs/](rpcs/index.rst)；本节解决监听地址、机器人身份、以及对云 **宣称** 哪些 `supports_*` 能力。
 

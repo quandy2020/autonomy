@@ -1,4 +1,4 @@
-# 2. 快速开始
+# 快速开始
 
 最快让栈在无真机下跑起来，或起 Gazebo 一条龙。
 
@@ -31,7 +31,7 @@ ros2 launch autonomy_ros autonomy.launch.py \
   use_gazebo:=true world_type:=house use_sim_time:=true
 ```
 
-详见 [§7](07_gazebo_ros.md)。
+详见 [Gazebo 与 ROS 集成](07_gazebo_ros.md)。
 
 ### Docker
 
@@ -60,4 +60,4 @@ autolink_launch autonomy.launch
 
 ### 延伸阅读
 
-[§4](04_usage.md) · [04 Running · Docker](../04_Running/05_docker_runtime.md)
+[使用指南](04_usage.md) · [04 Running · Docker](../04_Running/05_docker_runtime.md)

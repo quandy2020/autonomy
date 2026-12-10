@@ -1,4 +1,4 @@
-# 9. 板端部署资源报告
+# 板端部署资源报告
 
 RK3588 上只起 `task.launch`（planning + control + task）时的 CPU / 内存参考。换 planner/controller 或开 perception 会明显变；Nav2 对比来自文献，**非同机同工况**。
 

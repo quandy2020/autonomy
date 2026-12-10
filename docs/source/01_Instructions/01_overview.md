@@ -1,55 +1,123 @@
-(instructions-overview)=
-# 1. 概览
+# 系统概览
 
-第一次进仓库需要弄清：软件怎么分层、业务域怎么切、手册其它章节往哪跳。马上要编和跑，不应在本页停留太久。
+Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个消息集、一个 IPC 运行时、
+一组按职责切分的业务域，以及围绕它们的可视化、仿真、操作与运维工具。
 
-Autonomy 是 CMake + C++17 的整机软件：驱动、SLAM、感知、导航、机械臂、任务和机上管理。可以不绑 ROS 2；导航语义大体跟 Navigation2 对齐。
+一句话概括它的设计取向：**把 ROS 2 生态里「能用的东西」按量产需要重新实现一遍，
+保留概念，去掉运行时依赖。**
 
-按「平台 → 能力域 → 编排 → 应用」理解目录与文档编号；环境就绪后统一走 `setup_environment.bash` + `autolink_launch`。域裁剪用 `AUTONOMY_BUILD_*`，产品件用 `BUILD_*`。
+## 问题定义
 
-![Autonomy 系统分层架构](./images/autonomy_architecture.png)
+移动机器人整机软件要同时解决四类问题，任何一类缺失都会导致「演示能跑、量产不能上」：
 
-## 几个会反复用到的词
+| 问题 | 典型故障 | 本栈的解法 |
+|---|---|---|
+| 实时性 | 感知与控制在同一进程抢 CPU，控制周期抖动 | 域拆进程，通道可跨进程，周期任务独立调度 |
+| 可裁剪 | 上车镜像 4 GB，一半是没用到的模块 | 域级编译开关，默认只编核心域 |
+| 可诊断 | 出问题只能看一个大日志 | 每域独立日志与指标，通道有录制回放 |
+| 可移植 | x86 调通，ARM 板端编不过 | 纯 C++20 + 少量可选第三方，x86/ARM 同一套构建 |
 
-- **源码根**：带顶层 `CMakeLists.txt` 的目录；文档路径都相对它。
-- **任务编排**：代码在 `autonomy/task`（文档里有时叫 Navigator）。
-- **管理面**：`autonomy/system`（monitor / 安全 / OTA / launch）。
-- **消息 / 驱动**： `automsgs/`、`autodriver/`。
+这四条决定了后面的所有结构：为什么按域拆、为什么自研通信、为什么坚持 protobuf。
 
-## 最短验证命令
+## 能力地图
 
-```bash
-source scripts/setup_environment.bash
-autolink_launch autonomy.launch
+业务域位于 `autonomy/<domain>`，每个域产出「一个库 + 一个可执行文件」，可执行文件
+名为 `autonomy.<domain>`。
+
+| 域 | 目录 | 职责 | 关键接口 |
+|---|---|---|---|
+| 定位 | `localization` | 激光/视觉 SLAM，位姿输出 | `map → odom` 变换、`Odometry` |
+| 地图 | `map` | 栅格、代价地图、ESDF、语义层 | `Costmap2D`、`GridMap` |
+| 规划 | `planning` | 全局规划、局部规划、路径优化 | `Plan`、`Trajectory` |
+| 控制 | `control` | 路径跟随、速度指令 | `cmd_vel`、控制器插件 |
+| 感知 | `perception` | 检测、分割、点云处理 | `Detection`、`Segmentation` |
+| 预测 | `prediction` | 动态障碍物轨迹预测 | `PredictedTrajectory` |
+| 任务 | `task` | 导航、回充、巡检、探索等业务目标 | 任务状态机 |
+| 系统 | `system` | 进程编排、日志、健康检查、OTA | 启动文件、监控 |
+| 桥接 | `bridge` | gRPC 对外接口 | `*_service.proto` |
+| 音频 | `audio` | 语音唤醒与播报 | 音频事件 |
+| 公共 | `common` | 数学、日志、配置、时间 | 全仓库基础库 |
+| 变换 | `transform` | TF 树与坐标查询 | `TransformBuffer` |
+| 载具 | `vehicle` | 底盘抽象与运动学模型 | 差速/阿克曼接口 |
+
+卫星包与业务域平级，但独立演进：
+
+| 包 | 作用 | 与核心的关系 |
+|---|---|---|
+| `automsgs` | protobuf 消息与 RPC 定义 | 被所有域依赖 |
+| `autolink` | IPC 运行时与命令行 | 被所有域依赖 |
+| `autoviz` | 可视化，替代 RViz | 订阅通道，不参与控制回路 |
+| `autosim` | Habitat / Isaac 仿真 | 生产与真机同构的数据 |
+| `automanip` | 机械臂、四足、人形参考实现 | 复用消息与通信 |
+| `autodriver` | 底盘、雷达、相机驱动 | 生产传感器数据 |
+| `autoloop` | 数据闭环与录制 | 消费通道，产出数据集 |
+
+## 关键概念
+
+**域（domain）是编译与部署的最小单位。** 一个域内部可以再分子目录，但对外只暴露
+一组头文件与一个可执行文件。裁剪时按域开关，不按文件。
+
+**通道（channel）是数据流的唯一入口。** 写端声明名字与类型，读端按同样声明接入。
+同一进程内走 INTRA（传递对象句柄，不拷贝），跨进程走共享内存（一次拷贝），跨主机
+才启用 RTPS。三种模式对上层透明。
+
+**任务（task）是业务语义，不是算法。** 「去 B 点」「回充电桩」「巡检一圈」都是任务；
+它们最终都变成一次或多次规划请求，由导航编排层拆解。
+
+**坐标系是跨域契约。** `map → odom → base_link → <sensor>` 的链条上，定位域负责
+前两段，载具域负责第三段，传感器驱动负责最后一段。任何一段缺失，规划都会失败。
+
+## 系统位置
+
+从部署视角看，一套完整系统分四层：
+
+```text
+云服务     任务下发、地图管理、数据回流
+   │  gRPC
+应用进程   task / navigator，把业务目标拆成导航请求
+   │  channel
+核心进程   localization · map · planning · control · perception
+   │  channel
+硬件层     autodriver（底盘、雷达、相机）· autosim（仿真同构）
 ```
 
-更短安装路径见 [02 快速上手](02_quickstart.md) 与 [Installation](../02_Installation/00_guide.md)。
+层与层之间只有两种接口：`channel` 传数据，gRPC 传命令。不存在第三种隐式耦合
+（共享内存裸指针、全局单例、直接函数调用跨域）。
 
-## 域与目录对照
+## 与 Nav2 的对照
 
-| 你要动的东西 | 大致目录 |
-|--------------|----------|
-| 底盘与传感 | `autodriver` · `vehicle` · `sensor` |
-| 定位建图 | `localization`（模式：`cartographer` · `atlas` · `argus`） |
-| 感知预测 | `perception` · `prediction` |
-| 导航 | `map` · `planning` · `control` |
-| 机械臂 | `automanip`（含 `bolza/`） |
-| BT 任务 | `task` |
-| 监控 OTA | `system` |
-| 通信与对外 | `autolink` · `automsgs` · `bridge` |
+概念对齐，实现不同。对齐是为了让熟悉 Nav2 的人能迁移，不同是为了量产。
 
-平台按 x86-64 / aarch64，推荐 Ubuntu 22.04。
+| 维度 | Nav2 | Autonomy | 差异原因 |
+|---|---|---|---|
+| 进程模型 | 每个节点一个进程，可组合 | 每个域一个进程，域内多线程 | 减少进程数，降低调度开销 |
+| 通信 | DDS（Fast DDS / Cyclone） | autolink（INTRA / SHM / RTPS） | 去掉发现广播，小消息延迟降低一个量级 |
+| 消息 | ROS IDL，`.msg` | protobuf，`.proto` | 跨语言、向前兼容、gRPC 复用 |
+| 行为树 | BehaviorTree.CPP | Navigator 状态机 + 插件 | 状态可枚举，便于远程查询 |
+| 可视化 | RViz2 | autoviz | 纯 C++，无 Qt/ROS 依赖冲突 |
+| 仿真 | Gazebo | Habitat / Isaac | 大规模场景与照片级渲染 |
+| 配置 | 参数 YAML，运行时可变 | 分层 YAML + proto 默认值 | 量产配置需可版本化、可审计 |
 
-## 手册怎么跳读
+> 差异不是优劣判断。需要 ROS 生态时，`autonomy` 的桥接层可以把通道暴露成 ROS 接口；
+> 反过来不成立，这是选择自研运行时的代价，也是它的收益来源。
 
-![文档结构](./images/docs.png)
+## 版本与兼容
 
-01–02 入门安装，03–04 通信与运行，05–09 框架到控制，10–13 感知到可视化，14–16 消息、Bridge、编排，17–20 Navigator、Tools、FAQ、其它。不必按编号通读；从 [00 指南](00_guide.md) 按目标跳。
+| 项 | 值 | 说明 |
+|---|---|---|
+| 版本 | 0.4.0 | 见仓库根 `version.json` |
+| 语言标准 | C++20 | 使用 `concept`、`std::span`、`<format>` |
+| 许可 | Apache-2.0 | 商用可用，需保留声明 |
+| 平台 | Linux x86_64 / ARM64 | 同一套 CMake，无平台宏分支 |
+| 最低 CMake | 3.22 | 使用 preset 与 `FILE_SET` |
 
-本地编文档：
+## 小结
 
-```bash
-cd docs && pip install -r requirements.txt && sphinx-build -b html source build
-```
+概览页只回答一个问题：这套系统用什么结构换取量产能力。答案是三条：域级裁剪控制体积、
+自研通道控制延迟、protobuf 控制接口演化成本。
 
-在线：https://autonomy.readthedocs.io/en/latest/index.html 。版本 **0.2.0**（`version.json`），C++17、CMake ≥ 3.20、Apache 2.0。变更见 [`CHANGELOG.rst`](https://github.com/quandy2020/autonomy/blob/main/CHANGELOG.rst)。
+## 延伸阅读
+
+- 想动手：[02 快速上手](02_quickstart.md)
+- 想看分层细节：[03 架构与能力](03_system_architecture.md)
+- 想看目录与开关：[04 仓库与生态](04_repository.md)

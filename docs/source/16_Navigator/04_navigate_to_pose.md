@@ -1,4 +1,4 @@
-# 4. 单点导航行为树
+# 单点导航行为树
 
 **默认 XML：** `autonomy/task/conf/behavior_tree/navigation/navigate_to_pose.xml`。
 
@@ -38,7 +38,7 @@ RecoveryNode [SafeNavigate]
 
 | 参数 | 位置 | 提示 |
 |------|------|------|
-| `goal_reached_tol` | common / navigator pb | 与 [control GoalChecker](../../09_Control/00_guide.md) 一起对 |
+| `goal_reached_tol` | common / navigator pb | 与 [control GoalChecker](../09_Control/00_guide.md) 一起对 |
 | ComputePath 频率 | XML RateController | 单点常见 5 Hz |
 | `local_survival_timeout` | navigator 配置 | 默认量级约 120 s |
 | Recovery retries | XML | 默认 8 |

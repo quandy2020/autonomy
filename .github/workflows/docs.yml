@@ -1,0 +1,39 @@
+name: docs
+
+# Documentation gate. Two structural regexes (no handwritten numbers in headings, no
+# hard-coded section references in body text) plus a warning-free Sphinx build, so a
+# broken anchor or an orphan numref fails the pull request instead of shipping.
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+  push:
+    branches: ["feature/library", "main"]
+    paths:
+      - "docs/**"
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Sphinx
+        run: pip install -r docs/requirements.txt
+
+      - name: Numbering contract
+        run: python3 docs/tools/doc_numbering_check.py docs/source
+
+      - name: Structure lint
+        run: python3 docs/tools/doc_lint.py docs/source
+
+      - name: Build
+        run: python3 -m sphinx -W -b html docs/source docs/_build/html

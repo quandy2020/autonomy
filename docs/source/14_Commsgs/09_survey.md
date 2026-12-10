@@ -1,5 +1,5 @@
 (commsgs-survey)=
-# 9. 消息体系综述
+# 消息体系综述
 
 联调前要确认「这个包能不能过 Autolink 边界」、该用 struct 还是 proto Action。
 
@@ -43,7 +43,7 @@
 - visualization / trajectory：`Marker` 等 **stub**。  
 - shape_msgs：hpp 命名空间与 proto 不一致的历史问题。
 
-细节字段见 [§3 Schema](03_schema.md)、分册 [§6–§8](06_core_msgs.md)。
+细节字段见 [Schema](03_schema.md)、分册 [–§8](06_core_msgs.md)。
 
 ### ROS 2 → commsgs 高频映射
 
@@ -66,4 +66,4 @@ geometry 额外：`PointENU`、`PointLLH`、`Inertia`（Apollo 风格扩展）�
 
 ### 延伸阅读
 
-[§3 Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)
+[Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)

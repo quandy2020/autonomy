@@ -1,5 +1,5 @@
 (velocity-smoother-impl)=
-# 1. VelocitySmoother 实现
+# VelocitySmoother 实现
 
 库类 `VelocitySmoother`，配置 `VelocitySmootherOptions`（proto）。总览 [03](../03_velocity_smoother.md)。
 

@@ -1,4 +1,4 @@
-# 5. Commsgs 架构
+# Commsgs 架构
 
 新增消息包或查「谁消费 Path/OccupancyGrid」时看分层与构建方式。
 
@@ -49,7 +49,7 @@ proto/<pkg>.proto → <pkg>_msgs.hpp → <pkg>_msgs.cpp → libautonomy
 1. 增加 `proto/*.proto`  
 2. 手写 `*_msgs.hpp` struct  
 3. 实现 `*_msgs.cpp` 转换  
-4. 在 [§9](09_survey.md) 自测往返
+4. 在 [消息体系综述](09_survey.md) 自测往返
 
 ### 常见坑
 
@@ -57,8 +57,8 @@ proto/<pkg>.proto → <pkg>_msgs.hpp → <pkg>_msgs.cpp → libautonomy
 |------|------|
 | 只加 proto 不加 cpp | 链接或转换缺失 |
 | Action 用错头文件 | 用 `proto/nav_msgs.pb.h` |
-| 假定全包 ToProto 完整 | 见 [§9](09_survey.md) |
+| 假定全包 ToProto 完整 | 见 [消息体系综述](09_survey.md) |
 
 ### 延伸阅读
 
-[§3 Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)
+[Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)

@@ -1,4 +1,4 @@
-# 8. 数据集发布
+# 数据集发布
 
 实现：`autonomy/tools/datasets`，入口：
 

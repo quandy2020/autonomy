@@ -1,6 +1,6 @@
-# 4. GridMap 2.5D 栅格地图
+# GridMap 2.5D 栅格地图
 
-ETH `grid_map` 封装：XY 平面上 **多层 float**（如 `elevation`、`slope`）。架构见 [01 §1.3](01_architecture.md)。 GridMap 存 elevation/slope 等多层 float，Follow 等可写层供 MPPI Grid critic 读取。NavFn/Theta* 等 2D 搜索不直接消费 GridMap——需在应用层映射成 cost 或只用读 Grid 的控制器。
+ETH `grid_map` 封装：XY 平面上 **多层 float**（如 `elevation`、`slope`）。架构见 [地图架构](01_architecture.md)。 GridMap 存 elevation/slope 等多层 float，Follow 等可写层供 MPPI Grid critic 读取。NavFn/Theta* 等 2D 搜索不直接消费 GridMap——需在应用层映射成 cost 或只用读 Grid 的控制器。
 
 ## 用途
 

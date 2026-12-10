@@ -1,15 +1,15 @@
 (perception-overview)=
-# 1. 模块概览
+# 模块概览
 
 需要一张「感知在仓库里到底分几条线」的总图。
 
 Perception 不是单进程全能 Server，而是 **三条可独立部署的路径**：
 
-1. **视觉 Base**（`perception/base`）— 多任务 YOLO26 + MoGe 深度，话题 `/perception/base/...` → [§10](10_base.md)  
-2. **Follow**（`perception/follow`）— tracks + depth → GridMap → MPPI → [§11](11_follow.md)  
-3. **激光/点云 → costmap** — ObstacleLayer / VoxelLayer → Planning → [§8](08_obstacle_perception.md)  
+1. **视觉 Base**（`perception/base`）— 多任务 YOLO26 + MoGe 深度，话题 `/perception/base/...` → [Perception Base](10_base.md)  
+2. **Follow**（`perception/follow`）— tracks + depth → GridMap → MPPI → [Follow](11_follow.md)  
+3. **激光/点云 → costmap** — ObstacleLayer / VoxelLayer → Planning → [障碍感知与代价地图](08_obstacle_perception.md)  
 
-推理引擎在 `common/network`（[§7](07_vision_detection.md)）。`PerceptionServer` 仅进程壳 + 探索开关告警（[§12](12_exploration.md) 后端未编）。
+推理引擎在 `common/network`（[视觉检测与 ONNX 推理](07_vision_detection.md)）。`PerceptionServer` 仅进程壳 + 探索开关告警（[探索](12_exploration.md) 后端未编）。
 
 - Base/Follow 用 **DAG/launch** 起，不依赖 `PerceptionServer` 里的插件表。  
 - 导航默认可**只开 costmap**，零视觉。  
@@ -37,4 +37,4 @@ Laser  → ObstacleLayer → costmap → Planning
 
 ### 延伸阅读
 
-[00 指南](00_guide.md) · [§9 综述](09_survey.md)
+[00 指南](00_guide.md) · [综述](09_survey.md)

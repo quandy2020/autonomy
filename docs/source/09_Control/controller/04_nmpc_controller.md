@@ -1,5 +1,5 @@
 (nmpc-controller)=
-# 4. NMPC Controller
+# NMPC Controller
 
 有限时域 OCP：差速模型 + 路径参考 + costmap 碰撞校验。求解器可选 C-GMRES / DDP / FMPC。源码：`nmpc_controller/`。
 

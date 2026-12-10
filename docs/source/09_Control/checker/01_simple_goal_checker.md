@@ -1,5 +1,5 @@
 (simple-goal-checker)=
-# 1. SimpleGoalChecker
+# SimpleGoalChecker
 
 `ControllerServer` **默认** 使用的 Goal checker。源码：`checker/simple_goal_checker.*`。
 

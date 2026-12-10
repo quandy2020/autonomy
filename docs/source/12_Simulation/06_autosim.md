@@ -1,4 +1,4 @@
-# 6. AutoSim
+# AutoSim
 
 用 Autolink 仿真桥给定位后端提供 IMU、点云或相机数据，而不是找 Gazebo；Atlas 使用相机/可选 IMU，Argus 使用激光+IMU（可选相机）。
 
@@ -6,7 +6,7 @@
 
 | 需求 | 对比 |
 |------|------|
-| 要物理碰撞 | Gazebo [§7](07_gazebo_ros.md) |
+| 要物理碰撞 | Gazebo [Gazebo 与 ROS 集成](07_gazebo_ros.md) |
 | 要 LIO 联调 | AutoSim |
 | 仅导航 costmap | Bridge 注入 `/scan` 即可 |
 

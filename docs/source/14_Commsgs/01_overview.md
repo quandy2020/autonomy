@@ -1,5 +1,5 @@
 (commsgs-overview)=
-# 1. 模块概览
+# 模块概览
 
 第一次接触 commsgs，或要在 struct 与 proto 之间选型。
 
@@ -11,9 +11,9 @@
 |----|------|
 | builtin / std / geometry | 默认优先，转换较完整 |
 | sensor / map / planning | 常用；大包体与部分字段需实测 |
-| nav_msgs | Action 用 proto；SpeedLimit 等看 [§8](08_nav_planning_msgs.md) |
+| nav_msgs | Action 用 proto；SpeedLimit 等看 [导航与规划消息](08_nav_planning_msgs.md) |
 | vision | 视觉联调前往返测 |
-| visualization / trajectory / diagnostic | 多 stub，见 [§9](09_survey.md) |
+| visualization / trajectory / diagnostic | 多 stub，见 [消息体系综述](09_survey.md) |
 | pcl / vehicle | 占位，勿依赖 |
 
 struct 与 proto **成对维护**；RPC 探索等字段在 **automsgs.rpcs**，见 [15 Bridge](../15_Bridge/00_guide.md)。
@@ -45,4 +45,4 @@ autonomy/commsgs/
 
 ### 延伸阅读
 
-[00 指南](00_guide.md) · [§4 用法](04_usage.md)
+[00 指南](00_guide.md) · [用法](04_usage.md)

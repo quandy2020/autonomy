@@ -1,5 +1,5 @@
 (bridge-survey)=
-# 5. 协议综述
+# 协议综述
 
 实现 [02](02_architecture.md)，契约 [03](03_rpc_protocol.md)。
 

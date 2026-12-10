@@ -1,6 +1,6 @@
-# 2. BT 算法总览
+# BT 算法总览
 
-改 XML 结构、加 Recovery，或对比单点 / 多点 / 直驱。引擎见 [§3](03_bt_engine.md)，单点树 [§4](04_navigate_to_pose.md)，插件 [§5](05_bt_plugins.md)。
+改 XML 结构、加 Recovery，或对比单点 / 多点 / 直驱。引擎见 [行为树引擎](03_bt_engine.md)，单点树 [单点导航行为树](04_navigate_to_pose.md)，插件 [BT 插件节点](05_bt_plugins.md)。
 
 行为树在 `autonomy/task/` 由 TaskServer 加载 XML 与 BT 插件 `.so`，每 tick 驱动 planning/control Action。先选形态（单点 `navigate_to_pose`、多点 `navigate_through_poses`、或调试直驱），再按「规划 → 平滑 → 验路 → FollowPath」流水线挂 Recovery（清图、备份、旋转等）。控制节点语义（Sequence/PipelineSequence、ReactiveFallback、RecoveryNode）决定失败时是否重试或切局部生存。
 

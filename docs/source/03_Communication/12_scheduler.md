@@ -1,4 +1,4 @@
-# 12. 调度 Scheduler
+# 调度 Scheduler
 
 Reader 回调、Component `Proc`、Timer 由 Scheduler 调度。控制环延迟敏感时可换 **choreography** 绑核。
 

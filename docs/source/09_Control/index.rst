@@ -7,9 +7,9 @@ Control 运动控制
    :maxdepth: 2
    :titlesonly:
 
-   0 指南 <00_guide>
-   1 模块架构 <01_architecture>
-   2 目标与进度检查器 <checker/index>
-   3 速度平滑器 <smoother/index>
-   4 局部控制器 <controller/index>
-   5 综述 <05_survey>
+   指南 <00_guide>
+   模块架构 <01_architecture>
+   目标与进度检查器 <checker/index>
+   速度平滑器 <smoother/index>
+   局部控制器 <controller/index>
+   综述 <05_survey>

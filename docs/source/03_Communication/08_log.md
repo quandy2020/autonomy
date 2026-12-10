@@ -1,4 +1,4 @@
-# 8. 日志 Log
+# 日志 Log
 
 `AINFO` / `AWARN` 等宏怎么用、`GLOG_*` 怎么设。`Init()` 会初始化 glog 并挂异步落盘线程。
 

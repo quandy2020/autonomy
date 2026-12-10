@@ -1,4 +1,4 @@
-# 5. 系统监控
+# 系统监控
 
 路径：`autonomy/system/monitor/`。配置：`config/system/monitor.lua` 或对应 pb。
 

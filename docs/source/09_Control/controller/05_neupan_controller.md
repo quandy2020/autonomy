@@ -1,5 +1,5 @@
 (neupan-controller)=
-# 5. NeuPAN Controller
+# NeuPAN Controller
 
 激光障碍点 + **ONNX DUNE** + **NRMP（DAQP）** + PAN，输出差速 $(v,\omega)$ 或全向 $(v_x,v_y)$。基于 [NeuPAN](https://github.com/hanruihua/NeuPAN)。源码：`neupan_controller/`。QP 使用仓库内 `common/math/miqp`（DAQP），不依赖 OSQP / cvxpy。
 

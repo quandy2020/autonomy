@@ -1,7 +1,7 @@
 (bridge-architecture)=
-# 2. 架构
+# 架构
 
-契约：`automsgs.rpcs.*`。上手 [§0](00_guide.md)；API [rpcs/](rpcs/index.rst)。设计短文：`autonomy/bridge/grpc/DESIGN.md`。
+契约：`automsgs.rpcs.*`。上手 [Bridge 指南](00_guide.md)；API [rpcs/](rpcs/index.rst)。设计短文：`autonomy/bridge/grpc/DESIGN.md`。
 
 Bridge 做什么：** 把场外 gRPC 翻译成机载 Task/Map 等调用；**不算路径、不控电机**。
 

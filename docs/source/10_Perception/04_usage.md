@@ -1,11 +1,11 @@
 (perception-usage)=
-# 4. 使用指南
+# 使用指南
 
 调 costmap 观测源、写 `common/network` 推理、或查 `vision_msgs` 字段；**不是** PerceptionServer 产品 API 手册。
 
 | 块 | 说明 |
 |----|------|
-| Costmap 障碍层 | 当前车上默认可用，[§8](08_obstacle_perception.md) |
+| Costmap 障碍层 | 当前车上默认可用，[障碍感知与代价地图](08_obstacle_perception.md) |
 | `common/network` | ONNX/TensorRT 推理，`Engine` 非线程安全 |
 | `vision_msgs` | 检测框等 C++ struct，边界走 ToProto 时需核对 [14](../14_Commsgs/09_survey.md) |
 | `PerceptionServer` | 仅独立进程 `perception_main` 或未来总装；`Start()` 建 node，探索开关只打 WARN |
@@ -79,4 +79,4 @@ obstacle_layer = {
 
 ### 延伸阅读
 
-[§2](02_quickstart.md) · [§7](07_vision_detection.md) · [§8](08_obstacle_perception.md) · [14 Commsgs](../14_Commsgs/00_guide.md)
+[快速开始](02_quickstart.md) · [视觉检测与 ONNX 推理](07_vision_detection.md) · [障碍感知与代价地图](08_obstacle_perception.md) · [14 Commsgs](../14_Commsgs/00_guide.md)

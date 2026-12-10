@@ -1,4 +1,4 @@
-# 6. 核心消息类型
+# 核心消息类型
 
 写规划/控制/TF 代码时查 Header、位姿、协方差字段约定。
 
@@ -39,7 +39,7 @@ builtin / std / geometry 是栈内**最稳**的一层；联调优先用这些类
 | TF | TransformStamped（父=`header.frame_id`，子=`child_frame_id`） |
 | 扩展 | PointENU, PointLLH, Inertia |
 
-**转换：** 基础与 Stamped 较完整；`Polygon`、`PoseArray` 等部分路径需实测（[§9](09_survey.md)）。
+**转换：** 基础与 Stamped 较完整；`Polygon`、`PoseArray` 等部分路径需实测（[消息体系综述](09_survey.md)）。
 
 ### 模块常用组合
 
@@ -66,4 +66,4 @@ cmd.twist.linear.x = 0.5;
 
 ### 延伸阅读
 
-[§7](07_sensor_map_msgs.md) · [§8](08_nav_planning_msgs.md)
+[传感器与地图消息](07_sensor_map_msgs.md) · [导航与规划消息](08_nav_planning_msgs.md)

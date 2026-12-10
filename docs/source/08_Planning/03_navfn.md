@@ -1,5 +1,5 @@
 (navfn-planner)=
-# 3. NavFn 全局规划器
+# NavFn 全局规划器
 
 插件 id：`navfn_planner`。在 costmap 上建离散势场 $\phi$，从 **用户终点**（代码里作势场种子）沿梯度走到 **用户起点**。
 

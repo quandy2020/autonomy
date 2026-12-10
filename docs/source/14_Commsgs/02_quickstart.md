@@ -1,4 +1,4 @@
-# 2. 快速开始
+# 快速开始
 
 写第一段 commsgs 构造或 Autolink Writer/Reader。
 
@@ -60,9 +60,9 @@ modifier.resize(100);
 
 | 现象 | 说明 |
 |------|------|
-| 边界全零 | [§9](09_survey.md) stub |
+| 边界全零 | [消息体系综述](09_survey.md) stub |
 | Action 类型错 | 用 proto Action 名 |
 
 ### 延伸阅读
 
-[§4 用法](04_usage.md) · [03 Communication](../03_Communication/00_guide.md)
+[用法](04_usage.md) · [03 Communication](../03_Communication/00_guide.md)

@@ -1,4 +1,4 @@
-# 4. 局部控制器
+# 局部控制器
 
 实现目录 `autonomy/control/controller/`，经 `controller_plugins` 加载。FollowPath 周期调用 `ComputeVelocityCommands`；选型详见 [00 指南](00_guide.md)、[05 综述](05_survey.md)。
 

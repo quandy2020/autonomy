@@ -1,4 +1,4 @@
-# 3. 数据类型
+# 数据类型
 
 在 Autoviz / Foxglove / RViz 里订阅话题前，确认 commsgs 类型与 ROS 显示插件的对应关系。
 
@@ -48,4 +48,4 @@
 
 ### 延伸阅读
 
-[14 Commsgs](../14_Commsgs/00_guide.md) · [§6 Foxglove](06_foxglove.md)
+[14 Commsgs](../14_Commsgs/00_guide.md) · [Foxglove](06_foxglove.md)

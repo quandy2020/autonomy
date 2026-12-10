@@ -1,8 +1,8 @@
-# 7. 预测综述
+# 预测综述
 
 确认「车上有没有预测模块、该用什么替代」。
 
-边界说明 + 包/代码选型；公式见 [§3](03_math.md)，可调用实现见 [§6](06_motion_models.md)。
+边界说明 + 包/代码选型；公式见 [数学原理](03_math.md)，可调用实现见 [运动模型](06_motion_models.md)。
 
 | 你的目标 | 建议 |
 |----------|------|
@@ -43,4 +43,4 @@ Perception → Prediction → Planning
 
 ### 延伸阅读
 
-[§1 概览](01_overview.md) · [§5 架构](05_architecture.md)
+[概览](01_overview.md) · [架构](05_architecture.md)

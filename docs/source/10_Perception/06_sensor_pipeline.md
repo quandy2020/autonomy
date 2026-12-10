@@ -1,4 +1,4 @@
-# 6. 传感器数据管线
+# 传感器数据管线
 
 对接驱动或仿真，要对齐消息类型、TF 和「数据最后进 costmap 还是进 base」。
 
@@ -86,4 +86,4 @@ PointCloud2 → 可进 VoxelLayer（导航），或自建感知（需自写接�
 
 ### 延伸阅读
 
-[§3.1 数学](03_math.md) · [§8 障碍](08_obstacle_perception.md) · [12 Simulation](../12_Simulation/00_guide.md)
+[数学](03_math.md) · [障碍](08_obstacle_perception.md) · [12 Simulation](../12_Simulation/00_guide.md)

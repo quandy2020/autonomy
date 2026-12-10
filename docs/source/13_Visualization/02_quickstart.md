@@ -1,4 +1,4 @@
-# 2. 快速开始
+# 快速开始
 
 最快看到地图/路径/激光，按你已有的工具链三选一。
 
@@ -24,7 +24,7 @@ rviz2
 | Map / Path / LaserScan | `/map`、`/plan` 或 `/planning/path`、`/scan` |
 | TF | `map` → `base_link` |
 
-详见 [§7](07_rviz2_ros2.md)。
+详见 [RViz2 与 ROS 2](07_rviz2_ros2.md)。
 
 ### Foxglove
 
@@ -34,7 +34,7 @@ ros2 run foxglove_bridge foxglove_bridge
 # Studio → ws://localhost:8765
 ```
 
-Docker 映射 8765。详见 [§6](06_foxglove.md)。
+Docker 映射 8765。详见 [Foxglove](06_foxglove.md)。
 
 ### 纯 C++ 栈（无 GUI）
 

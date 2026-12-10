@@ -1,4 +1,4 @@
-# 6. 路径规划算法综述
+# 路径规划算法综述
 
 本章规划器输出 **无时间戳的几何 Path**；局部避障、速度、到点判定在 [09 Control](../09_Control/05_survey.md)。上手 [00 指南](00_guide.md)；插件细节 [02–05](02_planner_algorithms.md)。
 
@@ -37,6 +37,6 @@
 
 - 输入：起点、终点、Costmap2D **快照**（复制后搜索，不长期持锁）。
 - 输出：Pose 序列；不含 $v,\omega$。
-- 失败码：起点/终点在障、NO_PATH、TIMEOUT、TF_ERROR 等见 [01 架构](01_architecture.md#15-结果码)。
+- 失败码：起点/终点在障、NO_PATH、TIMEOUT、TF_ERROR 等见 [01 架构](01_architecture.md#结果码)。
 
 Costmap 不健康时换 planner 无效，先查 [07 Map](../07_Map/00_guide.md)。

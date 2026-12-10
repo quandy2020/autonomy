@@ -1,4 +1,4 @@
-# 7. 导航与 BT
+# 导航与 BT
 
 常见症状：GetPlan 失败、path 过短、Navigate 一直 RUNNING、BT 插件 load 失败、Bridge OK 但车不动。
 

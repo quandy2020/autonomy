@@ -1,4 +1,4 @@
-# 1. 代码风格
+# 代码风格
 
 改 `autonomy/`、`autolink/` 下 C++ 时需符合根目录 `.clang-format`（Google 基线、4 空格、80 列）；CI 可能只跑 `--check`。
 

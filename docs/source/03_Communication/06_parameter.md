@@ -1,4 +1,4 @@
-# 6. 参数 Parameter
+# 参数 Parameter
 
 运行时键值对，类似 ROS 2 Parameter Server。启动期大块算法 conf 仍走各域 `*.pb.txt`（见 [Framework · 配置](../05_Framework/04_configuration.md)）。 Parameter 适合运行时小改（开关 debug、微调系数）；各域大块算法配置仍以 `*.pb.txt` 为主（见 Framework 配置章）。若目标 Server 未暴露 Parameter API，改 pb 后仍需重启对应进程。
 

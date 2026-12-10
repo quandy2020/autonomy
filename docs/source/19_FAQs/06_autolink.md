@@ -1,4 +1,4 @@
-# 6. Autolink 问题
+# Autolink 问题
 
 常见症状：Python 找不到 cyber/protobuf、tcmalloc 崩溃、channel 无数据、record 播放为空。
 

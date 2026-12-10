@@ -1,4 +1,4 @@
-# 9. 启动 Launch
+# 启动 Launch
 
 车上多进程靠 **`.launch`** 编排；单进程里用 **mainboard + `.dag`** 拉 Component。Autonomy 的 `autonomy.launch` / `task.launch` 都是这一层。
 

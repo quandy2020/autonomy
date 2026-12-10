@@ -1,4 +1,4 @@
-# 3. 行为树引擎
+# 行为树引擎
 
 **路径：** `autonomy/task/behavior_tree/`（不是已删除的 `autonomy/navigator/` 目录）。
 

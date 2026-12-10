@@ -1,4 +1,4 @@
-# 3. 系统要求
+# 系统要求
 
 在跑 `install_dependencies.py` 或编 OpenCV / Ceres 之前，需要确认 OS、内存与工具链满足底线；否则会在中途 OOM 或 CMake 报找不到库。
 
@@ -47,6 +47,6 @@ cmake --version && g++ --version && ninja --version
 
 - 克隆与 submodule 需访问 GitHub / Gitee  
 - `docker/install/*.sh` 会下载第三方源码  
-- 板端装依赖需出网（常经开发机 NAT，见 [§9](09_embedded_board.md)）
+- 板端装依赖需出网（常经开发机 NAT，见 [嵌入式板端（逐步操作）](09_embedded_board.md)）
 
-装不上时对照 [§8 排错](08_troubleshooting.md)。下一步：[§2 快速安装](02_quickstart.md) 或 [§4 依赖](04_dependencies.md)。
+装不上时对照 [排错](08_troubleshooting.md)。下一步：[快速安装](02_quickstart.md) 或 [依赖](04_dependencies.md)。

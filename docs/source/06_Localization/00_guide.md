@@ -1,4 +1,4 @@
-# 0. Localization 指南
+# Localization 指南
 
 ## 背景
 
@@ -21,7 +21,7 @@
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -39,12 +39,12 @@
 **3D 激光 + IMU** → [Argus](06_argus.md) 或 Cartographer 3D。
 **Oxford Spires 等离线** → [Argus](06_argus.md) + [数据集](../18_Tools/08_datasets.md)。
 
-### 2. 动手时记住
+### 动手时记住
 
 1. Atlas 对图像/IMU 与相机标定敏感；Argus 对 IMU、点云和可选相机敏感。改传感器时要同步更新对应配置。
 2. 找 Lightning 定位文档 → 已移除；改用 Atlas/Argus 或 Cartographer。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

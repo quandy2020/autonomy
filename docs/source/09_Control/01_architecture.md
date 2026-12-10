@@ -1,5 +1,5 @@
 (control-architecture)=
-# 1. Control 模块架构
+# Control 模块架构
 
 ## 背景
 
@@ -24,7 +24,7 @@ Planning.Path → ControllerServer
 
 配置入口：`AUTONOMY_CONTROLLER` / `ControllerOptions`；实现：`autonomy/control/controller_server.*`。
 
-### 1. FollowPath 循环（已实现）
+### FollowPath 循环（已实现）
 
 1. `ComputeControl()`：校验 path、解析 controller / checker id，`SetPlan`，置 `follow_path_active_`。
 2. 周期 `ComputeAndPublishVelocity()`（频率 `controller_frequency`）：
@@ -35,19 +35,19 @@ Planning.Path → ControllerServer
 
 Policy 控制器推理较慢，实现里对 costmap 加锁策略与其它插件不同（避免长时间持锁）。
 
-### 2. 插件加载
+### 插件加载
 
 - **控制器**：`controller_plugins` 列表，经 PluginManager 注册名加载；空列表会 `AFATAL`。
 - **Checker**：`LoadPlugins()` 里 **写死** 只构造 `SimpleGoalChecker` 与 `SimpleProgressChecker`，容差来自 `checker_options`。`PositionGoalChecker`、`StoppedGoalChecker`、`PoseProgressChecker` 有源码，**尚未** 挂进 Server 注册表；要用需改 `controller_server.cpp` 或后续插件化接线。
 - **VelocitySmoother**：`utils/velocity_smoother.*` 库存在，**未** 在 FollowPath 出口默认调用；见 [03](03_velocity_smoother.md)。
 
-### 3. 扩展新控制器
+### 扩展新控制器
 
 实现 `ControllerInterface` → `ComputeVelocityCommands` / `SetPlan` / `Reset` → `AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN` → 在 conf 的 `controller_plugins` 里写 id。
 
 Checker 扩展：实现 `GoalChecker` / `ProgressChecker`，并在 Server 里像 Simple 一样 `make_shared` + 插入 map（当前需改 C++）。
 
-### 4. 与 Planning / Map
+### 与 Planning / Map
 
 Planning 只给几何 Path；局部避障靠控制器内 costmap 查询（RPP regulated、MPPI critic 等）。`SetSharedCostmap` 可与 Planner 共用同一份 `Costmap2DWrapper`。
 

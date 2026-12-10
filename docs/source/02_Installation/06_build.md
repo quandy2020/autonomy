@@ -1,4 +1,4 @@
-# 6. 编译构建
+# 编译构建
 
 ## 背景
 
@@ -16,12 +16,12 @@
 | 测试 / 文档 / 清理 | §4 |
 | 本机 / Docker / 板端差异 | §5 |
 
-板端 NFS 见 [§9](09_embedded_board.md)。
+板端 NFS 见 [嵌入式板端（逐步操作）](09_embedded_board.md)。
 
 
 ## 步骤
 
-### 1. 全量编译
+### 全量编译
 
 在 **源码根**（含顶层 `CMakeLists.txt`）：
 
@@ -52,7 +52,7 @@ ls build/bin/autolink build/bin/autonomy.* 2>/dev/null | head
 
 可选：`sudo cmake --install build --prefix /usr/local`。
 
-### 2. 模块化编译
+### 模块化编译
 
 Autonomy 是超工程：
 
@@ -60,9 +60,9 @@ Autonomy 是超工程：
 2. **业务域**：`autonomy/<域>/`，由 `AUTONOMY_BUILD_<域>` 控制（默认全 ON） 
 3. **产品子工程**：`BUILD_AUTODRIVER` / `BUILD_AUTOVIZ` / `BUILD_GRPC` 等，与域开关正交 
 
-定义见顶层 [`CMakeLists.txt`](../../../CMakeLists.txt)（`AUTONOMY_BUILD_*` 选项）。
+定义见顶层 `CMakeLists.txt`（`AUTONOMY_BUILD_*` 选项）。
 
-#### 2.1 两层开关（勿混用）
+#### 两层开关（勿混用）
 
 | 层级 | 前缀 | 例子 | 作用 |
 |------|------|------|------|
@@ -71,7 +71,7 @@ Autonomy 是超工程：
 
 关掉某域后，若仍开启依赖它的域，**configure 阶段 FATAL**。
 
-#### 2.2 域依赖与主要目标
+#### 域依赖与主要目标
 
 | 域开关 | 硬依赖 | 主要目标 |
 |--------|--------|----------|
@@ -98,7 +98,7 @@ Autonomy 是超工程：
 | `BUILD_AUTOVIZ` / `BUILD_AUTOSIM` / `BUILD_ORBISVIEW` | 可视化 / 仿真 / Web HMI |
 | `BUILD_ONNXRUNTIME` | 感知 `base_component`（与 PERCEPTION 域独立） |
 
-#### 2.3 场景示例
+#### 场景示例
 
 未列出的 `AUTONOMY_BUILD_*` 建议显式 OFF，避免默认 ON 把多余域编进来。
 
@@ -154,7 +154,7 @@ cmake --build --preset autonomy-minimal
 
 见 [`CMakePresets.json`](../../../CMakePresets.json)。
 
-#### 2.4 产品级开关速查
+#### 产品级开关速查
 
 | 选项 | 默认 | 说明 |
 |------|------|------|
@@ -168,7 +168,7 @@ cmake --build --preset autonomy-minimal
 | `BUILD_ONNXRUNTIME` | ON | 感知 Base |
 | `BUILD_TENSORRT` | OFF | TensorRT |
 
-### 3. 按 target 增量编译
+### 按 target 增量编译
 
 改过 `AUTONOMY_BUILD_*` / `BUILD_*` 后须重新 `cmake`。开关未变时：
 
@@ -181,7 +181,7 @@ cmake --build . -j$(nproc) --target autodriver autodriver_main
 cmake --build . -j$(nproc) --target autonomy.monitor autonomy.bridge
 ```
 
-### 4. 测试、文档与清理
+### 测试、文档与清理
 
 ```bash
 # 测试
@@ -197,7 +197,7 @@ cd build && ninja clean
 # 彻底重配：rm -rf build && 重新 cmake
 ```
 
-### 5. 本机 / Docker / 板端路径差异
+### 本机 / Docker / 板端路径差异
 
 | 环境 | 源码 | build 目录 | 依赖 |
 |------|------|------------|------|
@@ -218,4 +218,4 @@ cmake --build ~/autonomy_ws/build -j4
 
 ---
 
-相关：[§4 依赖](04_dependencies.md) · [§5 Docker](05_docker.md) · [§7 环境](07_environment.md) · [§9 板端](09_embedded_board.md) · [`cmake/README.md`](../../../cmake/README.md)
+相关：[依赖](04_dependencies.md) · [Docker](05_docker.md) · [环境](07_environment.md) · [板端](09_embedded_board.md) · `cmake/README.md`

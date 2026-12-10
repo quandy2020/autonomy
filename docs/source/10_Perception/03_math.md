@@ -1,7 +1,7 @@
 (perception-math)=
-# 3. 数学原理
+# 数学原理
 
-调 YOLO 阈值、costmap 膨胀或跟踪关联时查公式；实现见 [§7](07_vision_detection.md)、[§8](08_obstacle_perception.md)。
+调 YOLO 阈值、costmap 膨胀或跟踪关联时查公式；实现见 [视觉检测与 ONNX 推理](07_vision_detection.md)、[障碍感知与代价地图](08_obstacle_perception.md)。
 
 公式与实现一一对应；调参时区分 network 后处理与 costmap/层参数。
 
@@ -56,4 +56,4 @@ $$
 
 ### 延伸阅读
 
-[§9 综述](09_survey.md)
+[综述](09_survey.md)

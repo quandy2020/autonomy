@@ -1,4 +1,4 @@
-# 3. 编译问题
+# 编译问题
 
 症状包括：CMake 报找不到 Protobuf/Ceres/OpenCV/Lua/gRPC、链接 autoviz 失败、编译被 OOM kill、或改 `BUILD_*` 后目标仍不出现。
 

@@ -1,4 +1,4 @@
-# 7. RViz2 与 ROS 2
+# RViz2 与 ROS 2
 
 栈已通过 **autonomy_ros** 暴露 ROS 话题，要用 RViz2 看地图/路径/激光。
 
@@ -6,8 +6,8 @@
 
 | 场景 | 建议 |
 |------|------|
-| 无 ROS 栈 | Autoviz [§9](09_autoviz.md) |
-| 远程 | Foxglove [§6](06_foxglove.md) |
+| 无 ROS 栈 | Autoviz [Autoviz](09_autoviz.md) |
+| 远程 | Foxglove [Foxglove](06_foxglove.md) |
 | CI 无 GUI | 日志 + topic echo |
 
 ### 启动
@@ -51,4 +51,4 @@ ros2 run tf2_tools view_frames
 
 ### 延伸阅读
 
-[§2 快速开始](02_quickstart.md)
+[快速开始](02_quickstart.md)

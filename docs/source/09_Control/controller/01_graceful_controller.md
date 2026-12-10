@@ -1,5 +1,5 @@
 (graceful-controller)=
-# 1. Graceful Controller
+# Graceful Controller
 
 Park & Kuipers 平滑跟踪律，差速底盘在极坐标 $(r,\phi,\delta)$ 下跟踪路径上的 motion target。源码：`graceful_controller/`。 Park–Kuipers 在极坐标 (r, φ, δ) 下对 motion target 做平滑跟踪律，算力低于采样类控制器。适合室内跟全局 Path、想要比 Pure Pursuit 更柔的弯内行为；动态障密或需多 critic 时换 MPPI。
 

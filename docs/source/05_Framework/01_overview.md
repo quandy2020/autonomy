@@ -1,5 +1,5 @@
 (framework-overview)=
-# 1. 框架概览
+# 框架概览
 
 各业务域的 **Server** 怎么装配、配置怎么灌进去、和 Autolink 的边界在哪。通信 API 细节在 [03 Communication](../03_Communication/01_architecture.md)；消息类型在 [commsgs](../14_Commsgs/01_overview.md)。
 

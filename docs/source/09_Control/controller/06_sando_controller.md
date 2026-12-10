@@ -1,5 +1,5 @@
 (sando-controller)=
-# 6. SANDO Controller
+# SANDO Controller
 
 地面平面 **滚动时域**：动态障碍聚类 → 热度 A* → 时空走廊 → Bézier + MIQP 最小急动度。文献：Kondo et al., arXiv:2604.07599。源码：`sando_controller/`。
 

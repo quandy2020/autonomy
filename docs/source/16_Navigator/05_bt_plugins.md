@@ -1,4 +1,4 @@
-# 5. BT 插件节点
+# BT 插件节点
 
 **目录：** `autonomy/task/behavior_tree/plugins/`（action / condition / control / decorator）。
 命名：`autonomy_behavior_tree_{category}_{stem}`，与 `navigator.pb.txt` 里 `plugin_lib_names` 一致。  

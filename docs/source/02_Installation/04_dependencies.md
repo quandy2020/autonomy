@@ -1,4 +1,4 @@
-# 4. 依赖安装
+# 依赖安装
 
 第三方库装错前缀或与 apt 版 protobuf/glog 混用，会导致 CMake 通过但链接或运行时崩溃。需要与 Dockerfile / CMake 对齐的**单一安装入口**和 profile 选择。
 
@@ -107,4 +107,4 @@ ls /usr/local/lib/libglog.so
 /usr/local/bin/protoc --version # 板端期望 3.19.x
 ```
 
-板端完整流程：[§9](09_embedded_board.md)。排错：[§8](08_troubleshooting.md)。
+板端完整流程：[嵌入式板端（逐步操作）](09_embedded_board.md)。排错：[故障排查](08_troubleshooting.md)。

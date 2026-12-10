@@ -1,4 +1,4 @@
-# 10. 组件 Component
+# 组件 Component
 
 生产环境推荐的模块形态：编 `.so`，在 DAG 里声明输入 channel，由 Scheduler 调 `Proc()`。支持 1–4 路输入（`Component<M0,…,M3>`）。 Component 把输入 channel 写进 DAG，由 Scheduler 调 `Proc()`，是车上推荐的模块形态。多路输入时注意时间对齐与丢帧策略，否则 fusion 会在控制环里表现为抖动。
 

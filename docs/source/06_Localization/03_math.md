@@ -1,5 +1,5 @@
 (localization-math)=
-# 3. 数学原理
+# 数学原理
 
 选型看 [09 综述](09_survey.md)；进程与目录看 [05 架构](05_architecture.md)。本节是 **Atlas 视觉前端 / Cartographer** 等的公式背景，不是三条后端的操作手册。
 

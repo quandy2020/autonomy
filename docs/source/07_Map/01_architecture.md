@@ -1,4 +1,4 @@
-# 1. Map 模块架构
+# Map 模块架构
 
 地图域分三条并行管线：静态占据发布、2D 代价融合、2.5D 多层栅格。Costmap 是 planning/control 的主输入；GridMap 不自动并进 Costmap。
 

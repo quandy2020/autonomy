@@ -1,4 +1,4 @@
-# 12. 探索
+# 探索
 
 配置里有 `PerceptionOptions.enable_rgbd_exploration`、`exploration_*.lua`，但当前构建**没有**探索后端。打开开关时 `PerceptionServer::Start()` 只会打印：
 
@@ -16,9 +16,9 @@ PerceptionServer: exploration backend is not built.
 
 | 需求 | 入口 |
 |------|------|
-| 检测 / 深度 / 跟踪 | [§10 Base](10_base.md) |
-| 跟人 + GridMap | [§11 Follow](11_follow.md) |
-| 避障导航 | [§8 costmap](08_obstacle_perception.md) |
+| 检测 / 深度 / 跟踪 | [Base](10_base.md) |
+| 跟人 + GridMap | [Follow](11_follow.md) |
+| 避障导航 | [costmap](08_obstacle_perception.md) |
 
 ### 勿用于验收
 

@@ -1,7 +1,7 @@
 (bridge-rpc-protocol)=
-# 3. RPC 协议
+# RPC 协议
 
-对外客户端与 Bridge 之间的**唯一契约**是 `automsgs.rpcs.*`（`automsgs/proto/rpcs/`）。`autonomy/bridge/proto` 仅描述机载 Bridge **配置**（见 [§1](01_options.md)）。
+对外客户端与 Bridge 之间的**唯一契约**是 `automsgs.rpcs.*`（`automsgs/proto/rpcs/`）。`autonomy/bridge/proto` 仅描述机载 Bridge **配置**（见 [参数配置](01_options.md)）。
 
 按 **服务域** 拆 proto 包：导航/跟随/遥操等 Command 多为 **server-stream**；系统查询多为 **Unary**。写客户端前先 `GetCapabilities`，再查对应 Command 页，避免对着未实现域发 RPC。
 
@@ -25,7 +25,7 @@
 | 目的 | 文档 |
 |------|------|
 | grpcurl / 连接 | [rpcs/01](rpcs/01_connection_guide.md) |
-| Handler 实现 | [§4](04_grpc.md)、[grpc/07](grpc/07_handlers.md) |
+| Handler 实现 | [gRPC](04_grpc.md)、[grpc/07](grpc/07_handlers.md) |
 | 联调顺序 | [rpcs/12](rpcs/12_integration_tests.md) |
 
 ### 常见坑

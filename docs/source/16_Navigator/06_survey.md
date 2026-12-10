@@ -1,6 +1,6 @@
-# 6. 导航编排综述
+# 导航编排综述
 
-形式化入口 [§0](00_guide.md)；实现 [§1](01_architecture.md)。
+形式化入口 [Navigator 指南](00_guide.md)；实现 [架构](01_architecture.md)。
 
 选型常卡在：BT 还是直驱、和 Nav2 怎么对照、要不要上 HTN/多机。
 

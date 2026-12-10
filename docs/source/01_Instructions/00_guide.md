@@ -1,64 +1,105 @@
-# 0. 入门指南
+# 入门指引
 
-## 背景
+本章不教你编译，也不教你调参。它解决一个更靠前的问题：**面对一个有 15 个业务域、
+8 个卫星包的仓库，你该按什么顺序读，才不会在第二个小时就迷路。**
 
-新人进仓库最常卡在三件事：Autonomy 到底覆盖哪些能力、本机能不能先编过跑起来、代码和文档该从哪下钻。装依赖、编模块的细步骤在 [02 Installation](../02_Installation/00_guide.md)；本章先把预期说清，避免后面按 ROS 习惯或「单进程大库」去猜。
+读完本章，你应当能回答三件事：这套系统由哪些进程组成、你负责的部分落在哪一层、
+下一步该打开哪一页。
 
-## 思路
+## 本章解决什么
 
-把它当成 **多进程整机栈**，而不是一个 `libautonomy.so`：
+新读者最常卡在三个地方：
 
-- 通信走 **Autolink**，消息在 **automsgs**，可不依赖 ROS 2。  
-- 导航语义对齐 Navigation2（planner / controller / costmap / BT），进程模型和配置是自己的。  
-- 业务域可裁剪（`AUTONOMY_BUILD_*` / `BUILD_*`）；排错先确认「哪个进程在、话题是否一致」。
+1. **把它当成一个库。** 以为存在一个 `libautonomy.so`，链上就能用。实际上它是多进程
+   机器人栈：规划、控制、任务、定位、桥接各跑各的进程，靠 `autolink` 通信。
+2. **按 ROS 2 的习惯找 `topic`。** 本仓库的通道叫 `channel`，类型来自 `automsgs`，
+   名字与类型共同决定一条通道；没有 `ros2 topic list` 这类命令，对应的是
+   `autolink channel list`。
+3. **一上来读算法。** 跳过数据契约直接读 planner，看到的是大量 `const&` 参数，
+   不知道谁在生产、谁在消费、坐标系是什么。
 
-只想验证「能编、能起」→ [快速上手](02_quickstart.md)。要改算法或裁剪上车 → [架构](03_system_architecture.md) + [仓库](04_repository.md)，再进对应域。
+## 阅读顺序
 
+下图是推荐路径，箭头是「读完之后」的关系，不是依赖关系。
 
-## 步骤
+```text
+00 本页 ──▶ 01 概览 ──▶ 02 快速上手 ──▶ 03 架构与能力 ──▶ 04 仓库与生态
+                │                              │
+                │                              ├──▶ 06 定位 / 07 地图
+                │                              ├──▶ 08 规划 / 09 控制
+                │                              └──▶ 10 感知 / 11 预测
+                └──▶ 03 通信层 ──▶ 15 通信桥接
+```
 
-### 1. 按目标打开对应页
+三条典型路线：
 
-| 文档 | 解决什么问题 |
-|------|----------------|
-| [01 概览](01_overview.md) | 版本、分层、域怎么切 |
-| [02 快速上手](02_quickstart.md) | 克隆 → 依赖 → 编译 → `setup` → launch |
-| [03 架构与能力](03_system_architecture.md) | 分层职责、导航流水线、和 Nav2 对照 |
-| [04 仓库与生态](04_repository.md) | 目录、产物路径、CMake 开关 |
+| 你的目标 | 路线 | 预计时间 |
+|---|---|---|
+| 先在本机跑起来 | 02 快速上手 → [02 安装](../02_Installation/00_guide.md) → [04 运行部署](../04_Running/00_guide.md) | 半天 |
+| 改规划或控制算法 | 01 概览 → 03 架构 → [08 规划](../08_Planning/00_guide.md) → [09 控制](../09_Control/00_guide.md) | 两天 |
+| 写业务任务或接云端 | 03 架构 → [16 导航编排](../16_Navigator/00_guide.md) → [17 导航任务](../17_Tasks/00_guide.md) → [15 桥接](../15_Bridge/grpc/01_overview.md) | 一天 |
 
-读完后二选一：[Installation](../02_Installation/00_guide.md) 装全环境，或 [Running](../04_Running/00_guide.md) 搞清多进程。
+## 前置知识
 
-### 2. 先搞清这几条约束
+按重要性排序，缺哪项就先补哪项：
 
-1. **源码根**：带顶层 `CMakeLists.txt` 的目录；板端 `build` 放本地盘，勿 NFS。  
-2. **多进程**：规划 / 控制 / 任务 / 定位分进程，靠 Autolink。  
-3. **域可裁剪**：上车不必全开；见 [04 · 开关](04_repository.md#45-编译开关)、[Installation · 编译](../02_Installation/06_build.md)。  
-4. **帧与 id 一致**：`global_frame` / `robot_base_frame`、`planner_id` / `controller_id` 跨进程统一；链路 Goal → `task` → `planning` → `control`，TF `map → odom → base_link`。  
-5. **文档边界**：业务域在 `docs/source/05`–`17`；`autoviz` / `autodriver` / `automanip` 看各自包文档，入口 [Tools · 其它包](../18_Tools/09_ecosystem.md)。
+| 知识 | 用在哪 | 最低要求 |
+|---|---|---|
+| C++20 | 全部源码 | 读懂模板、`std::optional`、结构化绑定、`concept` |
+| CMake | 构建与裁剪 | 会写 `target_link_libraries`、看懂 `option()` |
+| 机器人坐标与 TF | 定位、规划、控制 | 理解 `map → odom → base_link` 链式变换 |
+| protobuf | 消息与接口 | 会读 `.proto`，知道 `repeated` 与 `oneof` |
+| 概率与优化 | 定位、规划 | 高斯分布、最小二乘、梯度下降 |
 
-### 3. 按场景最短路径
+不要求 ROS 经验。**有 ROS 经验反而要先忘掉两件事**：节点必须由 `rclcpp` 管理、
+话题必须走 DDS 发现。本仓库两者都不成立。
 
-**本机编过并启动**  
-[02](02_quickstart.md) → [Installation 快速安装](../02_Installation/02_quickstart.md) → `source scripts/setup_environment.bash` → `autolink_launch autonomy.launch`。  
-勿同时开 `autonomy.launch` 与 `task.launch`。
+## 关键概念速查
 
-**改规划 / 控制 / BT**  
-[03](03_system_architecture.md) Nav2 对照 → [08](../08_Planning/00_guide.md) / [09](../09_Control/00_guide.md) / [16](../16_Navigator/00_guide.md)。
+| 概念 | 一句话解释 | 详见 |
+|---|---|---|
+| domain | `autonomy/` 下按职责切分的目录，每个域可独立编译成库和进程 | [03 架构](03_system_architecture.md) |
+| channel | 名字加类型绑定的单向数据流，写端与读端解耦 | [03 通信层](../03_Communication/01_architecture.md) |
+| task | 面向业务的高层目标（回充、巡检、探索），由 Navigator 编排成规划与控制调用 | [17 导航任务](../17_Tasks/01_overview.md) |
+| 编译开关 | `BUILD_*` 与 `AUTONOMY_BUILD_*`，决定哪些域进二进制 | [04 仓库](04_repository.md) |
 
-**云端 / 手机发令** → [15 Bridge](../15_Bridge/00_guide.md)，先 `GetCapabilities`。  
-**板端** → [Installation · 嵌入式](../02_Installation/09_embedded_board.md)。  
-**只写通信节点** → [03 Communication](../03_Communication/00_guide.md)。
+## 常见误区
 
-### 4. 常见坑
+**误区一：全量编译才叫装好。**
+全量编译会把视觉、仿真、可视化一起拉进来，首次构建常超过 40 分钟。上车场景只需要
+三到五个域，用域开关裁剪后可在十分钟内出包，见 [04 仓库 · 编译开关](04_repository.md)。
 
-| 现象 | 先查 |
-|------|------|
-| 找不到 `.so` / 跑不起来 | 是否 `source scripts/setup_environment.bash`；`AUTONOMY_BUILD_DIR` |
-| launch 立刻冲突 | 是否重复开了 `autonomy.launch` 与 `task.launch` |
-| 有路径车不动 | control 进程与 `controller_id`；costmap / TF |
-| 改一域链不上 | 依赖域是否编进；`AUTONOMY_BUILD_*` |
-| 路径对不上 | 是否站在源码根；业务在 `autonomy/autonomy/...` |
+**误区二：进程越多越慢。**
+进程边界是为了隔离故障与独立部署，不是性能手段。跨进程通道走共享内存，一次 1 MiB
+传输的中位延迟约 198 µs（见 [18 工具](../18_Tools/00_guide.md) 中的基准说明）；
+同进程走 INTRA，16 B 往返约 3.1 µs。选哪种取决于部署形态，不是习惯。
 
-排错细表：[Installation §8](../02_Installation/08_troubleshooting.md)、[Running §8](../04_Running/08_troubleshooting.md)、[FAQ](../19_FAQs/00_guide.md)。
+**误区三：配置文件可以随手改。**
+配置按域分层加载，后加载的覆盖先加载的。改错层级会出现「改了不生效」或「本地生效、
+上车失效」。加载顺序见 [04 仓库 · 配置](04_repository.md)。
 
-第一次接触顺序：本页 → [01](01_overview.md) → [02](02_quickstart.md) + Installation → [03](03_system_architecture.md) → [04](04_repository.md)。之后按任务进 03–20，不必通读编号。
+**误区四：文档即代码注释。**
+注释解释「这一行做什么」，文档解释「为什么这样设计、边界在哪里、坏了怎么查」。
+两者不重复。
+
+## 自检清单
+
+读完本章，逐条自问，答不上来就回到对应页：
+
+- [ ] 能说出本仓库至少 5 个 domain，以及各自负责什么
+- [ ] 知道 `channel` 与 ROS 2 `topic` 的三点差异
+- [ ] 能画出 `map → odom → base_link` 的变换链，并说明谁发布哪一段
+- [ ] 知道全量编译与裁剪编译的开关分别叫什么
+- [ ] 知道出问题时先看哪个进程的日志
+
+## 小结
+
+本章给的是地图，不是路线。地图上有三个锚点：**域（domain）划边界，通道（channel）
+连边界，任务（task）给边界内的算法下命令。** 记住这三个词，后面每一章都只是把其中
+一个展开。
+
+## 延伸阅读
+
+- 想先看全貌：[01 概览](01_overview.md)
+- 想先跑起来：[02 快速上手](02_quickstart.md)
+- 想理解进程与数据流：[03 架构与能力](03_system_architecture.md)

@@ -1,4 +1,4 @@
-# 0. Planning 指南
+# Planning 指南
 
 ## 背景
 
@@ -19,7 +19,7 @@ Goal → PlannerServer → Path → ControllerServer
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -34,7 +34,7 @@ Goal → PlannerServer → Path → ControllerServer
 **要更直的路径** → Theta*（[05](05_theta_star.md)）。  
 **失败码含义** → [01](01_architecture.md)。
 
-### 2. 最短示例
+### 最短示例
 
 ```lua
 default_planner_id = "navfn_planner"
@@ -48,7 +48,7 @@ auto path = server->GetPlan(start, goal, "navfn_planner", []{ return false; });
 
 时序与结果码：[01](01_architecture.md)。算法对比：[02](02_planner_algorithms.md)。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

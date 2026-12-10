@@ -1,4 +1,4 @@
-# 5. 控制综述
+# 控制综述
 
 Planning 约 1–5 Hz 给几何 **Path**；Control 约 10–50 Hz 跟路径发 **cmd_vel**，并用局部或共享 **Costmap2D** 做碰撞/regulated 约束。
 

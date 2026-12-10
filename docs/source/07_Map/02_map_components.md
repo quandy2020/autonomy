@@ -1,4 +1,4 @@
-# 2. 地图组件
+# 地图组件
 
 日常导航只需弄清 **MapServer、Costmap2D、GridMap** 各喂谁。总览 [00 指南](00_guide.md)，数据流 [01 架构](01_architecture.md)。
 

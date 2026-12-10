@@ -40,9 +40,10 @@ intersphinx_disabled_domains = ["std"]
 
 source_suffix = {
     '.rst': 'restructuredtext',
-    '.txt': 'markdown',
     '.md': 'markdown',
 }
+# `.txt` is intentionally absent: CMakeLists.txt and other plain-text links must stay
+# plain text instead of being parsed as documents.
 
 templates_path = ["_templates"]
 
@@ -52,7 +53,10 @@ epub_show_urls = "footnote"
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**/guide.md"]
+# NOTE: do not exclude chapter pages here. `**/guide.md` was excluded by mistake in an
+# earlier revision, which silently dropped two Cartographer / Atlas pages that the
+# toctree still referenced.
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 # -- Options for HTML output -------------------------------------------------
 
@@ -105,10 +109,24 @@ myst_fence_as_directive = ["mermaid", "toctree"]
 
 # 为标题生成锚点（含 #### 小节），与文档内 #410-xxx 链接格式一致
 myst_heading_anchors = 6
-myst_heading_slug_func = "sphinx_ext.heading_slugs.section_heading_slug"
+# 编号在构建时派生，锚点因此直接取自标题文本（docutils make_id）。
+# 自定义 slug 函数会改写 section ids，破坏 toctree 的编号查找，故不再启用。
+# myst_heading_slug_func = "sphinx_ext.heading_slugs.section_heading_slug"
 
 # §N 章节使用「# 1. 标题」+「### N.M 小节」；跳过 H1→H3 跳级告警
 suppress_warnings = ["myst.header"]
+
+# -- Section numbering ---------------------------------------------------------
+# 章节编号是「虚编号」：标题文本里不写数字，编号由根 toctree 的 :numbered: 在构建时
+# 派生。下面两项是全局约定，任何章节都不要在文档里覆盖它们。
+#
+# html_secnumber_suffix 统一所有级别编号的后缀（一个空格，渲染为「1.2 标题」）。
+#
+# 由此带来三条写作约束，docs/tools/doc_numbering_check.py 会在 CI 中拦截：
+#   1. 标题不得以 1.、1.1、第 N 章、一、（一） 之类的编号开头；
+#   2. 每个文件只有一个一级标题，正文从二级标题开始分节；
+#   3. 正文不得手写「见 x.y 节」，引用章节编号一律用 :numref:。
+html_secnumber_suffix = " "
 
 # -- Mermaid configuration -----------------------------------------------------
 # 使用 jsDelivr CDN 加载 Mermaid（支持 timeline、flowchart 等）
@@ -156,7 +174,5 @@ html_language = "zh-CN"
 
 def setup(app):
     """Register local Sphinx helpers (heading HTML ids, etc.)."""
-    from sphinx_ext.heading_slugs import register_heading_id_transform
-
-    register_heading_id_transform(app)
+    # 不要再改写 section ids：编号由 toctree 派生，改写后标题编号会退化为文档号。
     return {"version": "1", "parallel_read_safe": True, "parallel_write_safe": True}

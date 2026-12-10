@@ -1,4 +1,4 @@
-# 4. rosbag
+# rosbag
 
 ROS1 `.bag` → autolink `.record`，以及 Apollo 风格的 record dump / sample / 统计 / 轨迹抽取。
 

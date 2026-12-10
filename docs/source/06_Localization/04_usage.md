@@ -1,5 +1,5 @@
 (localization-usage)=
-# 4. 使用指南
+# 使用指南
 
 三条后端共用 `autonomy.localization`，通过 `--localization_mode` 切换。Cartographer 使用 Lua 配置；Atlas 和 Argus 使用各自的 YAML 与话题参数。
 

@@ -1,4 +1,4 @@
-# 3. 框架架构
+# 框架架构
 
 Server、插件、commsgs 与 autolink 怎么叠在一起。改导航链路或加 Server 时读这一页。
 

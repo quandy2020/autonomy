@@ -1,5 +1,5 @@
 (policy-controller)=
-# 7. Policy Controller
+# Policy Controller
 
 加载符合 I/O 契约的 **ONNX / TensorRT** 策略，在线推理 `Twist`（默认差速 2DOF，可配 6DOF）。不绑定特定 RL 框架；引擎 `autonomy::common::network::Engine`。源码：`policy_controller/`。
 

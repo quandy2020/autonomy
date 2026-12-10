@@ -1,4 +1,4 @@
-# 6. 运动模型
+# 运动模型
 
 在滤波、仿真或自研预测节点里做状态一步传播，需要 `predict` 和雅可比。
 
@@ -38,7 +38,7 @@ class MotionModelInterface {
 State predicted = model.predict(state, std::chrono::milliseconds(100));
 ```
 
-公式对照 [§3.2](03_math.md)。**没有**名为 `CtrvMotionModel` 的类；CTRV 公式仅作数学参考，需自实现。
+公式对照 [数学原理](03_math.md)。**没有**名为 `CtrvMotionModel` 的类；CTRV 公式仅作数学参考，需自实现。
 
 ### 与卡尔曼配合
 
@@ -59,4 +59,4 @@ P_pred = F * P_est * F.transpose() + Q;
 
 ### 延伸阅读
 
-[§3](03_math.md) · [§4](04_usage.md)
+[数学原理](03_math.md) · [使用指南](04_usage.md)

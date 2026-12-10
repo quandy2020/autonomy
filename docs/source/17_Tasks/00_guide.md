@@ -1,5 +1,5 @@
 (tasks-guide)=
-# 0. Tasks 指南
+# Tasks 指南
 
 ## 背景
 
@@ -19,7 +19,7 @@ Bridge / Action Client → TaskServer → Navigator/BT → planning / control / 
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -35,12 +35,12 @@ Bridge / Action Client → TaskServer → Navigator/BT → planning / control / 
 **改树逻辑** → [16 Navigator](../16_Navigator/00_guide.md)。  
 **云端/手机发令** → [15 Bridge](../15_Bridge/00_guide.md)。
 
-### 2. 动手时记住
+### 动手时记住
 
 1. Action 成功但不动 — 先确认 planning/control 进程与 costmap/TF，再改 BT。  
 2. 没有 **`CreateAutonomy`** 式一键工厂 — 仍走 launch + 多进程。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

@@ -1,5 +1,5 @@
 (pose-progress-checker)=
-# 5. PoseProgressChecker
+# PoseProgressChecker
 
 继承 SimpleProgressChecker，把 **航向变化** 也算作进度。源码：`checker/pose_progress_checker.*`。
 

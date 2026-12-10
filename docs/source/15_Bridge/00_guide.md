@@ -1,5 +1,5 @@
 (bridge-guide)=
-# 0. Bridge 指南
+# Bridge 指南
 
 ## 背景
 
@@ -25,7 +25,7 @@
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -39,7 +39,7 @@
 **联调 API** → [rpcs/01](rpcs/01_connection_guide.md) → 各 Command 页 → [集成测试](rpcs/12_integration_tests.md)。  
 **改端口** → [01](01_options.md)。
 
-### 2. 最短跑通
+### 最短跑通
 
 ```cpp
 auto options = autonomy::bridge::CreateOptions("bridge.pb.txt");
@@ -67,7 +67,7 @@ grpcurl -plaintext -import-path $REPO -proto automsgs/proto/rpcs/system.proto \
 :name: fig-bridge-grpcurl
 ```
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

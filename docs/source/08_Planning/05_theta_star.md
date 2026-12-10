@@ -1,5 +1,5 @@
 (theta-star-planner)=
-# 5. Theta* 全局规划器
+# Theta* 全局规划器
 
 插件 id：`theta_star_planner`。栅格 A* 加上 **Line-of-Sight**，允许任意角折线，路径往往比 NavFn 更短更直。
 

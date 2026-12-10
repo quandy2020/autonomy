@@ -1,4 +1,4 @@
-# 2. 目标与进度检查器
+# 目标与进度检查器
 
 FollowPath 每周期用两类 checker：**Goal** 判是否到达终点；**Progress** 判是否在向目标移动。失败时 Progress 抛 `FailedToMakeProgress`，上层常取消导航。 FollowPath 每周期并行问两件事：Goal 是否到达、Progress 是否仍在向目标推进。`ControllerServer` **默认只注册** SimpleGoalChecker 与 SimpleProgressChecker；对接停稳或原地大角转向需换 StoppedGoal / PoseProgress 并改 Server 注册。
 

@@ -1,4 +1,4 @@
-# 2. 快速安装（本机 Ubuntu）
+# 快速安装（本机 Ubuntu）
 
 ## 背景
 
@@ -11,7 +11,7 @@
 
 ## 步骤
 
-### 1. 克隆源码
+### 克隆源码
 
 ```bash
 git clone --recurse-submodules https://github.com/quandy2020/autonomy.git
@@ -28,7 +28,7 @@ git submodule update --init --recursive
 cd /path/to/workspace/src/autonomy
 ```
 
-### 2. 安装依赖
+### 安装依赖
 
 需 `sudo`。首次会编译 OpenCV / Ceres 等，耗时长、吃内存。
 
@@ -40,11 +40,11 @@ python3 scripts/install_dependencies.py --skip-installed
 |------|------|
 | 只要 APT，第三方已就绪 | `python3 scripts/install_dependencies.py --apt-only` |
 | 中断后续装 | `python3 scripts/install_dependencies.py --resume-from install_opencv.sh --skip-installed` |
-| 板端精简集 | 见 [§9](09_embedded_board.md)，用 `--profile board` |
+| 板端精简集 | 见 [嵌入式板端（逐步操作）](09_embedded_board.md)，用 `--profile board` |
 
-默认 profile 为 `full`（桌面/CI，含 Assimp/Ogre 等）。细节与验证见 [§4](04_dependencies.md)。
+默认 profile 为 `full`（桌面/CI，含 Assimp/Ogre 等）。细节与验证见 [依赖安装](04_dependencies.md)。
 
-### 3. 配置并编译
+### 配置并编译
 
 ```bash
 mkdir -p build && cd build
@@ -60,9 +60,9 @@ cd ..
 
 内存不足：`ninja -j2` 或 `ninja -j4`。
 
-只要部分模块：见 [§6.2 模块化编译](06_build.md)。
+只要部分模块：见 [模块化编译](06_build.md)。
 
-### 4. 加载环境并验证
+### 加载环境并验证
 
 ```bash
 source scripts/setup_environment.bash
@@ -80,12 +80,12 @@ sudo cmake --install build --prefix /usr/local
 source /usr/local/share/autonomy/setup.bash
 ```
 
-### 5. 下一步
+### 下一步
 
 | 目标 | 文档 |
 |------|------|
-| 每个新终端如何配环境 | [§7 环境配置](07_environment.md) |
+| 每个新终端如何配环境 | [环境配置](07_environment.md) |
 | 启动导航 / task | [04 Running](../04_Running/00_guide.md) |
-| Docker | [§5](05_docker.md) |
-| 嵌入式板 | [§9](09_embedded_board.md) |
-| 编译失败 | [§8](08_troubleshooting.md) |
+| Docker | [Docker 环境](05_docker.md) |
+| 嵌入式板 | [嵌入式板端（逐步操作）](09_embedded_board.md) |
+| 编译失败 | [故障排查](08_troubleshooting.md) |

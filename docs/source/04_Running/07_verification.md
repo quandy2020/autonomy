@@ -1,4 +1,4 @@
-# 7. 运行验证
+# 运行验证
 
 ## 背景
 
@@ -11,7 +11,7 @@
 
 ## 步骤
 
-### 1. 多进程栈
+### 多进程栈
 
 ```bash
 source scripts/setup_environment.bash
@@ -20,7 +20,7 @@ autolink_launch autonomy.launch
 
 成功：各进程无致命错误；经 Bridge / Action 发令后任务可推进。仓库里已无 `autonomy_nav_test` 聚合入口。
 
-### 2. 产物
+### 产物
 
 ```bash
 ls build/lib/libautonomy_common.so build/lib/libautolink.so
@@ -29,7 +29,7 @@ ls build/bin/autolink_launch
 ls build/lib/*bt* 2>/dev/null | head
 ```
 
-### 3. ROS 2（若启用）
+### ROS 2（若启用）
 
 ```bash
 ros2 node list
@@ -37,7 +37,7 @@ ros2 topic list
 ros2 topic echo /plan
 ```
 
-### 4. 可视化
+### 可视化
 
 ```bash
 rviz2
@@ -46,7 +46,7 @@ rviz2
 
 见 [13 Visualization](../13_Visualization/07_rviz2_ros2.md)。
 
-### 5. 清单
+### 清单
 
 | 检查项 | 方法 |
 |--------|------|

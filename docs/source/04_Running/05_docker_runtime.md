@@ -1,4 +1,4 @@
-# 5. Docker 运行时
+# Docker 运行时
 
 ## 背景
 
@@ -10,7 +10,7 @@
 
 ## 步骤
 
-### 1. 启动
+### 启动
 
 ```bash
 export AUTONOMY_ENV=/path/to/autonomy
@@ -18,7 +18,7 @@ python3 "$AUTONOMY_ENV/docker/run_autonomy.py" -p x86_64
 docker exec -it SpaceHero /bin/bash   # 名可用 AUTONOMY_CONTAINER_NAME 改
 ```
 
-### 2. 参数
+### 参数
 
 | 参数 / 变量 | 作用 |
 |-------------|------|
@@ -30,9 +30,9 @@ docker exec -it SpaceHero /bin/bash   # 名可用 AUTONOMY_CONTAINER_NAME 改
 | `--as-host-user` | 宿主机 uid:gid |
 | `AUTONOMY_NETWORK` | 默认 `host` |
 
-环境变量全表：[§4](04_environment.md)。数据集：[Tools §8](../18_Tools/08_datasets.md)。
+环境变量全表：[环境变量](04_environment.md)。数据集：[Tools §8](../18_Tools/08_datasets.md)。
 
-### 3. 容器内运行
+### 容器内运行
 
 ```bash
 cd /workspace/autonomy

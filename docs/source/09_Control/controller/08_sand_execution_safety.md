@@ -160,7 +160,7 @@ SanD 分支不再把 Q1 的航向角当作角速度，也不直接产生横向/�
 `mppi_controller_options` 配置实际求解器。`policy_controller_options`
 只新增两个标量配置字段：
 
-```protobuf
+```text
 policy_controller_options {
   sand_tracker: "NMPCController"  # 默认；可替换为 "MPPIController"
   sand_replan_period: 0.1         # 秒，默认 0.1，最大 1.0

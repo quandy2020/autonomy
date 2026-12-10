@@ -1,8 +1,8 @@
-# 9. 仿真技术综述
+# 仿真技术综述
 
 在 AutoSim、Gazebo、纯 Bridge 之间做选型，而不是比「仿真器打分」。
 
-按 ** fidelity 与依赖** 对照本仓库实际接法；公式见 [§3](03_math.md)。
+按 ** fidelity 与依赖** 对照本仓库实际接法；公式见 [数学原理](03_math.md)。
 
 **仿真器对照（怎么选）**
 
@@ -50,4 +50,4 @@
 
 ### 延伸阅读
 
-[§7 Gazebo](07_gazebo_ros.md) · [§6 AutoSim](06_autosim.md) · [§8 Vehicle](08_vehicle_stage.md)
+[Gazebo](07_gazebo_ros.md) · [AutoSim](06_autosim.md) · [Vehicle](08_vehicle_stage.md)

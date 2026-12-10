@@ -1,4 +1,4 @@
-# 3. VelocitySmoother
+# VelocitySmoother
 
 对 **输出的** `Twist` 做逐轴加速度限幅和 deadband，思路接近 nav2_velocity_smoother。实现：`autonomy/control/utils/velocity_smoother.*`，proto：`smoother_options.proto`；算法细节 [smoother/01](smoother/01_velocity_smoother_impl.md)。
 

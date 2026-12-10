@@ -1,4 +1,4 @@
-# 9. Autoviz
+# Autoviz
 
 不想装 ROS，但要桌面端看 Autolink 话题（地图、路径等）。
 

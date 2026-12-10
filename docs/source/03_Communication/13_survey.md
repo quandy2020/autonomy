@@ -1,4 +1,4 @@
-# 13. 综述 Survey
+# 综述 Survey
 
 从 ROS 2 / Cyber 迁过来，或不确定该用 Channel 还是 Action 时翻这一页。
 
@@ -22,15 +22,15 @@
 
 | 场景 | 推荐 | 文档 |
 |------|------|------|
-| 传感器 / 路径 / cmd_vel | Channel（`pending_queue_size=1`） | [§3](03_channel.md) |
-| 一次性查询 | Service | [§4](04_service.md) |
-| 长任务、可取消 | Action | [§5](05_action.md) |
-| 运行时改参 | Parameter | [§6](06_parameter.md) |
-| 可插拔算法 | Plugin | [§7](07_plugin.md) |
-| 无输入周期任务 | TimerComponent | [§11](11_timer.md) |
-| 生产算法模块 | Component + DAG | [§10](10_component.md) |
-| 多进程编排 | Launch | [§9](09_launch.md) |
-| 离线复现 | Record / Play | [§3](03_channel.md) |
+| 传感器 / 路径 / cmd_vel | Channel（`pending_queue_size=1`） | [通道 Channel](03_channel.md) |
+| 一次性查询 | Service | [服务 Service](04_service.md) |
+| 长任务、可取消 | Action | [动作 Action](05_action.md) |
+| 运行时改参 | Parameter | [参数 Parameter](06_parameter.md) |
+| 可插拔算法 | Plugin | [插件 Plugin](07_plugin.md) |
+| 无输入周期任务 | TimerComponent | [时间 Time / Rate / Timer](11_timer.md) |
+| 生产算法模块 | Component + DAG | [组件 Component](10_component.md) |
+| 多进程编排 | Launch | [启动 Launch](09_launch.md) |
+| 离线复现 | Record / Play | [通道 Channel](03_channel.md) |
 
 ## Binary vs Component
 
@@ -46,7 +46,7 @@
 | 要点 | 做法 |
 |------|------|
 | 同机 | 默认 SHM |
-| 跨机 | 可选 RTPS（[§14](14_fastdds.md)） |
+| 跨机 | 可选 RTPS（[可选 FastDDS（跨机 RTPS）](14_fastdds.md)） |
 | 控制环 | `pending_queue_size=1` |
 | 延迟敏感 | choreography 绑核 |
 | 回调 | 避免阻塞 I/O；少打日志 |

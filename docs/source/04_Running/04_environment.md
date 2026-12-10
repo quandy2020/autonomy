@@ -1,4 +1,4 @@
-# 4. 环境变量
+# 环境变量
 
 ## 背景
 
@@ -10,7 +10,7 @@
 
 ## 步骤
 
-### 1. 宿主机（启动容器）
+### 宿主机（启动容器）
 
 | 变量 | 作用 | 默认 |
 |------|------|------|
@@ -26,7 +26,7 @@
 
 `AUTONOMY_DATASETS`：`HOST` 或 `HOST:CONTAINER[:MODE]`。见 [Tools §8](../18_Tools/08_datasets.md)。
 
-### 2. 容器内
+### 容器内
 
 | 变量 | 作用 |
 |------|------|
@@ -38,6 +38,6 @@
 | `PYTHONPATH` | `src/autonomy` + `install/autonomy/python`（先于 `lib/python`） |
 | `GLOG_logtostderr` | 日志到 stderr |
 
-### 3. 参见
+### 参见
 
-[§5 Docker 运行时](05_docker_runtime.md) · [02 Installation · Docker](../02_Installation/05_docker.md)
+[Docker 运行时](05_docker_runtime.md) · [02 Installation · Docker](../02_Installation/05_docker.md)

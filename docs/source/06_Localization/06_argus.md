@@ -1,8 +1,8 @@
-# 6. Argus 激光–惯性 Voxel-SLAM
+# Argus 激光–惯性 Voxel-SLAM
 
 Argus 是仓库内的激光–惯性里程计后端：`ArgusNode` 订阅 `/imu` 与 `/points`，由 Voxel-SLAM 做纯 LIO。图像不参与估计，`--argus_image_topic` 仍被接受但不消费。进程开关 `--localization_mode=argus`，配置固定写 `pipeline: voxel_slam`。
 
-适合 IMU + 点云为主的场景；Oxford Spires、HILTI 与 AutoSim 都有配套配置。完整步骤（数据转换、回放、验收口径与故障排查）见源码树 [05_argus.md](../../../autonomy/localization/docs/05_argus.md)。
+适合 IMU + 点云为主的场景；Oxford Spires、HILTI 与 AutoSim 都有配套配置。完整步骤（数据转换、回放、验收口径与故障排查）见源码树 `autonomy/localization/docs/05_argus.md`。
 
 ## 输入 / 输出
 

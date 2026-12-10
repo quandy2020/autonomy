@@ -1,4 +1,4 @@
-# 5. 任务架构
+# 任务架构
 
 ```text
 Bridge / Action Client → TaskServer → Navigator(BT) / 其它 TaskApp → Planner · Controller · Map · TF

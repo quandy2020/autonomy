@@ -1,5 +1,5 @@
 (position-goal-checker)=
-# 2. PositionGoalChecker
+# PositionGoalChecker
 
 只检查 **平面位置**，忽略最终航向。源码：`checker/position_goal_checker.*`。
 

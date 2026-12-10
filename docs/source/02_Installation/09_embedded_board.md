@@ -1,5 +1,5 @@
 (installation-embedded-board)=
-# 9. 嵌入式板端（逐步操作）
+# 嵌入式板端（逐步操作）
 
 ## 背景
 
@@ -15,12 +15,12 @@ Firefly / RK3588 等 **aarch64** 上，常见做法是开发机改代码、经 *
 [板] /usr/local（第三方库）
 ```
 
-脚本参数全文见仓库 [`scripts/README.md`](../../../scripts/README.md)。
+脚本参数全文见仓库 `scripts/README.md`。
 
 
 ## 步骤
 
-### 1. 开发机：SSH 与出网（装依赖需要）
+### 开发机：SSH 与出网（装依赖需要）
 
 把下面 IP 换成你的板 / 开发机地址：
 
@@ -38,7 +38,7 @@ ssh firefly@192.168.234.1 \
 'sudo ip route replace default via 192.168.234.50'
 ```
 
-### 2. 开发机：一键 NFS
+### 开发机：一键 NFS
 
 在 **开发机源码根**：
 
@@ -62,7 +62,7 @@ bash scripts/share_nfs_workspace.sh all \
 
 卸挂载：`bash scripts/share_nfs_workspace.sh down --board-ip …`
 
-### 3. 板端：安装依赖
+### 板端：安装依赖
 
 ```bash
 ssh firefly@192.168.234.1
@@ -85,7 +85,7 @@ python3 scripts/install_dependencies.py --list --profile board
 /usr/local/bin/protoc --version # 期望 3.19.x
 ```
 
-### 4. 板端：CMake 构建（本地盘）
+### 板端：CMake 构建（本地盘）
 
 ```bash
 cd ~/autonomy_ws
@@ -103,11 +103,11 @@ cmake --build build -j$(nproc)
 # 内存紧：-j2 或 -j4
 ```
 
-只需部分模块时，加上与本机相同的 `-DAUTONOMY_BUILD_*=` / `-DBUILD_*=`，见 [§6.2](06_build.md)。
+只需部分模块时，加上与本机相同的 `-DAUTONOMY_BUILD_*=` / `-DBUILD_*=`，见 [编译构建](06_build.md)。
 
 开发机改代码后 NFS 即时可见，板子再执行 `cmake --build build` 即可。
 
-### 5. 板端：环境与验证
+### 板端：环境与验证
 
 **方式 A — 直接用 build（开发）**
 
@@ -129,7 +129,7 @@ autolink launch start task.launch
 
 板端资源实测：[板端 task.launch 报告](../04_Running/09_board_task_launch_benchmark.md)。
 
-### 6. 换板 / 换开发机
+### 换板 / 换开发机
 
 ```bash
 # 开发机
@@ -147,7 +147,7 @@ sudo sed -i '\#/home/firefly/autonomy#d' /etc/fstab
 
 再在新电脑源码根执行 Step 2。
 
-### 7. 常见问题（板端）
+### 常见问题（板端）
 
 | 现象 | 处理 |
 |------|------|
@@ -157,4 +157,4 @@ sudo sed -i '\#/home/firefly/autonomy#d' /etc/fstab
 | OOM | `-j2`；Ceres 用 `AUTONOMY_MAKE_JOBS=2` |
 | launch / 二进制版本不对 | install 后 `source /usr/local/share/autonomy/setup.bash`，检查 `which autolink` |
 
-通用排错：[§8](08_troubleshooting.md)。
+通用排错：[故障排查](08_troubleshooting.md)。

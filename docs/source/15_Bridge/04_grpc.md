@@ -1,5 +1,5 @@
 (bridge-grpc)=
-# 4. gRPC
+# gRPC
 
 **实现：** `autonomy/bridge/grpc/` + `autonomy/common/async_grpc`。专题 `grpc/01`–`07`。
 

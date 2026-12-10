@@ -1,4 +1,4 @@
-# 8. 车辆抽象与 Stage
+# 车辆抽象与 Stage
 
 用 `VehicleInterface` 做限幅抽象，或理解 `map/conf/simulation/` 里 world 文件能/不能做什么。
 
@@ -24,7 +24,7 @@ Stage 相关：**只有** world/yaml 资源（如 `cave.world`），**无**本�
 
 ### KinematicsControl
 
-Proto：`vehicle/proto/vehicle_options.proto`。字段含 `max_linear_speed`、`max_angular_speed`、加减速上限等。公式 [§3](03_math.md)。
+Proto：`vehicle/proto/vehicle_options.proto`。字段含 `max_linear_speed`、`max_angular_speed`、加减速上限等。公式 [数学原理](03_math.md)。
 
 ### cave.world（示例资源）
 
@@ -45,4 +45,4 @@ Player/Stage 格式；要跑需 **外部** Stage/Gazebo，不是 launch 自动�
 
 ### 延伸阅读
 
-[§5 架构](05_architecture.md)
+[架构](05_architecture.md)

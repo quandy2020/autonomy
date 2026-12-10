@@ -1,5 +1,5 @@
 (navigator-guide)=
-# 0. Navigator 指南
+# Navigator 指南
 
 ## 背景
 
@@ -15,7 +15,7 @@ Action 成功但车不动、一直 Recovery、到点不结束——很多在 **�
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -30,7 +30,7 @@ Action 成功但车不动、一直 Recovery、到点不结束——很多在 **�
 **加 BT 插件** → [05](05_bt_plugins.md)。  
 **从 Bridge 发目标** → [15 Bridge](../15_Bridge/00_guide.md) + Tasks。
 
-### 2. 最短启动
+### 最短启动
 
 1. 配帧、容差、BT XML、插件列表（`autonomy/task/conf/navigator.pb.txt`）  
 2. BT XML 在 `autonomy/task/conf/behavior_tree/navigation/`  
@@ -43,7 +43,7 @@ export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
 autolink_launch autonomy.launch
 ```
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

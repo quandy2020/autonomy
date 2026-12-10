@@ -6,13 +6,13 @@ Localization 定位
 .. toctree::
    :maxdepth: 2
 
-   0 指南 <00_guide>
-   1 概览 <01_overview>
-   2 快速开始 <02_quickstart>
-   3 数学原理 <03_math>
-   4 使用指南 <04_usage>
-   5 架构 <05_architecture>
-   6 Argus LIO <06_argus>
-   7 Cartographer <07_cartographer/index>
-   8 Atlas <08_atlas/index>
-   9 综述 <09_survey>
+   指南 <00_guide>
+   概览 <01_overview>
+   快速开始 <02_quickstart>
+   数学原理 <03_math>
+   使用指南 <04_usage>
+   架构 <05_architecture>
+   Argus LIO <06_argus>
+   Cartographer <07_cartographer/index>
+   Atlas <08_atlas/index>
+   综述 <09_survey>

@@ -1,5 +1,5 @@
 (prediction-usage)=
-# 4. 使用指南
+# 使用指南
 
 实验里要用运动模型或卡尔曼积木，或想确认 `PredictionServer` 能不能订阅检测——后者目前不行。
 
@@ -16,7 +16,7 @@
 
 | 目标 | 建议 |
 |------|------|
-| 仿真/工具里滚几个障碍点 | 直接用 [§6](06_motion_models.md) |
+| 仿真/工具里滚几个障碍点 | 直接用 [运动模型](06_motion_models.md) |
 | 车上要预测话题 | 自建节点或等 Server 接线 |
 | Planning 要时空障碍 | 当前用静态 costmap + 重规划 |
 
@@ -58,8 +58,8 @@ auto F = model.jacobian(state, std::chrono::milliseconds(100));
 |------|------|
 | 找不到预测话题 | 正常 |
 | 开了 `prediction.enabled` 无进程 | 主栈未接 PredictionServer |
-| 文档里的匈牙利/CTRV 类 | 数学在 [§3](03_math.md)，代码未全 |
+| 文档里的匈牙利/CTRV 类 | 数学在 [数学原理](03_math.md)，代码未全 |
 
 ### 延伸阅读
 
-[§2](02_quickstart.md) · [§6 运动模型](06_motion_models.md) · [§7 综述](07_survey.md)
+[快速开始](02_quickstart.md) · [运动模型](06_motion_models.md) · [综述](07_survey.md)

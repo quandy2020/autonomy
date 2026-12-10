@@ -10,11 +10,11 @@
 
 `autonomy/localization/cartographer`：Google Cartographer，经 autolink 提供 2D/3D 建图、纯定位、`/map` 与 `.pbstream`。
 
-> 公式 [§3.12](../03_math.md#312-cartographer)；架构 [§5.2](../05_architecture.md#52-cartographer)。
+> 公式 [数学原理](../03_math.md#cartographer)；架构 [Localization 模块架构](../05_architecture.md#cartographer)。
 
 ---
 
-### 1. . 能力与二进制
+### . 能力与二进制
 
 | 能力 | 说明 |
 |------|------|
@@ -31,15 +31,15 @@
 
 ---
 
-### 2. . 快速开始（Backpack 2D）
+### . 快速开始（Backpack 2D）
 
 ```bash
-# 1) bag → record
+# bag → record
 python -m autonomy.tools.rosbag \
 ~/Downloads/b2-2016-04-27-12-31-41.bag \
 -o ./data/records --backpack-2d
 
-# 2) SLAM（内嵌 /map）
+# SLAM（内嵌 /map）
 export PATH=$PWD/build/bin:$PATH
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
 autolink launch start cartographer_2d.launch
@@ -67,7 +67,7 @@ autolink launch start cartographer_2d.launch
 
 ---
 
-### 3. . 启动模式
+### . 启动模式
 
 | 场景 | Launch | 配置 | 进程 |
 |------|--------|------|------|
@@ -85,7 +85,7 @@ TRAJECTORY_BUILDER.pure_localization_trimmer = { max_submaps_to_keep = 3 }
 
 ---
 
-### 4. . 命令行参数
+### . 命令行参数
 
 | 参数 | 默认 | 说明 |
 |------|------|------|
@@ -96,11 +96,11 @@ TRAJECTORY_BUILDER.pure_localization_trimmer = { max_submaps_to_keep = 3 }
 | `--load_frozen_state` | `true` | 冻结轨迹 |
 | `--save_state_filename` | `""` | 退出时序列化 |
 
-Atlas / Argus：[§4](../04_usage.md)。
+Atlas / Argus：[使用指南](../04_usage.md)。
 
 ---
 
-### 5. . 配置
+### . 配置
 
 目录：`config/localization/cartographer/`
 
@@ -126,7 +126,7 @@ Atlas / Argus：[§4](../04_usage.md)。
 
 ---
 
-### 6. . 话题与服务
+### . 话题与服务
 
 **订阅**：`scan` / `echoes_*` / `points2` / `imu` / `odom` / `tf`（按 Lua 开关）。
 
@@ -136,7 +136,7 @@ Atlas / Argus：[§4](../04_usage.md)。
 
 ---
 
-### 7. . 地图持久化
+### . 地图持久化
 
 ```bash
 # 运行结束写 pbstream
@@ -152,13 +152,13 @@ cartographer_pbstream_to_map \
 
 ---
 
-### 8. . 源码要点
+### . 源码要点
 
 `cartographer/node/`：`cartographer_node`、`map_builder_bridge`、`sensor_bridge`、`occupancy_grid_node`、`pbstream_to_map_main`。引擎：`mapping/{2d,3d}`、`io/`、`common/`。
 
 ---
 
-### 9. . 调参与排错
+### . 调参与排错
 
 | 现象 | 处理 |
 |------|------|
@@ -172,7 +172,7 @@ cartographer_pbstream_to_map \
 
 ---
 
-### 10. . 与 cartographer_ros
+### . 与 cartographer_ros
 
 | 项 | Autonomy |
 |----|----------|

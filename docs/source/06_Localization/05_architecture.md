@@ -1,4 +1,4 @@
-# 5. Localization 模块架构
+# Localization 模块架构
 
 `localization_main` 根据 `--localization_mode` 在三条后端里选一条，没有 AMCL 或独立 Lightning 进程。
 

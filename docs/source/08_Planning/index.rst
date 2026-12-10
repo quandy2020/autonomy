@@ -8,11 +8,11 @@ Planning 路径规划
 .. toctree::
    :maxdepth: 2
 
-   0 指南 <00_guide>
-   1 模块架构设计 <01_architecture>
-   2 全局规划器算法 <02_planner_algorithms>
-   3 NavFn 全局规划器 <03_navfn>
-   4 Dijkstra 全局规划器 <04_dijkstra>
-   5 Theta* 全局规划器 <05_theta_star>
-   6 路径规划算法综述 <06_survey>
-   7 FAR 增量可见性图 <07_far_planner>
+   指南 <00_guide>
+   模块架构设计 <01_architecture>
+   全局规划器算法 <02_planner_algorithms>
+   NavFn 全局规划器 <03_navfn>
+   Dijkstra 全局规划器 <04_dijkstra>
+   Theta* 全局规划器 <05_theta_star>
+   路径规划算法综述 <06_survey>
+   FAR 增量可见性图 <07_far_planner>

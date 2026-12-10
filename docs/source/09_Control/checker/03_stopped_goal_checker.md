@@ -1,5 +1,5 @@
 (stopped-goal-checker)=
-# 3. StoppedGoalChecker
+# StoppedGoalChecker
 
 在 SimpleGoal（XY + yaw）之上，再要求 **线速度、角速度低于阈值** 才算到达。源码：`checker/stopped_goal_checker.*`。
 

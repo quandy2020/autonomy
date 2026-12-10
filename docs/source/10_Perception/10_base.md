@@ -1,4 +1,4 @@
-# 10. Perception Base
+# Perception Base
 
 出 `/perception/base/*` 检测/跟踪话题，或按配置启用 YOLO26 深度/语义。
 
@@ -28,6 +28,6 @@ Detect 输出约定：`output0 [1,max_det,6]` = x1,y1,x2,y2,score,class。
 | 现象 | 先查 |
 |------|------|
 | 无输出 | 模型路径、task kind、相机 topic |
-| 与 network 文档混读 | Base 已包业务；network 是底层引擎 [§7](07_vision_detection.md) |
+| 与 network 文档混读 | Base 已包业务；network 是底层引擎 [视觉检测与 ONNX 推理](07_vision_detection.md) |
 
 细节：`autonomy/perception/yolo_detector/README.md`。

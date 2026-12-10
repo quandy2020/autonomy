@@ -1,4 +1,4 @@
-# 2. 快速开始
+# 快速开始
 
 ## 背景
 
@@ -11,7 +11,7 @@
 
 ## 步骤
 
-### 1. Cartographer 2D（默认）
+### Cartographer 2D（默认）
 
 Backpack 示例：bag 转 record 再起 SLAM。
 
@@ -35,7 +35,7 @@ autonomy.localization \
   --save_state_filename=data/maps/cartographer.pbstream
 ```
 
-### 2. Atlas（视觉 / VIO）
+### Atlas（视觉 / VIO）
 
 ```bash
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
@@ -44,7 +44,7 @@ autolink launch start localization_atlas.launch
 
 默认是单目模式；双目、RGB-D 或惯性模式必须同时修改模式、标定 YAML 和输入话题。详见 [Atlas 指南](08_atlas/guide.md)。
 
-### 3. Argus（Voxel-SLAM LIO）
+### Argus（Voxel-SLAM LIO）
 
 ```bash
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch

@@ -1,5 +1,5 @@
 (simulation-usage)=
-# 4. 使用指南
+# 使用指南
 
 配 launch、Vehicle 接口或 Autolink 仿真时间模式。
 
@@ -58,4 +58,4 @@ Timer 用 mock 时间；适合 bag 回放与单测。
 
 ### 延伸阅读
 
-[§8 Vehicle](08_vehicle_stage.md) · [§5 架构](05_architecture.md)
+[Vehicle](08_vehicle_stage.md) · [架构](05_architecture.md)

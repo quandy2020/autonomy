@@ -1,5 +1,5 @@
 (simulation-overview)=
-# 1. 模块概览
+# 模块概览
 
 选 AutoSim、Gazebo 还是纯 Bridge 注入，先看清仓库里仿真能力散在哪。
 

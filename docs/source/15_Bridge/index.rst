@@ -7,9 +7,9 @@ Bridge 通信桥接
    :maxdepth: 2
    :titlesonly:
 
-   0 指南 <00_guide>
-   1 参数配置 <01_options>
-   2 架构 <02_architecture>
-   3 RPC 协议 <rpcs/index>
-   4 gRPC <grpc/index>
-   5 综述 <05_survey>
+   指南 <00_guide>
+   参数配置 <01_options>
+   架构 <02_architecture>
+   RPC 协议 <rpcs/index>
+   gRPC <grpc/index>
+   综述 <05_survey>

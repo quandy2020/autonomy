@@ -1,4 +1,4 @@
-# 6. Autolink 工具
+# Autolink 工具
 
 独立构建 autolink 时：`-DAUTOLINK_BUILD_TOOLS=ON`。
 | 工具 | 用途 |

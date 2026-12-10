@@ -1,4 +1,4 @@
-# 7. Gazebo 与 ROS 集成
+# Gazebo 与 ROS 集成
 
 需要 Gazebo 物理与 `/scan`、相机，且接受 ROS 2 依赖。
 

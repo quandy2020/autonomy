@@ -1,4 +1,4 @@
-# 0. 安装与构建指南
+# 安装与构建指南
 
 ## 背景
 
@@ -20,7 +20,7 @@
 
 ## 步骤
 
-### 1. 各篇怎么用
+### 各篇怎么用
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -34,7 +34,7 @@
 | [08 排错](08_troubleshooting.md) | 依赖 / 链接 / 版本 |
 | [09 板端](09_embedded_board.md) | 板端编、NFS |
 
-### 2. 动手前记住
+### 动手前记住
 
 1. **源码根** = 含顶层 `CMakeLists.txt` 的目录。  
 2. **依赖前缀单一**：默认 `/usr/local`，勿一半 `~/.local` 一半系统。  
@@ -42,7 +42,7 @@
 4. **板端 build 在本地盘**；产物是多个 `libautonomy_*.so`。  
 5. **裁剪成套**：关 `AUTONOMY_BUILD_*` 时依赖域仍要满足，否则 CMake FATAL。
 
-### 3. 本机最短成功路径
+### 本机最短成功路径
 
 ```bash
 git clone --recurse-submodules https://github.com/quandy2020/autonomy.git
@@ -56,7 +56,7 @@ source scripts/setup_environment.bash
 
 验证：`ls build/lib/libautonomy_common.so build/lib/libautolink.so`。然后 [Running · 快速运行](../04_Running/02_quickstart.md)。
 
-### 4. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

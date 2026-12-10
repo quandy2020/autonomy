@@ -1,4 +1,4 @@
-# 4. 配置说明
+# 配置说明
 
 仓库里看到 `visualization.lua`，想知道改它会不会影响运行——**默认不会**。
 
@@ -13,8 +13,8 @@
 | 需求 | 用啥 |
 |------|------|
 | 本机 Autolink 桌面 | [Autoviz](09_autoviz.md) |
-| 浏览器 WS | foxglove_bridge + [§6](06_foxglove.md) |
-| ROS RViz | [§7](07_rviz2_ros2.md) |
+| 浏览器 WS | foxglove_bridge + [Foxglove](06_foxglove.md) |
+| ROS RViz | [RViz2 与 ROS 2](07_rviz2_ros2.md) |
 | 改 visualization.lua 立刻生效 | **不支持** |
 
 ### 文件内字段（参考）
@@ -44,4 +44,4 @@ AUTONOMY = { visualization = AUTONOMY_VISUALIZATION }
 
 ### 延伸阅读
 
-[§5 架构](05_architecture.md) · [§6 Foxglove](06_foxglove.md)
+[架构](05_architecture.md) · [Foxglove](06_foxglove.md)

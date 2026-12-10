@@ -1,5 +1,5 @@
 (mppi-controller)=
-# 2. MPPI Controller
+# MPPI Controller
 
 路径积分 / 采样 MPC：每周期采样多条控制序列，Critic 加权 softmax 得输出。源码：`mppi_controller/`（含 **GridMap critic**，可接 Perception Follow）。
 

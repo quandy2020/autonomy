@@ -1,10 +1,10 @@
-# 8. 障碍感知与代价地图
+# 障碍感知与代价地图
 
 调导航避障、RViz 上看 costmap，或区分「激光层」与「视觉 Follow 栅格」。
 
 车上默认可用的障碍路径：`map/costmap_2d` 的 **ObstacleLayer / VoxelLayer / InflationLayer**。源码：`autonomy/map/costmap_2d/layers/`。
 
-视觉 Follow 的 GridMap **不经过** 本页管线（[§11](11_follow.md)）。
+视觉 Follow 的 GridMap **不经过** 本页管线（[Follow](11_follow.md)）。
 
 ```text
 观测 → ObservationBuffer → ObstacleLayer / VoxelLayer → InflationLayer → Costmap2D → Planning
@@ -43,7 +43,7 @@ obstacle_layer = {
 
 ### InflationLayer
 
-在 lethal 周围按距离衰减代价值；参数 `inflation_radius`、`cost_scaling_factor`。公式见 [§3.6](03_math.md)。
+在 lethal 周围按距离衰减代价值；参数 `inflation_radius`、`cost_scaling_factor`。公式见 [数学原理](03_math.md)。
 
 ### 代价值（Nav2 风格）
 
@@ -64,4 +64,4 @@ obstacle_layer = {
 
 ### 延伸阅读
 
-[07 Map](../07_Map/00_guide.md) · [§6 传感器管线](06_sensor_pipeline.md)
+[07 Map](../07_Map/00_guide.md) · [传感器管线](06_sensor_pipeline.md)

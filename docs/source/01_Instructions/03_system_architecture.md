@@ -1,139 +1,146 @@
-# 3. 架构与能力
+# 架构与能力
 
-## 背景
+本章回答一个问题：**一条「去 B 点」的指令进入系统后，经过哪些进程、哪些通道、
+哪些坐标变换，才变成底盘上的轮速。**
 
-改模块或排「该找哪个进程」，需要先弄清分层边界、能力域职责，以及移动导航从 Goal 到 `cmd_vel` 的数据路径。总图与目录开关分别见 [§1](01_overview.md)、[§4](04_repository.md)。
+理解这条链路，后面所有章节都能挂到链路的某一环上。
 
-## 思路
+## 分层
 
-自上而下：应用 → 任务 BT → 能力域 → Autolink 平台 → 驱动。多进程经 **Autolink** 通信、**automsgs** 传消息；导航语义与 Nav2 大致对齐，但实现分布在 `autonomy/*` 各域。
-
-
-## 步骤
-
-### 1. 分层与边界
-
-| 层 | 做什么 | 不做什么 |
-|----|--------|----------|
-| L5 应用 | Bridge RPC、Autoviz/OrbisView、Ansible | 不算路径、不控电机 |
-| L4 编排 | `task` 加载 BT，协调导航/跟随/建图/遥操/回充 | 不实现规划器/控制器算法 |
-| L3 能力 | 地图、规划、控制、定位、感知、机械臂、monitor/OTA | 一般不碰驱动寄存器 |
-| L2 平台 | Autolink、automsgs、TF、common | 不含业务策略 |
-| L1 硬件 | `autodriver` 采传感、发 `cmd_vel` | 不含全局规划 |
-
-### 2. 能力域对照
-
-| 域 | 模块 | 职责 | 文档 |
-|----|------|------|------|
-| 驱动 | `autodriver` | 相机/雷达/IMU，底盘 `cmd_vel` | 仓库 `autodriver/` |
-| SLAM / 定位 | `localization` | 建图、位姿、TF（cartographer / atlas / argus） | [06](../06_Localization/index.rst) |
-| 感知 / 预测 | `perception` · `prediction` | 检测跟踪、意图 | [10](../10_Perception/index.rst) · [11](../11_Prediction/index.rst) |
-| 地图 | `map` | Occupancy / Costmap2D | [07](../07_Map/00_guide.md) |
-| 全局规划 | `planning` | `ComputePath` → Path | [08](../08_Planning/00_guide.md) |
-| 局部控制 | `control` | `FollowPath` → `cmd_vel` | [09](../09_Control/00_guide.md) |
-| 操作 | `automanip` | 规划栈 + bolza | 顶层 `automanip/` |
-| 编排 | `task` | 多域 BT（Navigator） | [16](../16_Navigator/00_guide.md) |
-| 管理 | `system` | monitor、安全、OTA、launch | [04 Running](../04_Running/00_guide.md) |
-| 对外 | `bridge` | gRPC | [15](../15_Bridge/00_guide.md) |
-| 通信 / 消息 | `autolink` · `automsgs` | IPC 与类型 | [03](../03_Communication/00_guide.md) · [14](../14_Commsgs/index.rst) |
-
-车上可只开子集，见 [Installation §6](../02_Installation/06_build.md)。
-
-### 3. 移动导航流水线
+系统分四层，层内可以复杂，层间只有两种接口：
 
 ```text
-Goal → task(BT) → planning(Path) → control(FollowPath → cmd_vel)
-↘ Costmap2D / TF（map → odom → base_link）
-↑ localization / autodriver
+┌ 应用层 ────────────────────────────────────────────┐
+│ task：任务状态机        navigator：编排与仲裁        │
+│ 接口：gRPC 命令、任务状态通道                        │
+├ 决策层 ────────────────────────────────────────────┤
+│ planning：全局/局部规划    control：路径跟随          │
+│ 接口：Plan、Trajectory、cmd_vel 通道                 │
+├ 感知与状态层 ──────────────────────────────────────┤
+│ localization：位姿    map：代价地图    perception：障碍 │
+│ 接口：map→odom 变换、Costmap、Detection 通道          │
+├ 硬件层 ────────────────────────────────────────────┤
+│ autodriver：底盘/雷达/相机    autosim：同构仿真      │
+└────────────────────────────────────────────────────┘
 ```
 
-| 层 | 模块 | 频率量级 |
-|----|------|----------|
-| 代价地图 | `map` | 1–10 Hz |
-| 全局规划 | `planning` | 1–5 Hz（事件触发为主） |
-| 局部控制 | `control` | 10–50 Hz |
-| 编排 | `task` | tick / 事件 |
+**层间禁止直接调用。** 决策层不 `#include` 定位域的私有头文件；它只读通道里的
+`Odometry` 与变换树。这条约束换来两个能力：单域替换（换 SLAM 不动规划）、
+单域回放（录制一个通道就能复现问题）。
 
-坐标系：`map` → `odom` → `base_link`。`navigator.pb.txt` 与各域 conf 中 `global_frame`、`robot_base_frame` 须一致。
+## 进程拓扑
 
-| Nav2 | Autonomy |
-|------|----------|
-| `nav2_bt_navigator` | `autonomy/task` |
-| `nav2_planner` | `autonomy/planning` |
-| `nav2_controller` | `autonomy/control` |
-| `nav2_costmap_2d` | `autonomy/map` |
-| `nav2_msgs` | `automsgs` |
+默认部署把每个域拉成一个进程，进程名即 `autonomy.<domain>`：
 
-### 4. 模块路径与配置根
+| 进程 | 主要职责 | 关键输出 |
+|---|---|---|
+| `autonomy.monitor` | 健康检查、看门狗 | 进程存活与心跳 |
+| `autonomy.localization` | SLAM 与位姿融合 | `map → odom`、`Odometry` |
+| `autonomy.perception` | 检测、分割、障碍物 | `Detection`、障碍点云 |
+| `autonomy.planning` | 全局与局部规划 | `Plan`、局部轨迹 |
+| `autonomy.control` | 轨迹跟随 | `cmd_vel` |
+| `autonomy.task` | 任务状态机 | 任务状态、目标点 |
+| `autonomy.bridge` | 对外 gRPC | 远程调用与事件 |
 
-| 模块 | 源码 | 进程 / 产物 | 文档 |
-|------|------|-------------|------|
-| Autolink | `autolink/` | `autolink`、launch | [03](../03_Communication/00_guide.md) |
-| AutoMsgs | `automsgs/` | 消息 / RPC | [14](../14_Commsgs/index.rst) |
-| AutoDriver | `autodriver/` | 驱动主进程 | 仓库 `autodriver/` |
-| Localization | `autonomy/localization/` | `autonomy.localization` | [06](../06_Localization/index.rst) |
-| Perception | `autonomy/perception/` | 感知进程 | [10](../10_Perception/index.rst) |
-| Map | `autonomy/map/` | costmap | [07](../07_Map/index.rst) |
-| Planning | `autonomy/planning/` | `autonomy.planning` | [08](../08_Planning/index.rst) |
-| Control | `autonomy/control/` | `autonomy.control` | [09](../09_Control/index.rst) |
-| Task | `autonomy/task/` | `autonomy.task` | [16](../16_Navigator/index.rst) |
-| System | `autonomy/system/` | `autonomy.monitor`、`autonomy.ota` | [04](../04_Running/00_guide.md) |
-| Bridge | `autonomy/bridge/` | `autonomy.bridge` | [15](../15_Bridge/index.rst) |
+进程间只有通道，没有共享全局状态。好处是故障隔离：控制进程崩溃不会带走定位；
+代价是每个进程都要有自己的配置与日志上下文。
 
-配置：`autonomy/system/conf/` · `autonomy/task/conf/` · `autonomy/<域>/conf/` · `autodriver/config/`。
+## 一次导航的数据流
 
-### 5. 运行时数据流
+以「去 B 点」为例，按时间顺序：
 
-```mermaid
-flowchart TB
-subgraph App["L5"]
-BR[bridge]
-UI[autoviz]
-end
-subgraph Orch["L4"]
-TASK[task BT]
-end
-subgraph Caps["L3"]
-LOC[localization]
-MAP[map]
-PLN[planning]
-CTL[control]
-SYS[system]
-end
-subgraph Plat["L2"]
-AL[autolink]
-end
-subgraph HW["L1"]
-DRV[autodriver]
-end
-BR -->|Goal| TASK
-UI -->|Goal| TASK
-TASK -->|ComputePath| PLN
-TASK -->|FollowPath| CTL
-DRV --> LOC
-DRV --> MAP
-LOC --> AL
-PLN --> MAP
-CTL --> MAP
-CTL -->|cmd_vel| DRV
-SYS -.->|健康| TASK
+1. **下发**：gRPC 或任务状态机产生目标点，写入任务通道。
+2. **拆解**：`task` 把目标转成一次导航请求，交给 `navigator` 编排。
+3. **补全位姿**：`planning` 读取当前位姿（`Odometry`）与代价地图（`Costmap`），
+   校验目标可达。
+4. **全局规划**：生成 `Plan`（离散路径），写入规划通道。
+5. **局部规划**：按控制周期生成 `Trajectory`（带时间戳的位姿序列）。
+6. **跟随**：`control` 以 `controller_frequency`（默认 20 Hz，对应 MPPI 的
+   `model_dt = 0.05`）消费轨迹，输出 `cmd_vel`。
+7. **执行**：`autodriver` 或 `autosim` 消费 `cmd_vel`，回写轮速与里程计。
+8. **闭环**：里程计经定位融合，更新 `map → odom`，回到第 3 步。
+
+链路上任何一环断开，表现为「有目标、无轨迹」或「有轨迹、不动」。排查时按链路顺序
+逐段 `echo` 通道，不要跳段。
+
+## 坐标系契约
+
+四个坐标系，四段变换，四类发布者：
+
+| 变换 | 语义 | 发布者 | 频率 |
+|---|---|---|---|
+| `map → odom` | 定位修正量 | localization | 随 SLAM 更新 |
+| `odom → base_link` | 轮式里程计 | vehicle / autodriver | 50 Hz 量级 |
+| `base_link → <sensor>` | 传感器安装位姿 | 传感器驱动配置 | 静态 |
+| `base_link → <arm>` | 机械臂基座（可选） | automanip 配置 | 静态 |
+
+约定：**静态变换用配置声明，动态变换用通道发布。** 把静态变换写成周期发布，会在
+定位抖动时引入额外误差，也会浪费带宽。
+
+## 线程模型
+
+域内多线程，不对外暴露线程。通用模式是「一个执行器 + 若干节点」：
+
+```text
+进程
+├─ 主线程            执行器轮询，分发回调
+├─ 定时器线程        周期任务（控制、规划、健康检查）
+├─ 通道回调线程      读通道触发计算
+└─ 辅助线程          日志落盘、指标上报、录制
 ```
 
-1. 传感上行：`autodriver` → 定位 / 感知 / 地图  
-2. 任务下行：Bridge/UI → `task` → 规划 / 控制  
-3. 执行闭环：`control` → `cmd_vel` → `autodriver`  
-4. 管理旁路：`system` 采集健康，不替代 task 决策  
+控制周期任务必须与回调线程分离，否则一次慢回调会推迟整拍控制。20 Hz 意味着每拍
+50 ms 预算，其中位姿查询、代价地图查询、优化求解各占一部分，超时就丢拍。
 
-### 6. 常见误解与部署入口
+## 源码地图
 
-| 误解 | 事实 |
-|------|------|
-| 只开 `system` 就能导航 | `task` 依赖 control / map 等域，需按 [§6.2](../02_Installation/06_build.md) 成组打开 |
-| 定位模式随意填 | 仅 `cartographer` · `atlas` · `argus` |
-| 全栈与 task 可并行 | 勿同时开 `autonomy.launch` 与 `task.launch` |
+按「想看什么 → 打开哪里」组织：
 
-| 场景 | 做法 |
-|------|------|
-| 全栈联调 | `source scripts/setup_environment.bash` → `autolink_launch autonomy.launch` |
-| 仅导航三件套 | `autolink launch start task.launch` |
-| 板端 / 内存紧 | 减小 `-j`；build 放本地盘；`BUILD_AUTOVIZ=OFF` |
+| 想看 | 路径 |
+|---|---|
+| 域清单与编译开关 | `CMakeLists.txt` 与 `cmake/` |
+| 每个域的可执行入口 | `autonomy/<domain>/main.cc` 或 `*_node.cc` |
+| 通道与节点封装 | `autolink/` |
+| 消息定义 | `automsgs/proto/` |
+| 默认配置 | `autonomy/<domain>/conf/*.pb.txt` |
+| 启动拓扑 | `autonomy/system/launch/*.launch` |
+| 可视化 | `autoviz/` |
+| 仿真 | `autosim/` |
+
+找代码的方法：先按域定位目录，再找 `conf` 里的配置键，最后用配置键反查读取它的
+代码。配置键是代码里最稳定的字符串。
+
+## 能力边界
+
+| 能做 | 不能做（当前版本） |
+|---|---|
+| 单机多进程导航，含定位、规划、控制、任务 | 多机协同调度 |
+| 激光与视觉两套 SLAM 后端 | 长期地图增量维护 |
+| 差速、阿克曼等底盘抽象 | 全地形运动规划 |
+| Habitat / Isaac 仿真同构验证 | 真实交通规则推理 |
+| gRPC 远程下发与状态回传 | 云端在线重规划 |
+
+边界写在文档里比写在 issue 里有用。读者据此判断「这个需求是配置问题还是开发问题」。
+
+## 扩展点
+
+三类扩展，按侵入性从低到高：
+
+| 扩展 | 做法 | 影响范围 |
+|---|---|---|
+| 换算法 | 实现插件接口，改 `conf` 里的插件名 | 单域 |
+| 加消息 | 在 `automsgs/proto` 增字段，保持字段号不复用 | 全仓库重新生成 |
+| 加域 | 新建目录、加 `AUTONOMY_BUILD_*` 开关、注册进程 | 构建与部署 |
+
+新增消息字段时只加不改：删字段要 `reserved` 掉编号，否则旧设备解析新消息会错位。
+
+## 小结
+
+架构一章只有三句话：**分层禁直连、进程靠通道、坐标靠变换。** 记住数据流的八步，
+后面任何故障都能定位到某一步。
+
+## 延伸阅读
+
+- 目录与开关：[04 仓库与生态](04_repository.md)
+- 通道细节：[03 通信层](../03_Communication/00_guide.md)
+- 任务编排：[16 导航编排](../16_Navigator/00_guide.md)

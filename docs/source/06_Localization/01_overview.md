@@ -1,5 +1,5 @@
 (localization-overview)=
-# 1. 模块概览
+# 模块概览
 
 定位域估计机器人在地图中的位姿（建图可选）。Cartographer/Argus 可向导航栈提供 TF 与地图类输出；Atlas 当前提供视觉里程计、轨迹和稀疏地图点。输入按后端分别来自激光、IMU、里程计或相机。
 

@@ -1,6 +1,6 @@
-# 3. 通道 Channel
+# 通道 Channel
 
-进程间持续数据流（类似 ROS 2 topic）。对端收不到，先核对 **channel 名 + 消息类型** 是否完全一致。 Channel 语义是「名称 + 消息类型」完全一致的持续流；对端收不到时先核对类型与 spelling，而不是怀疑序列化。同机默认同进程/SHM 路径，跨机才涉及 Fast DDS（见 [§14](14_fastdds.md)）。
+进程间持续数据流（类似 ROS 2 topic）。对端收不到，先核对 **channel 名 + 消息类型** 是否完全一致。 Channel 语义是「名称 + 消息类型」完全一致的持续流；对端收不到时先核对类型与 spelling，而不是怀疑序列化。同机默认同进程/SHM 路径，跨机才涉及 Fast DDS（见 [可选 FastDDS（跨机 RTPS）](14_fastdds.md)）。
 
 ## 传输与发现
 
@@ -8,7 +8,7 @@
 |------|------|
 | 同进程 | INTRA |
 | 同机多进程 | SHM |
-| 跨主机 | RTPS（可选，见 [§14](14_fastdds.md)） |
+| 跨主机 | RTPS（可选，见 [可选 FastDDS（跨机 RTPS）](14_fastdds.md)） |
 
 拓扑发现：本机文件总线（`/tmp/autolink_topology_events.log`）。跨机需 `AUTOLINK_ENABLE_FASTDDS`、`diff_host: RTPS`、相同 `AUTOLINK_DOMAIN_ID`、可达 `AUTOLINK_IP`。
 

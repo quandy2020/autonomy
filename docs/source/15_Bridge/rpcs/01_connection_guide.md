@@ -9,7 +9,7 @@
 
 | 项 | 典型值 | 说明 |
 |----|--------|------|
-| 地址 | `127.0.0.1:5005` | 与 [§1](../01_options.md) 里 `GrpcOptions` 一致 |
+| 地址 | `127.0.0.1:5005` | 与 [参数配置](../01_options.md) 里 `GrpcOptions` 一致 |
 | Proto 根 | 仓库根 `$REPO` | `grpcurl` 的 `-import-path` |
 | 系统服务 | `automsgs.rpcs.system.SystemService` | 冒烟首选 |
 

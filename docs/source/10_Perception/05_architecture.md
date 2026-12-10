@@ -1,4 +1,4 @@
-# 5. Perception 模块架构
+# Perception 模块架构
 
 画数据流或拆任务，需要分清「视觉组件」和「地图障碍层」谁依赖谁。
 
@@ -6,14 +6,14 @@
 
 1. **Base / Follow** 走 Autolink 组件与 DAG，不经过 Server 里的插件表。  
 2. **ObstacleLayer / VoxelLayer** 在 `map/costmap_2d`，输入激光/点云，输出 costmap 给 Planning。  
-3. **探索** 只有配置与 WARN，无后端实现（[§12](12_exploration.md)）。
+3. **探索** 只有配置与 WARN，无后端实现（[探索](12_exploration.md)）。
 
 | 问题 | 去看 |
 |------|------|
-| 检测话题名 | [§10 Base](10_base.md) |
-| MPPI 用的栅格 | [§11 Follow](11_follow.md) |
-| 导航避障 | [§8](08_obstacle_perception.md) |
-| ONNX 细节 | [§7](07_vision_detection.md) |
+| 检测话题名 | [Base](10_base.md) |
+| MPPI 用的栅格 | [Follow](11_follow.md) |
+| 导航避障 | [障碍感知与代价地图](08_obstacle_perception.md) |
+| ONNX 细节 | [视觉检测与 ONNX 推理](07_vision_detection.md) |
 
 ### 分层（按代码目录）
 
@@ -43,4 +43,4 @@ Laser / PointCloud → ObstacleLayer / VoxelLayer → costmap → Planning
 
 ### 延伸阅读
 
-[§9 综述](09_survey.md) · [§12 探索](12_exploration.md)
+[综述](09_survey.md) · [探索](12_exploration.md)

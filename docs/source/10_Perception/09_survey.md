@@ -1,4 +1,4 @@
-# 9. 感知综述
+# 感知综述
 
 选型或评审前，快速对齐「能交付什么」。
 
@@ -15,10 +15,10 @@
 
 | 能力 | 位置 | 文档 |
 |------|------|------|
-| YOLO26 多任务 + MoGe | `perception/base` | [§10](10_base.md) |
-| 行人跟随 GridMap | `perception/follow` | [§11](11_follow.md) |
-| 激光/点云 costmap | `map/costmap_2d` | [§8](08_obstacle_perception.md) |
-| ONNX/TensorRT 引擎 | `common/network` | [§7](07_vision_detection.md) |
+| YOLO26 多任务 + MoGe | `perception/base` | [Perception Base](10_base.md) |
+| 行人跟随 GridMap | `perception/follow` | [Follow](11_follow.md) |
+| 激光/点云 costmap | `map/costmap_2d` | [障碍感知与代价地图](08_obstacle_perception.md) |
+| ONNX/TensorRT 引擎 | `common/network` | [视觉检测与 ONNX 推理](07_vision_detection.md) |
 
 ### 未完成 / 壳
 
@@ -37,4 +37,4 @@
 
 ### 延伸阅读
 
-[§5 架构](05_architecture.md) · [§12 探索](12_exploration.md)
+[架构](05_architecture.md) · [探索](12_exploration.md)

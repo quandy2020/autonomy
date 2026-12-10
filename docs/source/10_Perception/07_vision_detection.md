@@ -1,8 +1,8 @@
-# 7. 视觉检测与 ONNX 推理
+# 视觉检测与 ONNX 推理
 
 若需在 **Base 之外** 自写推理节点，或理解 `common/network` 与 `perception/base` 的分工。
 
-`autonomy::common::network` 是**与业务无关**的 ONNX/TensorRT 引擎封装；YOLO 多任务、MoGe 深度在 **`perception/base`** 里接好话题（[§10](10_base.md)）。
+`autonomy::common::network` 是**与业务无关**的 ONNX/TensorRT 引擎封装；YOLO 多任务、MoGe 深度在 **`perception/base`** 里接好话题（[Perception Base](10_base.md)）。
 
 - `Engine` **非线程安全**：每线程一实例或外部加锁。  
 - Base 里部分 YOLO head 的 decode 仍在补全，开任务前确认 engine 已按 README 导出。  
@@ -19,9 +19,9 @@
 
 | 目标 | 做法 |
 |------|------|
-| 开箱检测话题 | [§10 Base](10_base.md) |
+| 开箱检测话题 | [Base](10_base.md) |
 | 嵌入新模型 | network + 自写后处理 |
-| 导航避障 | [§8 costmap](08_obstacle_perception.md)，不必 ONNX |
+| 导航避障 | [costmap](08_obstacle_perception.md)，不必 ONNX |
 
 ### 延伸阅读
 
@@ -68,4 +68,4 @@ engine->Run(inputs, &outputs);
 
 ### 延伸阅读
 
-[§3.3 数学](03_math.md) · [14 vision_msgs](../14_Commsgs/08_nav_planning_msgs.md)
+[数学](03_math.md) · [14 vision_msgs](../14_Commsgs/08_nav_planning_msgs.md)

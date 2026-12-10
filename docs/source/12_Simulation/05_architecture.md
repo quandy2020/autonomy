@@ -1,4 +1,4 @@
-# 5. Simulation 架构
+# Simulation 架构
 
 理解仿真数据从哪进栈、cmd_vel 从哪出；**不是**找 `SimulationServer` 进程。
 
@@ -7,8 +7,8 @@
 | 能力 | 说明 |
 |------|------|
 | `autolink_launch autonomy.launch` | 规划/控制/任务等多进程，传感器靠 Bridge 或录包注入 |
-| AutoSim | Autolink 仿真桥，见 [§6](06_autosim.md) |
-| Gazebo + autonomy_ros | 外部 ROS 包，见 [§7](07_gazebo_ros.md) |
+| AutoSim | Autolink 仿真桥，见 [AutoSim](06_autosim.md) |
+| Gazebo + autonomy_ros | 外部 ROS 包，见 [Gazebo 与 ROS 集成](07_gazebo_ros.md) |
 | `vehicle/` + `KinematicsControl` | 限幅与接口；`ApplyCommand` 当前多仅缓存 |
 | `map/conf/simulation/` | Stage 风格 world 资源，**无** C++ Stage 客户端读 AUTONOMY_SIMULATION |
 | `SimulationServer`（文档旧名） | **未实现** |
@@ -49,4 +49,4 @@ ControllerServer ── cmd_vel ──→ Bridge / ROS ──→ Gazebo 或 Auto
 
 ### 延伸阅读
 
-[§9 综述](09_survey.md) · [§4 用法](04_usage.md)
+[综述](09_survey.md) · [用法](04_usage.md)

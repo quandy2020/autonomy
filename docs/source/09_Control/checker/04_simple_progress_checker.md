@@ -1,5 +1,5 @@
 (simple-progress-checker)=
-# 4. SimpleProgressChecker
+# SimpleProgressChecker
 
 **默认** Progress checker：在一段时间内，机器人相对基准位姿的 **XY 位移** 必须超过半径，否则判无进度。源码：`checker/simple_progress_checker.*`。
 

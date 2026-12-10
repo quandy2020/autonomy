@@ -1,6 +1,6 @@
-# 3. Costmap2D 代价地图
+# Costmap2D 代价地图
 
-2D `uint8` 代价栅格，语义对齐 nav2_costmap_2d。规划与多数控制器读的是这一层，不是原始 OccupancyGrid。架构见 [01 §1.2](01_architecture.md)。 static + obstacle + inflation 是 planner/controller 的默认 uchar 输入；rolling window 解决大地图随动。障碍不刷新或全局拒路径时，先查 layer 插件与观测 topic，而不是改搜索算法。
+2D `uint8` 代价栅格，语义对齐 nav2_costmap_2d。规划与多数控制器读的是这一层，不是原始 OccupancyGrid。架构见 [地图架构](01_architecture.md)。 static + obstacle + inflation 是 planner/controller 的默认 uchar 输入；rolling window 解决大地图随动。障碍不刷新或全局拒路径时，先查 layer 插件与观测 topic，而不是改搜索算法。
 
 ## 用途
 

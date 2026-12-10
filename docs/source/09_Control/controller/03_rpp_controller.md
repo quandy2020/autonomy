@@ -1,5 +1,5 @@
 (rpp-controller)=
-# 3. Regulated Pure Pursuit
+# Regulated Pure Pursuit
 
 几何路径跟踪：弧长 lookahead 取点，算曲率 $\kappa$，再经 **regulated** 限幅 $v$。源码：`pure_pursuit_controller/`。
 

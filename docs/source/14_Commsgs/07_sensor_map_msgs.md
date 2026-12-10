@@ -1,4 +1,4 @@
-# 7. 传感器与地图消息
+# 传感器与地图消息
 
 接激光、点云、OccupancyGrid 或 Follow 的 GridMap 时对字段。
 
@@ -53,4 +53,4 @@ GridMap ← perception/follow（不进 OccupancyGrid）
 
 ### 延伸阅读
 
-[10 Perception · 障碍](../10_Perception/08_obstacle_perception.md) · [§9](09_survey.md)
+[10 Perception · 障碍](../10_Perception/08_obstacle_perception.md) · [消息体系综述](09_survey.md)

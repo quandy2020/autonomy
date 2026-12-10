@@ -1,9 +1,9 @@
 (prediction-math)=
-# 3. 数学原理
+# 数学原理
 
 自研跟踪/预测或读 motion_model 代码时查公式；**不是**已实现算法清单。
 
-形式化多障碍预测问题，并与 [§6](06_motion_models.md) 里**已有** CV/差速模型对照。CTRV、匈牙利等下文有式子，但仓库**无**完整 Prediction 栈实现。
+形式化多障碍预测问题，并与 [运动模型](06_motion_models.md) 里**已有** CV/差速模型对照。CTRV、匈牙利等下文有式子，但仓库**无**完整 Prediction 栈实现。
 
 公式与实现一一对应；调参时区分 network 后处理与 costmap/层参数。
 
@@ -51,4 +51,4 @@ $$
 
 ### 延伸阅读
 
-[§6](06_motion_models.md) · [§7](07_survey.md)
+[运动模型](06_motion_models.md) · [预测综述](07_survey.md)

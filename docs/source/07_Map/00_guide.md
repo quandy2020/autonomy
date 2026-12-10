@@ -1,4 +1,4 @@
-# 0. Map 指南
+# Map 指南
 
 ## 背景
 
@@ -21,7 +21,7 @@ GridMap（高程等）可并行，不替代 2D costmap
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -35,7 +35,7 @@ GridMap（高程等）可并行，不替代 2D costmap
 **跟人 / 2.5D** → [04](04_grid_map.md) + [Perception · Follow](../10_Perception/11_follow.md)。  
 **静态地图不更新** → MapServer 与 `map_topic`。
 
-### 2. Costmap2D 最短配置
+### Costmap2D 最短配置
 
 在 planner 配置里典型长这样：
 
@@ -63,7 +63,7 @@ costmap->Start();
 
 验证：`HasStaticMap()` / `isCurrent()`；自由格约 0、障碍约 254。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

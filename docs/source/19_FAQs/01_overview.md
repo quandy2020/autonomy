@@ -1,5 +1,5 @@
 (faq-overview)=
-# 1. FAQ 概览
+# FAQ 概览
 
 安装、编译、launch、Bridge、导航 BT 报错，按**关键词**比按章节号更快定位；本节只做索引。
 

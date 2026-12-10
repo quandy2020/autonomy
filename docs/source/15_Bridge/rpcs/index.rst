@@ -14,15 +14,15 @@ automsgs.rpcs API
    :maxdepth: 1
 
    总览 <../03_rpc_protocol>
-   01 接入与验证 <01_connection_guide>
-   02 服务概述 <02_service_overview>
-   03 公共消息类型 <03_common_types>
-   04 查询接口 Query <04_query_api>
-   05 推送接口 Stream <05_stream_api>
-   06 系统控制 System <06_system_api>
-   07 NavigationService <07_navigation_command>
-   08 FollowService <08_follow_command>
-   09 TeleopService <09_teleop_command>
-   10 ChargeService <10_dock_command>
-   11 MapService <11_map_command>
-   12 集成测试参考 <12_integration_tests>
+   接入与验证 <01_connection_guide>
+   服务概述 <02_service_overview>
+   公共消息类型 <03_common_types>
+   查询接口 Query <04_query_api>
+   推送接口 Stream <05_stream_api>
+   系统控制 System <06_system_api>
+   NavigationService <07_navigation_command>
+   FollowService <08_follow_command>
+   TeleopService <09_teleop_command>
+   ChargeService <10_dock_command>
+   MapService <11_map_command>
+   集成测试参考 <12_integration_tests>

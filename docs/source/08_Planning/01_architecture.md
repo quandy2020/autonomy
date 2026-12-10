@@ -1,5 +1,5 @@
 (planning-architecture)=
-# 1. Planning 模块架构
+# Planning 模块架构
 
 Planning 在 **Costmap2D 快照** 上算全局几何路径，交给 Control 跟踪。上手 [00 指南](00_guide.md)；算法 [02–05](02_planner_algorithms.md)。
 

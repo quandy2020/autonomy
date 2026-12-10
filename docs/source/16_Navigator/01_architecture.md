@@ -1,8 +1,8 @@
 (navigator-architecture)=
-# 1. 架构
+# 架构
 
 **代码在哪：** `autonomy/task/navigation/`（导航 Navigator）、`autonomy/task/behavior_tree/`（引擎与插件）。文档章名仍叫 Navigator。
-上手 [§0](00_guide.md)；BT 细节 [§2–§5](02_bt_algorithms.md)。
+上手 [Navigator 指南](00_guide.md)；BT 细节 [–§5](02_bt_algorithms.md)。
 
 **本章讲什么：** 行为树如何坐在 TaskServer 和 planning/control 之间。
 
@@ -31,7 +31,7 @@ TaskServer / Bridge / Action ──Goal──► BT Navigator ──tick──�
 → 子系统：PlannerServer、ControllerServer、costmap、TF
 ```
 
-插件库名：`autonomy_behavior_tree_{category}_{stem}`，列表在 `navigator.pb.txt` 的 `plugin_lib_names` → [§5](05_bt_plugins.md)。
+插件库名：`autonomy_behavior_tree_{category}_{stem}`，列表在 `navigator.pb.txt` 的 `plugin_lib_names` → [BT 插件节点](05_bt_plugins.md)。
 
 ### 单点导航数据流（摘要）
 

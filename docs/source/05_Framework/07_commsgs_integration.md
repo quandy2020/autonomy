@@ -1,4 +1,4 @@
-# 7. commsgs 集成
+# commsgs 集成
 
 业务消息与配置 proto 的定义层；Autolink 只负责序列化传输，不定义域语义。 commsgs 定义域语义与内存布局，Autolink 负责传输序列化；Bridge/Foxglove 也要对准同一套 struct/proto。新增字段先改 proto 再同步 C++，避免 wire 与 struct 不一致。
 

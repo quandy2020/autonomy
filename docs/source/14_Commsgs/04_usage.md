@@ -1,5 +1,5 @@
 (commsgs-usage)=
-# 4. 使用指南
+# 使用指南
 
 日常写消息、扩包或排查 ToProto 问题。
 
@@ -50,4 +50,4 @@ auto restored = FromProto(ToProto(original));
 
 ### 延伸阅读
 
-[§3 Schema](03_schema.md) · [§9 综述](09_survey.md)
+[Schema](03_schema.md) · [综述](09_survey.md)

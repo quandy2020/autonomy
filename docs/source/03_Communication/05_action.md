@@ -1,4 +1,4 @@
-# 5. 动作 Action
+# 动作 Action
 
 长时任务：Goal、Feedback、Result，可取消。Task 调 Planning/Control 的典型方式，语义接近 ROS 2 Action。 Action 用 Goal / Feedback / Result 描述长任务，Client 可 cancel、Server 可抢占。Task 调 Planning、Control 的 FollowPath 等接口在语义上对齐 ROS 2 Action：实现 Client 时要处理 RUNNING 期间的 feedback 与 abort。
 

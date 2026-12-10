@@ -1,4 +1,4 @@
-# 5. Prediction 模块架构
+# Prediction 模块架构
 
 评估「预测模块还要补什么」或画 Perception→Planning 未来图；**不是**当前运行拓扑。
 
@@ -6,9 +6,9 @@
 
 | 目的 | 文档 |
 |------|------|
-| 写前向传播 | [§6](06_motion_models.md) |
-| 看公式 | [§3](03_math.md) |
-| 确认能不能上车 | [§1](01_overview.md)、[§7](07_survey.md) |
+| 写前向传播 | [运动模型](06_motion_models.md) |
+| 看公式 | [数学原理](03_math.md) |
+| 确认能不能上车 | [模块概览](01_overview.md)、[预测综述](07_survey.md) |
 
 ### 现状（对照代码）
 
@@ -17,7 +17,7 @@
 | `prediction_server.hpp` | 类定义，继承空 `PredictionInterface` |
 | `prediction_server.cpp` | 空翻译单元，无 `Start`/订阅 |
 | `prediction_options.proto` | 配置字段预留 |
-| `common/motion_model` | **已实现**，见 [§6](06_motion_models.md) |
+| `common/motion_model` | **已实现**，见 [运动模型](06_motion_models.md) |
 | `Autonomy::Start()` 等主进程 | **未** `#include` / 构造 PredictionServer |
 
 ### 目标分层（未闭合）
@@ -56,4 +56,4 @@ TrackManager、Predictor 插件、Writer **均不在** `autonomy/prediction/` �
 
 ### 延伸阅读
 
-[§7 综述](07_survey.md) · [10 Perception](../10_Perception/00_guide.md)
+[综述](07_survey.md) · [10 Perception](../10_Perception/00_guide.md)

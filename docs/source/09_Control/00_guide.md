@@ -1,4 +1,4 @@
-# 0. Control 指南
+# Control 指南
 
 ## 背景
 
@@ -32,7 +32,7 @@ Checker：[02](02_checkers.md)。速度平滑库：[03](03_velocity_smoother.md)
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -47,7 +47,7 @@ Checker：[02](02_checkers.md)。速度平滑库：[03](03_velocity_smoother.md)
 **躲行人 / 动态障** → MPPI 或 NeuPAN。  
 **抖动** → 容差、膨胀、Progress 时限；平滑见 [03](03_velocity_smoother.md)。
 
-### 2. 最短配置
+### 最短配置
 
 ```lua
 AUTONOMY_CONTROLLER = {
@@ -63,7 +63,7 @@ server->Start();
 server->SetSharedCostmap(planner->GetCostmapWrapper());
 ```
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

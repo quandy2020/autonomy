@@ -1,4 +1,4 @@
-# 5. 模块 Server
+# 模块 Server
 
 各子系统对外入口是 **Server**，由对应 `*_main` 构造并阻塞在 `WaitForShutdown`。排错时先确认进程在、再查插件和 conf。
 
@@ -16,7 +16,7 @@
 | 车辆 | `vehicle::VehicleServer` | 底盘进程 | 限幅后下发 `VehicleInterface` |
 | 音频 | `AudioComponent` | audio DAG | 麦阵检测 / 可选 ASR |
 
-传感器对齐见 `sensor/` Collator；详表 [§9](09_sensor_vehicle_audio.md)。
+传感器对齐见 `sensor/` Collator；详表 [Sensor、Vehicle、Audio](09_sensor_vehicle_audio.md)。
 
 ## 要点
 

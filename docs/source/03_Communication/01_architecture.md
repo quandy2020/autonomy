@@ -1,5 +1,5 @@
 (communication-architecture)=
-# 1. Autolink 架构
+# Autolink 架构
 
 Autolink 在整机里的位置、内部分层、Binary 与 Component 怎么选、生命周期与环境变量。动手写代码前先看 [00 指南](00_guide.md)。
 
@@ -43,7 +43,7 @@ Autolink 在整机里的位置、内部分层、Binary 与 Component 怎么选�
 Binary 流程：`Init` → `CreateNode` → Writer/Reader → `Rate::Sleep` → `WaitForShutdown`。 
 Component 流程：`LoadLibrary` → `Init` → DataVisitor → `Proc`（DAG `readers[]`）。
 
-见 [§2](02_node.md) · [§9](09_launch.md) · [§10](10_component.md)。
+见 [节点 Node](02_node.md) · [启动 Launch](09_launch.md) · [组件 Component](10_component.md)。
 
 ## Component 数据流
 
@@ -51,7 +51,7 @@ Component 流程：`LoadLibrary` → `Init` → DataVisitor → `Proc`（DAG `re
 DAG readers[] → Reader → DataVisitor（多路齐备）→ Scheduler → Proc() → Writer
 ```
 
-`TimerComponent` 无 `readers`，由 DAG `interval`（ms）触发 `Proc()`，见 [§11](11_timer.md)。直驱回调见 [§3.7](03_channel.md)。
+`TimerComponent` 无 `readers`，由 DAG `interval`（ms）触发 `Proc()`，见 [时间 Time / Rate / Timer](11_timer.md)。直驱回调见 [通道 Channel](03_channel.md)。
 
 ## 生命周期
 
@@ -81,7 +81,7 @@ DAG readers[] → Reader → DataVisitor（多路齐备）→ Scheduler → Proc
 | `AUTOLINK_PLUGIN_*` | 插件描述与 `.so` |
 | `AUTOLINK_SCHED_CONF` | 调度配置 |
 | `AUTOLINK_DOMAIN_ID` / `AUTOLINK_IP` | 可选跨机 RTPS（需 FastDDS） |
-| `GLOG_*` | 日志，见 [§8](08_log.md) |
+| `GLOG_*` | 日志，见 [日志 Log](08_log.md) |
 
 ## CLI
 

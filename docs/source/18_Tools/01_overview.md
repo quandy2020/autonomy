@@ -1,4 +1,4 @@
-# 1. 工具概览
+# 工具概览
 
 仓库工具散在 `scripts/`、`tools/python/`、`autonomy/tools/` 与 Autolink/Docker 辅助脚本中；新 clone 时容易不知道 bag 转换、数据集发布或 Bridge CLI 在哪。
 

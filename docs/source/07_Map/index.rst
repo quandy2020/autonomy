@@ -8,9 +8,9 @@ Map 地图模块
 .. toctree::
    :maxdepth: 2
 
-   0 指南 <00_guide>
-   1 模块架构设计 <01_architecture>
-   2 地图组件总览 <02_map_components>
-   3 Costmap2D 代价地图 <03_costmap2d>
-   4 GridMap 2.5D 栅格地图 <04_grid_map>
-   5 地图表示综述 <05_survey>
+   指南 <00_guide>
+   模块架构设计 <01_architecture>
+   地图组件总览 <02_map_components>
+   Costmap2D 代价地图 <03_costmap2d>
+   GridMap 2.5D 栅格地图 <04_grid_map>
+   地图表示综述 <05_survey>

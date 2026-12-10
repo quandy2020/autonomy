@@ -1,5 +1,5 @@
 (tasks-overview)=
-# 1. 任务概览
+# 任务概览
 
 导航任务入口进程：**`autonomy.task`（`TaskServer`）**。上游：Bridge gRPC、Action Client；下游：BT → planning / control / map。
 ```text

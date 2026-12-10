@@ -1,4 +1,4 @@
-# 0. 运行指南
+# 运行指南
 
 ## 背景
 
@@ -18,7 +18,7 @@
 
 ## 步骤
 
-### 1. 各篇怎么用
+### 各篇怎么用
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -37,13 +37,13 @@
 **容器 + Argus/数据集** → [05](05_docker_runtime.md) + [08 数据集](../18_Tools/08_datasets.md)。  
 镜像构建在 Installation；本章只管运行参数。
 
-### 2. 动手前记住
+### 动手前记住
 
 1. **先 `source scripts/setup_environment.bash`** — 找不到 `.so`、launch 找不到 dag，九成是环境没进。  
 2. **Docker 只解决「怎么跑容器」** — 构建见 [Installation · Docker](../02_Installation/05_docker.md)。  
 3. **ROS 工具看不到话题** — 是否走了 [06](06_ros2_integration.md) 桥，而不是假定原生 ROS。
 
-### 3. 最短成功路径
+### 最短成功路径
 
 ```bash
 source scripts/setup_environment.bash
@@ -54,7 +54,7 @@ autolink_launch autonomy.launch
 
 验证见 [07 验证](07_verification.md)。勿与 `task.launch` 并行。
 
-### 4. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

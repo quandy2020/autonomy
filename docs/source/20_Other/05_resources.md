@@ -1,4 +1,4 @@
-# 5. 外部资源
+# 外部资源
 
 对照 Nav2、BehaviorTree、gRPC 等外部文档，需要稳定链接集合；集成行为仍以本仓库 launch 与 `DESIGN.md` 为准。
 

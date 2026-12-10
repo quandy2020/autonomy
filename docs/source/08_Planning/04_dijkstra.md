@@ -1,5 +1,5 @@
 (dijkstra-planner)=
-# 4. Dijkstra 全局规划器
+# Dijkstra 全局规划器
 
 插件 id：`dijkstra_planner`。实现上是 NavFn **固定** `use_astar=false`（$h\equiv 0$），用作确定性、可复现的基线。
 

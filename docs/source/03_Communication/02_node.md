@@ -1,4 +1,4 @@
-# 2. 节点 Node
+# 节点 Node
 
 **Node** 是创建 Writer/Reader、Service/Client、Action、Parameter 的入口，角色接近 `rclcpp::Node` / `cyber::Node`。对着 `autolink/examples/cpp/talker.cpp` 改时读这篇。 Node 是进程内一切通信对象的工厂：全局 `Init()` 成功后才能 `CreateNode`，Writer/Reader/Service/Action 都挂在同一节点名下。改 talker 示例时先保证节点名在拓扑内唯一，再按下文 API 表逐项创建资源。
 
@@ -53,9 +53,9 @@ Listener：`CreateReader` 后 `WaitForShutdown()`，回调由 Scheduler 触发�
 
 | 方法 | 专题 |
 |------|------|
-| `CreateWriter` / `CreateReader` | [§3](03_channel.md) |
-| `CreateService` / `CreateClient` | [§4](04_service.md) |
-| `action::CreateServer` / Parameter | [§5](05_action.md) · [§6](06_parameter.md) |
+| `CreateWriter` / `CreateReader` | [通道 Channel](03_channel.md) |
+| `CreateService` / `CreateClient` | [服务 Service](04_service.md) |
+| `action::CreateServer` / Parameter | [动作 Action](05_action.md) · [参数 Parameter](06_parameter.md) |
 
 同进程多 Node：用 PID+时间戳后缀避免名冲突（见 `service.cpp`、`action_*.cpp`）。
 

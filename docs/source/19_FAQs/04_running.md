@@ -1,4 +1,4 @@
-# 4. 运行问题
+# 运行问题
 
 常见症状：动态库找不到、launch 失败、BT 插件未加载、Bridge 无监听，或仍按已删除的 `CreateAutonomy` 操作。
 

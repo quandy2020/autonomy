@@ -1,4 +1,4 @@
-# 0. Perception 指南
+# Perception 指南
 
 ## 背景
 
@@ -27,7 +27,7 @@ Laser  → ObstacleLayer → costmap → Planning
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -44,12 +44,12 @@ Laser  → ObstacleLayer → costmap → Planning
 **跟人走** → [11 Follow](11_follow.md) + [MPPI](../09_Control/controller/02_mppi_controller.md)。  
 **只要避障图层** → [08](08_obstacle_perception.md)。
 
-### 2. 动手时记住
+### 动手时记住
 
 1. 探索相关 Lua/开关在仓库里，别按「能探索」去验收整车。  
 2. 预测整链未闭合时，不要在本章找 prediction 话题。
 
-### 3. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

@@ -1,4 +1,4 @@
-# 7. 插件 Plugin
+# 插件 Plugin
 
 按类名从 `.so` 或进程内注册表实例化算法，类似 `pluginlib`。Autonomy 规划/控制插件在 [Framework §6](../05_Framework/06_plugin_system.md) 里接 Server。 Autolink 插件按「类名 + 库路径」实例化；Autonomy 里 Planner/Controller/BT 节点在 Framework 的 PluginManager 与 Server 上再接一层。新增算法先实现接口并登记 loader，否则 conf 里的 id 无法构造。
 

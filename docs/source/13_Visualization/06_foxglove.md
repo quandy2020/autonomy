@@ -1,4 +1,4 @@
-# 6. Foxglove
+# Foxglove
 
 你想用浏览器看 ROS 话题（地图、路径、激光），且栈已通过 autonomy_ros 暴露标准 topic。
 
@@ -52,4 +52,4 @@ Docker 里常映射 8765（见 Running / Docker 文档）。离线：拖入 MCAP
 
 ### 延伸阅读
 
-[§4 配置](04_configuration.md) · [§7 RViz2](07_rviz2_ros2.md)
+[配置](04_configuration.md) · [RViz2](07_rviz2_ros2.md)

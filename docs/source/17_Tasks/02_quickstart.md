@@ -1,8 +1,8 @@
-# 2. 快速开始
+# 快速开始
 
 **什么时候用：** 本机第一次从 launch 到「发出一个导航 Goal」。BT 细节见 [16 Navigator](../16_Navigator/00_guide.md)；Bridge 见 [15](../15_Bridge/00_guide.md)。
 
-### 1. 起栈
+### 起栈
 
 ```bash
 export PATH="$PWD/build/bin:$PATH"
@@ -13,7 +13,7 @@ autolink_launch autonomy.launch
 
 确认 `autonomy.task`、`autonomy.planning`、`autonomy.control` 等进程在（具体列表以 launch 为准）。
 
-### 2. 发令（二选一）
+### 发令（二选一）
 
 | 方式 | 说明 |
 |------|------|
@@ -22,7 +22,7 @@ autolink_launch autonomy.launch
 
 没有进程内 `CreateAutonomy` 单进程入口。
 
-### 3. 配置前提
+### 配置前提
 
 | 项 | 典型路径 |
 |----|----------|

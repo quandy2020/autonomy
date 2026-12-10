@@ -1,5 +1,5 @@
 (visualization-overview)=
-# 1. 可视化概览
+# 可视化概览
 
 选 Autoviz、Foxglove 还是 RViz2，并确认没有「域内可视化 Server」。
 
@@ -7,9 +7,9 @@
 
 | 路径 | 适合 | 入口 |
 |------|------|------|
-| Autoviz | 本机桌面、无 ROS | [§9](09_autoviz.md) |
-| Foxglove | 浏览器、远程 | [§6](06_foxglove.md) |
-| RViz2 | 已有 ROS 2 | [§7](07_rviz2_ros2.md) |
+| Autoviz | 本机桌面、无 ROS | [Autoviz](09_autoviz.md) |
+| Foxglove | 浏览器、远程 | [Foxglove](06_foxglove.md) |
+| RViz2 | 已有 ROS 2 | [RViz2 与 ROS 2](07_rviz2_ros2.md) |
 
 消息语义来自 commsgs（[14](../14_Commsgs/00_guide.md)）。`VisualizationServer` **未实现**；`visualization.lua` **未**被主配置加载。
 

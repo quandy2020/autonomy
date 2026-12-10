@@ -1,4 +1,4 @@
-# 5. Docker 环境
+# Docker 环境
 
 ## 背景
 
@@ -13,7 +13,7 @@
 
 ## 步骤
 
-### 1. 宿主机装 Docker
+### 宿主机装 Docker
 
 ```bash
 cd docker/scripts
@@ -23,7 +23,7 @@ docker --version
 
 要 GPU 再装 NVIDIA Container Toolkit（见 `docker/scripts/`）。
 
-### 2. 启动容器
+### 启动容器
 
 ```bash
 export AUTONOMY_ENV=/path/to/autonomy   # 宿主机源码根 → 容器 /workspace/autonomy
@@ -40,7 +40,7 @@ python3 "$AUTONOMY_ENV/docker/run_autonomy.py" -p x86_64
 | `--datasets` / `AUTONOMY_DATASETS` | 离线数据集 → `/data` |
 | `--` 后 | 透传 `docker run` |
 
-### 3. 进入容器并确认源码根
+### 进入容器并确认源码根
 
 ```bash
 docker exec -it <container_name> bash
@@ -51,7 +51,7 @@ ls CMakeLists.txt scripts docker
 
 容器名以 `run_autonomy.py` 输出为准。
 
-### 4. 缺库再补依赖
+### 缺库再补依赖
 
 预构建镜像通常已有 `/usr/local` 库：
 
@@ -59,11 +59,11 @@ ls CMakeLists.txt scripts docker
 python3 scripts/install_dependencies.py --skip-installed
 ```
 
-### 5. 容器内编译
+### 容器内编译
 
-与本机相同：[§2](02_quickstart.md)、[§6](06_build.md)。裁剪见 [§6.2](06_build.md)。
+与本机相同：[快速安装（本机 Ubuntu）](02_quickstart.md)、[编译构建](06_build.md)。裁剪见 [编译构建](06_build.md)。
 
-### 6. 自建镜像（可选）
+### 自建镜像（可选）
 
 | 平台 | Dockerfile |
 |------|------------|

@@ -1,4 +1,4 @@
-# 0. Visualization 指南
+# Visualization 指南
 
 ## 背景
 
@@ -19,7 +19,7 @@
 
 ## 步骤
 
-### 1. 按问题选页
+### 按问题选页
 
 | 文档 | 解决什么 |
 |------|----------|
@@ -37,7 +37,7 @@
 **远程网页** → [06 Foxglove](06_foxglove.md)。  
 **RViz 习惯** → [07](07_rviz2_ros2.md) + [Running · ROS 2](../04_Running/06_ros2_integration.md)。
 
-### 2. 常见坑
+### 常见坑
 
 | 现象 | 先查 |
 |------|------|

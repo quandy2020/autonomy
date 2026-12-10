@@ -1,4 +1,4 @@
-# 5. 可视化架构
+# 可视化架构
 
 理解「业务进程为什么不带 GUI」以及数据如何到 Autoviz / ROS / Foxglove。
 
@@ -55,4 +55,4 @@ Stack ──autonomy_ros──→ ROS topics ──→ RViz2
 
 ### 延伸阅读
 
-[§6](06_foxglove.md) · [07 Map](../07_Map/00_guide.md)
+[Foxglove](06_foxglove.md) · [07 Map](../07_Map/00_guide.md)
