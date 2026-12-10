@@ -1,41 +1,74 @@
 # 快速开始
 
-**什么时候用：** 本机第一次从 launch 到「发出一个导航 Goal」。BT 细节见 [16 Navigator](../16_Navigator/00_guide.md)；Bridge 见 [15](../15_Bridge/00_guide.md)。
+目标：在一个已经跑起来的栈上启一个任务、下发一次目标、看到状态回传。
 
-### 起栈
+## 三步
 
 ```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-autolink_launch autonomy.launch
+export PATH="$PWD/build/release/bin:$PATH"
+autolink_launch autonomy/system/launch/task.launch
+autolink node list | grep task
 ```
 
-确认 `autonomy.task`、`autonomy.planning`、`autonomy.control` 等进程在（具体列表以 launch 为准）。
+第一条起任务进程，第二条确认它加入了拓扑。第二条为空说明进程未起或初始化失败。
 
-### 发令（二选一）
+## 确认任务已创建
 
-| 方式 | 说明 |
-|------|------|
-| Bridge | `NavigationService/Navigate`，先 `GetCapabilities` |
-| Action Client | 对 task 暴露的 nav action（与 commsg 定义一致） |
+| 检查 | 方法 |
+|---|---|
+| 进程在 | 进程列表 |
+| 任务注册 | 服务或动作列表 |
+| 配置加载 | 启动日志里的配置路径 |
 
-没有进程内 `CreateAutonomy` 单进程入口。
+三者按顺序确认：进程、注册、配置。任一步失败，后续都不可用。
 
-### 配置前提
+## 下发一次导航
 
-| 项 | 典型路径 |
-|----|----------|
-| Navigator conf | `autonomy/task/conf/navigator.pb.txt` |
-| BT XML | `autonomy/task/conf/behavior_tree/navigation/` |
-| 帧名 / 容差 | 各模块 `common` 段 |
+```bash
+autolink action list | grep -i navigate
+autolink action send_goal <动作名> '{"x": 1.0, "y": 2.0}' --type <目标类型>
+```
 
-`global_frame` / `robot_base_frame` / 默认 `planner_id`、`controller_id` 必须与 planning、control 一致。
+第二条的目标类型以动作定义为准。字段名拼错时会被忽略并取默认值，因此宁可先 `info` 看清
+定义再发。
 
-### 常见坑
+## 观察状态
 
-| 现象 | 先查 |
-|------|------|
-| task 起但立即退 | `--conf=`；BT 插件路径 |
-| Bridge 成功车不动 | planning/control/map 是否同 launch |
-| 树加载失败 | `AUTONOMY_BT_PLUGIN_PATH`；XML 路径 |
+| 通道 | 内容 |
+|---|---|
+| 任务状态 | 空闲、执行中、终态 |
+| 进度 | 剩余距离或航点索引 |
+| 诊断 | 失败原因 |
+
+第三条在失败时才有内容。只看前两条会得到「任务结束但不知道为什么」。
+
+## 关键前提
+
+| 前提 | 缺失后果 |
+|---|---|
+| 定位可用 | 目标无法计算路径 |
+| 地图加载 | 规划失败 |
+| 控制在线 | 有路径不动 |
+
+三条都属于「任务正常但什么也没发生」的类型，排查时先看这三项。
+
+## 失败对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 任务进程不在 | 启动失败 | 看日志首条错误 |
+| 任务未注册 | 运行开关关闭 | 打开对应开关 |
+| 目标被拒 | 前置不满足 | 查定位与地图 |
+| 有目标无轨迹 | 规划失败 | 查代价地图 |
+| 有轨迹不动 | 控制异常 | 查控制通道 |
+
+## 小结
+
+快速开始三步：起进程、确认注册、下发目标。四个前提（定位、地图、控制、开关）决定目标能否
+被执行。
+
+## 延伸阅读
+
+- 类型：任务类型
+- 配置：任务配置
+- 执行模式：执行模式

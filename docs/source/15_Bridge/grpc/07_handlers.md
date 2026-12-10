@@ -1,47 +1,81 @@
-(grpc-handlers)=
-# Handler 注册
+# 处理器注册
 
-**入口：** `grpc/server.cpp` 里 `RegisterRpcHandlers` → `register_handlers.hpp`。
-契约表：[rpcs/02](../rpcs/02_service_overview.md)。
+注册决定「哪些方法对外可见」。本页说明注册表的结构、注册时机，以及漏注册与重注册的表现。
 
-**什么时候看：** 确认某 RPC 是否已实现、或新增 Handler 放哪注册。
+## 注册表
 
-### 域对照
+| 层 | 内容 |
+|---|---|
+| 服务 | 服务名到实现的映射 |
+| 方法 | 方法名到处理器的映射 |
+| 元信息 | 是否需要标识、是否限流 |
 
-| 服务 | Handler 文件 | 代表 RPC |
-|------|--------------|----------|
-| `NavigationService` | `rpc_navigation_handlers` | Navigate / Pause / Resume / Replan / Cancel / GetStatus |
-| `FollowService` | `rpc_follow_handlers` | Follow · 生命周期 |
-| `TeleopService` | `rpc_teleop_handlers` | Velocity · DriveOnHeading · BackUp · Spin |
-| `ChargeService` | `rpc_charge_handlers` | Return / Leave |
-| `MapService` | `rpc_map_handlers` | Start/Finish Mapping · List/Get/Save Map |
-| `ExplorationService` | `rpc_explore_handlers` | Explore · SetArea · SaveMap |
-| `VoiceService` | `rpc_voice_handlers` | Execute · Cancel |
-| `LocalizationService` | `rpc_localization_handlers` | GetPose · SetInitialPose |
-| `SensorService` | `rpc_sensor_handlers` | ListSensors · GetSample · Record |
-| `SystemService` | `rpc_system_handlers` | Heartbeat · Get* · Estop · CancelAll · Caps |
+三层中第三层决定访问控制：同一服务内不同方法可以有不同要求。
 
-### 模板与设施
+## 注册时机
 
-| 层 | 设施 |
-|----|------|
-| Handler | `BRIDGE_STREAM` / `LIFECYCLE` / `UNARY` 宏 |
-| Goal 通道 | `goal_channel_*`、`NavigatorStub` |
-| 互斥 | `TaskMuxer` + session gate（estop、busy、duplicate cmd_id） |
-| 缓存 | `latest_message_cache`、`sample_cache`、`ProtoPool` |
+| 时机 | 效果 |
+|---|---|
+| 启动时一次性注册 | 服务表稳定 |
+| 运行时动态注册 | 灵活但难审计 |
 
-典型流：校验 → 立即 ACK 或拒绝帧 → Stub 卸荷 → 进度帧 → 终态 `Finish`。  
-Estop / CancelAll 经 `CancelRegistry` 抢占。
+本仓库采用第一种：服务表在启动时确定，运行期不变。这样「客户端能调什么」在部署时就已
+确定。
 
-### 接线注意
+## 与能力声明的关系
 
-Stub 未接 Autolink/Action 时会出现 **RPC 有响应但下游无动作**；联调以 task 进程日志为准。  
-Capabilities `supports_*=false` 时客户端仍可能连上服务，但业务应拒绝或降级。
+| 能力声明 | 注册 |
+|---|---|
+| 对外宣称 | 实际可用 |
 
-### 常见坑
+两者必须一致。声明支持但未注册时，客户端会看到「方法不存在」；注册但未声明时，客户端
+不会去调用。
 
-| 现象 | 说明 |
-|------|------|
-| list 有服务 Navigate 无进度 | 只注册了 Handler，Stub 未通 |
-| 重复 RegisterHandlers | 模板包重复类型可能双注册 |
-| BUILD_GRPC=OFF | 整节代码未编入二进制 |
+## 命名一致性
+
+| 层 | 名称来源 |
+|---|---|
+| proto | 权威定义 |
+| 注册表 | 与 proto 一致 |
+| 客户端 | 与 proto 一致 |
+
+三层不一致的典型表现是「客户端报方法不存在，但服务端日志里没有任何记录」——请求在
+路由之前就被拒绝了。
+
+## 漏注册与重注册
+
+| 情况 | 表现 |
+|---|---|
+| 漏注册 | 方法不可见，其余正常 |
+| 重注册 | 启动报冲突，或后者覆盖前者 |
+
+第二种在多人合并代码时出现：两个分支注册了同名方法。
+
+## 验收
+
+| 检查 | 方法 |
+|---|---|
+| 方法可列 | 客户端自省或文档对照 |
+| 调用可达 | 发一次真实请求 |
+| 能力一致 | 对照能力声明 |
+
+第二条不能省：能列出不代表能执行，注册了但处理器内部提前返回错误也是常见情况。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 方法不存在 | 未注册 | 补注册 |
+| 启动报冲突 | 重名 | 去重 |
+| 能力声明与实际不符 | 声明未同步 | 改配置 |
+| 部分方法鉴权失效 | 元信息缺失 | 补访问要求 |
+
+## 小结
+
+注册表分服务、方法、元信息三层，启动时一次性确定。注册、proto、能力声明三者必须一致。
+
+## 延伸阅读
+
+- 处理器：处理器接口
+- 集成：桥接集成
+- 协议：RPC 协议

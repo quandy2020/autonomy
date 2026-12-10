@@ -1,73 +1,87 @@
-# Control 指南
+# 控制指南
 
-## 背景
+控制把「一条路径」变成「每 50 毫秒一组轮速」。它是整机里唯一直接驱动执行器的域，因此
+所有上游误差最终都在这里显形：位姿抖动、路径不连续、代价地图滞后，都会表现为车身抖动
+或跟随偏差。
 
-有 Path 却没有 `cmd_vel`、到点不停、`FailedToMakeProgress`——局部控制环和 checker 配置是导航闭环里最容易误判的一层。本章讲 **吃全局 Path、吐 `cmd_vel`**，对应 Nav2 controller；架构见 [01](01_architecture.md)。
+## 控制的四个部件
 
-## 思路
+| 部件 | 作用 | 失败表现 |
+|---|---|---|
+| 控制器 | 按路径生成速度 | 不跟随或跟随超调 |
+| 目标检查器 | 判断是否到达 | 到点不停或提前停 |
+| 进度检查器 | 判断是否卡住 | 顶墙不报错 |
+| 速度平滑器 | 限加速度与限速 | 起步顿挫、速度跳变 |
+
+四者按顺序参与：控制器出速度，平滑器限制变化率，检查器决定何时结束。
+
+## 六个控制器
+
+| 控制器 | 方法 | 特点 |
+|---|---|---|
+| Graceful | 几何跟踪 | 转向平顺，参数少 |
+| MPPI | 采样与最优控制 | 通用性强，算力需求高 |
+| NMPC | 非线性模型预测 | 约束表达明确 |
+| Sando | 动态环境避障 | 面向移动障碍 |
+| Policy | 学习策略驱动 | 需要训练产物 |
+| NeuPAN | 神经规划与控制一体 | 可选，需模型文件 |
+
+默认使用 Graceful 与 MPPI 两套：前者轻量，后者通用。
+
+## 选型判断
 
 ```text
-Path → ControllerServer → cmd_vel
-         ↑ Goal/Progress Checker
-         ↑（库有 VelocitySmoother，控制环尚未默认挂上）
+算力受限（板端单核）？ ── 是 ──▶ Graceful
+   │否
+需要处理动态障碍？ ── 是 ──▶ Sando
+   │否
+需要显式约束（速度、加速度）？ ── 是 ──▶ NMPC
+   │否
+有训练好的策略？ ── 是 ──▶ Policy
+   │否
+                  MPPI（默认通用）
 ```
 
-- **`ControllerServer` 默认只挂 SimpleGoal / SimpleProgress**；其它 checker 类在仓库里，但还没进注册表。  
-- **`controller_plugins` 字符串** 必须和实现注册名一致。  
-- costmap / TF / 里程计缺一会没输出；跟人不走 OccupancyGrid，Follow 出 GridMap，需 MPPI 侧 Grid critic（[Perception · Follow](../10_Perception/11_follow.md)）。
+## 三个关键量
 
-已有控制器（均有源码）：
+| 量 | 默认 | 含义 |
+|---|---|---|
+| 控制频率 | 20 Hz | 每 50 毫秒一拍 |
+| 失效容忍 | 30 拍 | 连续失败约 1.5 秒后放弃 |
+| 零速发布 | 开启 | 停止时显式发布零速 |
 
-| 插件 | 适合 | 文档 |
-|------|------|------|
-| RPP / Graceful | 室内默认、算力紧 | [03 RPP](controller/03_rpp_controller.md) · [01 Graceful](controller/01_graceful_controller.md) |
-| MPPI | 动态障碍、Follow GridMap critic | [02 MPPI](controller/02_mppi_controller.md) |
-| NMPC | 显式时域约束 | [04 NMPC](controller/04_nmpc_controller.md) |
-| NeuPAN | ONNX 距离场 | [05 NeuPAN](controller/05_neupan_controller.md) |
-| SANDO | 走廊 + MIQP | [06 SANDO](controller/06_sando_controller.md) |
-| Policy | 自训策略图 | [07 Policy](controller/07_policy_controller.md) |
+第一个量决定控制周期预算；第二个决定「卡住多久算失败」；第三个决定停车时执行器是否
+收到明确指令，而不是靠超时。
 
-Checker：[02](02_checkers.md)。速度平滑库：[03](03_velocity_smoother.md)（**未默认接入控制环**）。综述：[05](05_survey.md)。
+## 四个常见误区
 
+**误区一：以为控制频率越高越好。**
+频率提高会压缩每拍预算。20 Hz 对应 50 毫秒，其中要完成位姿查询、代价查询与优化求解。
 
-## 步骤
+**误区二：以为控制器能弥补坏路径。**
+路径含尖角时，任何控制器都会抖动。先修路径曲率，再调控制器。
 
-### 按问题选页
+**误区三：以为到点判定只看距离。**
+只判距离会在高速时冲过目标。位置、朝向、停止状态三者需要组合判定。
 
-| 文档 | 解决什么 |
-|------|----------|
-| [01 架构](01_architecture.md) | ControllerServer 与主循环 |
-| [02 Checker](02_checkers.md) | Goal / Progress |
-| [03 VelocitySmoother](03_velocity_smoother.md) | 平滑库（未默认接线） |
-| [04 算法总览](04_controller_algorithms.md) | 插件怎么选 |
-| [05 综述](05_survey.md) | 与 Nav2 对照 |
-| `controller/*.md` | 各控制器参数 |
+**误区四：以为平滑器只是限速。**
+它同时限制加速度与转向变化率，是消除顿挫的主要手段。
 
-**先让车跟着路径走** → RPP + [02](02_checkers.md)。  
-**躲行人 / 动态障** → MPPI 或 NeuPAN。  
-**抖动** → 容差、膨胀、Progress 时限；平滑见 [03](03_velocity_smoother.md)。
+## 自检清单
 
-### 最短配置
+- [ ] 能说出四个部件的分工
+- [ ] 知道控制频率与每拍预算的关系
+- [ ] 知道失效容忍拍数对应多长实际时间
+- [ ] 能区分「到点不停」与「卡住不报」
+- [ ] 知道平滑器限制的是变化率而非绝对值
 
-```lua
-AUTONOMY_CONTROLLER = {
-    controller_frequency = 20.0,
-    goal_checker = { xy_goal_tolerance = 0.25, yaw_goal_tolerance = 0.35, stateful = true },
-    progress_checker = { required_movement_radius = 0.5, movement_time_allowance = 10.0 },
-}
-```
+## 小结
 
-```cpp
-auto server = std::make_shared<ControllerServer>(LoadOptions(...));
-server->Start();
-server->SetSharedCostmap(planner->GetCostmapWrapper());
-```
+控制由控制器、两类检查器与平滑器组成。三个关键量（频率、容忍、零速）决定安全边界，
+四个步骤（选控制器、调检查器、开平滑、验闭环）决定调试路径。
 
-### 常见坑
+## 延伸阅读
 
-| 现象 | 先查 |
-|------|------|
-| 到不了点不停 | xy/yaw 容差；StoppedGoal 需自行接线 |
-| `FailedToMakeProgress` | 障碍、膨胀、Progress 半径/时限 |
-| 无 `cmd_vel` | 插件是否加载；主循环；发布侧 |
-| 跟人不跟踪 | Follow 话题；MPPI Grid critic 是否开 |
+- 数据流：架构
+- 控制器对照：控制器总览
+- 到点判定：检查器

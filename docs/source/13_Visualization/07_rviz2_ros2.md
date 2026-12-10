@@ -1,54 +1,84 @@
 # RViz2 与 ROS 2
 
-栈已通过 **autonomy_ros** 暴露 ROS 话题，要用 RViz2 看地图/路径/激光。
+RViz2 是 ROS 生态的可视化工具。本栈不依赖 ROS，因此只有在「已经引入 ROS」的场景下才
+考虑它。
 
-`libautonomy` 不依赖 rclcpp；显示走外部 **autonomy_ros** 转换后标准 ROS 2 topic。
+## 前置条件
 
-| 场景 | 建议 |
-|------|------|
-| 无 ROS 栈 | Autoviz [Autoviz](09_autoviz.md) |
-| 远程 | Foxglove [Foxglove](06_foxglove.md) |
-| CI 无 GUI | 日志 + topic echo |
+| 条件 | 说明 |
+|---|---|
+| ROS 2 环境 | 已安装并 source |
+| 桥接 | 把通道转成 ROS 话题 |
+| 消息映射 | 本栈消息到 ROS 消息 |
 
-### 启动
+三者缺一，RViz2 打开也看不到任何数据。
 
-```bash
-source /opt/ros/humble/setup.bash
-source /path/to/autonomy/install/setup.bash
-ros2 launch autonomy_ros autonomy.launch.py
-# 仿真：use_gazebo:=true world_type:=house
-rviz2
+## 为什么需要转换
+
+| 项 | 本栈 | ROS 2 |
+|---|---|---|
+| 传输 | 自有通道 | DDS 话题 |
+| 消息 | protobuf | ROS IDL |
+| 坐标系 | 自有变换树 | TF2 |
+
+三项都不同，因此必须经过转换层，而不是简单改个名字。
+
+## 何时值得
+
+| 场景 | 结论 | 理由 |
+|---|---|---|
+| 复用 ROS 插件 | 值得 | 生态里有现成工具 |
+| 与 ROS 团队协作 | 值得 | 对方熟悉 |
+| 纯本栈开发 | 不值得 | 多一层转换 |
+| 性能验证 | 不值得 | 转换干扰测量 |
+
+## 常见误区
+
+| 误区 | 事实 |
+|---|---|
+| 装好 RViz2 就能看 | 没有话题就没有显示 |
+| 改话题名即可 | 消息结构也要转换 |
+| 显示正常即数据正确 | 转换可能引入偏移 |
+
+第三行值得强调：转换层的坐标系错误会在 RViz2 里表现为「整体偏移」，而不会报错。
+
+## 建议流程
+
+```text
+Autoviz 确认数据 ──▶ 桥接 ──▶ RViz2 对照
 ```
 
-见 [04 Running · ROS 2](../04_Running/06_ros2_integration.md)。
+先用 Autoviz 确认真值，再用 RViz2 对照，能快速区分「数据错」与「转换错」。
 
-### 话题与 Display
+## 常见问题
 
-| 话题 | 类型 | RViz Display |
-|------|------|--------------|
-| `/map` | OccupancyGrid | Map |
-| `/plan` | Path | Path |
-| `/scan` | LaserScan | LaserScan |
-| `/odom` | Odometry | 可选 Odometry 插件 |
-| `/cmd_vel` | Twist | 一般 Plot/echo，非 3D 必需 |
-| `/tf` | TFMessage | TF |
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 显示项无数据 | 话题未发布 | 检查桥接 |
+| 位姿偏移 | 坐标系映射错 | 核对帧名 |
+| 类型不匹配 | 消息结构不同 | 补转换 |
+| 延迟大 | 转换在热路径 | 降低频率 |
 
-话题名以 launch / `common.lua` 为准。初始位姿：**2D Pose Estimate** → [Localization](../06_Localization/00_guide.md)。
+## 转换层的最小检查
 
-### 验证
+接入完成后，用三步确认转换是否正确：
 
-```bash
-ros2 topic list && ros2 topic hz /scan
-ros2 run tf2_tools view_frames
-```
+| 步骤 | 检查 | 判据 |
+|---|---|---|
+| 话题存在 | 列出话题 | 名字与配置一致 |
+| 数据合理 | 观察单帧 | 数值量级与真值接近 |
+| 几何一致 | 与 Autoviz 对照 | 同一物体位置一致 |
 
-### 常见坑
+第三步是唯一能发现「坐标系数值全对但整体偏移」的方法。两侧同时观察同一段数据，偏移量
+就是转换层的误差。
 
-| 现象 | 说明 |
-|------|------|
-| 纯 autolink_launch 无 ROS topic | 未起 autonomy_ros |
-| TF 断 | `use_sim_time` 与 `/clock` |
+## 小结
 
-### 延伸阅读
+RViz2 是「生态借用」路径，前提是已有 ROS 与桥接。它适合协作与插件复用，不适合纯本栈
+开发与性能验证。
 
-[快速开始](02_quickstart.md)
+## 延伸阅读
+
+- ROS 集成原则：运行部署章节的 ROS 2 集成
+- 桥接：通信桥接章节
+- 工具对照：概览

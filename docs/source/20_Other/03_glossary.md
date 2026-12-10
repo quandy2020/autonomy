@@ -1,42 +1,74 @@
 # 术语表
 
-速查用；细节以各章指南为准。
+术语表统一「同一个东西怎么叫」。下面按主题分组，每条给中文、英文与一句话定义。
 
-### 核心
+## 系统与包
 
-| 术语 | 说明 |
-|------|------|
-| Autonomy | 本仓库导航与机载软件栈 |
-| Autolink | 进程间通信中间件（channel / service / action） |
-| commsgs / automsgs | 消息与 RPC 的 Protobuf 定义 |
-| TaskServer | `autonomy.task` 进程；编排导航等 TaskApp |
-| Navigator（文档章名） | BT 导航编排；代码在 `autonomy/task/navigation/` |
-| Bridge | gRPC 对外面；需 `BUILD_GRPC=ON` |
-| TaskMuxer | Bridge/task 侧互斥槽，同时一个 Command |
-| BT | BehaviorTree.CPP 行为树 |
-| Costmap | 2D 代价地图 |
-| TF / 帧 | 坐标变换；常见 `map` / `odom` / `base_link` |
+| 术语 | 英文 | 含义 |
+|---|---|---|
+| 整机栈 | stack | 从驱动到任务的一整套软件 |
+| 域 | domain | 按职责切分的子目录，可独立编译 |
+| 卫星包 | satellite package | 主仓库之外的配套包 |
 
-### 易混
+## 通信
 
-| 术语 | 不是 |
-|------|------|
-| 导航「任务」 | `common::Task` 线程池项 |
-| CreateAutonomy | 已移除的单进程入口 |
-| Dock RPC 文档页 | 现 ChargeService（charge.proto） |
+| 术语 | 英文 | 含义 |
+|---|---|---|
+| 通道 | channel | 名字加类型绑定的数据流 |
+| 写者与读者 | writer / reader | 通道两端 |
+| 服务 | service | 同步一问一答 |
+| 动作 | action | 有目标、反馈、结果的长任务 |
 
-### 构建开关（常遇）
+## 导航
 
-| 开关 | 作用 |
-|------|------|
-| `BUILD_GRPC` | Bridge 域与 gRPC 依赖 |
-| `BUILD_AUTOVIZ` | 桌面 autoviz 3D |
-| `AUTONOMY_BUILD_BRIDGE` | 域级 Bridge 模块（与 BUILD_GRPC 配合） |
+| 术语 | 英文 | 含义 |
+|---|---|---|
+| 代价地图 | costmap | 分层代价栅格 |
+| 栅格地图 | grid map | 多层浮点网格 |
+| 行为树 | behavior tree | 表达顺序与条件的执行结构 |
+| 编排 | navigator | 组织任务流程的模块 |
 
-### 帧（默认习惯）
+## 感知与定位
 
-| 名 | 典型值 |
-|----|--------|
-| global_frame | `map` |
-| robot_base_frame | `base_link` |
-| odom_frame | `odom` |
+| 术语 | 英文 | 含义 |
+|---|---|---|
+| 位姿 | pose | 位置加朝向 |
+| 变换 | transform | 两坐标系之间的位姿关系 |
+| 重定位 | relocalization | 在地图中重新确定位姿 |
+| 回环 | loop closure | 用重复观测修正累积误差 |
+
+## 常见缩写
+
+| 缩写 | 全称 | 含义 |
+|---|---|---|
+| TF | transform | 坐标变换树 |
+| IMU | inertial measurement unit | 惯性测量单元 |
+| ESDF | euclidean signed distance field | 欧氏符号距离场 |
+| MPPI | model predictive path integral | 采样型模型预测控制 |
+
+## 使用方式
+
+写作时首次出现用「中文（English，缩写）」，之后只用缩写；同一文档内不重复解释。术语表是
+对照表，不是定义词典。
+
+## 易混词对照
+
+| 易混 | 区别 |
+|---|---|
+| 通道与话题 | 前者类型参与绑定，后者按名字订阅 |
+| 代价地图与栅格地图 | 前者分层代价，后者多层数值 |
+| 位姿与变换 | 前者描述物体，后者描述两个坐标系 |
+| 任务与动作 | 前者是业务目标，后者是通信原语 |
+
+第三组最常混：位姿回答「它在哪」，变换回答「两个坐标系怎么换算」。两者数据结构相似，
+语义完全不同。
+
+## 小结
+
+术语按系统、通信、导航、感知定位四组统一。缩写表供快速对照，正文首次出现时用全称。
+
+## 延伸阅读
+
+- 通信：通信层章节
+- 导航：规划与控制章节
+- 感知：感知章节

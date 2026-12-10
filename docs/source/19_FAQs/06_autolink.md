@@ -1,41 +1,68 @@
-# Autolink 问题
+# 通信问题
 
-常见症状：Python 找不到 cyber/protobuf、tcmalloc 崩溃、channel 无数据、record 播放为空。
+通信层的问题表现为「数据不通」或「数据不对」。本页按这两类给出判断方法。
 
-Autolink 管 **DAG/launch/channel**；序列化用 commsgs；对外 Command 走 **gRPC Bridge**（另一层）。CLI 工具默认 **`AUTOLINK_BUILD_TOOLS=OFF`**。
+## 数据不通
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 通道列表为空 | 发布方未初始化 | 查进程 |
+| 有通道无数据 | 写端未发布 | 查逻辑分支 |
+| 读端收不到 | 名字或类型不一致 | 两端核对 |
 
-### Q: 找不到 Autolink / cyber Python？
+第三条的关键是「类型也参与绑定」：名字对了、类型不同，仍然收不到。
 
-```bash
-source /usr/local/setup.bash
+## 数据不对
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 频率偏低 | 发布被拖慢 | 查回调耗时 |
+| 内容跳变 | 多写者 | 查重复启动 |
+| 时间戳重复 | 精度丢失 | 用纳秒整数 |
+
+第二条在多进程部署里常见：同一个域被启动两次，两个写者交替。
+
+## 跨进程
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 同进程正常、跨进程异常 | 共享内存配置 | 统一运行时配置 |
+| 大包失败 | 容量不足 | 提高上限 |
+
+第一项说明代码没问题，是部署参数问题。
+
+## 排查顺序
+
+```text
+名字 ──▶ 类型 ──▶ 写者 ──▶ 读者 ──▶ 频率
 ```
 
-容器内注意 `PYTHONPATH`（见 [18 · 数据集](../18_Tools/08_datasets.md)）。
+五步逐级确认：名字与类型决定能否绑定，写者与读者决定有没有两端，频率决定是否在工作。
 
-### Q: `No module named 'google'` / protobuf 报错？
+## 常见误判
 
-```bash
-python3 -m pip install protobuf==3.14.0 --break-system-packages
-```
+| 误判 | 事实 |
+|---|---|
+| 通道等于话题 | 类型也参与匹配 |
+| 有数据就是正常 | 频率与内容都要看 |
+| 丢帧是网络问题 | 同机不走网络 |
 
-冲突时用 venv 专跑工具脚本。
+## 两种绑定条件
 
-### Q: tcmalloc static TLS 警告/崩溃？
+通道绑定需要名字与类型同时一致。只对上一个条件时表现各不相同：名字错则完全无交集，
+类型错则名字在列表里但收不到数据。
 
-```bash
-export LD_PRELOAD=/usr/local/lib/libtcmalloc.so.4
-```
+## 频率的两个陷阱
 
-### Q: autolink_channel 等 CLI 不存在？
+一是用短窗口测低频数据，读数随机跳变；二是用长窗口测突发数据，峰值被平均掉。窗口长度应
+至少覆盖十个周期。
 
-嵌入构建默认 **`AUTOLINK_BUILD_TOOLS=OFF`**。需要时在 autolink CMake 开 `-DAUTOLINK_BUILD_TOOLS=ON`，见 [18 · §6](../18_Tools/06_autolink_tools.md)。
+## 小结
 
-### Q: channel 无数据？
+通信问题分「不通」与「不对」。排查五步：名字、类型、写者、读者、频率。
 
-发布方 `Init()`、话题名一致（含 `/`）、`autolink_channel list` 看类型。
+## 延伸阅读
 
-### Q: record play 空？
-
-record 路径、channel 名与录制一致；rosbag 见 [18 · §4](../18_Tools/04_rosbag.md)。
+- 通信层：通信层章节
+- 运行：运行问题
+- 监控：开发工具章节的系统监控

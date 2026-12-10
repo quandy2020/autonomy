@@ -1,36 +1,72 @@
 # 安装问题
 
-常见症状：apt 冲突、第三方脚本中断、板端空间不足，或 Python/C++ protobuf 版本打架。
+安装阶段的失败集中在三处：前缀、版本、网络。本页按症状给出判断与处理。
 
-官方 `install_deps` 面向 **Ubuntu 22.04**；板端常 **关 BUILD_AUTOVIZ**、降低 ninja 并行。Bridge 需要 gRPC 第三方，最小栈可 `BUILD_GRPC=OFF` 但勿再期望 5005。
+## 找不到依赖
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 提示找不到某包 | 前缀里没有 | 重跑依赖脚本 |
+| 提示版本不符 | 版本过旧或过新 | 按脚本指定的版本 |
+| 两处都能找到 | 前缀混用 | 统一前缀 |
 
-### Q: apt 失败 / 依赖冲突？
+第三条最隐蔽：能找到但版本不同，链接时选哪个取决于查找顺序。
+
+## 系统包与源码包
+
+| 类型 | 建议 |
+|---|---|
+| 编译器与工具 | 系统包 |
+| 消息与优化库 | 源码前缀 |
+
+第二行不是偏好：系统版本常常不满足 ABI 要求，混用会在运行期崩溃而不是编译期报错。
+
+## 网络问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 下载超时 | 网络受限 | 配置镜像或代理 |
+| 中途失败 | 传输中断 | 续装 |
+| 校验失败 | 文件损坏 | 清理后重下 |
+
+第二条依赖脚本支持从中断处继续，不必从头。
+
+## 验证
+
+三条命令确认安装结果：
 
 ```bash
-sudo apt-get -y --fix-broken install
-python3 -m install_deps --apt-only
+ls /usr/local/lib/cmake | head
+protoc --version
+ldd /usr/local/lib/libprotobuf.so | head -3
 ```
 
-非 Ubuntu 对照 `docker/install/` 手工装。
+第二条的版本应与前缀中一致；第三条不应出现找不到。
 
-### Q: 第三方脚本装到一半断了？
+## 常见误判
 
-```bash
-python3 -m install_deps --resume-from install_opencv.sh --skip-installed
-```
+| 误判 | 事实 |
+|---|---|
+| 装了就等于能用 | 还要能被找到 |
+| 编译过了就没问题 | 运行期还缺库 |
+| 报错一定是缺包 | 也可能是版本冲突 |
 
-### Q: 找不到 ceres / BehaviorTree / gRPC？
+## 重装前先确认
 
-```bash
-python3 -m install_deps --thirdparty-only --skip-installed
-```
+多数「装坏了」的情况重跑依赖脚本即可恢复：脚本按固定顺序执行，已完成的步骤会被跳过。
+整体重装系统的必要性远低于直觉。
 
-### Q: 板端 apt 慢、空间紧？
+## 前缀混用的判断
 
-见 [02 Installation · 板端](../02_Installation/09_embedded_board.md)：关 `BUILD_AUTOVIZ`、减小并行度、build 放本地盘。
+前缀混用的症状是「能找到但版本不对」。判断方法只有一条：比较实际加载的路径与预期前缀。
+两者不同，就说明有另一份安装在先。
 
-### Q: Python protobuf 版本和 C++ 不一致？
+## 小结
 
-Autolink Python 常要求较老 protobuf（见 [06 Autolink](06_autolink.md)）；`pip` 与 `apt` 勿混装冲突版本。
+安装问题看三点：前缀是否统一、版本是否同源、网络是否稳定。验证以「能找到、能加载」为准。
+
+## 延伸阅读
+
+- 依赖细节：安装章节的依赖安装
+- 构建：构建问题
+- 环境：安装章节的环境配置

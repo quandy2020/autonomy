@@ -1,54 +1,103 @@
-(prediction-math)=
 # 数学原理
 
-自研跟踪/预测或读 motion_model 代码时查公式；**不是**已实现算法清单。
+预测的数学只有两件事：状态如何随时间演化，误差如何随时间增长。前者决定模型，后者决定
+预测多远还有意义。
 
-形式化多障碍预测问题，并与 [运动模型](06_motion_models.md) 里**已有** CV/差速模型对照。CTRV、匈牙利等下文有式子，但仓库**无**完整 Prediction 栈实现。
+## 状态与演化
 
-公式与实现一一对应；调参时区分 network 后处理与 costmap/层参数。
-
-### 问题形式化
-
-障碍状态 $\mathbf x_i(t)$；给定历史与时域 $T_p$：
+目标状态取位姿与速度：
 
 $$
-\hat{\mathbf x}_i(t+\tau)=f(\mathbf x_i(t),\tau,\mathcal H_t),\quad
-\hat{\mathcal T}_i=\{\hat{\mathbf x}_i(t+k\Delta t)\}_{k=0}^{K}
+\mathbf{x} = (x, y, \theta, v, \omega)^{\top}
 $$
 
-### 运动模型（代码对照）
-
-| 模型 | 状态 | 仓库 |
-|------|------|------|
-| CV | $[x,y,v_x,v_y]$ | `LinearMotionModel` + 4 维 State |
-| 差速 | $[x,y,\theta,v,\omega]$ 等 | `DifferentialDriveMotionModel` |
-| 静止 | 任意 | `StationaryMotionModel` |
-| CTRV / CA | 见下式 | **无**独立类；CA 需自扩状态 |
-
-CTRV（$\omega\neq0$）：
+离散演化：
 
 $$
-x\leftarrow x+\frac v\omega(\sin(\theta+\omega\Delta t)-\sin\theta),\ \ldots
+\mathbf{x}_{k+1} = f(\mathbf{x}_k, \Delta t)
 $$
 
-### 卡尔曼
+不同模型只差在 $f$ 的定义。Δ 取预测步长，通常与控制周期一致，便于规划直接使用。
 
-预测：$\hat{\mathbf x}_{k|k-1}=F\hat{\mathbf x}$，$P\leftarrow FPF^\top+Q$。  
-更新：$K=PH^\top(HPH^\top+R)^{-1}$，$\hat{\mathbf x}\leftarrow\hat{\mathbf x}+K(\mathbf z-H\hat{\mathbf x})$。
+## 三种模型
 
-实现积木：`common/state_estimation/kalman_filter/`。
+| 模型 | 假设 | 演化 |
+|---|---|---|
+| 线性 | 速度恒定、方向不变 | 位置按速度线性推进 |
+| 差速 | 速度与角速度恒定 | 位置沿圆弧推进 |
+| 静止 | 不动 | 位置不变 |
 
-### 关联与风险（规划参考）
+静止模型不是退化，而是保守策略：目标停下时，它比任何外推都准确。
 
-代价 $C_{ij}=1-\mathrm{IoU}$ 或马氏距离；门控 $\chi^2$。TTC、多模态轨迹为规划扩展，**无**默认 C++ 模块。
+## 差速模型展开
 
-### 符号
+当角速度不为零：
 
-| 符号 | 含义 |
-|------|------|
-| $T_p,\Delta t$ | 预测时域、步长 |
-| $F,H,Q,R$ | 转移、观测、噪声 |
+$$
+x_{k+1} = x_k + \frac{v}{\omega}\left(\sin(\theta_k + \omega \Delta t) - \sin\theta_k\right)
+$$
 
-### 延伸阅读
+$$
+y_{k+1} = y_k - \frac{v}{\omega}\left(\cos(\theta_k + \omega \Delta t) - \cos\theta_k\right)
+$$
 
-[运动模型](06_motion_models.md) · [预测综述](07_survey.md)
+$$
+\theta_{k+1} = \theta_k + \omega \Delta t
+$$
+
+$\omega \to 0$ 时退化为直线，工程实现里要用小量判断避免除零。
+
+## 误差增长
+
+位置误差随时间的增长近似与时间平方成正比：
+
+$$
+\sigma_p(t) \approx \sigma_p(0) + \sigma_v t + \frac{1}{2}\sigma_a t^2
+$$
+
+三项分别来自初始位置误差、速度误差与加速度（模型忽略的项）。第三项是主因：目标一旦
+加速或转向，模型误差迅速放大。
+
+## 数值示例
+
+以 1 米每秒、速度误差 0.1 米每秒、忽略加速度为例：
+
+| 预测时长 | 位置误差量级 |
+|---|---|
+| 1 秒 | 0.1 米 |
+| 3 秒 | 0.3 米 |
+| 5 秒 | 0.5 米，且实际更大 |
+
+第三行说明为什么工程上很少预测超过五秒：误差已经接近车身宽度。
+
+## 多模态
+
+单一轨迹无法表达「可能直行也可能左转」。多模态用若干条轨迹加权重表示：
+
+$$
+p(\tau) = \sum_{i} w_i \, p(\tau \mid \text{mode}_i), \qquad \sum_i w_i = 1
+$$
+
+规划侧通常只用最坏情况或加权期望，取决于安全策略。
+
+## 失效条件
+
+| 条件 | 后果 |
+|---|---|
+| 跟踪输入抖动 | 速度估计噪声大，外推发散 |
+| 目标突然转向 | 线性模型误差突增 |
+| 预测过长 | 误差超过可用范围 |
+| 坐标系不一致 | 轨迹整体偏移 |
+
+四条里前两条属数据问题，后两条属使用问题。
+
+## 小结
+
+预测的演化由模型决定，可信度由误差增长决定。三种模型覆盖常见情形，误差随预测时长平方
+增长，因此远距离预测只在多模态框架下才有意义。
+
+## 延伸阅读
+
+- 模型实现：运动模型
+- 使用边界：使用指南
+- 方法对照：综述

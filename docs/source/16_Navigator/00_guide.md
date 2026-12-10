@@ -1,53 +1,79 @@
-(navigator-guide)=
-# Navigator 指南
+# 导航编排指南
 
-## 背景
+编排回答一个问题：**拿到「去 B 点」之后，谁按什么顺序调用定位、规划、控制，失败了怎么退。**
+它不实现算法，只决定顺序与条件。
 
-Action 成功但车不动、一直 Recovery、到点不结束——很多在 **行为树编排层**：BT 调度 ComputePath → FollowPath → Recovery，不算路径、不发电机指令。实现主路径在 `autonomy/task/navigation/`（文档章名仍叫 Navigator）；任务类型与 TaskServer 见 [17 Tasks](../17_Tasks/00_guide.md)。
+## 为什么用行为树
 
-## 思路
+| 方案 | 优点 | 缺点 |
+|---|---|---|
+| 硬编码流程 | 简单直接 | 改顺序要改代码 |
+| 状态机 | 状态可枚举 | 分支爆炸后难维护 |
+| 行为树 | 结构可视化、节点可复用 | 需要理解执行语义 |
 
-- 角色接近 Nav2 `bt_navigator`；**GoalReached 与 FollowPath 内 GoalChecker 容差可能不同**（XY-only vs XY+yaw，见 [04 NavigateToPose](04_navigate_to_pose.md)）。  
-- **TF 丢了会进生存模式** — 超时与行为在 conf，别当成「规划坏了」。  
-- BT 插件 `.so` 依赖 **`AUTONOMY_BT_PLUGIN_PATH`** 指到 `build/lib`。  
-- `global_frame` / `robot_base_frame` / 默认 planner·controller id 必须与 08/09 一致。
+本仓库选择行为树：导航流程天然是「先做 A，成功再做 B，失败则 C」的树形结构。
 
+## 三个层次
 
-## 步骤
+| 层 | 内容 | 位置 |
+|---|---|---|
+| 引擎 | 节点注册、tick、状态 | `autonomy/task/behavior_tree/` |
+| 树定义 | 具体的导航流程 | 配置文件 |
+| 插件节点 | 规划、控制、等待等动作 | 任务域 |
 
-### 按问题选页
+三者分离的好处是「换流程不改代码」：改配置文件即可调整顺序。
 
-| 文档 | 解决什么 |
-|------|----------|
-| [01 架构](01_architecture.md) | 编排与域进程关系 |
-| [02 BT 算法](02_bt_algorithms.md) | 树怎么设计 |
-| [03 BT 引擎](03_bt_engine.md) | 引擎与 tick |
-| [04 NavigateToPose](04_navigate_to_pose.md) | 主任务行为（常翻） |
-| [05 插件](05_bt_plugins.md) | 插件清单 |
-| [06 综述](06_survey.md) | 边界与对照 |
+## 一棵典型树
 
-**改 NavigateToPose 树** → [04](04_navigate_to_pose.md)。  
-**加 BT 插件** → [05](05_bt_plugins.md)。  
-**从 Bridge 发目标** → [15 Bridge](../15_Bridge/00_guide.md) + Tasks。
-
-### 最短启动
-
-1. 配帧、容差、BT XML、插件列表（`autonomy/task/conf/navigator.pb.txt`）  
-2. BT XML 在 `autonomy/task/conf/behavior_tree/navigation/`  
-3. `autolink_launch autonomy.launch`，经 Bridge / Action 发 Goal  
-
-```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-autolink_launch autonomy.launch
+```text
+序列
+ ├── 检查定位是否就绪
+ ├── 计算路径
+ ├── 跟随路径
+ └── 检查是否到达
 ```
 
-### 常见坑
+四个节点对应四件事：前置条件、规划、控制、判定。任何一步失败，序列中断，由上层决定恢复
+策略。
 
-| 现象 | 先查 |
-|------|------|
-| 树加载失败 | XML 路径；plugin_lib_names；`.so` 路径 |
-| 一直 Recovery | costmap / TF / 控制是否失败 |
-| 到点不结束 | GoalReached 容差 vs FollowPath GoalChecker |
-| 和 task 文档对不上目录 | 实现多在 `autonomy/task/navigation/` |
+## 四个常见误区
+
+**误区一：把行为树当成流程图。**
+流程图描述「谁做什么」，行为树描述「按什么条件执行哪个节点」，后者的每个节点都会返回
+成功、失败或运行中。
+
+**误区二：以为节点越多越灵活。**
+节点越多，tick 开销与调试难度越大。能用配置表达的顺序，不要写成新节点。
+
+**误区三：以为失败就是出错。**
+「未到达」在树里是失败分支，不是异常。区分「业务失败」与「系统异常」是编写节点的基本功。
+
+**误区四：以为行为树能替代规划。**
+它只决定调用顺序，路径质量仍由规划器决定。
+
+## 阅读顺序
+
+```text
+架构 ──▶ 算法总览 ──▶ 引擎 ──▶ 单点导航树 ──▶ 插件节点
+```
+
+先看整体结构，再看引擎语义，最后看具体节点。
+
+## 自检清单
+
+- [ ] 知道编排层与算法层的边界
+- [ ] 能画出一棵单点导航树
+- [ ] 知道节点返回的三种状态
+- [ ] 知道业务失败与系统异常的区别
+- [ ] 知道改流程只需改配置
+
+## 小结
+
+编排用行为树表达「顺序与条件」，引擎、树定义、插件节点三层分离。理解节点三态是读懂行为树
+的前提。
+
+## 延伸阅读
+
+- 结构：模块架构
+- 引擎：行为树引擎
+- 实例：单点导航树

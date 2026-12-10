@@ -15,4 +15,4 @@ Autonomy 框架
    插件系统 <06_plugin_system>
    消息集成 <07_commsgs_integration>
    框架综述 <08_survey>
-   Sensor / Vehicle / Audio <09_sensor_vehicle_audio>
+   传感器、载具与语音 <09_sensor_vehicle_audio>

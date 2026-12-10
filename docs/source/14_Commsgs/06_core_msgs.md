@@ -1,69 +1,78 @@
 # 核心消息类型
 
-写规划/控制/TF 代码时查 Header、位姿、协方差字段约定。
+核心分组覆盖几何、基础、可视化三类，是几乎所有其他消息的构成单元。
 
-builtin / std / geometry 是栈内**最稳**的一层；联调优先用这些类型。
+## 三个分组
 
-| 需求 | 类型 |
-|------|------|
-| 单点目标 | PoseStamped |
-| 速度指令 | Twist / TwistStamped |
-| 坐标变换 | TransformStamped |
-| 带不确定度位姿 | PoseWithCovariance* |
+| 分组 | 文件数 | 内容 |
+|---|---|---|
+| `geometry_msgs` | 32 | 点、向量、位姿、变换、速度 |
+| `std_msgs` | 30 | 时间、头、基础包装 |
+| `visualization_msgs` | 34 | 标记、交互元素 |
 
-### builtin_interfaces
+三者合计 96 个文件，是消息体系的地基。
 
-头文件：`builtin_interfaces.hpp`。
+## 几何分组
 
-| 类型 | 说明 |
-|------|------|
-| `Time` | `sec`, `nanosec`；`Now()`、`ToUnixTimeNanos()` |
-| `Duration` | 内部纳秒；与 `std::chrono` 互转 |
+| 消息 | 内容 | 用途 |
+|---|---|---|
+| 点与向量 | 三维坐标 | 位置与方向 |
+| 四元数 | 旋转表示 | 姿态 |
+| 位姿 | 位置加姿态 | 关键点 |
+| 带时间戳的位姿 | 位姿加头 | 轨迹 |
+| 变换 | 平移加旋转 | 坐标变换 |
+| 速度 | 线速度与角速度 | 指令 |
 
-### std_msgs
+第六项是最常被误解的：速度消息里的角速度是绕 z 轴，不是欧拉角。
 
-| 类型 | 字段 |
-|------|------|
-| `Header` | `stamp`, `frame_id` |
-| `ColorRGBA` | `r,g,b,a` |
-| `String` | `data` |
+## 基础分组
 
-### geometry_msgs（高频）
+| 消息 | 内容 | 注意 |
+|---|---|---|
+| 头 | 时间戳加坐标系 | 几何数据必备 |
+| 时间 | 秒与纳秒 | 转换时勿丢精度 |
+| 包装类型 | 单一字段 | 用于可选语义 |
 
-| 类别 | 类型 |
-|------|------|
-| 基础 | Vector3, Point, Quaternion, Polygon |
-| 位姿/运动 | Pose, Twist, Accel |
-| Stamped | PoseStamped, TwistStamped, … |
-| 协方差 | *WithCovariance（36 元 = 6×6 行主序） |
-| TF | TransformStamped（父=`header.frame_id`，子=`child_frame_id`） |
-| 扩展 | PointENU, PointLLH, Inertia |
+第三条在需要区分「未设置」时有意义，但会增加一层间接。
 
-**转换：** 基础与 Stamped 较完整；`Polygon`、`PoseArray` 等部分路径需实测（[消息体系综述](09_survey.md)）。
+## 可视化分组
 
-### 模块常用组合
+| 消息 | 内容 | 用途 |
+|---|---|---|
+| 标记 | 形状、颜色、位姿 | 自定义绘制 |
+| 标记数组 | 批量标记 | 高效绘制 |
+| 交互标记 | 可拖拽元素 | 人工干预 |
 
-| 类型 | 典型模块 |
-|------|----------|
-| PoseStamped, Twist, TransformStamped | planning / control / transform |
-| PoseWithCovarianceStamped | localization |
-| Polygon | costmap 区域（较少） |
+第一项是最灵活的输出：任何无法用标准消息表达的几何，都可以用标记描述。
 
-```cpp
-PoseWithCovarianceStamped loc;
-loc.header.frame_id = "map";
-loc.pose.covariance.resize(36, 0.0);
-TwistStamped cmd;
-cmd.twist.linear.x = 0.5;
+## 组合方式
+
+```text
+头 + 位姿      ──▶ 带时间戳的位姿
+头 + 位姿序列  ──▶ 路径
+头 + 点集      ──▶ 点云
 ```
 
-### 常见坑
+组合而非继承是 protobuf 的惯例：消息通过嵌套字段复用，不通过类型继承。
 
-| 现象 | 说明 |
-|------|------|
-| TF 父子反了 | child 在 `child_frame_id` |
-| 协方差全 0 被当无效 | 某些模块用 -1 表示未知（Imu 等另论） |
+## 常见误用
 
-### 延伸阅读
+| 误用 | 后果 |
+|---|---|
+| 位姿不带头 | 无法与轨迹对齐 |
+| 四元数未归一化 | 旋转计算出现缩放 |
+| 用标记替代标准消息 | 下游无法解析语义 |
+| 时间用浮点秒 | 丢精度 |
 
-[传感器与地图消息](07_sensor_map_msgs.md) · [导航与规划消息](08_nav_planning_msgs.md)
+第二条在手动构造时常见：四元数必须归一化，否则旋转矩阵不正交。
+
+## 小结
+
+核心分组是构成单元：几何给空间关系，基础给时间与头，可视化给自由绘制。组合而非继承是
+复用的方式。
+
+## 延伸阅读
+
+- 传感与地图：传感器与地图消息
+- 导航与规划：导航与规划消息
+- 字段规则：消息模型与版本演进

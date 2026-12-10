@@ -1,77 +1,94 @@
-(bridge-guide)=
-# Bridge 指南
+# 桥接指南
 
-## 背景
+桥接把本栈的通道能力变成对外接口：云端要下发任务、上位机要看状态、手机要遥控，都必须
+经过这一层。它不参与控制回路，却是**唯一面向外部的入口**，因此它的稳定性与安全性直接
+决定系统能不能交付。
 
-场外客户端要发 Navigate、手机要看状态——需要 **gRPC 桥** 把 Command 转进机载栈。`autonomy/bridge` **不参与**规划和控制算法；MQTT 已移除。若 CMake 未开 **`BUILD_GRPC=ON`**，整个 bridge 域可能被跳过，grpcurl 连不上是预期。
+## 三个问题
 
-## 思路
+| 问题 | 表现 |
+|---|---|
+| 外部怎么连进来 | 端口、认证、元数据 |
+| 能做什么 | 服务清单与字段语义 |
+| 出错怎么判断 | 状态码与错误信息 |
 
-- 契约以 **automsgs.rpcs** 为准；文档可用 `python3 docs/scripts/check_bridge_rpc_docs.py` 校验。  
-- **先 GetCapabilities** — 确认进程与 proto 路径，再打 Navigate 等重命令。  
-- **Command 是编排入口** — 真正跑 BT / planning 的是 task 侧；Bridge 只转发。  
-- **Handler 接线进度不一** — 以 `grpc/07_handlers` 与实测为准。  
-- 可视化不走 Bridge → [13 Visualization](../13_Visualization/00_guide.md)。
+三个问题对应本章三块内容：接入、协议、实现。
 
-配置落点：
+## 两层结构
 
-| 资产 | 路径 |
-|------|------|
-| Lua | `config/bridge/bridge_options.lua` |
-| 默认 pb | `autonomy/bridge/conf/bridge.pb.txt` |
-| DAG | `autonomy/bridge/dag/bridge.dag` |
-| Launch | `autonomy/bridge/launch/bridge.launch` |
-
-
-## 步骤
-
-### 按问题选页
-
-| 文档 | 解决什么 |
-|------|----------|
-| [01 参数](01_options.md) | 端口、线程、字段表 |
-| [02 架构](02_architecture.md) | 与 task / 各域关系 |
-| [03 RPC 协议](03_rpc_protocol.md) | 协议总览 |
-| [04 gRPC](04_grpc.md) | 实现与扩展 Handler |
-| [05 综述](05_survey.md) | 选型边界 |
-| [rpcs/](rpcs/01_connection_guide.md) | 联调手册 |
-
-**联调 API** → [rpcs/01](rpcs/01_connection_guide.md) → 各 Command 页 → [集成测试](rpcs/12_integration_tests.md)。  
-**改端口** → [01](01_options.md)。
-
-### 最短跑通
-
-```cpp
-auto options = autonomy::bridge::CreateOptions("bridge.pb.txt");
-auto server = std::make_shared<autonomy::bridge::BridgeServer>(options);
-server->Start();
-server->WaitForShutdown();
+```text
+外部客户端 ──▶ gRPC 服务 ──▶ 桥接进程 ──▶ 通道 ──▶ 各业务域
 ```
 
-```lua
-AUTONOMY_BRIDGE = {
-    grpc = { host = "127.0.0.1", port = 5005, num_grpc_threads = 5 },
-}
+第一层是网络协议，第二层是进程内部。两层都有失败点：网络层是连接与超时，进程层是通道
+不存在或域未启动。
+
+## 十一个服务定义
+
+| 服务 | 领域 |
+|---|---|
+| 导航 | 目标、路径、状态 |
+| 跟随 | 目标选择与跟随控制 |
+| 遥控 | 速度与模式切换 |
+| 充电 | 回充命令与状态 |
+| 地图 | 地图管理 |
+| 系统 | 运行状态与控制 |
+| 定位 | 位姿与重定位 |
+| 建图 | 建图流程 |
+| 传感器 | 传感器状态 |
+| 探索 | 探索任务 |
+| 语音 | 语音交互 |
+
+十一个服务覆盖「运行、维护、交互」三类需求。
+
+## 四个设计约束
+
+| 约束 | 原因 |
+|---|---|
+| 单向依赖 | 桥接依赖通道，通道不依赖桥接 |
+| 不阻塞控制 | 桥接故障不影响行驶 |
+| 可鉴别来源 | 请求带标识，便于审计 |
+| 失败可判定 | 每个调用返回明确状态 |
+
+第二条最容易被破坏：在桥接里做重计算或在回调里同步等待，会反压到通道，最终影响控制。
+
+## 常见误区
+
+**误区一：以为桥接是可选的。**
+单机演示可以没有桥接，交付系统一定需要——否则外部无法下任务。
+
+**误区二：以为开更多服务更方便。**
+每个服务都是一处攻击面与一处维护成本。按需开启，而不是全开。
+
+**误区三：以为有端口就等于能连。**
+还需要元数据、认证与外层网关。裸端口暴露会带来安全问题。
+
+**误区四：以为桥接慢一点没关系。**
+桥接本身不影响控制，但如果它占满 CPU 或阻塞通道发布，影响会传导到控制回路。
+
+## 阅读顺序
+
+```text
+参数配置 ──▶ 架构 ──▶ RPC 协议 ──▶ 服务清单 ──▶ gRPC 实现
 ```
 
-```bash
-grpcurl -plaintext -import-path $REPO -proto automsgs/proto/rpcs/system.proto \
-  -d '{}' 127.0.0.1:5005 \
-  automsgs.rpcs.system.SystemService/GetCapabilities
-```
+先配置，再理解结构，最后看具体服务。
 
-```{figure} images/01_running.png
-:alt: grpcurl 探测
-:align: center
-:width: 85%
-:name: fig-bridge-grpcurl
-```
+## 自检清单
 
-### 常见坑
+- [ ] 知道桥接在系统中的位置与它不做什么
+- [ ] 知道对外暴露前必须先做网络隔离
+- [ ] 能说出至少五个服务的领域
+- [ ] 知道「有端口不代表能连」
+- [ ] 知道桥接故障不应影响行驶
 
-| 现象 | 先查 |
-|------|------|
-| grpcurl 连不上 | 端口；进程是否起；`BUILD_GRPC` |
-| proto 找不到 | `-import-path` / `-proto` 是否指向仓库 |
-| 命令成功但车不动 | task / planning / control 是否在跑 |
-| 找 MQTT 文档 | 已删除 |
+## 小结
+
+桥接是唯一对外入口，把通道能力包装成 gRPC 服务。它的设计原则是「不阻塞控制、失败可判
+定、来源可鉴别」。
+
+## 延伸阅读
+
+- 参数：参数配置
+- 结构：架构
+- 协议细节：RPC 协议

@@ -1,74 +1,80 @@
-# Map 指南
+# 地图指南
 
-## 背景
+地图是所有上层算法的公共前提：规划在上面搜路径，控制在上面判安全，任务在上面判到达。
+本页解释地图为什么有多种表示，以及什么时候用哪一种。
 
-规划超时、穿墙、脚下全是障碍——很多不是 planner 坏了，而是 **Costmap2D 图层、膨胀或坐标约定** 不对。本章讲静态栅格、Costmap2D（规划/避障）、GridMap（2.5D）；实现思路接近 nav2_costmap_2d 与 ETH grid_map。
+## 三类表示
 
-## 思路
+| 表示 | 数据结构 | 主要消费者 | 典型问题 |
+|---|---|---|---|
+| 占据栅格 | 二维布尔或概率 | 全局规划 | 分辨率与内存 |
+| 代价地图 | 多层二维代价 | 局部规划、控制 | 层顺序与膨胀 |
+| 多层高程栅格 | 二维网格上的多层浮点 | 越野、坡道、控制器评分 | 数据对齐 |
 
-日常流水线：
+三者不是替代关系：占据栅格描述「哪里是墙」，代价地图描述「走这里有多贵」，多层栅格
+描述「地面起伏怎样」。
+
+## 为什么不能只用一张图
+
+| 需求 | 单张占据栅格能否满足 | 原因 |
+|---|---|---|
+| 全局最短路径 | 能 | 结构与障碍足够 |
+| 贴边安全通行 | 不能 | 需要膨胀与分层代价 |
+| 坡道与台阶 | 不能 | 缺少高度维度 |
+| 语义区域限速 | 不能 | 缺少语义层 |
+
+每种新需求都会引入一层新数据，而不是改原图。这也是代价地图采用「层」结构的原因。
+
+## 选型判断
 
 ```text
-SLAM / 静态地图 → MapServer → Costmap2D → Planning / Control
-GridMap（高程等）可并行，不替代 2D costmap
+只在平地跑？ ── 是 ──▶ 占据栅格 + 代价地图
+   │否
+有坡道与起伏？ ── 是 ──▶ 多层高程栅格
+   │
+需要语义与区域规则？ ──▶ 追加语义层
 ```
 
-- **规划真正吃的是 Costmap2D**：静态图 `static_layer`，激光 `obstacle_layer`，膨胀 `inflation_layer`。  
-- **坐标系**：Costmap2D 原点在左下角；GridMap 常以中心为原点（见 [03](03_costmap2d.md) / [04](04_grid_map.md)）。  
-- **代价值**：0 自由，254 致命，255 未知。  
-- 全局 costmap 常写在 planner 侧 conf；改一处要确认进程是否加载同一份。
+三条可以叠加：平地场景也常需要语义层（例如禁行区），只是不必引入高程。
 
+## 四个常见误区
 
-## 步骤
+**误区一：以为代价地图就是地图文件。**
+地图文件是占据栅格或点云，代价地图是运行期在它之上叠加动态层的结果。前者静态，后者
+随传感器更新。
 
-### 按问题选页
+**误区二：以为层顺序可以随意。**
+层按声明顺序叠加，膨胀层通常最后。顺序错会导致障碍被「膨胀掉」或代价不传播。
 
-| 文档 | 解决什么 |
-|------|----------|
-| [01 架构](01_architecture.md) | MapServer / Costmap / GridMap 边界 |
-| [02 组件](02_map_components.md) | 模块清单 |
-| [03 Costmap2D](03_costmap2d.md) | 图层、代价值、API（最常翻） |
-| [04 GridMap](04_grid_map.md) | 2.5D、与 Follow 的关系 |
-| [05 综述](05_survey.md) | 选型与对照 |
+**误区三：以为分辨率越高越好。**
+分辨率翻倍，内存与计算量涨四倍。规划精度足够即可，不必匹配传感器分辨率。
 
-**穿墙 / 贴边** → [03](03_costmap2d.md) 膨胀与图层。  
-**跟人 / 2.5D** → [04](04_grid_map.md) + [Perception · Follow](../10_Perception/11_follow.md)。  
-**静态地图不更新** → MapServer 与 `map_topic`。
+**误区四：以为地图只需建一次。**
+环境变化、临时障碍、语义调整都需要重建或叠加。地图是活的资产，不是一次性产物。
 
-### Costmap2D 最短配置
+## 阅读顺序
 
-在 planner 配置里典型长这样：
-
-```lua
-costmap = {
-    enabled = true, frame_id = "map", resolution = 0.05,
-    width = 20.0, height = 20.0, update_frequency = 5.0,
-    robot_radius = 0.22,
-    plugins = {"static_layer", "obstacle_layer", "inflation_layer"},
-    static_layer = { enabled = true, map_topic = "map" },
-    obstacle_layer = {
-        enabled = true,
-        sensor_sources = {
-            scan = { topic = "scan", data_type = "LaserScan", marking = true, clearing = true },
-        },
-    },
-    inflation_layer = { enabled = true, inflation_radius = 0.35, cost_scaling_factor = 3.0 },
-}
+```text
+架构 ──▶ 组件总览 ──▶ 代价地图 ──▶ 多层栅格 ──▶ 综述
 ```
 
-```cpp
-auto costmap = std::make_shared<Costmap2DWrapper>(CreateCostmap2DOptions("config"), "global_costmap");
-costmap->Start();
-```
+先看架构理解数据流，再看组件总览决定用哪种，最后按需深入两种实现。
 
-验证：`HasStaticMap()` / `isCurrent()`；自由格约 0、障碍约 254。
+## 自检清单
 
-### 常见坑
+- [ ] 能说出三种地图表示各自的消费者
+- [ ] 知道代价地图的层顺序为什么重要
+- [ ] 知道地图文件与运行期地图的区别
+- [ ] 能判断一个需求需要新增图层还是新增表示
+- [ ] 知道分辨率对内存与计算的影响
 
-| 现象 | 先查 |
-|------|------|
-| `PlannerTimedOut` | `update_frequency`、`isCurrent()` |
-| 穿墙 | `inflation_radius`、图层是否启用 |
-| 脚下为障 | `footprint_clearing_enabled` |
-| 全未知 | MapServer 是否在发 `/map` |
-| GridMap 全 NaN | 是否有人写入 elevation；`move()` 后 buffer |
+## 小结
+
+地图的关键是「一种需求一层数据」。占据栅格给结构，代价地图给代价，多层栅格给高度，
+语义层给规则。四者叠加，构成规划与控制共同的环境模型。
+
+## 延伸阅读
+
+- 数据流：架构
+- 组件对照：组件总览
+- 代价地图实现：代价地图

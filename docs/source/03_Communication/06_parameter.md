@@ -1,41 +1,115 @@
-# 参数 Parameter
+# 参数
 
-运行时键值对，类似 ROS 2 Parameter Server。启动期大块算法 conf 仍走各域 `*.pb.txt`（见 [Framework · 配置](../05_Framework/04_configuration.md)）。 Parameter 适合运行时小改（开关 debug、微调系数）；各域大块算法配置仍以 `*.pb.txt` 为主（见 Framework 配置章）。若目标 Server 未暴露 Parameter API，改 pb 后仍需重启对应进程。
+参数是节点内的常量：阈值、频率、开关。它与配置文件的区别在于**作用域**——参数属于节点，
+配置属于进程启动。理解这个区别，才能判断某个值应该放参数还是放配置。
 
-## 角色
+## 参数与配置的分界
 
-| 角色 | 类 | 说明 |
-|------|-----|------|
-| Server | `ParameterServer` | 持有参数表，挂在 Node 上 |
-| Client | `ParameterClient` | Get / Set / List |
+| 项 | 参数 | 配置 |
+|---|---|---|
+| 作用域 | 节点内，可远程读写 | 进程启动时加载 |
+| 变更时机 | 运行期可改 | 重启生效 |
+| 存储 | 节点内存 | `conf/*.pb.txt` |
+| 适用 | 调试期需要调整的阈值 | 结构性设置 |
 
-服务名通常为 `global_parameter_service`（示例）。
+判断规则：运行期需要调整的放参数，改动需要重启的放配置。两者都放会让同一个值出现两份，
+以谁为准取决于加载顺序，属于隐患。
 
-## C++
+## 读取与设置
+
+参数按名字注册，读写都是同步的：
 
 ```cpp
-#include "autolink/parameter/parameter_server.hpp"
-#include "autolink/parameter/parameter_client.hpp"
+// 参数是一个带名字的值，构造时确定类型
+autolink::Parameter p("control.max_vel", 1.0);
 
-auto param_server = std::make_shared<ParameterServer>(node);
-param_server->SetParameter(Parameter("max_speed", 1.5));
-param_server->SetParameter(Parameter("frame_id", std::string("map")));
+// 客户端要绑定到提供服务的目标节点名
+autolink::ParameterClient client(node, "controller");
+client.SetParameter(p);
 
-ParameterClient client(node, "global_parameter_service");
-Parameter p;
-client.GetParameter("max_speed", &p);
+// 读回来再按类型取
+autolink::Parameter got;
+client.GetParameter("control.max_vel", &got);
+double v = got.AsDouble();
 ```
 
-| 类型 | 构造 |
-|------|------|
-| double / int / bool / string | `Parameter(name, value)` |
+参数按名字检索，名字用点分层、前缀表示归属域。读写都通过 `ParameterClient` 发到目标
+节点的 `get_parameter` / `set_parameter` / `list_parameters` 服务（服务名由节点名拼出，
+见 `parameter_service_names.hpp`）。节点本身不持有参数表，没有 `Node::SetParameter`。
 
-## 配置分工
+## 分层与优先级
 
-| 类型 | 落点 |
-|------|------|
-| 启动期算法 conf | 模块 `*.pb.txt` / Lua（Framework） |
-| 运行时热改 | Parameter |
-| QoS / 路径 | `AUTOLINK_*` 环境变量 |
+![参数三层来源与远程读写路径](images/fig_parameter_layers.png)
 
-示例：`examples/cpp/paramserver.cpp` · `examples/python/`。
+左边三层是覆盖顺序，右边是读写走的路：客户端只认节点名，不关心参数在哪个进程的内存里。
+图下方那句「把同一项在三层各写一次」是判断覆盖关系的实测方法，比读代码快。
+
+参数有三层来源，后者覆盖前者：
+
+| 层 | 来源 | 说明 |
+|---|---|---|
+| 代码默认 | 注册时的初值 | 保证任何情况下都有值 |
+| 配置文件 | `conf/*.pb.txt` | 部署时设定 |
+| 运行期写入 | 远程调用或命令行 | 调试与现场调整 |
+
+覆盖关系是单向的：运行期写入不会回写配置文件。这一点决定了「改完重启会不会丢」——
+会丢。需要持久化时改配置文件。
+
+## 远程读写
+
+参数通过客户端访问，同步调用，失败即返回错误而非阻塞：
+
+```bash
+autolink param list planner
+autolink param get planner control.max_vel
+autolink param set planner control.max_vel 0.8
+```
+
+三条命令对应三类操作：枚举、读取、写入。写入前先读取，确认类型，避免字符串与数值
+互相覆盖。
+
+## 类型与校验
+
+| 类型 | 写入方式 | 注意 |
+|---|---|---|
+| 布尔 | `true` / `false` | 不要写 `1` / `0` |
+| 整数 | 十进制 | 溢出按目标类型截断 |
+| 浮点 | 十进制小数 | 精度按目标类型 |
+| 字符串 | 原样 | 空串是合法值 |
+
+写入不做范围校验：写超范围的值不会报错，而是在使用时产生异常行为。因此范围检查应由
+使用方完成，或在使用前做一次钳制。
+
+## 常见用法
+
+| 场景 | 做法 |
+|---|---|
+| 现场调速度 | 写参数，观察效果，满意后改配置 |
+| 临时关功能 | 写布尔参数，重启后恢复 |
+| 批量下发 | 由桥接层调用参数接口 |
+| A/B 对比 | 两组参数切换，记录同一段数据的结果 |
+
+第四种用法要求参数变更可追溯：记录变更时间与值，否则事后无法解释结果差异。
+
+## 故障对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 写入成功但行为不变 | 使用方缓存了旧值 | 改为每周期读取，或监听变更 |
+| 重启后值丢失 | 运行期写入不持久 | 改配置文件 |
+| 读取返回默认值 | 名字拼错或无此参数 | `param list` 对照 |
+| 两个模块读到不同值 | 参数属节点，不跨节点共享 | 改为配置项，或用通道同步 |
+
+最后一行是设计约束：参数不跨节点共享。需要跨进程一致时，用配置或专用通道，不要指望
+参数自动同步。
+
+## 小结
+
+参数解决的是「运行期可调」，配置解决的是「部署时确定」。记住三条：运行期写入不持久、
+不跨节点共享、不做范围校验。
+
+## 延伸阅读
+
+- 节点：节点
+- 配置加载：环境配置
+- 命令行：开发工具章节

@@ -1,12 +1,11 @@
-4 局部控制器
-============
+局部控制器
+==========
 
-算法专题（``controller/``）。选型见 :doc:`总览 <../04_controller_algorithms>`。
+十个控制器专题。选型与参数对照见 :doc:`控制器总览 <../04_controller_algorithms>`。
 
 .. toctree::
    :maxdepth: 1
 
-   总览 <../04_controller_algorithms>
    Graceful <01_graceful_controller>
    MPPI <02_mppi_controller>
    RPP <03_rpp_controller>

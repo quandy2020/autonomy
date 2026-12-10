@@ -1,58 +1,112 @@
-(planning-architecture)=
-# Planning 模块架构
+# 规划架构
 
-Planning 在 **Costmap2D 快照** 上算全局几何路径，交给 Control 跟踪。上手 [00 指南](00_guide.md)；算法 [02–05](02_planner_algorithms.md)。
+规划是一个进程、一个服务器、一组插件。本页说明服务器做了什么、插件如何被调用、以及
+路径在输出前经过哪些处理。
 
-## 在栈中的位置
+## 组件结构
 
 ```text
-Navigator → PlannerServer → GlobalPlanner 插件
-              ↑ Costmap2D 快照（复制后搜索）
-              ↓
-           Path → ControllerServer
+autonomy.planning
+ ├── 规划服务器      接收请求、校验、选择插件
+ ├── 全局代价地图    静态层 + 障碍层 + 膨胀层 + 降噪层
+ ├── 规划插件        按 id 选择（NavFn / Dijkstra / Theta* / TARE / FAR）
+ ├── 平滑器          简单平滑（可选自动触发）
+ └── 路径简化        按 Douglas–Peucker 阈值稀疏化
 ```
 
-设计约束：Nav2 风格插件、Lua→`PlannerOptions`、规划前复制 costmap 避免长时间持锁。
+五个部件的顺序即处理顺序：请求进来先查地图，再调规划器，最后平滑与简化。
 
-## 分层
+![一次 GetPlan 的完整路径](images/fig_plan_datapath.png)
 
-| 层 | 组件 |
-|----|------|
-| 服务 | `PlannerServer`：`GetPlan` / `IsPathValid`、TF、结果码 |
-| 算法 | `GlobalPlanner::CreatePlan` |
-| 地图 | `Costmap2DWrapper`（可与 Control 共享） |
-| 后处理 | PathSimplifier / SimpleSmoother（可选） |
+左边五步就是上表展开后的样子。注意第四步「返回」的语义：失败时抛 `PlannerException`，
+不会返回一条空路径——调用方不需要自己判断「空等于失败」。
 
-**NavFn 约定**：用户语义「起点/终点」在 API 层传入；内部 `setGoal` 对应用户起点、`setStart` 对应用户终点，再 `calcPath` 从终点势场梯度回到起点。
+## 请求路径
 
-## GetPlan 流程
+| 步骤 | 内容 | 失败表现 |
+|---|---|---|
+| 校验 | 起点终点是否在地图内 | 立即返回失败 |
+| 取快照 | 复制代价地图 | 地图更新时仍可规划 |
+| 调插件 | 交给选定的规划器 | 超时或返回空路径 |
+| 平滑 | 曲率连续化 | 路径可通行但抖动 |
+| 简化 | 按阈值稀疏化 | 路径点变少，控制精度下降 |
 
-TF 变换起终点 → 选插件 → 复制 costmap → `CreatePlan` → 可选简化/平滑 → 返回 `Path` 或抛结果码异常。
+第三步是唯一可能耗时的步骤。其余四步都是常数时间或线性扫描。
 
-## 插件 ID
+## 插件选择
 
-| ID | 类 |
-|----|-----|
-| `navfn_planner` | NavfnPlanner |
-| `dijkstra_planner` | DijkstraPlanner |
-| `theta_star_planner` | ThetaStarPlanner |
+| 层 | 决定 | 变更成本 |
+|---|---|---|
+| 配置 `default_planner_id` | 默认规划器 | 改一行 |
+| 请求参数 | 单次覆盖 | 不改配置 |
 
-加载：`planner.lua` → PluginManager → `CreateInstance`。`default_planner_id` 须在 `planner_plugins` 列表中。
+单次覆盖用于对比实验：同一份配置下，可以为一次请求指定别的规划器。这也意味着「行为
+不一致」可能来自请求参数，而不是配置。
 
-## 结果码
+默认值本身也分入口：单起规划服务时是 `navfn_planner`，导航任务与自动探索是 `far_planner`。
+三处分别写在 `planning/conf/planner.pb.txt`、`task/conf/navigator.pb.txt` 与
+`system/conf/exploration.pb.txt`。排查「同一个目标换个入口就绕路」时，先比这三行。
 
-| 码 | 含义 |
-|----|------|
-| 0 | SUCCESS |
-| 51 | CANCELED |
-| 54/55 | Start/Goal occupied |
-| 56 | NO_PATH |
-| 57 | TIMEOUT |
-| 59 | TF_ERROR |
-| 61 | INVALID_PLUGIN |
+## 代价地图
 
-搜索循环内通过 `cancel_checker` 响应取消；不在持锁状态下做长搜索。
+全局代价地图由四层叠加，顺序固定：
 
-## 扩展
+| 层 | 作用 | 关闭后果 |
+|---|---|---|
+| 静态层 | 地图文件给出的墙体 | 路径穿墙 |
+| 障碍层 | 传感器观测 | 不考虑动态障碍 |
+| 降噪层 | 去除细碎噪点 | 细碎障碍导致路径绕行 |
+| 膨胀层 | 距离衰减代价 | 路径贴墙 |
 
-继承 `GlobalPlanner`，实现 `CreatePlan`，`AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN`，在 lua 增加 id。
+降噪层是可选层，作用是去掉单格噪点。关闭后，地图上的孤立噪点会让规划器产生不必要的
+绕行；开启过度则可能删掉真实薄墙。
+
+除这四层外，`map/costmap_2d/layers/` 下还有 `voxel_layer` 与 `range_sensor_layer`：前者
+处理三维点云的体素占据，后者把超声波或红外测距转成代价。它们按需挂载，不在这条默认链上。
+## 平滑与简化
+
+| 处理 | 参数 | 作用 | 过度的后果 |
+|---|---|---|---|
+| 平滑 | 平滑权重、迭代次数 | 曲率连续 | 路径被推向障碍 |
+| 简化 | 阈值，0 表示不简化 | 减少路径点 | 控制精度下降 |
+
+默认关闭自动平滑，简化阈值为零（保留稠密路径）。原因很实际：稠密路径对控制器更友好，
+平滑与简化在需要时再开。
+
+## 与代价地图的关系
+
+规划只读代价地图，不写入。地图更新由地图域负责，规划在其快照上工作。这条分工避免了
+「规划改地图」这类难以复现的问题。
+
+## 线程
+
+| 线程 | 职责 |
+|---|---|
+| 主线程 | 生命周期 |
+| 规划线程 | 执行搜索 |
+| 回调线程 | 接收地图与位姿 |
+| 发布线程 | 输出路径 |
+
+搜索在大图上可能持续数十毫秒，必须与回调分离，否则会推迟地图更新，形成「规划越慢、
+地图越旧」的正反馈。
+
+## 源码地图
+
+| 想看 | 路径 |
+|---|---|
+| 进程入口 | `autonomy/planning/planning_main.cpp` |
+| 服务器 | `autonomy/planning/planner_server.*` |
+| 插件目录 | `autonomy/planning/planner/` |
+| 默认配置 | `autonomy/planning/conf/planner.pb.txt` |
+| 动作与服务 | `planner_autolink_actions.cpp`、`planner_route_service.cpp` |
+
+## 小结
+
+规划架构是「服务器 + 四层地图 + 插件 + 后处理」。请求五步中只有搜索耗时，后处理默认
+保守，地图只读。
+
+## 延伸阅读
+
+- 算法对照：规划器总览
+- 代价地图细节：地图章节的代价地图
+- 控制如何消费路径：控制章节

@@ -1,69 +1,82 @@
-(commsgs-survey)=
 # 消息体系综述
 
-联调前要确认「这个包能不能过 Autolink 边界」、该用 struct 还是 proto Action。
+本页把消息体系与主流生态对照，说明哪些部分完整、哪些只保留定义，以及联调时应当先验证
+什么。
 
-对照 ROS 2 常见包，说明 commsgs 里 **struct/proto 是否齐全、ToProto 是否可信**。
+## 与主流的对应
 
-| 场景 | 建议 |
-|------|------|
-| 同进程算法 | C++ struct，零拷贝引用 |
-| Autolink Pub/Sub | struct（框架内序列化） |
-| Service / Action | 边界 `FromProto` / `ToProto` |
-| 与 ROS 互通 | autonomy_ros bridge，勿假设 commsgs 与 rosidl 比特级一致 |
+| 项 | 本仓库 | 主流 |
+|---|---|---|
+| 格式 | protobuf | IDL |
+| 分组 | 同名分组 | 同名分组 |
+| 传输 | 自有通道 | DDS |
+| 服务与动作 | proto 定义 | IDL 定义 |
 
-### 与 ROS 2 差异
+前两行对齐是有意的：迁移者按名字就能找到对应消息，不必重新理解语义。
 
-| 维度 | ROS 2 | Autonomy commsgs |
-|------|-------|------------------|
-| 定义 | .msg / rosidl | `.proto` + 手写 hpp |
-| 线上格式 | CDR | Protobuf |
-| 坐标约定 | REP 103/105 | 语义继承 |
+## 分组成熟度
 
-### 包选型（按联调把握）
+| 分组 | 成熟度 | 说明 |
+|---|---|---|
+| 几何、基础、传感 | 高 | 主体完整，日常使用无碍 |
+| 导航、规划、视觉 | 中 | 常用字段完整，边缘字段待补 |
+| 可视化标记 | 低 | 部分转换未实现 |
+| 车辆、点云适配 | 低 | 仅有定义，尚未接入 |
 
-| 包 | struct + proto | ToProto/FromProto | 建议 |
-|----|----------------|-------------------|------|
-| builtin_interfaces / std_msgs | 完整 | 完整 | 默认优先 |
-| geometry_msgs / planning_msgs | 完整 | 大部分完整 | 路径、位姿、TF |
-| sensor_msgs / map_msgs | 完整 | 部分字段/类型需实测 | 激光、栅格上线前往返测 |
-| vision_msgs | 有 | 部分 | 视觉联调前测 |
-| nav_msgs | SpeedLimit + proto Action | Action 走 proto；SpeedLimit 常用 | 导航 Action 用 `proto::nav_msgs::*` |
-| visualization_msgs / trajectory_msgs / diagnostic_msgs | 有定义 | 多为 stub 空体 | 勿默认能过边界 |
-| shape_msgs | 有 | 有已知命名空间问题 | 慎用 |
-| pcl_msgs / vehicle_msgs | 占位 | 无 | 勿依赖 |
-| error_code | 仅 proto | N/A | Bridge / Action 结果 |
+第三、四行不是缺陷清单，而是使用前的判断依据：涉及这些分组时先确认转换是否存在。
 
-「stub」指 `ToProto`/`FromProto` 空实现或未填字段；表现常为**编译过、对端全零**。
+## 联调顺序
 
-### 已知问题（联调前扫一眼）
+```text
+几何与基础 ──▶ 传感 ──▶ 导航与规划 ──▶ 视觉 ──▶ 可视化
+```
 
-- `Polygon` / `PoseArray` 等部分 geometry 转换字段遗漏。  
-- sensor / map 大包体消息需测性能与字段对齐。  
-- visualization / trajectory：`Marker` 等 **stub**。  
-- shape_msgs：hpp 命名空间与 proto 不一致的历史问题。
+按成熟度从高到低推进：前面几组稳定后再动后面几组，问题定位会简单很多。
 
-细节字段见 [Schema](03_schema.md)、分册 [–§8](06_core_msgs.md)。
+## 高频映射
 
-### ROS 2 → commsgs 高频映射
+| 需求 | 本仓库消息 |
+|---|---|
+| 位姿与变换 | 几何分组 |
+| 激光与图像 | 传感分组 |
+| 路径与里程计 | 规划分组 |
+| 检测框 | 视觉分组 |
+| 标记绘制 | 可视化分组 |
 
-| ROS 2 | commsgs |
-|-------|---------|
-| geometry PoseStamped / Twist / TF | geometry_msgs 同名 |
-| nav OccupancyGrid / Odometry / Path | map_msgs / planning_msgs |
-| sensor LaserScan / Imu / PointCloud2 | sensor_msgs |
-| nav2 NavigateToPose | `commsgs::proto::nav_msgs::*Action` |
+## 已知限制
 
-geometry 额外：`PointENU`、`PointLLH`、`Inertia`（Apollo 风格扩展）。
+| 限制 | 影响 |
+|---|---|
+| 部分标记转换未实现 | 只能在本仓库内使用定义 |
+| 部分分组仅有定义 | 需要自行补转换 |
+| 命名空间历史上不一致 | 引用时要确认完整路径 |
 
-### 常见坑
+第三条会表现为「编译能找到头文件、链接失败」，处理方式是核对 package 与目录。
 
-| 现象 | 先查 |
-|------|------|
-| 对端解包全 0 | 是否 stub ToProto |
-| ROS 字段少一截 | bridge 转换表，不是 commsgs 同名即同布局 |
-| 找 gRPC 探索字段 | automsgs.rpcs，见 [15 Bridge](../15_Bridge/00_guide.md) |
+## 演进原则
 
-### 延伸阅读
+| 原则 | 说明 |
+|---|---|
+| 只增不删 | 编号不复用 |
+| 语义靠新字段 | 含义变化新建字段 |
+| 对外与内部分离 | 远程调用不暴露内部结构 |
 
-[Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)
+## 常见问题
+
+| 现象 | 说明 |
+|---|---|
+| 找不到类型 | 分组未编入构建 |
+| 字段为空 | 转换未实现 |
+| 命名空间报错 | package 与目录不一致 |
+| 升级后行为变化 | 复用了已废弃的编号 |
+
+## 小结
+
+消息体系与前三分组成熟度高，后两组仅有定义。联调按成熟度推进，涉及低成熟分组时先确认
+转换是否存在。
+
+## 延伸阅读
+
+- 核心类型：核心消息类型
+- 传感与地图：传感器与地图消息
+- 架构：模块架构

@@ -1,62 +1,109 @@
-# 通道 Channel
+# 通道
 
-进程间持续数据流（类似 ROS 2 topic）。对端收不到，先核对 **channel 名 + 消息类型** 是否完全一致。 Channel 语义是「名称 + 消息类型」完全一致的持续流；对端收不到时先核对类型与 spelling，而不是怀疑序列化。同机默认同进程/SHM 路径，跨机才涉及 Fast DDS（见 [可选 FastDDS（跨机 RTPS）](14_fastdds.md)）。
+通道是数据流动的唯一形式：写者发布一次，任意多个读者接收。理解通道要抓住三件事——
+两种消费模式、内存如何借出与归还、以及跨进程时模式如何变化。
 
-## 传输与发现
+## 两种消费模式
 
-| 场景 | 传输 |
-|------|------|
-| 同进程 | INTRA |
-| 同机多进程 | SHM |
-| 跨主机 | RTPS（可选，见 [可选 FastDDS（跨机 RTPS）](14_fastdds.md)） |
+| 模式 | 写法 | 语义 | 适用 |
+|---|---|---|---|
+| 回调 | `CreateReader<T>(name, callback)` | 只保留最新一帧，慢则丢中间帧 | 控制、感知、状态 |
+| 队列 | 读者持有缓冲区，显式取 | 先进先出，可按深度排队 | 录制、离线处理 |
 
-拓扑发现：本机文件总线（`/tmp/autolink_topology_events.log`）。跨机需 `AUTOLINK_ENABLE_FASTDDS`、`diff_host: RTPS`、相同 `AUTOLINK_DOMAIN_ID`、可达 `AUTOLINK_IP`。
+回调模式为控制回路设计：读到的永远是最新数据，延迟不会因为积压而累积。队列模式为完整
+性设计：每帧都要处理，代价是内存与延迟随积压增长。
 
-## 发布与订阅
+![两种消费模式与三种内存路径](images/fig_channel_modes.png)
 
-```cpp
-auto writer = node->CreateWriter<Chatter>("channel/chatter");
-writer->Write(msg);
+左边是控制回路要的语义：只认最新一帧，积压不抬高延迟；右边是录制与离线要的语义：按深度
+排队、逐帧处理。同一份写入代码，读者选哪种模式，决定了丢的是中间帧还是内存。
 
-node->CreateReader<Chatter>("channel/chatter",
-    [](const std::shared_ptr<Chatter>& msg) { AINFO << msg->seq(); });
-```
+## 借出与发布
 
-回调在 Scheduler 线程执行，勿长阻塞。业务消息：`commsgs` struct → 边界 `ToProto()`。POD 见 `pod_talker_listener.cpp`。
-
-## ReaderConfig / QoS
-
-| 字段 | 默认 | 含义 |
-|------|------|------|
-| `history` | `KEEP_LAST` | 保留最近 N 条 |
-| `depth` | `1` | 历史深度 |
-| `reliability` | `RELIABLE` | 可靠传输 |
-| `durability` | `VOLATILE` | 不保留历史给晚加入者 |
-| `pending_queue_size` | 默认常量 | 待处理回调队列 |
-
-控制环建议 `pending_queue_size = 1`：
+写者不构造消息，而是借出一块内存：
 
 ```cpp
-autolink::ReaderConfig cfg;
-cfg.channel_name = "/plan";
-cfg.pending_queue_size = 1;
-node->CreateReader<Path>(cfg, callback);
+auto msg = writer->AcquireMessage();   // 借出：同进程是对象，共享内存是块
+msg->set_linear(...);                  // 填充：无锁、无拷贝
+writer->Write(msg);                    // 提交：更新序号并通知等待者
 ```
 
-## Rate
+真零拷贝要走另一条路：`Loan()` 借出 `LoanedMessage`，写完由 `Publish()` 提交。
+`Publish()` 只接受 `Loan()` 借出的消息，`AcquireMessage()` 拿到的 `shared_ptr` 走 `Write()`。
 
-```cpp
-Rate rate(10.0); // 10 Hz
-while (autolink::OK()) {
-    writer->Write(msg);
-    rate.Sleep();
-}
+这条路径解释了三个性能特征：大负载不线性变慢、无订阅者时几乎零成本、同进程几乎不产生
+复制。若改成「构造消息再发布」，性能特征会退化为拷贝语义。
+
+## 队列与丢帧
+
+回调读者的缓存深度由 `pending_queue_size` 决定，超出后按策略丢弃。两种读序：
+
+| 参数 | 取值 | 行为 |
+|---|---|---|
+| `pending_queue_size` | 默认 1 | 缓存上限，超出即丢 |
+| `read_fifo` | 真 | 按写入顺序读 |
+| `read_fifo` | 假 | 优先读最新 |
+
+控制回路用默认值即可；录制、离线分析需要逐条处理时，显式提高深度并选择先进先出。
+提高深度会增加内存占用，且不会降低端到端延迟。
+
+## 三种传输
+
+同一段代码，部署形态决定实际路径：
+
+| 路径 | 条件 | 延迟量级（16 B 往返） | 说明 |
+|---|---|---|---|
+| INTRA | 同进程 | 约 3 微秒 | 句柄传递，无拷贝 |
+| SHM | 同机跨进程 | 约 8 微秒 | 块内写入，读者持引用 |
+| RTPS | 跨主机 | 取决于网络 | 需显式编译开启 |
+
+延迟数字来自仓库基准（单机、三次取中位）。选择依据是部署边界：能同进程就同进程，
+需要隔离就跨进程，两条都不满足才考虑网络。
+
+## 订阅关系
+
+写者可以查询谁在听，读者也可以查询谁在写：
+
+| 方法 | 作用 | 典型用途 |
+|---|---|---|
+| `HasReader()` | 是否有订阅者 | 无订阅者时跳过昂贵计算 |
+| `GetReaders()` | 订阅者列表 | 诊断、按订阅者定制输出 |
+| `HasReceived()` | 读者是否收到过数据 | 启动自检 |
+| `GetWriters()` | 写者列表 | 判断数据源是否在线 |
+
+「无订阅者时不做昂贵计算」是量产场景的常用优化：可视化未连接时，感知可以跳过渲染相关
+的后处理，而不改变数据语义。
+
+## 命令行观察
+
+```bash
+autolink channel list                 # 所有通道与类型
+autolink channel info /localization/odom   # 读者、写者、队列状态
+autolink channel echo /localization/odom   # 打印消息
+autolink channel hz /localization/odom     # 发布频率
+autolink channel bw /localization/odom     # 带宽
 ```
 
-## CLI
+四条命令覆盖四类问题：有没有、谁在听、多快、多大。排查顺序通常是先 `info` 后 `hz`，
+频率正常再 `echo` 看内容。
 
-| 工具 | 用途 |
-|------|------|
-| `autolink_channel` | 列出 channel 与类型 |
-| `autolink_monitor` | 实时流量 |
-| `autolink_recorder` | `record -a -o x.record` / `play -f x.record` |
+## 常见故障
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `channel list` 有通道但无数据 | 写者存在但未发布 | 查写者分支与 `HasReader` |
+| `hz` 明显低于期望 | 发布端被计算拖慢 | 看回调耗时，必要时移到独立线程 |
+| 订阅端偶发丢帧 | 队列深度不足 | 提高 `pending_queue_size` |
+| 跨进程收不到 | 两进程共享内存配置不一致 | 统一运行时配置，检查共享内存容量 |
+| 改名后订阅断链 | 通道名变更 | 保留旧名一段时间或同步更新订阅方 |
+
+## 小结
+
+通道的用法可以压缩成一对选择：消费模式选回调还是队列，传输模式交给部署。写者只借出与
+提交，读者只取最新或按序。大部分「通信问题」最终落在这两个选择上。
+
+## 延伸阅读
+
+- 架构与发现：通信架构
+- 参数与定时器：参数、定时器与插件
+- 命令行全表：开发工具章节

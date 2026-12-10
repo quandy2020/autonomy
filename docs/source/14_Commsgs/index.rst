@@ -1,7 +1,10 @@
-Commsgs 通信消息
-==================
+Commsgs 消息定义
+================
 
-`autonomy/commsgs` 是 Autonomy 的**通信消息**子系统，在 ROS 2 `common_msgs` 语义基础上提供 C++ 原生 struct 与 Protocol Buffers 双层消息定义。文档按 **§1–§9** 编号排列。
+``automsgs`` 是消息与接口定义包：消息、服务、动作、任务与远程调用。它按主流生态的分组
+习惯组织，是各业务域之间的公共契约。
+
+新手按「概览 → 快速开始 → 使用指南」阅读；要新增或修改定义，先看演进规则。
 
 .. toctree::
    :maxdepth: 2
@@ -9,10 +12,10 @@ Commsgs 通信消息
    指南 <00_guide>
    模块概览 <01_overview>
    快速开始 <02_quickstart>
-   消息模型与 Schema <03_schema>
+   消息模型与版本演进 <03_schema>
    使用指南 <04_usage>
-   模块架构设计 <05_architecture>
-   核心消息类型 <06_core_msgs>
+   模块架构 <05_architecture>
+   核心消息 <06_core_msgs>
    传感器与地图消息 <07_sensor_map_msgs>
    导航与规划消息 <08_nav_planning_msgs>
    消息体系综述 <09_survey>

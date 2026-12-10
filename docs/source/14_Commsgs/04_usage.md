@@ -1,53 +1,95 @@
-(commsgs-usage)=
 # 使用指南
 
-日常写消息、扩包或排查 ToProto 问题。
+本页说明四类定义（消息、服务、动作、远程调用）分别怎么用，以及在代码里如何引用。
 
-struct 与 proto 成对；大包体联调前实测。
+## 四类用法
 
-### Include 与 frame
+| 类别 | 声明位置 | 代码侧 |
+|---|---|---|
+| 消息 | 通道 | `CreateWriter<T>` / `CreateReader<T>` |
+| 服务 | 服务名 | `CreateService` / `CreateClient` |
+| 动作 | 动作名 | `CreateClient<Action>` / 动作服务器 |
+| 远程调用 | gRPC 服务 | 生成的客户端桩 |
 
-```cpp
-#include "autonomy/commsgs/geometry_msgs.hpp"
-#include "autonomy/commsgs/planning_msgs.hpp"
-#include "autonomy/commsgs/map_msgs.hpp"
-#include "autonomy/commsgs/sensor_msgs.hpp"
-```
+前三类走通道系统，第四类走网络接口，代码形态完全不同。
 
-`header.stamp = Time::Now()`；`frame_id` 常用 `map` / `odom` / `base_link` / `laser_link`。
-
-### 常用构造
-
-Path、Odometry、OccupancyGrid（`data`：-1 未知，0 自由，100 占据）、Twist、TransformStamped（勿反 parent/child）。
-
-### 扩展新消息
-
-1. `proto/my_msgs.proto`  
-2. `my_msgs.hpp`  
-3. `my_msgs.cpp` ToProto/FromProto  
-4. 往返单测
-
-### 集成模式
-
-| 场景 | 类型 | 转换 |
-|------|------|------|
-| 同进程算法 | struct | 无 |
-| Pub/Sub | struct | 框架 |
-| Service/Action | proto | 边界 FromProto/ToProto |
-
-### 排错
-
-| 现象 | 处理 |
-|------|------|
-| 字段全零 | stub ToProto |
-| TF 错 | child_frame_id |
-| 协方差无效 | 长度 36 |
-| 点云越界 | 先 resize |
+## 消息
 
 ```cpp
-auto restored = FromProto(ToProto(original));
+auto reader = node->CreateReader<automsgs::msgs::nav_msgs::Path>(
+    "/planning/path",
+    [](const std::shared_ptr<automsgs::msgs::nav_msgs::Path>& msg) {
+      // 处理路径
+    });
 ```
 
-### 延伸阅读
+类型必须与写端完全一致。类型不一致时读端不会收到数据，也不会报错。
 
-[Schema](03_schema.md) · [综述](09_survey.md)
+## 服务
+
+| 项 | 内容 |
+|---|---|
+| 定义 | 请求与响应成对 |
+| 语义 | 同步，可延迟应答 |
+| 命名 | 名词短语，如查询与切换 |
+
+请求与响应都是 protobuf 消息，因此字段演进规则与消息相同。
+
+## 动作
+
+动作定义包含目标、反馈、结果三部分：
+
+| 部分 | 频次 |
+|---|---|
+| 目标 | 一次 |
+| 反馈 | 多次 |
+| 结果 | 一次 |
+
+反馈只保留最新一帧，因此不能用于计数。
+
+## 远程调用
+
+| 项 | 说明 |
+|---|---|
+| 定义 | 独立目录 `rpcs/` |
+| 传输 | gRPC |
+| 使用方 | 云端、上位机 |
+
+远程调用是「对外契约」，变更成本高于内部消息：外部系统升级不由本仓库控制。
+
+## 引用规则
+
+| 规则 | 原因 |
+|---|---|
+| 只引用生成的头文件 | 不手写重复结构 |
+| 命名空间与 package 一致 | 否则链接失败 |
+| 不在公共头里暴露内部消息 | 减少耦合 |
+
+第三条常被忽略：把内部消息放进对外头文件，会让内部字段变化变成对外破坏性变更。
+
+## 服务与动作的选择
+
+| 需求 | 选择 |
+|---|---|
+| 有明确答案 | 服务 |
+| 有过程与进度 | 动作 |
+| 单向广播 | 消息 |
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 读端收不到数据 | 类型不一致 | 核对两端类型 |
+| 服务调用超时 | 服务端未注册 | 检查服务名 |
+| 动作无反馈 | 反馈通道未接 | 检查动作实现 |
+| 远程调用缺方法 | 定义未重新生成 | 重建桩代码 |
+
+## 小结
+
+四类定义的用法差别在传输方式与语义。消息最常用，动作最复杂，远程调用变更成本最高。
+
+## 延伸阅读
+
+- 字段规则：消息模型与版本演进
+- 架构：架构设计
+- 通信层原语：通信层章节

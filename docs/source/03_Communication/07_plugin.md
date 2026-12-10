@@ -1,46 +1,94 @@
-# 插件 Plugin
+# 插件
 
-按类名从 `.so` 或进程内注册表实例化算法，类似 `pluginlib`。Autonomy 规划/控制插件在 [Framework §6](../05_Framework/06_plugin_system.md) 里接 Server。 Autolink 插件按「类名 + 库路径」实例化；Autonomy 里 Planner/Controller/BT 节点在 Framework 的 PluginManager 与 Server 上再接一层。新增算法先实现接口并登记 loader，否则 conf 里的 id 无法构造。
+插件让算法可以在不改主程序的前提下替换：规划器、控制器、代价地图层、检测后端都以插件
+形式接入。理解插件要抓住三点——注册、选择、生命周期。
 
-## 加载流程
+## 注册
 
-```text
-LoadPlugin(xml) / RegisterInProcessClass → CreateInstance<Base>(type) → shared_ptr
-```
-
-## plugin.xml
-
-```xml
-<library path="lib/libmy_planner.so">
-<class type="MyPlanner" base_class="autonomy::planning::common::GlobalPlanner"/>
-</library>
-```
-
-| 元素 | 含义 |
-|------|------|
-| `library@path` | 相对 `AUTOLINK_PLUGIN_LIB_PATH` |
-| `class@type` | `CreateInstance` 参数 |
-| `class@base_class` | 基类 RTTI 名 |
-
-## API
+插件由一个名字标识，编译进共享库并在加载时注册。注册信息包括名称、类型与工厂函数。
 
 ```cpp
-auto* pm = autolink::plugin_manager::PluginManager::Instance();
-pm->LoadPlugin("/path/to/planner_plugins.xml");
-pm->RegisterInProcessClass<common::GlobalPlanner>("NavfnPlanner");
-auto planner = pm->CreateInstance<common::GlobalPlanner>("NavfnPlanner");
+// 注册键就是派生类名（宏内部对 #Derived 取字符串），基类是接口
+AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(NavfnPlanner, PlannerPlugin);
 ```
 
-## 与 Component
+配置里写的实现名必须与派生类名逐字一致：宏把 `#Derived` 与 `#Base` 一起登记进注册表，
+查表时按这两个字符串匹配。改名等于破坏配置兼容性，语义变化时新增类，而不是复用旧名字。
 
-| 维度 | Component | Plugin |
-|------|-----------|--------|
-| 注册 | `AUTOLINK_REGISTER_COMPONENT` | XML 或 `RegisterInProcessClass` |
-| 触发 | DAG `class_name` | `CreateInstance` |
-| 用途 | 通信驱动模块 | 算法策略替换 |
+![插件四阶段与两条硬约束](images/fig_plugin_life.png)
+
+四阶段的分界线在「初始化」：注册与选择只决定谁来干活，初始化才拿到配置。资源分配放进
+构造函数会拿不到配置——构造发生在加载期，配置是在初始化时才传进来的。
+
+## 选择
+
+选择发生在配置层，代码里不写 `if` 分支：
+
+```text
+planner_plugin: "navfn"
+controller_plugin: "mppi"
+```
+
+| 层 | 决定什么 | 变更成本 |
+|---|---|---|
+| 配置 | 用哪个插件 | 改一行，重启进程 |
+| 代码 | 插件接口 | 重新编译 |
+
+这条分离让「换算法」成为部署决策。同一份二进制可以在不同机器人上加载不同插件，只要
+插件库随包分发。
+
+## 生命周期
+
+| 阶段 | 时机 | 责任 |
+|---|---|---|
+| 加载 | 进程启动或按需 | 框架负责 |
+| 初始化 | 传入配置后 | 插件读取参数、分配资源 |
+| 运行 | 每次调用 | 插件完成计算，不修改全局状态 |
+| 销毁 | 进程退出或卸载 | 插件释放资源 |
+
+初始化失败必须返回失败而不是抛异常：框架据此决定是否降级或退出。抛异常会让进程在
+加载阶段无日志终止。
+
+## 接口约定
+
+| 约定 | 说明 |
+|---|---|
+| 不持有框架对象 | 只依赖传入的参数与数据 |
+| 无全局可变状态 | 同一插件可能被多个实例加载 |
+| 输入只读 | 修改输入会导致上游数据被污染 |
+| 输出显式 | 返回结构而不是写入共享变量 |
+
+第二条尤其重要：插件库是单例的，实例可能不止一个。用静态变量缓存状态会在多实例场景
+下互相覆盖。
+
+## ABI 与分发
+
+插件是共享库，ABI 由编译器与标准库决定：
+
+| 约束 | 违反后果 |
+|---|---|
+| 插件与主程序同一编译器版本 | 符号解析失败 |
+| 同一 C++ 标准库 | 字符串与容器布局不一致导致崩溃 |
+| 同一第三方库版本 | 跨库传递对象时析构错位 |
+
+因此插件必须与主程序一起构建、一起分发，不能混用不同批次编译的插件。
+
+## 调试
 
 ```bash
-mainboard -d foo.dag --plugin=/path/to/plugins.xml
+autolink node info planner -a      # 查看已加载插件
 ```
 
-Autonomy 集成见 `planner_server.cpp`（内置注册 + `planner_plugin_libraries`）。
+插件加载失败通常有三类原因：库不在搜索路径、名字与注册名不一致、ABI 不匹配。前两类
+有明确报错，第三类表现为加载即崩溃。
+
+## 小结
+
+插件机制的价值是「配置决定算法」。三条纪律：名字稳定、初始化返回失败、无全局可变状态。
+ABI 一致是分发前提，不是可选项。
+
+## 延伸阅读
+
+- 节点与回调：节点
+- 配置加载：编译与模块化
+- 规划与控制器插件：规划、控制章节

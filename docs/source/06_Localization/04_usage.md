@@ -1,88 +1,110 @@
-(localization-usage)=
 # 使用指南
 
-三条后端共用 `autonomy.localization`，通过 `--localization_mode` 切换。Cartographer 使用 Lua 配置；Atlas 和 Argus 使用各自的 YAML 与话题参数。
+本页按「配置文件在哪、常改哪几个键、改错会怎样」组织。定位的配置分布在 Lua 与 YAML 两类
+文件里，Lua 管算法，YAML 管外参与融合。
 
-## Cartographer
+## 配置文件地图
 
-完整步骤：[07_cartographer/guide.md](07_cartographer/guide.md)
+| 文件 | 作用 | 何时改 |
+|---|---|---|
+| `autosim_2d.lua` | 仿真 2D 场景 | 跑仿真 |
+| `backpack_2d.lua` | 真实 2D 建图 | 上车建图 |
+| `backpack_2d_localization.lua` | 纯定位 | 已有地图 |
+| `robot_2d_ekf.lua` | 轮速与惯性融合 | 有里程计与 IMU |
+| `trajectory_builder_2d.lua` | 局部建图参数 | 调匹配与子图 |
+| `trajectory_builder_3d.lua` | 3D 建图参数 | 三维场景 |
+| `pose_graph.lua` | 全局优化参数 | 调回环 |
+| `map_builder.lua` | 后端总体参数 | 选择 2D 或 3D |
+| `*_static_transform.yaml` | 传感器外参 | 换安装位置 |
+| `wheel_imu_ekf.yaml` | 融合参数 | 调噪声与门限 |
 
-| 项 | 值 |
-|----|-----|
-| 配置 | `autonomy/localization/conf/cartographer/` |
-| Launch | `localization.launch`、`cartographer_2d.launch` 等 |
+前三行是入口，中间四行是常用调参，最后两行是标定结果。日常改动多集中在中间四行与最后
+两行。
 
-```bash
-autonomy.localization \
-  --localization_mode=cartographer \
-  --configuration_directory=autonomy/localization/conf/cartographer \
-  --configuration_basename=autosim_2d.lua \
-  --save_state_filename=data/maps/cartographer.pbstream
+## 常改的六个键
+
+| 键 | 作用 | 调大的效果 |
+|---|---|---|
+| 每子图帧数 | 子图规模 | 一致性更好，回环更粗 |
+| 匹配平移权重 | 平移约束强度 | 平移更稳，旋转可能漂 |
+| 匹配旋转权重 | 旋转约束强度 | 旋转更稳，长走廊更易漂 |
+| 运动滤波阈值 | 是否跳帧匹配 | 省算力，快速运动易丢 |
+| 回环搜索半径 | 回环范围 | 回环更多，误匹配风险上升 |
+| 优化迭代次数 | 全局优化强度 | 更准，耗时上升 |
+
+六个键对应三类问题：局部匹配、回环、算力。调参前先确定属于哪一类，否则会同时改动互相
+影响的量。
+
+## 外参
+
+静态变换写在 YAML 里，描述传感器相对基座的安装位姿：
+
+| 字段 | 含义 | 常见错误 |
+|---|---|---|
+| 父坐标系 | 挂载基准 | 写成世界坐标系 |
+| 子坐标系 | 传感器帧名 | 与驱动发布的帧名不一致 |
+| 平移 | 三轴偏移，米 | 正负号反向 |
+| 旋转 | 四元数或欧拉角 | 单位混用（度与弧度） |
+
+第三条最隐蔽：偏移量取反后，建图仍然收敛，但整张地图会相对真实环境镜像偏移。判断方法
+是把地图与卷尺测量的墙面距离对比。
+
+## 建图与纯定位
+
+| 任务 | 配置 | 额外参数 |
+|---|---|---|
+| 建图 | `backpack_2d.lua` | 保存状态文件路径 |
+| 纯定位 | `backpack_2d_localization.lua` | 加载状态文件路径 |
+| 融合建图 | 前者加 EKF 配置 | 里程计与 IMU 话题 |
+
+纯定位要求初始位姿在地图范围内。初始位姿错误时，定位会收敛到错误位置且不再自行恢复，
+表现为「位姿一直偏一个固定量」。
+
+## 保存与恢复
+
+| 操作 | 文件 | 说明 |
+|---|---|---|
+| 保存 | `.pbstream` | 建图结果，含子图与位姿图 |
+| 加载 | 同上 | 纯定位的唯一输入 |
+| 导出 | PGM 与 YAML | 供规划使用 |
+
+导出后的栅格是规划的直接输入。分辨率与阈值在导出时决定，之后改规划参数无法纠正。
+
+## 运行期观察
+
+| 观察 | 命令 | 判据 |
+|---|---|---|
+| 频率 | `autolink channel hz <位姿通道>` | 与配置一致 |
+| 数值 | `autolink channel echo <位姿通道>` | 静止稳定，运动平滑 |
+| 变换 | `autolink node info <节点> -a` | 变换发布者存在 |
+
+运动平滑的判据是相邻帧位姿差与速度匹配。若出现单帧大跳，先查时间戳，再查匹配初值。
+
+## 调参顺序
+
+```text
+外参与时间同步 ──▶ 局部匹配 ──▶ 子图规模 ──▶ 回环 ──▶ 全局优化
 ```
 
-纯定位：`--load_state_filename` + `pure_localization_trimmer`（见 Cartographer 指南）。
+顺序不能颠倒：外参错时，任何算法调参都是在拟合错误模型。
 
-## Atlas
+## 常见故障
 
-Atlas 是 ORB 视觉 SLAM / VIO 后端，只消费相机和可选 IMU，不消费 LiDAR。完整说明见 [08_atlas/guide.md](08_atlas/guide.md)。
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 地图整体偏移 | 外参平移符号错 | 重新标定 |
+| 地图镜像 | 旋转方向错 | 核对旋转约定 |
+| 长走廊漂移 | 几何退化 | 加惯性或换后端 |
+| 位姿抖动 | 时间戳不一致 | 统一时钟 |
+| 回环误匹配 | 搜索半径过大 | 收紧半径，提高一致性门限 |
 
-```bash
-cd /workspace/autonomy/src/autonomy
-export PATH=/workspace/autonomy/build/autonomy/bin:/usr/local/bin:/usr/bin:/bin
-export AUTOLINK_LAUNCH_PATH=/workspace/autonomy/src/autonomy/autonomy/localization/launch
+## 小结
 
-autolink launch start localization_atlas.launch
-autolink launch list
-autolink launch stop localization_atlas.launch
-```
+使用定位要记住三件事：配置文件分 Lua 与 YAML 两类，常改六个键，调参顺序从外参开始。
+外参错时先修外参，不要调算法。
 
-launch 默认使用 `monocular`、`euroc_mono.yaml`、`orb_vocab.fbow` 和 `/camera/rgb/image_raw`。切换双目、RGB-D 或惯性模式时，必须同步修改 `atlas_sensor`、相机/IMU 标定 YAML 和对应输入话题。
+## 延伸阅读
 
-Atlas 当前只发布：
-
-- `/atlas/odometry`
-- `/atlas/trajectory`
-- `/atlas/map_points`
-
-它不发布 TF、占用栅格、registered cloud 或稠密 cloud map。
-
-## Argus
-
-见 [06_argus.md](06_argus.md)。离线 bag：[Tools · 数据集](../18_Tools/08_datasets.md)。
-
-## 与导航栈
-
-不同后端的输出能力不同：
-
-| 后端 | 主要输出 |
-|------|----------|
-| Cartographer | TF、子图及可选占用栅格 |
-| Atlas | 视觉里程计、轨迹、稀疏地图点 |
-| Argus | LIO 位姿、TF、体素点云图 |
-
-Atlas 若要接入依赖 `map→odom→base_link` 的导航栈，需要显式的下游适配层，不能假定 Atlas 自己发布 TF。
-
-| 场景 | 后端 |
-|------|------|
-| 激光 2D 建图/定位 | Cartographer |
-| 3D 激光 + IMU | Argus 或 Cartographer 3D |
-| 单目 / 双目 / RGB-D（可选 IMU） | Atlas |
-
-## 故障排查
-
-| 现象 | 排查 |
-|------|------|
-| Cartographer 无 `/map` | Lua `publish_occupancy_grid`；是否使用正确激光话题 |
-| Atlas 无输出 | `atlas_sensor`、图像/IMU 话题、标定、词表路径是否一致 |
-| Argus 无输出 | IMU/点云话题与外参；图像不参与估计 |
-| 需要 TF 但链路中断 | 先确认所选后端是否发布 TF，再检查 frame 配置 |
-| 找 AMCL | 当前未合入；2D 激光使用 Cartographer 纯定位或 SLAM |
-
-## 常用 flags
-
-| 后端 | flags |
-|------|-------|
-| 通用 | `--localization_mode` |
-| Cartographer | `--configuration_directory` / `--configuration_basename` / `--save_state_filename` |
-| Atlas | `--atlas_config` / `--atlas_vocabulary` / `--atlas_sensor` / `--atlas_image_topic` / `--atlas_right_image_topic` / `--atlas_depth_image_topic` / `--atlas_imu_topic` |
-| Argus | `--argus_config` / `--argus_imu_topic` / `--argus_lidar_topic`（`--argus_image_topic` 接受但未使用） |
+- 原理：数学原理
+- 后端选择：概览
+- Cartographer 专题：Cartographer

@@ -23,6 +23,11 @@ cd autonomy
 
 ## 步骤
 
+![五步最小闭环与每步的验收物](images/fig_quickstart_steps.png)
+
+五个步骤串行执行，前一步的验收物没出现就不要进入下一步；右侧列出五种常见卡点的
+第一现场，比逐个翻日志快。
+
 ### 选择编译范围
 
 仓库提供三个 CMake preset，差别只在开关取值：
@@ -86,11 +91,21 @@ export PATH="$PWD/build/bin:$PATH"
 ### 启动最小栈
 
 ```bash
+# CMake 布局（本仓库默认）
+autolink launch start autonomy/system/launch/autonomy.launch
+
+# Bazel 布局
 autolink_launch autonomy/system/launch/autonomy.launch
 ```
 
-该文件按层拉起进程：`monitor → localization → audio/perception → control/planning/task → bridge`。
+该文件按层拉起九个模块：`monitor`、`recorder`、`localization`、`audio`、`perception`、
+`control`、`planning`、`task`、`bridge`。其中 `recorder` 只做旁路取证，不参与控制回路。
 它**不**启动底盘驱动与仿真，二者需另起，见 [04 运行部署](../04_Running/00_guide.md)。
+已知差异：CMake 构建不产出名为 `autonomy.perception` 的可执行文件，该目录只提供库以及
+回放、桩、房间分割等程序（见 `autonomy/perception/CMakeLists.txt` 的 `autocmake_binary`
+列表），主感知链路由 `perception.dag` 驱动。默认 launch 里这一项会启动失败并进入 respawn，
+核心链路（定位 → 规划 → 控制 → 任务）不受影响；运行时表现尚未实测，需要感知时先单独
+验证该模块。
 
 ### 验证
 

@@ -1,32 +1,67 @@
-(velocity-smoother-impl)=
-# VelocitySmoother 实现
+# 速度平滑器实现
 
-库类 `VelocitySmoother`，配置 `VelocitySmootherOptions`（proto）。总览 [03](../03_velocity_smoother.md)。
+本页说明平滑器的实现要点：限幅、积分步长、状态维护与与控制器频率的耦合。
 
-对待发 `cmd_vel` 各分量做加速度限幅，可选统一 scale；与订阅 Odometry 的 OdomSmoother 不同。**当前 FollowPath 未默认接入** VelocitySmoother，可在 `PublishVelocity` 前或独立节点做 raw→smooth 话题。
+## 状态
 
-## 算法
+平滑器维护两个状态：上一拍输出的线速度与角速度。每拍以上一拍为起点，向目标指令靠近，
+步长受加速度上限约束。
 
-对每个速度分量独立做加速度 clamp，再可选 `scale_velocities` 统一缩放。`findEtaConstraint` / `applyConstraints` 在 `velocity_smoother.cpp`。
+$$
+v_k = v_{k-1} + \mathrm{clamp}\left( v_{\text{cmd}} - v_{k-1}, \pm a_{\max} \Delta t \right)
+$$
 
-`inputCommandCallback` / `inputCommandStampedCallback` 接收目标 twist；`smootherTimer()` 按 `smoothing_frequency` 步进输出。
+角速度同理，使用角加速度上限。$\Delta t$ 取控制周期。
 
-## 和 OdomSmoother 的区别
+## 三个实现要点
 
-| | VelocitySmoother | OdomSmoother（Control 内） |
-|--|------------------|----------------------------|
-| 对象 | 待发 `cmd_vel` | 订阅的 Odometry |
-| FollowPath | 未默认接入 | 用于填当前速度给 checker / 控制器 |
+| 要点 | 内容 | 违反后果 |
+|---|---|---|
+| 步长按周期 | 用实际周期而非固定值 | 频率变化时速度跳变 |
+| 状态单调 | 只用上一拍输出 | 多线程下状态错乱 |
+| 死区在后 | 限幅之后再判死区 | 死区吞掉加速过程 |
 
-## 集成建议
+第一条在频率动态调整时特别重要：固定步长会让平滑器在低频时过于激进。
 
-在 `PublishVelocity` 前插入一层，或独立节点订阅 raw cmd、发布 smoothed cmd。频率应 ≥ `controller_frequency`，避免相位 lag 过大。
+## 与其他组件的耦合
 
-## 关键 proto 字段
+| 组件 | 耦合点 | 影响 |
+|---|---|---|
+| 控制器 | 输入指令 | 指令阶跃越大，平滑越明显 |
+| 检查器 | 速度被判据使用 | 平滑滞后会影响停止判定 |
+| 指令门 | 输出仲裁 | 仲裁后仍需限幅 |
 
-`smoothing_frequency`、`max_velocity`（3 元）、`max_accel`、`max_decel`、`scale_velocities`、deadband 阈值。
+第三条说明平滑应放在仲裁之后：安全停止不应被平滑成缓慢减速。
 
-## 常见坑
+## 常见故障
 
-- 只构造 smoother 不调 `smootherTimer` 或等价步进 → 无输出。
-- 首帧 `v_curr` 为零，大指令仍受 accel 限制 → 起步慢是预期行为。
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 停止过慢 | 安全停止也走了平滑 | 把安全路径绕过平滑 |
+| 频率变化后顿挫 | 用了固定步长 | 改为按实际周期 |
+| 对位不动 | 死区吞掉微小指令 | 减小死区 |
+| 输出与指令不一致 | 多处限幅叠加 | 只保留一处 |
+
+## 小结
+
+平滑器的实现只有三件事：按周期算步长、用上一拍状态、把死区放在限幅之后。安全停止必须
+绕过它。
+
+## 数值示例
+
+以 20 Hz 控制、线加速度上限 1.0、目标速度 0.8 为例：
+
+| 拍 | 输出速度 | 说明 |
+|---|---|---|
+| 1 | 0.05 | 每拍增加 0.05 |
+| 8 | 0.45 | 线性上升 |
+| 16 | 0.80 | 达到目标 |
+
+从静止到 0.8 米每秒需要约 16 拍，即 0.8 秒。这个「起步时间」应当小于控制器预期的响应
+时间，否则会被误判为跟不上。
+
+## 延伸阅读
+
+- 平滑器概念：速度平滑器
+- 控制架构：架构
+- 指令仲裁：控制架构

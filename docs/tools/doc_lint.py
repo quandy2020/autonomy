@@ -9,6 +9,7 @@ Rules (see docs/source/STYLE.md):
   L5  fenced code blocks are balanced and carry a language tag
   L6  relative links resolve to an existing file or anchor target
   L7  Markdown tables declare a separator row
+  L8  MyST ::: admonition fences are balanced and not nested
 
 Usage:
   python3 docs/tools/doc_lint.py docs/source
@@ -29,6 +30,7 @@ FENCE = re.compile(r'^\s*(```+|~~~+)\s*(\S*)')
 H1 = re.compile(r'^#\s+\S')
 H2 = re.compile(r'^##\s+\S')
 TABLE_SEP = re.compile(r'^\s*\|?[\s:|-]+\|[\s:|-]*$')
+LABEL_LINE = re.compile(r'^\([\w.-]+\)=\s*$')
 
 
 def read(path):
@@ -112,18 +114,53 @@ def check_tables(text):
     return bad
 
 
+
+def check_admonitions(text):
+    """MyST colon fences must be balanced and must not nest."""
+    depth, bad = 0, []
+    for no, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if not s.startswith(':::'):
+            continue
+        if s == ':::':
+            if depth == 0:
+                bad.append('line %d: closing colon fence without opener' % no)
+            else:
+                depth -= 1
+            continue
+        body = s[3:]
+        if not body.startswith('{'):
+            continue
+        if depth > 0:
+            bad.append('line %d: nested colon fence' % no)
+        depth += 1
+        name = body[1:].split('}')[0]
+        if name not in ('note', 'tip', 'warning', 'admonition'):
+            bad.append('line %d: unknown admonition %r' % (no, name))
+    if depth:
+        bad.append('unbalanced colon fence')
+    return bad
+
+
 def lint(path, root, min_bytes, min_lines):
     text = read(path)
     issues = []
     lines = text.splitlines()
     body = strip_code(text)
 
-    non_empty = [ln for ln in lines if ln.strip()]
-    if not non_empty or not H1.match(non_empty[0]):
+    # Only structured text counts: `# comment` inside a fenced block is not a heading.
+    prose = body.splitlines()
+
+    # A leading MyST label (`(some-label)=`) is metadata, not content: skip it when
+    # looking for the title, in the same way Sphinx does.
+    body_lines = [ln for ln in prose if ln.strip()]
+    while body_lines and LABEL_LINE.match(body_lines[0].strip()):
+        body_lines.pop(0)
+    if not body_lines or not H1.match(body_lines[0]):
         issues.append('L1: first non-empty line is not an H1')
-    if sum(1 for ln in lines if H1.match(ln)) != 1:
+    if sum(1 for ln in prose if H1.match(ln)) != 1:
         issues.append('L1: expected exactly one H1')
-    if sum(1 for ln in lines if H2.match(ln)) < 3:
+    if sum(1 for ln in prose if H2.match(ln)) < 3:
         issues.append('L2: fewer than 3 H2 sections')
     if len(text.encode('utf-8')) < min_bytes:
         issues.append('L3: under %d bytes' % min_bytes)
@@ -137,6 +174,7 @@ def lint(path, root, min_bytes, min_lines):
     issues += ['L5: ' + m for m in check_fences(text)]
     issues += ['L6: unresolved link %r' % m for m in check_links(text, path, root)]
     issues += ['L7: ' + m for m in check_tables(body)]
+    issues += ['L8: ' + m for m in check_admonitions(body)]
     return issues
 
 

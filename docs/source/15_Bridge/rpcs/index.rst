@@ -1,28 +1,28 @@
-automsgs.rpcs API
-=================
+RPC 服务
+========
 
-系统测试、集成开发、算法联调（经 gRPC 驱动机载任务）。
+对外接口按领域拆成十一个定义文件，协议总览见 :doc:`RPC 协议 <../03_rpc_protocol>`。
 
-- **§3 总览**：:doc:`协议与 Proto <../03_rpc_protocol>`
-- **本目录**：``01_*``–``12_*``；Command 页（``07``–``11``）说明各域服务字段与 grpcurl / ``rpc-cli.py`` 示例
+本目录从接入开始：先确认能连上，再看服务清单，然后按领域查字段。命令类服务（导航、跟随、
+遥控、充电、地图）各占一页，页内给出字段与命令行调用示例。
 
-**阅读顺序**：:doc:`01 接入与验证 <01_connection_guide>` → :doc:`02 服务概述 <02_service_overview>` → :doc:`03 公共类型 <03_common_types>` → Query / Stream / System → Command → :doc:`12 集成测试 <12_integration_tests>`
+阅读顺序：接入与验证 → 服务概述 → 公共类型 → 查询 / 推送 / 系统 → 命令类服务 → 集成测试。
 
-契约校验：``python3 docs/scripts/check_bridge_rpc_docs.py``
+契约校验脚本：``python3 docs/scripts/check_bridge_rpc_docs.py``
 
 .. toctree::
    :maxdepth: 1
 
-   总览 <../03_rpc_protocol>
+   RPC 协议 <../03_rpc_protocol>
    接入与验证 <01_connection_guide>
    服务概述 <02_service_overview>
-   公共消息类型 <03_common_types>
-   查询接口 Query <04_query_api>
-   推送接口 Stream <05_stream_api>
-   系统控制 System <06_system_api>
-   NavigationService <07_navigation_command>
-   FollowService <08_follow_command>
-   TeleopService <09_teleop_command>
-   ChargeService <10_dock_command>
-   MapService <11_map_command>
-   集成测试参考 <12_integration_tests>
+   公共类型 <03_common_types>
+   查询接口 <04_query_api>
+   流式接口 <05_stream_api>
+   系统控制 <06_system_api>
+   导航命令 <07_navigation_command>
+   跟随命令 <08_follow_command>
+   遥控服务 <09_teleop_command>
+   回充服务 <10_dock_command>
+   地图命令 <11_map_command>
+   平台策略与测试 <12_integration_tests>

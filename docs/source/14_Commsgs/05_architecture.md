@@ -1,64 +1,90 @@
-# Commsgs 架构
+# 消息体系架构
 
-新增消息包或查「谁消费 Path/OccupancyGrid」时看分层与构建方式。
+本页说明消息包的组织方式、生成流程，以及两层类型如何协作。
 
-说明 commsgs 在 Autonomy 里的位置：应用用 C++ struct，跨进程/Service 用 Protobuf。
-
-struct 与 proto 成对；大包体联调前实测。
-
-### 分层
-
-| 层 | 内容 |
-|----|------|
-| 应用 | Planning / Map / Control / localization 等 |
-| 消息 | `autonomy::commsgs::*` + ToProto/FromProto |
-| 序列化 | `commsgs::proto`（`protoc` 生成 `*.pb.h`） |
-| 传输 | Autolink Writer / Reader / Service / Action |
-
-### 构建与依赖
+## 目录结构
 
 ```text
-proto/<pkg>.proto → <pkg>_msgs.hpp → <pkg>_msgs.cpp → libautonomy
+automsgs/proto
+ ├── msgs/       295 个文件 · 319 message · 5 enum
+ ├── srvs/       18 个文件 · 0 service，只有请求与响应体
+ ├── actions/    1 个文件 · 15 message
+ ├── task/       13 个文件 · 42 message
+ └── rpcs/       11 个文件 · 10 service · 74 rpc
 ```
 
-依赖方向：`geometry` ← `std` ← `builtin`；sensor/map/planning 依赖 geometry。nav Action 在 `nav_msgs.proto`，带 `error_code`。
+五类目录对应五种交互形态。任务定义单独成组，因为它描述的是「业务目标」而不是「数据」。
 
-无独立 commsgs 库目标；随主库 `GLOB` 编译。
+![五个目录的文件数与实体数](images/fig_msgs_five.png)
 
-### 运行时模式
+这张图先纠正一种常见误读：文件数与实体数不是一回事。`srvs/` 有 18 个文件，却没有一条
+`service` 语句——服务定义在 `rpcs/`，`srvs/` 只放请求与响应消息。`msgs/` 的 295 个文件里装着
+319 个 message 与 5 个 enum，因为部分文件定义多个类型。
+## 生成流程
 
-| 模式 | 行为 |
-|------|------|
-| 同进程 | 传 struct 引用，无 proto |
-| Pub/Sub | 框架内序列化 struct |
-| Service/Action | 入口 FromProto，出口 ToProto |
+```text
+proto ──▶ protoc ──▶ 生成代码 ──▶ 编译进各域
+```
 
-### 消费关系（典型）
+生成发生在构建阶段，产物位于构建目录。手改生成代码会在下次构建时被覆盖，因此不视为
+可维护做法。
 
-| 模块 | 常用消息 |
-|------|----------|
-| planning | Path, IsPathValid |
-| map / costmap | OccupancyGrid, PointCloud2, Costmap |
-| control | Twist, Path |
-| transform | TransformStamped |
-| bridge / ROS | 转换层，不全走 commsgs 直连 ROS |
-| perception base | Image, vision_msgs |
+## 两层类型
 
-### 扩展步骤
+| 层 | 位置 | 用途 | 代价 |
+|---|---|---|---|
+| protobuf | `automsgs` | 传输与存储 | 序列化、对象构建 |
+| 原生结构体 | `autonomy/transform/geometry_msgs` | 变换计算 | 需要转换 |
 
-1. 增加 `proto/*.proto`  
-2. 手写 `*_msgs.hpp` struct  
-3. 实现 `*_msgs.cpp` 转换  
-4. 在 [消息体系综述](09_survey.md) 自测往返
+变换域用原生结构体，是因为位姿运算在控制周期内被反复调用，protobuf 的对象开销会累积。
 
-### 常见坑
+## 依赖方向
 
-| 现象 | 说明 |
-|------|------|
-| 只加 proto 不加 cpp | 链接或转换缺失 |
-| Action 用错头文件 | 用 `proto/nav_msgs.pb.h` |
-| 假定全包 ToProto 完整 | 见 [消息体系综述](09_survey.md) |
+| 层 | 依赖 |
+|---|---|
+| 消息定义 | 无（只依赖 protobuf 运行时） |
+| 业务域 | 消息定义 |
+| 桥接 | 消息定义与外部协议 |
 
-### 延伸阅读
+消息定义不依赖任何业务域，这是它能成为公共契约的前提。
 
-[Schema](03_schema.md) · [03 Communication](../03_Communication/00_guide.md)
+## 分组与命名空间
+
+| 层级 | 示例 |
+|---|---|
+| 目录 | `msgs/nav_msgs/` |
+| package | `automsgs.msgs.nav_msgs` |
+| C++ 命名空间 | `automsgs::msgs::nav_msgs` |
+
+三层必须一致。不一致的典型表现是编译通过、链接失败，或运行时找不到类型注册。
+
+## 与通信层的关系
+
+| 关注点 | 归谁 |
+|---|---|
+| 类型定义 | 消息体系 |
+| 通道与传输 | 通信层 |
+| 序列化时机 | 通信层 |
+
+这条分工意味着一件事：新增消息不需要改通信层，只需重新生成并引用。
+
+## 演进治理
+
+| 规则 | 执行方式 |
+|---|---|
+| 编号不复用 | 删除字段写 `reserved` |
+| 语义变更靠新字段 | 评审时检查 |
+| 对外接口与内部分离 | 目录与头文件边界 |
+
+第二条无法自动检查，只能靠评审。这也是本章要写清规则的原因。
+
+## 小结
+
+消息体系是「五类目录 + 一次生成 + 两层类型」。依赖方向单一，命名三层一致，演进靠约定
+与评审。
+
+## 延伸阅读
+
+- 字段规则：消息模型与版本演进
+- 使用方式：使用指南
+- 通信层：通信层章节

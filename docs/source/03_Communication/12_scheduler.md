@@ -1,39 +1,114 @@
-# 调度 Scheduler
+# 调度器
 
-Reader 回调、Component `Proc`、Timer 由 Scheduler 调度。控制环延迟敏感时可换 **choreography** 绑核。
+调度器决定「谁先跑、跑多久」。它把定时器、协程与回调统一到一个执行框架里，避免每个模块
+各自起线程。本页说明调度单元的优先级、协作规则与常见失衡。
 
-默认 scheduler 对多数模块够用；控制环 latency 敏感时在 `autolink.pb.conf` 切 choreography 并绑核。Reader 与 Timer 抢同一核会导致 cmd 周期不稳，先 profiling 再绑。
+## 调度单元
 
-## 配置
+| 单元 | 触发 | 特征 |
+|---|---|---|
+| 定时器任务 | 时间到 | 固定周期，适合控制 |
+| 协程任务 | 显式唤醒 | 轻量，适合状态机 |
+| 回调 | 数据到达 | 由通道通知触发 |
+
+三者共享一个执行框架，因此优先级不是「谁更高级」，而是「谁不能被拖慢」。
+
+![两套调度策略与各自的配置字段](images/fig_scheduler_policies.png)
+
+策略在 `conf/${ProcessGroup}.conf` 里选，字段是 `scheduler_conf.policy`。取值为
+`classic` 或 `choreography`；文件缺失时直接回落 classic（只留一条 ADEBUG），取值非法时
+打一条 WARN 再回落。调度器是单例，改完必须重启进程。
+
+## classic：组 + 组内优先级
+
+组是 CPU 的划分单位。仓库里 `control_sched_classic.conf` 的实际配置是：一个名为
+`control` 的组，8 个处理器，`cpuset: 8-15`，`affinity: range`，组内两个任务
+`control_/autolink/planning`（prio 10）与 `canbus_/autolink/control`（prio 11）。
+
+`affinity` 有两种：`range` 让组内任务轮流落在 cpuset 上，`1to1` 让每个处理器固定绑一个
+任务。核数够多、任务数固定时用 `1to1` 更容易压住抖动。
+
+## choreography：任务钉到处理器
+
+`control_sched_choreography.conf` 是 2 个固定处理器加 2 个池化处理器，任务直接写
+`processor: 0` 表示钉到 0 号。池化处理器只跑没被钉住的任务，`pool_cpuset: 12-15`。
+
+任务名必须与注册时一致，格式一般是「角色名_通道名」，例如
+`control_/autolink/planning`；纯组件名也可以。写错不会报错，任务会落到池里跑——
+这是排查「明明配了却还在抖」时先看的一点。
+
+## 优先级
+
+优先级按「错过一拍的代价」排序，而不是按模块重要性：
+
+| 级别 | 典型任务 | 理由 |
+|---|---|---|
+| 高 | 控制输出、安全监控 | 错过一拍即产生动作偏差 |
+| 中 | 局部规划、状态上报 | 可容忍单拍延迟 |
+| 低 | 日志落盘、指标聚合 | 可延后，不可阻塞 |
+
+低优先级任务必须可让出：写盘、网络上报要异步化，否则会拖住高优先级。
+
+## 协作规则
+
+调度是协作式的：任务必须主动返回，框架才能切换到下一个。
+
+| 规则 | 违反后果 |
+|---|---|
+| 任务内不无限循环 | 其他任务饿死 |
+| 单次执行时间可控 | 周期抖动 |
+| 不跨任务持锁 | 优先级反转 |
+| 长任务拆分或移到线程 | 调度失衡 |
+
+第三条最隐蔽：低优先级任务持有锁，高优先级任务等待，表现为高优先级周期性停顿。
+
+## 线程级配置
+
+除了调度器管的协程任务，配置文件还能给框架自己的线程单独定核，字段是 `threads[]`：
+每项写 `name`、`cpuset`、`policy`（`SCHED_OTHER` / `SCHED_RR` / `SCHED_FIFO`）与 `prio`。
+常见做法是把 `async_log` 与 `shm` 两条线程从计算核上挪开，让它们只占剩下的核。
+
+`process_level_cpuset` 则是整进程的兜底：所有没被单独指定的线程都落在这一组核上。
+两层都配时，`threads[]` 优先。
+
+## 与线程模型的关系
+
+| 层 | 职责 | 不应做的事 |
+|---|---|---|
+| 调度器 | 决定顺序 | 不做 I/O |
+| 线程池 | 承担阻塞操作 | 不参与业务判断 |
+| 业务组件 | 声明任务与依赖 | 不自行创建线程 |
+
+自行创建线程会绕过调度，失去可观测性与顺序保证。需要并行时用线程池，并把结果回投到
+调度器处理。
+
+## 诊断
 
 ```bash
-export AUTOLINK_SCHED_CONF=autolink/autolink/conf/compute_sched_choreography.conf
-mainboard -d foo.dag
+autolink monitor                      # 拓扑与任务视图
+autolink doctor                       # 运行时自检
 ```
 
-未设置时用 `autolink.pb.conf` 默认。模板目录：`autolink/autolink/conf/`（`example_sched_*`、`compute_sched_*`、`control_sched_*`）。
+两个命令给出「谁在跑、跑得多快」。频率异常的判断标准：设定周期的两倍以内属正常抖动，
+超过两倍说明有任务超出预算。
 
-## classic
+## 失衡的三种形态
 
-线程池按 group；任务按名入组，组内按 `prio` 调度。
+| 形态 | 现象 | 根因 |
+|---|---|---|
+| 饿死 | 低优先级任务长时间不执行 | 高优先级任务不返回 |
+| 抖动 | 周期忽快忽慢 | 任务耗时接近周期 |
+| 反转 | 高优先级等待低优先级 | 共享锁范围过大 |
 
-| 字段 | 含义 |
-|------|------|
-| `processor_num` | 组内工作线程数 |
-| `affinity` | `range` / `1to1` |
-| `cpuset` | CPU 核列表 |
-| `tasks[].name` / `prio` | 任务名与优先级 |
+三种形态的处理方式不同：饿死要拆分任务，抖动要缩短执行，反转要缩小临界区。
 
-适合通用负载；可为 `async_log`、`shm` 单独绑核。
+## 小结
 
-## choreography
+调度器把「顺序」与「线程」分开：它决定顺序，线程池承担阻塞。判断失衡先看形态，再看
+对应规则，不要靠调周期掩盖问题。
 
-关键任务绑 **processor 编号**；其余进 pool。适合控制环等延迟敏感链路。
+## 延伸阅读
 
-## 联调
-
-| 要点 | 说明 |
-|------|------|
-| 任务名 | 与 conf 中 `tasks[].name` 匹配 |
-| 绑核 | 确认 cpuset 不与热路径冲突 |
-| 深度文档 | `autolink/docs/source/autolink_scheduler_cn.md` |
+- 定时器：定时器
+- 组件生命周期：组件
+- 运行时诊断：开发工具章节

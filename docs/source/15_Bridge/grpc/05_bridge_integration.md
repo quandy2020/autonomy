@@ -1,49 +1,82 @@
-(async-grpc-bridge-integration)=
-# Bridge 集成
+# 桥接集成
 
-**链路：** `BridgeOptions` → `BridgeServer` → `grpc::Server` → `RegisterHandlers`。
+把处理器接进桥接进程，需要四件事：注册、绑定通道、配置校验、可观测性。本页说明每一步的
+落点与验收。
 
-改 `BridgeServer` 启动、端口/线程，或接入 `GrpcOptions`。
+## 四个步骤
 
-### 启动（概念）
+| 步骤 | 内容 | 验收 |
+|---|---|---|
+| 注册 | 处理器加入服务表 | 客户端能列出方法 |
+| 绑定 | 指定读写的通道名 | 请求能触发通道变化 |
+| 配置 | 参数与能力声明 | 启动时校验通过 |
+| 观测 | 指标与日志 | 能看到成功率与延迟 |
 
-```cpp
-// bridge_server.cpp：构造时传入 GrpcOptions + identity + capabilities
-grpc_bridge_ = std::make_unique<grpc::Server>(
-    options_.grpc(), options_.identity(), options_.capabilities());
-grpc_bridge_->Start();
+四步缺一，功能会以「调用成功但没效果」的形式失败。
+
+## 注册
+
+| 项 | 要求 |
+|---|---|
+| 服务名 | 与 proto 定义一致 |
+| 方法名 | 与 proto 定义一致 |
+| 处理器实例 | 生命周期覆盖进程 |
+
+第三项容易出错：处理器持有通道客户端，若在请求内临时创建，会反复建连。
+
+## 通道绑定
+
+| 方向 | 绑定内容 |
+|---|---|
+| 读 | 状态通道名 |
+| 写 | 命令通道名 |
+
+通道名与业务域必须一致。名字写错时处理器不报错，只是读不到或写不进。
+
+## 配置校验
+
+| 校验 | 时机 |
+|---|---|
+| 必填项非空 | 启动 |
+| 数值范围 | 启动 |
+| 能力与实现一致 | 启动 |
+
+第三条是本章反复强调的点：声明支持某能力但未实现，应在启动时报错而不是运行时静默失败。
+
+## 可观测性
+
+| 指标 | 用途 |
+|---|---|
+| 调用次数 | 使用情况 |
+| 失败率 | 健康度 |
+| 延迟分布 | 性能 |
+
+延迟要看分位而不是均值：少数慢调用会拖垮体验，但均值看不出来。
+
+## 联调顺序
+
+```text
+连接 ──▶ 查询 ──▶ 命令 ──▶ 流式
 ```
 
-Lua / `bridge.pb.txt` 经 `CreateOptions` 填 `BridgeOptions`；字段见 [01 参数](../01_options.md)。
+先确认能连上并能读状态，再试命令，最后验证推送。顺序反过来时，一次失败会同时牵涉三类
+问题。
 
-### 线程
+## 常见问题
 
-| 池 | 配置字段 | 职责 |
-|----|----------|------|
-| CQ | `num_grpc_threads` | 网络 I/O |
-| EQ | `num_event_threads` | Handler 逻辑 |
-| WorkScheduler | `num_worker_threads`（0=自动） | 阻塞 Action 卸荷 |
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 方法不存在 | 未注册 | 检查服务表 |
+| 调用成功无效果 | 通道名错 | 核对绑定 |
+| 启动即失败 | 配置校验未过 | 看启动日志 |
+| 延迟高但 CPU 低 | 事件队列积压 | 降推送频率 |
 
-建议 `num_event_threads` ≥ `num_grpc_threads`。
+## 小结
 
-### Context
+集成四步：注册、绑定、配置、观测。联调按「连接、查询、命令、流式」推进，问题定位最快。
 
-运行期共享：`TaskMuxer`、`StateHub`、`DomainBundle`（各 Stub）、`CancelRegistry`。  
-不变量与测试清单：`autonomy/bridge/grpc/DESIGN.md`。
+## 延伸阅读
 
-### 构建开关
-
-- 根 CMake **`BUILD_GRPC=ON`**（默认）才编 `autonomy.bridge`。  
-- 关则无 gRPC 端口；`Capabilities` 再全 true 也连不上。
-
-### 接线现状（写文档时请以代码为准）
-
-部分 `Server::Builder` 仍可能硬编码线程数或地址；以 `grpc/server.cpp` 与 [04 gRPC](../04_grpc.md) 为准。联调以 `grpcurl GetCapabilities` 为金标准。
-
-### 常见坑
-
-| 现象 | 说明 |
-|------|------|
-| conf 改 port 不生效 | Builder 未接全 GrpcOptions |
-| Handler 在、Stub 未接 Autolink | 命令 ACK 但下游无动作 |
-| 关 BUILD_GRPC 后找 bridge 二进制 | 目标未生成 |
+- 处理器：处理器接口
+- 注册：处理器注册
+- 参数：桥接参数配置

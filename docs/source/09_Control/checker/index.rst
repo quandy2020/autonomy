@@ -1,12 +1,12 @@
-2 目标与进度检查器
-==================
+目标与进度检查器
+================
 
-Goal / Progress Checker（``checker/``）。接口见 :doc:`总览 <../02_checkers>`。
+五类检查器：前三类判定「到没到」，后两类判定「卡没卡」。组合方式与阈值选择见
+:doc:`检查器总览 <../02_checkers>`。
 
 .. toctree::
    :maxdepth: 1
 
-   总览 <../02_checkers>
    SimpleGoalChecker <01_simple_goal_checker>
    PositionGoalChecker <02_position_goal_checker>
    StoppedGoalChecker <03_stopped_goal_checker>

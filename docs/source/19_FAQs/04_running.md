@@ -1,57 +1,70 @@
 # 运行问题
 
-常见症状：动态库找不到、launch 失败、BT 插件未加载、Bridge 无监听，或仍按已删除的 `CreateAutonomy` 操作。
+运行阶段的问题分三类：起不来、起来了没数据、有数据但行为不对。本页按这三类组织。
 
-主栈是 **多进程 + autolink_launch**；TaskServer 编排，BT 在 `autonomy/task/`。无 VisualizationServer、SimulationServer 属预期。Bridge 需 `BUILD_GRPC=ON` 且 `autonomy.bridge` 在跑。
+## 起不来
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 命令找不到 | 未加载环境 | 重新加载 |
+| 找不到启动文件 | 搜索路径未设 | 设置启动目录 |
+| 进程反复重启 | 配置缺失 | 看首条错误 |
+| 到上限后停止 | 重启次数耗尽 | 修根因 |
 
-### Q: 找不到 libautonomy*.so？
+第三条的日志通常只有一行有效信息：缺哪个文件或哪个字段。
 
-```bash
-source scripts/setup_environment.bash   # 若有
-export LD_LIBRARY_PATH="$PWD/build/lib:$LD_LIBRARY_PATH"
+## 起来了没数据
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 通道为空 | 发布方未初始化 | 查进程日志 |
+| 有通道无频率 | 没人写 | 查发布逻辑 |
+| 只有一个写者却没读者 | 名字不一致 | 核对通道名 |
+
+第三条在改名后常见：写端改了，读端没改，两边都不报错。
+
+## 行为不对
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 位姿抖动 | 时间戳或外参 | 统一时钟、重标 |
+| 路径穿墙 | 代价地图 | 查地图层 |
+| 到点不停 | 检查器 | 调容差 |
+| 任务卡住 | 前置未就绪 | 查上游 |
+
+第一、二类属「数据看起来对但几何错」，需要对照地图判断。
+
+## 排查顺序
+
+```text
+进程在？ ──▶ 通道有？ ──▶ 频率对？ ──▶ 行为对？
 ```
 
-安装前缀构建则用 `install/setup.bash`。
+四步逐级确认。跳步会让问题混在一起。
 
-### Q: autonomy_nav_test / CreateAutonomy？
+## 常见误判
 
-已删除。请：
+| 误判 | 事实 |
+|---|---|
+| 重启能解决一切 | 配置错误重启也一样 |
+| 有日志就是正常 | 日志也可能只报旧状态 |
+| 画面卡等于程序卡 | 常是渲染负载 |
 
-```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-autolink_launch autonomy.launch
-```
+## 一次只改一处
 
-场外发令走 Bridge 或 Action Client。
+排查时同时改配置与代码，会让结果无法归因。正确做法是每轮只改一个变量，记录结果，再继续。
 
-### Q: 配置加载失败？
+## 日志的读法
 
-核对 launch 里各模块 `--conf=`；`AUTONOMY_PATH` 是否含 `autonomy/task/conf`。
+每个进程的首条错误信息最有价值：它通常直接指出缺失的配置或端口。后续错误多为连锁反应，
+按首条修即可，不必逐条处理。
 
-### Q: BT 未就绪 / 插件错误？
+## 小结
 
-```bash
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-```
+运行问题分三类：起不来、没数据、行为不对。按「进程、通道、频率、行为」四步排查最有效。
 
-确认 `autonomy.task` 在跑且 navigator pb 存在。
+## 延伸阅读
 
-### Q: TF 帧名不一致？
-
-全栈统一 `global_frame`（常 `map`）、`robot_base_frame`（常 `base_link`）。
-
-### Q: Bridge 端口无监听？
-
-查 `autonomy.bridge`、`BUILD_GRPC=ON`、`bridge.pb.txt` 的 port。
-
-### Q: ROS 2 侧节点（混用时）？
-
-```bash
-source /opt/ros/humble/setup.bash && ros2 node list
-```
-
-Autonomy 主栈不依赖 ROS 2 跑导航。
+- 运行章节：运行部署
+- 通信：通信问题
+- 导航：导航问题

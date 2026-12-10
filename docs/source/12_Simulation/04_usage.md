@@ -1,61 +1,89 @@
-(simulation-usage)=
 # 使用指南
 
-配 launch、Vehicle 接口或 Autolink 仿真时间模式。
+本页说明仿真配置的组织方式、三个预设的差异，以及接入新场景与新机器人的步骤。
 
-说明仿真相关 **配置入口、发令方式、vehicle 抽象**，不描述不存在的 SimulationServer。
+## 配置组织
 
-| 场景 | 做法 |
-|------|------|
-| 全栈无 Gazebo | launch + 注入 |
-| 测限幅 | vehicle + KinematicsControl 单测 |
-| 2D world 文件 | 仅资源，需外部 Stage |
+| 目录 | 内容 |
+|---|---|
+| `config/*.yaml` | 后端预设（假、Habitat、Isaac） |
+| `config/robots` | 机器人描述 |
+| `config/scenes` | 场景清单 |
+| `config/scenarios` | 场景与任务的组合 |
+| `usd/` | Isaac 资产 |
 
-### 配置
+五层结构对应「选后端、选机器人、选场景、选任务、选资产」五个决策。
 
-| 项 | 说明 |
-|----|------|
-| 多进程 | `autolink_launch`；conf 见 [04 Running · 进程](../04_Running/03_autonomy_process.md) |
-| Stage 资源 | `map/conf/simulation/`；**无** Server 读 AUTONOMY_SIMULATION |
-| Gazebo | launch 参数 `use_sim_time`、`use_gazebo`、`world_type`、初始位姿 |
+## 三个预设
 
-### 发令
+| 预设 | 后端 | 适用 |
+|---|---|---|
+| `fake.yaml` | 假仿真 | 流水线联调 |
+| `habitat.yaml` | Habitat | 室内场景 |
+| `isaac.yaml` | Isaac | 物理精度 |
 
-| 方式 | 说明 |
-|------|------|
-| Bridge gRPC | 外部目标 |
-| Autolink Action/Service | task |
-| autonomy_ros | cmd_vel、注入 odom/scan |
+三者共享机器人描述与控制接口，差异只在场景与渲染。
 
-进程内 `CreateAutonomy` / `nav_test` 已移除。
+## 关键参数
 
-### Vehicle API
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| 后端 | 依预设 | 选择实现 |
+| 控制频率 | 50 Hz | 推进步率 |
+| 看门狗 | 0.5 秒 | 通信超时判定 |
+| 场景 | 依预设 | 场景标识 |
+| 机器人 | 依预设 | 机器人标识 |
 
-```cpp
-auto vehicle = std::make_shared<vehicle::Vehicle>("sim_robot");
-vehicle->Initialize(model);
-vehicle->ApplyCommand(cmd); // 当前多仅缓存
-KinematicsControl::ApplyLimits(cmd);
-```
+前两项与仿真循环直接相关，后三项决定「仿真什么」。
 
-对接 Gazebo / 真底盘需自写 `VehicleInterface` 实现或走 ROS cmd_vel。
+## 接入新场景
 
-### Autolink 仿真模式
+| 步骤 | 内容 |
+|---|---|
+| 1 | 准备场景资产（GLB 或 USD） |
+| 2 | 在场景清单中登记 |
+| 3 | 在预设中引用 |
+| 4 | 验证可加载与坐标原点 |
 
-```cpp
-autolink::common::GlobalData::Instance()->EnableSimulationMode();
-```
+第四步最关键：原点错位会让机器人生成在墙里，表现为「一起步就碰撞」。
 
-Timer 用 mock 时间；适合 bag 回放与单测。
+## 接入新机器人
 
-### 常见坑
+| 步骤 | 内容 |
+|---|---|
+| 1 | 提供底盘与传感器描述 |
+| 2 | 登记到机器人目录 |
+| 3 | 指定控制接口 |
+| 4 | 验证传感器输出频率 |
 
-| 现象 | 处理 |
-|------|------|
-| 进程未起 | PATH、`AUTOLINK_LAUNCH_PATH` |
-| TF 错 | 仿真 frame 与 URDF |
-| 以为 Lua stage 会加载 | 无读取代码 |
+第三步决定仿真如何消费速度指令；第四步决定上层能否正常使用。
 
-### 延伸阅读
+## 与真机共用配置
 
-[Vehicle](08_vehicle_stage.md) · [架构](05_architecture.md)
+| 项 | 仿真 | 真机 |
+|---|---|---|
+| 通道名 | 相同 | 相同 |
+| 坐标系 | 相同 | 相同 |
+| 参数（摩擦、噪声） | 不同 | 现场标定 |
+
+前两行是迁移的基础，第三行是必须重标的部分。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 机器人出生在墙里 | 场景原点或初始位姿错 | 校正原点 |
+| 传感器频率不对 | 控制频率与渲染帧率不匹配 | 调整推进步率 |
+| 切换后端后上层报错 | 通道名或坐标系不一致 | 统一到同一套契约 |
+| 运行越来越慢 | 场景资产未释放 | 检查生命周期 |
+
+## 小结
+
+仿真配置分五层：后端、机器人、场景、任务、资产。接入新内容的共同步骤是「登记、引用、
+验证原点与频率」。
+
+## 延伸阅读
+
+- AutoSim 结构：AutoSim
+- 架构：架构
+- 数学细节：仿真中的数学

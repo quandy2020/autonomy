@@ -1,11 +1,12 @@
-# Perception Base
+# 感知基础任务
 
-出 `/perception/base/*` 检测/跟踪话题，或按配置启用 YOLO26 深度/语义。
+基础任务是同一个检测引擎上的多种输出：检测、分割、分类、姿态、旋转框、跟踪、深度、
+语义。它们共享 RGB 输入与引擎参数，差在任务分支与输出通道。
 
-目录 `autonomy/perception/yolo_detector/`：共享 RGB 加载，任务在 `tasks/<name>/`。配置 `proto/perception.proto` 的 `repeated tasks`；权重不进 git。
+## 任务与话题
 
-| 任务 | `kind` | 话题 |
-|------|--------|------|
+| 任务 | 类型常量 | 输出通道 |
+|---|---|---|
 | 检测 | `TASK_DETECT` | `/perception/base/detections` |
 | 分割 | `TASK_SEGMENT` | `/perception/base/masks` |
 | 分类 | `TASK_CLASSIFY` | `/perception/base/classification` |
@@ -15,19 +16,67 @@
 | 深度 | `TASK_DEPTH` | `/perception/base/depth` |
 | 语义 | `TASK_SEMANTIC` | `/perception/base/semantic` |
 
-默认 `perception.pb.txt` 只开检测和跟踪。YOLO26 深度与 Cityscapes 语义在 `yolo_detector.pb.txt`，`depth_backend` 必须是 `DEPTH_BACKEND_YOLO26`。
+八个任务共用一条输入通道。默认配置只开检测与跟踪，其余按需在任务列表里追加。
 
-Detect 输出约定：`output0 [1,max_det,6]` = x1,y1,x2,y2,score,class。
+## 任务声明
 
-- 与 **costmap** 无自动连接。  
-- 开任务前确认 engine 已导出。  
-- 启动用 yolo_detector DAG/launch，**不是** `PerceptionServer`。
+配置在 `repeated tasks` 里逐项声明，每项包含类型、模型与类别文件：
 
-### 常见坑
+| 字段 | 作用 | 缺失后果 |
+|---|---|---|
+| 类型 | 选择解码分支 | 任务不运行 |
+| 模型 | 指定 ONNX 文件 | 启动失败 |
+| 类别文件 | 类别名映射 | 输出只有编号 |
+
+第二项常与「模型不在 git 里」这条约定冲突：仓库只提供配置与目录，权重需要单独放置。
+
+## 输出约定
+
+检测头的原始张量形状为 `[1, max_det, 6]`，六列依次为左上、右下、分数、类别：
+
+| 列 | 含义 |
+|---|---|
+| 0 到 3 | 框坐标 |
+| 4 | 置信度 |
+| 5 | 类别编号 |
+
+解码时若把列序弄错，会得到「框很小、类别是坐标」这类明显异常，通常在第一次运行时就能
+发现。
+
+## 与代价地图的关系
+
+基础任务与代价地图**没有自动连接**。检测结果不会自动变成障碍，必须经过显式的转换或由
+下游组件消费。这条约定的目的是避免「语义目标被当成实体障碍」，例如把远处的行人框当作
+近处的墙。
+
+## 启动方式
+
+用组件自己的 DAG 或启动文件，而不是通用感知服务器：
+
+```bash
+autolink_launch autonomy/perception/yolo_detector/launch/yolo_detector.launch
+```
+
+用错入口的表现是「进程起来了但没有输出」：通用服务器不加载任务表。
+
+## 常见故障
 
 | 现象 | 先查 |
-|------|------|
-| 无输出 | 模型路径、task kind、相机 topic |
-| 与 network 文档混读 | Base 已包业务；network 是底层引擎 [视觉检测与 ONNX 推理](07_vision_detection.md) |
+|---|---|
+| 无输出 | 模型路径、任务类型、相机通道 |
+| 输出有框但类别全错 | 类别文件与模型不匹配 |
+| 深度与语义无输出 | 深度后端未设为对应实现 |
+| 跟踪无稳定身份 | 是否同时开启检测 |
 
-细节：`autonomy/perception/yolo_detector/README.md`。
+第二、三行是配置层面的错配，不是模型问题。
+
+## 小结
+
+基础任务是一个引擎的八个分支，共用输入与参数。声明在任务表里，输出各占一条通道，与
+代价地图之间需要显式转换。
+
+## 延伸阅读
+
+- 引擎参数：使用指南
+- 结果接入导航：障碍感知
+- 跟人闭环：跟随

@@ -1,45 +1,173 @@
-(rpc-query-api)=
 # 查询接口
 
-**源文件：** `automsgs/proto/rpcs/system.proto`（系统面）+ 各域 `GetStatus`（见 Command 页）。
+查询回答「现在什么状态」，不改变系统。它适合轮询与前置检查，不适合跟踪过程。本页把查询面按
+三类拆开：系统级状态、域级状态、以及传感器与文件这两类「取数据」的接口。
 
-在发 Navigate / Follow 等 **Command 之前**，或轮询机载状态、不做长 stream 时
+## 问题与适用场景
 
-**和 Stream 的分工**
+一次命令流可能持续几十秒，期间状态变化频繁。若全靠轮询，延迟由轮询周期决定；若全靠订阅流，
+断线后又要重连才能对齐。查询接口的作用是「任何时候都能拿到一份自洽的快照」，它是流的兜底，
+而不是流的替代。
 
-| 需求 | 用 Query | 用 Stream |
-|------|----------|-----------|
-| 导航进度 | `NavigationService/GetStatus` 快照 | `Navigate` stream |
-| 全局事件 | （无统一 BotEvents） | 各 Command stream |
-| 能力/空闲 | `GetCapabilities` / `GetActiveGoal` | 用 Unary 即可，不必挂 Stream |
+| 需求 | 用什么 | 理由 |
+|---|---|---|
+| 能否下发新命令 | `GetActiveGoal` | 非空即槽位被占 |
+| 整体是否健康 | `GetHealth` | 含通道、延迟、进程三组明细 |
+| 当前位姿 | `LocalizationService/GetPose` | 一元快照 |
+| 地图列表 | `MapService/ListMaps` | 无过程 |
+| 取一帧图像/点云 | `SensorService/GetSample` | oneof 承载五种类型 |
+| 跟踪过程 | 流 | 查询不适合跟过程 |
 
-历史上全局 `ReceiveBotStates/Events` 已移除；不要在新客户端里找统一 push stream。
+## 系统级查询
 
-### SystemService（Unary）
+五个方法，按「看得多细」排序：
 
-| RPC | 用途 | 备注 |
-|-----|------|------|
-| `Heartbeat` | 连通 + 时钟 | 轻量保活 |
-| `GetInfo` | 型号、版本、hostname | 静态偏多 |
-| `GetStatus` | 粗状态（含 `SYSTEM_STATE_BUSY` 等） | Muxer 有活动任务时可能 BUSY |
-| `GetHealth` | CPU/内存/通道/watch | 对接 system monitor |
-| `GetRobotFullInfo` | 身份 + 状态 + 能力一次打包 | 云侧 onboarding 常用 |
-| `GetActiveGoal` | 当前互斥任务类型与 goal_id | 发新 Command 前建议先看 |
-| `GetCapabilities` | `supports_*` + bridge 版本 | **联调第一步** |
+| 方法 | 返回 | 典型用途 |
+|---|---|---|
+| `GetCapabilities` | 支持哪些能力 | 平台决定下发什么 |
+| `GetStatus` | 粗状态 + 电池 + 紧凑健康 | 状态栏 |
+| `GetActiveGoal` | 当前占用槽位的目标 | 判断能否下新命令 |
+| `GetHealth` | 完整 `SystemHealth` | 运维排查 |
+| `GetRobotFullInfo` | 型号、版本、站点、健康、告警 | 设备清点 |
 
-```bash
-export PROTO_OPTS="-import-path $REPO -proto automsgs/proto/rpcs/system.proto"
-export SVC=automsgs.rpcs.system.SystemService
-grpcurl -plaintext $PROTO_OPTS -d '{}' "$BRIDGE" "$SVC/GetCapabilities"
-grpcurl -plaintext $PROTO_OPTS -d '{}' "$BRIDGE" "$SVC/GetActiveGoal"
+`GetStatus` 与 `GetHealth` 的差别是字段数量而不是语义：前者带一个「紧凑」的 `health`，注释里
+写的是「use GetHealth for full channel/latency lists if heavy」。客户端做状态栏用 `GetStatus`，
+做监控面板用 `GetHealth`。
+
+## 域级查询
+
+| 服务 | 方法 | 返回 |
+|---|---|---|
+| `LocalizationService` | `GetPose` | 当前位姿 |
+| | `GetStatus` | 定位状态 |
+| `MapService` | `ListMaps` | 地图清单 |
+| | `GetMap` / `GetMapMetadata` | 地图内容与元数据 |
+| `NavigationService` | `GetStatus` | 导航快照 |
+| `ChargeService` | `GetStatus` | 回充快照 |
+| `ExplorationService` | `GetStatus` | 探索快照 |
+| `FollowService` / `TeleopService` | `GetStatus` | 跟随/遥控快照 |
+
+每个命令类服务都有一个同名的 `GetStatus`，返回类型与该服务流的帧类型相同（例如导航返回
+`NavigateResponse`、回充返回 `ChargeResponse`）。这条一致性让客户端可以用同一套解析代码处理
+「流里收到的帧」与「主动查到的快照」。
+
+## 传感器：四种访问形态
+
+`SensorService` 有九个 RPC，按用途分成四组：
+
+![传感器接口分组](../images/fig_sensor_access.png)
+
+| 组 | 方法 | 说明 |
+|---|---|---|
+| 目录 | `ListSensors` | 返回 `SensorInfo[]`，含 `sensor_id`/`frame_id`/`type`/`topic` |
+| 单帧 | `GetSample` | 一个 `oneof data` 承载五种消息 |
+| 参数 | `GetParameters` / `SetParameters` / `SaveParameters` / `LoadParameters` | 键值对，值是字符串 |
+| 录制 | `Record`（流）+ `CancelRecord` + `GetRecordStatus` | 一次只允许一个会话 |
+
+`GetSample` 的 `oneof data` 只有五个成员：`Image`、`CompressedImage`、`LaserScan`、`PointCloud2`、
+`Imu`。注释明确写了「No per-type GetImage/GetLaserScan RPCs — use GetSample」，也不要指望在这
+找占用栅格——「Occupancy grids belong to mapping.proto」。
+
+$$
+\text{payload}=\text{oneof}\bigl\{\text{Image},\ \text{Compressed},\ \text{LaserScan},\ \text{PointCloud2},\ \text{Imu}\bigr\}
+$$
+
+`prefer_compressed = true` 只对相机有效：若该传感器提供压缩版本则优先返回它。传了但传感器
+是激光，不会报错，只是忽略。
+
+参数的四个方法分工明确：`Get`/`Set` 改的是运行期值，`Save`/`Load` 负责落盘与恢复。四个方法的
+`sensor_id` 都支持留空——留空表示「所有传感器」，这在大批量配置时方便，也意味着一次 `Set`
+可能改到意想不到的设备。
+
+## 录制会话
+
+`Record` 是唯一一个带流的传感器方法，它的帧语义由两个布尔位决定：
+
+| 帧 | `active` | `final` | 含义 |
+|---|---|---|---|
+| 中间帧 | true | false | 正在录制或上传 |
+| 终止帧 | false | true | `SUCCEEDED` / `FAILED` / `CANCELLED` / busy 拒绝 |
+| IDLE 快照 | false | false | 没有会话 |
+
+`RecordResponse` 里 `bytes_transferred` 与 `progress` 都是 `optional`：未设置表示「暂时未知」，
+**不是 0**。这一点与导航的 `remaining_distance_meters` 同一约定——用 `optional` 区分「值是零」
+和「还没有值」。
+
+## 数据流与接口
+
+```mermaid
+flowchart LR
+  A[客户端] --> B[GetStatus / GetActiveGoal]
+  A --> C[GetHealth]
+  A --> D[ListSensors]
+  D --> E[GetSample oneof]
+  A --> F[Record 流]
+  F --> G[CancelRecord]
+  A --> H[GetRecordStatus]
 ```
 
-### 常见坑
+查询全部是一元调用，除了 `Record`。查询不走独占槽——查状态不会影响当前任务，这是查询与命令的
+根本区别。
 
-| 现象 | 说明 |
-|------|------|
-| `supports_navigation=false` | Capabilities 配置关闭了宣称；或旧 conf |
-| `GetStatus` 一直 BUSY | 有未结束 Command；查 `GetActiveGoal` 再 Cancel |
-| 与 Navigate stream 不一致 | 快照落后一帧正常；以 stream 为准做 UI 进度 |
+## 参数
 
-系统控制（Estop/CancelAll）见 [06 系统控制](06_system_api.md)。
+查询接口自己几乎没有参数，请求消息多数只带 `header` 或 `sensor_id`。三个需要留意的可选字段：
+
+| 字段 | 所在请求 | 作用 | 缺省行为 |
+|---|---|---|---|
+| `prefer_compressed` | `GetSampleRequest` | 相机优先返回压缩图 | false，返回原图 |
+| `names` | `GetParametersRequest` | 只取指定参数；空表示全部 | 全部 |
+| `sensor_id` | 参数与 `Record` 系请求 | 空表示全部 / 当前会话 | 全部 |
+
+## 使用指南
+
+查「现在能不能下命令」：
+
+```bash
+grpcurl -plaintext -d '{}' localhost:5005 \
+  automsgs.rpcs.system.SystemService/GetActiveGoal
+```
+
+取一帧激光：
+
+```bash
+grpcurl -plaintext -d '{"sensor_id": "scan_front"}' localhost:5005 \
+  automsgs.rpcs.sensor.SensorService/GetSample
+```
+
+批量改参数后落盘，两步都要做：
+
+```bash
+grpcurl -plaintext -d '{"sensor_id": "cam_front",
+  "parameters": [{"name": "frame_rate_hz", "value": "30"}]}' \
+  localhost:5005 automsgs.rpcs.sensor.SensorService/SetParameters
+grpcurl -plaintext -d '{}' localhost:5005 \
+  automsgs.rpcs.sensor.SensorService/SaveParameters
+```
+
+只调 `SetParameters` 不调 `SaveParameters`，重启后回到旧值——这是配置类接口的通用陷阱。
+
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `GetActiveGoal` 一直非空 | 上一个任务到达但未取消 | 用对应服务的 `Cancel` |
+| `GetSample` 返回空 payload | `sensor_id` 不存在或未启用 | 先 `ListSensors` 核对 |
+| 拿到的图是压缩格式 | `prefer_compressed` 为真 | 改传 false |
+| 参数改了重启失效 | 只 `Set` 未 `Save` | 补 `SaveParameters` |
+| `Record` 返回 busy | 已有录制会话 | 先 `CancelRecord` |
+| `progress` 一直 0 | 字段未设（未知），不是零进度 | 看 `state` 与 `active` |
+| `GetStatus` 的 health 不全 | 它是紧凑版 | 改用 `GetHealth` |
+
+## 小结
+
+查询面三层：系统级五个方法、域级每个服务的 `GetStatus`、以及传感器与地图两类数据接口。最关键
+的两条一致性是「`GetStatus` 返回类型与流帧相同」和「`optional` 字段未设表示未知而非零」。传感器
+只有四种访问形态，取数据一律走 `GetSample` 的 oneof。
+
+## 延伸阅读
+
+- 完整服务清单：[服务概述](02_service_overview.md)
+- 流的通用语义：[流式接口](05_stream_api.md)
+- 系统控制与健康模型：[系统控制](06_system_api.md)
+- 通道层的健康监视：[Autolink 工具](../../18_Tools/06_autolink_tools.md)

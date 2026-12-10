@@ -1,33 +1,82 @@
 # 系统监控
 
-路径：`autonomy/system/monitor/`。配置：`config/system/monitor.lua` 或对应 pb。
+监控回答「现在谁在跑、谁在卡、谁在报错」。它比日志更直观，比可视化更轻量。
 
-**什么时候用：** 看 CPU/内存/磁盘/通道延迟、Prometheus 抓取，或排查「机载很卡」。
+## 三种观察手段
 
-### 开关（概念）
+| 手段 | 粒度 | 用途 |
+|---|---|---|
+| 命令行列表 | 拓扑 | 谁在 |
+| 交互面板 | 实时刷新 | 谁在动 |
+| 指标导出 | 数值 | 谁在变差 |
 
-| 字段 | 含义 |
-|------|------|
-| `enable_cpu/mem/hdd/net/ntp/process_monitor` | 主机指标 |
-| `enable_gpu_monitor` | DRM GPU |
-| `enable_channel/latency/hazard_monitor` | Autolink 通道 |
-| `enable_prometheus` | 暴露 `/metrics` |
-| `collect_interval_sec` | 采集周期 |
+三者从粗到细，先看拓扑再看指标。
 
-### 怎么跑
+## 拓扑
 
 ```bash
-autonomy.monitor --conf=monitor.pb.txt
-# 或 autolink_launch monitor.launch / autonomy.launch 一并起
+autolink node list
+autolink channel list | head
 ```
 
-Prometheus：`BUILD_PROMETHEUS=ON`。细节见源码 `monitor/README.md`。
+两条命令给出「有哪些节点、有哪些数据」。节点在而通道空，说明发布方未初始化；通道在而无
+频率，说明没人写。
 
-Bridge `GetHealth` 字段与 monitor 概念对齐（见 `system.proto` 注释）。
+## 交互面板
 
-### 常见坑
+```bash
+autolink monitor
+```
 
-| 现象 | 说明 |
-|------|------|
-| metrics 空 | prometheus 开关未开或端口未映射 |
-| hazard 误报 | channel 名与 launch 不一致 |
+面板按固定周期刷新，显示通道频率与节点状态。适合长时间观察，不适合精确测量。
+
+## 自检
+
+```bash
+autolink doctor
+```
+
+自检给出运行时就绪结论：配置是否可读、共享内存是否可用、拓扑是否正常。它是启动后第一条
+应当执行的命令。
+
+## 指标
+
+| 指标 | 含义 |
+|---|---|
+| 频率 | 数据是否按时到 |
+| 延迟 | 端到端耗时 |
+| 队列长度 | 是否积压 |
+
+第三条最能预示故障：队列开始增长时，问题还没暴露但已在累积。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 面板空白 | 无节点 | 先起栈 |
+| 频率跳变 | 上游被拖慢 | 查发布方 |
+| 自检失败 | 配置或共享内存 | 按提示修 |
+| 指标无数据 | 未开导出 | 打开开关 |
+
+## 观察周期
+
+| 目的 | 周期 |
+|---|---|
+| 确认启动成功 | 一次 |
+| 观察稳定性 | 分钟级 |
+| 定位抖动 | 秒级 |
+
+第三条需要更细的采样：抖动往往只有几十毫秒，分钟级观察看不出来。
+
+秒级观察需要配合录制：面板只显示瞬时值，抖动来源要靠回放定位。
+
+## 小结
+
+监控三手段：拓扑看「谁在」、面板看「谁在动」、指标看「谁在变差」。自检是启动后的第一
+条命令。
+
+## 延伸阅读
+
+- 命令行：Autolink 工具
+- 运行验证：运行部署章节的运行验证
+- 日志：通信层章节的日志

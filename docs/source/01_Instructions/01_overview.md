@@ -21,8 +21,14 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 
 ## 能力地图
 
-业务域位于 `autonomy/<domain>`，每个域产出「一个库 + 一个可执行文件」，可执行文件
-名为 `autonomy.<domain>`。
+业务域位于 `autonomy/<domain>`，共十五个。每个域至少产出一个库 `autonomy_<domain>`；
+需要独立运行的域再加一个可执行文件 `autonomy.<domain>`，只出库的域（`map`、`sensor`、
+`prediction`）由别的进程加载。
+
+![十五个域与三种产物形态](images/fig_domains.png)
+
+看图的方法：三种底色分别对应底座与坐标、行走与理解、业务与对外；每张卡片的第三行
+写的是产物形态，只有标了「库 + 进程」的域才会出现在 `build/<preset>/bin` 里。
 
 | 域 | 目录 | 职责 | 关键接口 |
 |---|---|---|---|
@@ -31,6 +37,7 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 | 规划 | `planning` | 全局规划、局部规划、路径优化 | `Plan`、`Trajectory` |
 | 控制 | `control` | 路径跟随、速度指令 | `cmd_vel`、控制器插件 |
 | 感知 | `perception` | 检测、分割、点云处理 | `Detection`、`Segmentation` |
+| 传感器 | `sensor` | IMU、激光、里程计、点云的数据契约与拼装 | `ImuData`、`CollatorInterface` |
 | 预测 | `prediction` | 动态障碍物轨迹预测 | `PredictedTrajectory` |
 | 任务 | `task` | 导航、回充、巡检、探索等业务目标 | 任务状态机 |
 | 系统 | `system` | 进程编排、日志、健康检查、OTA | 启动文件、监控 |
@@ -39,6 +46,7 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 | 公共 | `common` | 数学、日志、配置、时间 | 全仓库基础库 |
 | 变换 | `transform` | TF 树与坐标查询 | `TransformBuffer` |
 | 载具 | `vehicle` | 底盘抽象与运动学模型 | 差速/阿克曼接口 |
+| 工具 | `tools` | 数据集、评估、回放（Python 包） | 不进 CMake 构建图 |
 
 卫星包与业务域平级，但独立演进：
 
@@ -93,13 +101,15 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 | 进程模型 | 每个节点一个进程，可组合 | 每个域一个进程，域内多线程 | 减少进程数，降低调度开销 |
 | 通信 | DDS（Fast DDS / Cyclone） | autolink（INTRA / SHM / RTPS） | 去掉发现广播，小消息延迟降低一个量级 |
 | 消息 | ROS IDL，`.msg` | protobuf，`.proto` | 跨语言、向前兼容、gRPC 复用 |
-| 行为树 | BehaviorTree.CPP | Navigator 状态机 + 插件 | 状态可枚举，便于远程查询 |
+| 行为树 | BehaviorTree.CPP | Navigator 行为树 + 插件 | 行为树可配置，节点可插拔 |
 | 可视化 | RViz2 | autoviz | 纯 C++，无 Qt/ROS 依赖冲突 |
 | 仿真 | Gazebo | Habitat / Isaac | 大规模场景与照片级渲染 |
 | 配置 | 参数 YAML，运行时可变 | 分层 YAML + proto 默认值 | 量产配置需可版本化、可审计 |
 
-> 差异不是优劣判断。需要 ROS 生态时，`autonomy` 的桥接层可以把通道暴露成 ROS 接口；
-> 反过来不成立，这是选择自研运行时的代价，也是它的收益来源。
+:::{note}
+**差异不是优劣判断。** 需要 ROS 生态时，`autonomy` 的桥接层可以把通道暴露成 ROS 接口；
+反过来不成立，这是选择自研运行时的代价，也是它的收益来源。
+:::
 
 ## 版本与兼容
 

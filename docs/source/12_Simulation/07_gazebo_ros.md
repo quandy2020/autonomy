@@ -1,55 +1,75 @@
-# Gazebo 与 ROS 集成
+# Gazebo 与 ROS 对接
 
-需要 Gazebo 物理与 `/scan`、相机，且接受 ROS 2 依赖。
+仿真后端不只服务于本栈。需要复用既有 Gazebo 模型或 ROS 节点时，通过对接层完成转换。
+本页说明这条路径的适用条件与代价。
 
-外部包 **autonomy_ros**、**autonomy_gazebo**（不在本仓库）：Gazebo ⇄ bridge ⇄ Autonomy C++ 栈。
+## 何时需要
 
-| 对比 | 多进程+Bridge | Gazebo+ROS |
-|------|---------------|------------|
-| 依赖 | 轻 | ROS2+Gazebo |
-| 传感器 | 注入/简单 | 插件丰富 |
+| 场景 | 是否需要 |
+|---|---|
+| 已有 Gazebo 世界与模型 | 需要 |
+| 需要与 ROS 节点联调 | 需要 |
+| 只做本栈回归 | 不需要 |
+| 需要照片级场景 | 不需要，用 Habitat |
 
-### 启动示例
+前两行是「已有资产」驱动的需求，不是能力必需。
 
-```bash
-export GLOG_logtostderr=1
-source /opt/ros/humble/setup.bash
-source /workspace/autonomy/install/setup.bash
+## 对接结构
 
-ros2 launch autonomy_ros autonomy.launch.py \
-  use_gazebo:=true world_type:=house use_sim_time:=true
-
-# 或独立 Gazebo：
-ros2 launch autonomy_gazebo empty_world.launch.py gui:=true spawn_robot:=true
+```text
+Gazebo ──▶ 传感器话题 ──▶ 转换 ──▶ 本栈通道 ──▶ 上层
+   ▲                                            │
+   └────────── 速度指令 ◀── 转换 ◀──────────────┘
 ```
 
-Docker ROS 依赖：`docker/install/install_ros2.sh`。
+两个方向的转换各有一处失败点：时间戳与坐标系。
 
-### Launch 参数（常见）
+## 转换要点
 
-| 参数 | 说明 |
-|------|------|
-| `use_sim_time` | 订阅 `/clock` |
-| `use_gazebo` | 启 Gazebo |
-| `world_type` | house / world 等 |
-| `x_pose`, `y_pose` | 初始位姿 |
+| 项 | Gazebo 侧 | 本栈侧 | 处理 |
+|---|---|---|---|
+| 时间戳 | 秒加纳秒 | 纳秒整数 | 合并，避免精度丢失 |
+| 坐标系 | 世界与模型帧 | 地图与基座帧 | 显式映射 |
+| 消息 | ROS 消息 | protobuf | 逐字段转换 |
 
-### 话题
+第一条最容易出错：秒与纳秒分开的结构在转换时若只保留秒，高频数据会出现重复时间戳。
 
-| Topic | 方向 | 用途 |
-|-------|------|------|
-| `/cmd_vel` | → Gazebo | 控制 |
-| `/odom`, `/scan` | ← | 定位、costmap |
-| `/clock` | ← | 仿真时间 |
-| TF map→odom→base_link | 双向 | 与 URDF 一致 |
+## 代价
 
-### 常见坑
+| 代价 | 说明 |
+|---|---|
+| 额外进程 | 转换层需要独立运行 |
+| 延迟 | 每帧多一次转换与拷贝 |
+| 版本耦合 | Gazebo 与 ROS 版本需匹配 |
 
-| 现象 | 处理 |
-|------|------|
-| 不动 | `/cmd_vel`、bridge |
-| TF 乱 | `use_sim_time` + `/clock` |
+第二项对控制回路影响明显：转换层若在热路径上，会引入数十毫秒延迟。
 
-### 延伸阅读
+## 建议用法
 
-[04 Running · ROS2](../04_Running/06_ros2_integration.md) · [10 Perception · 管线](../10_Perception/06_sensor_pipeline.md)
+| 用途 | 建议 |
+|---|---|
+| 资产复用 | 摆放与几何验证 |
+| 算法联调 | 非实时要求时使用 |
+| 性能测试 | 不建议，转换层干扰测量 |
+
+第三行值得强调：任何带转换层的链路都不适合做延迟基准。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 收不到数据 | 话题名不匹配 | 核对映射表 |
+| 时间戳重复 | 精度截断 | 用完整纳秒 |
+| 位姿偏移 | 坐标系映射错 | 按安装位姿转换 |
+| 控制延迟大 | 转换在热路径 | 降低频率或合并进程 |
+
+## 小结
+
+Gazebo 对接是资产复用路径，不是默认路径。三个转换点（时间戳、坐标系、消息）决定成败，
+转换层的延迟决定它能否用于性能验证。
+
+## 延伸阅读
+
+- AutoSim 结构：AutoSim
+- 架构：架构
+- ROS 集成原则：运行部署章节的 ROS 2 集成

@@ -1,52 +1,170 @@
-(commsgs-schema)=
-# 消息模型与 Schema
+# 消息模型与版本演进
 
-查 Header/Stamped/协方差约定，或 Action、error_code 分段。
+`automsgs` 整个仓库共 338 个 proto 文件：295 个消息、18 个服务、1 个 action、13 个任务定义、
+11 个 RPC。它们分在 24 个消息组里，命名与 ROS 的包一致。本页说明字段设计的规则，以及编码
+开销的来处——后者决定了为什么同一个接口能同时承载 11 字节的时间戳和 1.6 MB 的点云。
 
-struct 与 proto 成对；大包体联调前实测。
+## 问题与适用场景
 
-### 双层模型
+协议设计要同时满足三个约束：旧版本能读新数据、单条消息的编码开销可控、单位与坐标系不产生
+歧义。前两个是兼容性与性能，第三个是可维护性。三者冲突时以兼容性优先，因为跨版本的设备
+在现场是常态。
+
+| 场景 | 结论 | 理由 |
+|---|---|---|
+| 新增能力 | 加字段 | 旧端忽略未知字段 |
+| 删除字段 | 保留编号并改名 deprecated | 复用编号会导致错位 |
+| 修改语义 | 新增字段 | 同编号改含义两端都会误读 |
+| 高频大负载 | 走共享内存 | 序列化开销与负载成正比 |
+
+## 编码开销
+
+protobuf 的每个字段由三段组成：tag、长度（仅长度前缀类型有）与负载。tag 把字段编号与线类型
+打包进一个 varint：
+
+$$
+\text{tag}=(\text{field\_number}\ll 3)\ |\ \text{wire\_type}
+$$
+
+字段编号 1 到 15 的 tag 都小于 128，因此只占 1 字节。varint 本身的字节数是
+
+$$
+\text{bytes}(v)=\left\lceil \frac{\lfloor\log_2 v\rfloor+1}{7}\right\rceil
+$$
+
+例：$v=1.7\times10^{9}$ 需要 31 位，$\lceil 31/7\rceil=5$ 字节；$v=200$ 需要 8 位，1 字节。
+
+`repeated float ranges = 9` 在 proto3 里默认 packed，整个数组只有一个 tag 和一个长度前缀：
+
+$$
+\text{size}=1+\text{varint}(4N)+4N
+$$
+
+$N=360$ 时是 $1+2+1440=1443$ 字节。这就是激光雷达单帧的编码开销下限——几乎没有浪费。
+
+![编码开销](images/fig_wire_format.png)
+
+上图下半部分是同一套接口承载的四类消息：`Time` 11 字节、`Twist` 52 字节、360 束 `LaserScan`
+1.4 KB、10 万点的 `PointCloud2` 1.6 MB。跨五个数量级。这解释了 autolink 为什么要提供
+「写入即发布、读者持引用」的共享内存路径：小消息的瓶颈是唤醒，大消息的瓶颈是搬运。
+
+## 字段编号
+
+| 规则 | 原因 |
+|---|---|
+| 从 1 开始，连续编号 | 1–15 的 tag 只占 1 字节 |
+| 删除时保留编号 | 防止复用导致错位 |
+| 修改语义时新增字段 | 旧端仍按旧含义解析 |
+
+第二条是硬约束。protobuf 的兼容性建立在编号稳定上：字段名可以改，编号不能复用。复用已删除
+的编号不会导致解析失败，只会把 A 字段的值当成 B——这是最难定位的一类错误。
+
+## 类型选择
+
+| 需求 | 类型 | 注意 |
+|---|---|---|
+| 时间戳 | `int32 sec` + `uint32 nanosec` | 与 ROS `builtin_interfaces/Time` 一致 |
+| 坐标系 | `string` | 与变换树一致，不以 `/` 开头 |
+| 位姿 | 复用 `geometry_msgs` | 不重复定义 |
+| 大块点数据 | `bytes data` | 配合 `point_step`/`row_step` 自描述 |
+| 开关 | `bool` | 默认 false 要与「未填写」区分 |
+
+时间戳用「秒 + 纳秒」两段整数，而不是一个浮点。原因很直接：单精度浮点在 $10^9$ 量级的最小
+分辨率约 64 秒，双精度也只有百纳秒级，跨设备累积后会丢失毫秒对齐。
+
+`PointCloud2` 是这个规则的另一种体现：几何数据不逐点建字段，而是放一块 `bytes data`，用
+`point_step` 与 `row_step` 描述布局。代价是消费方要自己解析，收益是编码开销只剩 header。
+
+## 可选性与默认值
+
+proto3 的标量没有「未设置」状态，未赋值即默认值。这对配置类消息是陷阱：
+
+| 场景 | 风险 |
+|---|---|
+| 数值默认 0 有意义 | 无法区分「未设置」与「设为零」 |
+| 布尔默认 false | 无法区分「未启用」与「未填写」 |
+
+仓库里对此有明确做法：配置类消息用 `optional` 前缀（如 `bridge/proto/grpc_options.proto` 里
+的 `optional bool supports_navigation`），未设置时按「启用」处理，显式 false 才表示关闭；而
+运行时消息不用 `optional`，避免每个字段多一个存在位。
+
+## 单位约定
+
+| 量 | 单位 | 示例 |
+|---|---|---|
+| 长度 | 米 | 位姿平移 |
+| 角度 | 弧度 | 朝向、俯仰 |
+| 时间 | 秒 + 纳秒 | 时间戳 |
+| 速度 | 米每秒、弧度每秒 | `Twist` |
+
+单位写进字段注释。跨模块协作时，单位不一致是最难定位的错误之一：数值看起来合理，量级却差
+一千倍（毫米与米）。
+
+## 数据流与接口
+
+| 层 | 文件数 | 作用 |
+|---|---|---|
+| `msgs/` | 295 | 数据结构，24 个分组 |
+| `srvs/` | 18 | 请求/响应 |
+| `actions/` | 1 | 目标/反馈/结果三段式 |
+| `task/` | 13 | 任务层定义，含 `TaskServerOptions` 与 `NavigationGoal` |
+| `rpcs/` | 11 | gRPC 桥接的对外接口 |
+
+消息分组的前几名是 `moveit_msgs`、`visualization_msgs`、`geometry_msgs`、`std_msgs`、
+`sensor_msgs`、`control_msgs`——与 ROS 的包结构一致，迁移时不需要重新学一套命名。
+
+`.proto` 编译成 C++ 后，`automsgs::msgs::sensor_msgs::LaserScan` 这样的全限定名与 ROS 的
+`ROS 类型 + 命名空间` 一一对应，只是分隔符从 `/` 变成 `::`。
+
+## 兼容性矩阵
+
+| 变更 | 旧端读新数据 | 新端读旧数据 |
+|---|---|---|
+| 加字段 | 忽略，正常 | 取默认值 |
+| 加枚举值 | 落到默认分支 | 不适用 |
+| 删字段 | 编号保留则正常 | 编号缺失，取默认值 |
+| 改类型 | 解析失败 | 解析失败 |
+| 复用编号 | **静默错位** | **静默错位** |
+
+最后一行是唯一「不报错但结果错」的变更，也是代码评审里必须拦住的一项。
+
+## 使用指南
+
+新增一个消息类型的正确顺序：
 
 ```text
-C++ struct ──ToProto/FromProto──► proto ──Serialize──► Autolink / 网络
+1. 先在现有 24 个分组里找是否已有等价结构（多数情况是有的）
+2. 需要新字段时，从该消息当前最大编号 +1 开始
+3. 字段名用 snake_case，单位写进注释
+4. 删除字段时保留编号并加 reserved
 ```
 
-命名：`autonomy::commsgs::geometry_msgs::Pose` ↔ `autonomy.commsgs.proto.geometry_msgs.Pose`。
+第 1 步能省掉大量重复定义。仓库里 `geometry_msgs`、`std_msgs` 已经把位姿、向量、头部这些
+基础类型覆盖完整，新消息应当复用它们，而不是各写一套 `x/y/z`。
 
-### 约定
+改完 `.proto` 后必须重新编译 `automsgs`，并在所有依赖它的模块里重建。只重编一个模块会得到
+「同一类型两个版本」的运行时错误，表现为反序列化后字段全为零。
 
-| 模式 | 结构 |
-|------|------|
-| Stamped | Header + payload |
-| TF | 父=`header.frame_id`，子=`child_frame_id` |
-| WithCovariance | pose/twist + 36 元协方差 |
-| SmartPtr | `AUTONOMY_SMART_PTR_DEFINITIONS` |
+## 失败模式
 
-### Time / Duration
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 反序列化后字段全为零 | 只重编了部分模块，类型版本不一致 | 全量重建 automsgs 与依赖方 |
+| 数值看起来合理但明显偏移 | 复用了已删除的编号 | 检查 `reserved` 声明 |
+| 时间戳在十亿秒附近抖动 | 用了浮点存时间 | 改成 sec + nanosec |
+| 布尔配置改不动 | proto3 标量无法区分「未设置」 | 改用 `optional` |
+| 点云解析越界 | 忽略了 `point_step` / `row_step` | 按实际步长遍历 |
+| 单位差一千倍 | 一侧用毫米 | 在字段注释里写单位并复核调用方 |
 
-`Time`：sec + nanosec，`Now()`。`Duration`：纳秒，与 chrono 互转。
+## 小结
 
-### Action / error_code
+字段设计守住四条：编号稳定不复用、语义变更靠新字段、单位写进注释、时间用两段整数。编码开销
+由 tag 与长度前缀构成，packed 数组几乎没有额外浪费；真正决定传输代价的是负载量级，而不是
+编码方式。
 
-Action：Goal / Feedback / Result（含 error_code）。分段见下表。
+## 延伸阅读
 
-| 范围 | 模块 |
-|------|------|
-| 0 | OK |
-| 1000–1099 | Control |
-| 3000–3099 | Localization/TF |
-| 6000–6299 | Planning |
-| 7000–7099 | Map |
-| 9000–9299 | Task |
-
-完整枚举：`error_code.proto`。
-
-### 已知问题
-
-Duration proto 与 C++ 拆分方式；shape_msgs 命名空间；部分 ToProto stub — [消息体系综述](09_survey.md)。
-
-字段分册：[–§8](06_core_msgs.md)。
-
-### 延伸阅读
-
-[用法](04_usage.md)
+- 五大模块的划分：[架构设计](05_architecture.md)
+- 具体类型清单：[核心消息](06_core_msgs.md)
+- 大头消息怎么传：[通信架构](../03_Communication/01_architecture.md)
+- 通道的三种传输路径：[通道](../03_Communication/03_channel.md)

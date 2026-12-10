@@ -6,13 +6,13 @@
 .. toctree::
    :maxdepth: 2
 
-   指南（选路径） <00_guide>
-   安装概览 <01_overview>
-   快速安装（本机逐步） <02_quickstart>
+   安装与构建指南 <00_guide>
+   安装总体模型 <01_overview>
+   快速安装 <02_quickstart>
    系统要求 <03_system_requirements>
    依赖安装 <04_dependencies>
-   Docker（逐步） <05_docker>
+   Docker 安装 <05_docker>
    编译与模块化 <06_build>
    环境配置 <07_environment>
-   故障排查 <08_troubleshooting>
-   嵌入式板端（逐步） <09_embedded_board>
+   安装故障排查 <08_troubleshooting>
+   嵌入式板端 <09_embedded_board>

@@ -1,82 +1,85 @@
-(perception-usage)=
 # 使用指南
 
-调 costmap 观测源、写 `common/network` 推理、或查 `vision_msgs` 字段；**不是** PerceptionServer 产品 API 手册。
+本页给出两份配置的逐项说明：视觉检测与深度估计。两者结构相似，都是「引擎参数加模型
+条目」，差别在输出类型。
 
-| 块 | 说明 |
-|----|------|
-| Costmap 障碍层 | 当前车上默认可用，[障碍感知与代价地图](08_obstacle_perception.md) |
-| `common/network` | ONNX/TensorRT 推理，`Engine` 非线程安全 |
-| `vision_msgs` | 检测框等 C++ struct，边界走 ToProto 时需核对 [14](../14_Commsgs/09_survey.md) |
-| `PerceptionServer` | 仅独立进程 `perception_main` 或未来总装；`Start()` 建 node，探索开关只打 WARN |
+## 视觉检测配置
 
-- `config/perception/perception.lua` / `PerceptionOptions` 里的 YOLO 字段是**预留**，未驱动 `perception/base`。  
-- 文档若出现 `Process()` / `GetDetections()`，仓库里**没有**这些接口。  
-- Follow 输出是 GridMap 话题，**不会**写入 OccupancyGrid。
+引擎级参数对所有检测头生效：
 
-- **只要导航避障** → 只配 costmap，不必开 perception 进程。  
-- **要视觉话题** → perception.pb.txt 的 engine 段 + perception DAG。
-- **要跟人** → follow 配置 + MPPI GridMap critic。
+| 参数 | 默认 | 作用 | 调错后果 |
+|---|---|---|---|
+| 输入宽高 | 640 × 640 | 网络输入尺寸 | 与导出尺寸不符则精度下降 |
+| 置信度阈值 | 0.25 | 低于此值丢弃 | 偏低误检多，偏高漏检 |
+| 抑制阈值 | 0.7 | 重叠框合并强度 | 偏低误删相邻目标 |
+| 最大检测数 | 100 | 单帧输出上限 | 密集场景被截断 |
+| 相机帧名 | 光心帧 | 输出坐标系 | 与位姿投影错位 |
 
-### PerceptionOptions（proto，非 Base 任务表）
+前两项是精度与召回的取舍；第三项在密集场景需要上调；第四项决定极端场景是否被截断。
 
-入口文件：各组件 `conf/*.pb.txt`、Lua 代码生成项。与 Base 的 `base.proto` `tasks` **不是同一张配置**。
+## 检测头
 
-| 字段 | 含义 | 备注 |
-|------|------|------|
-| `enabled` | Server 是否 `Start` | 默认常 false |
-| `enable_rgbd_exploration` | 探索后端 | 未构建则 WARN |
-| `frequency` 等 | 预留 | 未接 Base |
+四个头共用引擎参数，各自指定模型、尺寸与类别文件：
 
-### vision_msgs 常用类型
+| 头 | 模型 | 输入尺寸 | 输出 |
+|---|---|---|---|
+| 检测 | `yolo26n.onnx` | 640 × 640 | 框与类别 |
+| 分割 | `yolo26n-seg.onnx` | 640 × 640 | 掩码 |
+| 姿态 | `yolo26n-pose.onnx` | 640 × 640 | 关键点 |
+| 分类 | `yolo26n-cls.onnx` | 224 × 224 | 类别概率 |
 
-| 消息 | 用途 |
-|------|------|
-| `BoundingBox2D` / `BoundingBox2DArray` | 2D 框 |
-| `Detection2D` / `Detection2DArray` | 框 + 分类 |
-| `BoundingBox3D` / `Detection3D*` | 3D |
+分类头的尺寸与其余三个不同，配置里单独写了 224。把 640 误用给分类头会得到形状错误。
 
-```cpp
-commsgs::vision_msgs::BoundingBox2D box;
-box.center.position.x = 320.0;
-box.center.position.y = 240.0;
-box.size_x = 100.0;
-box.size_y = 80.0;
+## 深度估计配置
+
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| 模型路径 | LingBot-Depth ViT-L/14 | 深度网络 |
+| 后端 | ONNX | 推理框架 |
+| 执行提供者 | CUDA | 无 GPU 改 CPU |
+| 输入尺寸 | 640 × 480 | 导出尺寸 |
+| 令牌数 | 1610 | 位置编码长度 |
+| 深度比例 | 1000.0 | 毫米转米 |
+| 最小/最大深度 | 0.1 / 6.0 米 | 有效范围与预览范围 |
+| 掩码阈值 | 0.5 | 有效区域判定 |
+
+令牌数必须与导出模型一致：它决定位置编码长度，错配会在推理时形状不匹配。
+
+## 发布开关
+
+| 开关 | 通道 | 用途 |
+|---|---|---|
+| 预览 | 彩色深度图 | 人工检查 |
+| 掩码 | 有效区域 | 下游过滤 |
+| 帧 | 原始帧 | 回放 |
+
+预览与掩码可按需关闭：量产部署通常只留深度与掩码，预览用于调试。
+
+## 参数调整顺序
+
+```text
+输入尺寸 ──▶ 深度比例 ──▶ 有效范围 ──▶ 阈值 ──▶ 发布开关
 ```
 
-### common/network 要点
+前两项错会让结果全错，后三项只影响取舍。顺序错了会在错误的尺度上调阈值。
 
-| API | 说明 |
-|-----|------|
-| `BackendFactory::Create(opts)` | 创建引擎 |
-| `Engine::Run` / `Warmup` | 推理 / 预热 |
-| `RunPipeline` | 预处理 + 推理 |
-| `Decode` / `Nms` | YOLO 后处理 |
+## 常见问题
 
-### 障碍层配置示例
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 分类头报形状错 | 用了 640 而非 224 | 按头设置尺寸 |
+| 深度差三个数量级 | 比例用了 1 | 改为 1000 |
+| 远处深度大面积无效 | 最大深度设得过小 | 按场景调整 |
+| 检测框重复 | 抑制阈值过高 | 降低阈值 |
+| 相邻目标被删 | 抑制阈值过低 | 提高阈值 |
 
-```lua
-obstacle_layer = {
-    observation_sources = "scan",
-    scan = {
-        topic = "/scan",
-        obstacle_range = 2.5,
-        raytrace_range = 3.0,
-        marking = true,
-        clearing = true,
-    },
-}
-```
+## 小结
 
-### 常见坑
+两份配置的共同结构是「引擎参数加模型条目」。调参先定尺寸与比例，再定有效范围与阈值，
+最后决定发布哪些输出。
 
-| 现象 | 处理 |
-|------|------|
-| costmap 无障碍 | topic、TF、`data_type` |
-| ONNX EP 失败 | `model_path`、CUDA 与 EP 名 |
-| TF 查不到 | `sensor_frame` 与 buffer |
-| Server 起了无业务 | 预期；改用 base/follow |
+## 延伸阅读
 
-### 延伸阅读
-
-[快速开始](02_quickstart.md) · [视觉检测与 ONNX 推理](07_vision_detection.md) · [障碍感知与代价地图](08_obstacle_perception.md) · [14 Commsgs](../14_Commsgs/00_guide.md)
+- 预处理细节：数学原理
+- 推理与后处理：视觉检测
+- 深度接入导航：障碍感知

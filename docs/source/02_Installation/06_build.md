@@ -1,221 +1,187 @@
-# 编译构建
+# 编译与模块化
 
-## 背景
+本仓库是一棵超工程：根 `CMakeLists.txt` 不拥有业务逻辑，只负责「把兄弟包嵌进来、把域挂上去、
+安装出去」。理解两层开关与 `autonomy_modules()` 的机制，是裁剪体积与排错的前提。
 
-依赖就绪后，仍可能因域开关依赖、板端 NFS build、或只想编 planning+control+task 而需要不同的 CMake 配置。本机 / Docker / 板端应使用**同一套开关语义**。
+## 问题与适用场景
 
-## 思路
+同一个仓库要产出三种东西：验工具链的最小构建、交付用的完整 Release、板端交叉编译。三者的差别
+几乎全在 CMake 缓存变量里，因此仓库用 `CMakePresets.json` 把它们固定成三个预设——预设不是便捷
+脚本，而是团队对「一套完整构建」的定义。
 
-始终构建 `autolink` + `automsgs`；业务域由 `AUTONOMY_BUILD_*` 控制，产品与 HAL 由 `BUILD_*` 控制，两层勿混。关掉某域若仍开启依赖它的域，configure 会 FATAL。
+| 场景 | 用哪个预设 | 理由 |
+|---|---|---|
+| 第一次配环境、验工具链 | `autonomy-minimal` | 只编 common/transform/vehicle，出问题好定位 |
+| 交付镜像 | `release` | 域全开，关可视化与文档 |
+| 板端 | `jdr-board` | 换交叉工具链，关测试与 GUI |
+| 只编某个包 | `scripts/build_autonomy_autocmake.sh select` | autocmake 包级选择 |
 
-| 目标 | 下文小节 |
-|------|----------|
-| 全量编译 | §1 |
-| 只编部分域 / 产品 | §2 |
-| 已配置工程只编某 target | §3 |
-| 测试 / 文档 / 清理 | §4 |
-| 本机 / Docker / 板端差异 | §5 |
+## 三个预设
 
-板端 NFS 见 [嵌入式板端（逐步操作）](09_embedded_board.md)。
+![三个预设的开关矩阵](images/fig_build_presets.png)
 
+| 预设 | 构建目录 | 类型 | 关键差异 |
+|---|---|---|---|
+| `autonomy-minimal` | `build/autonomy-minimal` | Debug | 只开 `COMMON`/`TRANSFORM`/`VEHICLE`，其余 11 个域 OFF |
+| `release` | `build/release` | Release | 域开关继承默认（全开），`BUILD_AUTOVIZ=OFF` |
+| `jdr-board` | `build/jdr-board` | Release | `CMAKE_TOOLCHAIN_FILE=/opt/cross/toolchain.cmake` |
 
-## 步骤
-
-### 全量编译
-
-在 **源码根**（含顶层 `CMakeLists.txt`）：
-
-```bash
-mkdir -p build && cd build
-cmake -G Ninja .. \
--DCMAKE_BUILD_TYPE=Release \
--DCMAKE_PREFIX_PATH=/usr/local \
--DCMAKE_INSTALL_PREFIX=/usr/local
-ninja -j$(nproc)
-cd ..
-source scripts/setup_environment.bash
-```
-
-无 Ninja：
+三者都用 Ninja。`autonomy-minimal` 还额外置 `BUILD_TEST=ON`、`FORCE_DEBUG_BUILD=ON`，并把
+`AUTOLINK_BUILD_PYTHON`、`AUTOMSGS_BUILD_*` 全部关掉——它的用途是「用最小代价验证编译器与
+依赖」，不是跑功能。
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local
-cmake --build build -j$(nproc)
+cmake --preset release
+cmake --build --preset release -j"$(nproc)"
 ```
 
-默认多数域与 `BUILD_AUTODRIVER` / `BUILD_AUTOVIZ` 等为 ON。验证：
+预设里没有 `CMAKE_INSTALL_PREFIX`，安装路径由 `cmake --install build/release --prefix <dir>` 决定。
+
+## 两层开关
+
+| 层 | 前缀 | 例子 | 谁声明 |
+|---|---|---|---|
+| 业务域 | `AUTONOMY_BUILD_<MOD>` | `AUTONOMY_BUILD_PLANNING` | `autonomy_modules()` 按目录 GLOB 生成 |
+| 产品与能力 | `BUILD_*` | `BUILD_GRPC`、`BUILD_AUTOVIZ` | 根 `CMakeLists.txt` 里 `option()` 显式声明 |
+
+两层正交：关可视化不影响规划，关规划则依赖它的任务域无法配置。混用是最常见的裁剪错误——写
+`-DBUILD_PLANNING=OFF` 不会关掉规划域，因为规划域读的是 `AUTONOMY_BUILD_PLANNING`；那个
+`BUILD_PLANNING` 根本不存在——CMake 会在配置末尾列一条 `Manually-specified variables were not
+used by the project: BUILD_PLANNING`，但构建照常进行，于是很容易被当成「已生效」。
+
+$$
+\text{域是否编译}:\ \texttt{AUTONOMY\_BUILD\_}<MOD>\qquad
+\text{周边是否编译}:\ \texttt{BUILD\_}<FEATURE>
+$$
+
+## 配置阶段做了什么
+
+根 `CMakeLists.txt` 的顺序是固定的，改一处就会连带影响后面：
+
+| 步 | 调用 | 作用 |
+|---|---|---|
+| 1 | `find_package(autocmake CONFIG QUIET)` | 找不到就用仓库内 `./autocmake` |
+| 2 | `autonomy_modules()` | GLOB `autonomy/*/CMakeLists.txt`，生成 `AUTONOMY_BUILD_<MOD>` |
+| 3 | `autonomy_embed_siblings()` | `add_subdirectory(automsgs/autolink)` 并写 stub `*Config.cmake` |
+| 4 | `autocmake_build(QUIT)` | 逐个 `find_package(<build_depend>)`，任一 REQUIRED 缺失即中止 |
+| 5 | `autonomy_add_proto()` | 域内 `.proto` 汇总成 `autonomy_proto` |
+| 6 | `autonomy_add_domains()` | 逐域 `add_subdirectory`，产出 `autonomy::autonomy` |
+| 7 | `autonomy_add_companions()` | 兄弟包（autoviz/automanip 等）在域之后编 |
+| 8 | `autonomy_install_headers()` + `autocmake_package()` | 装头文件、写 Config |
+
+第 3 步有个细节值得记：`autonomy_embed_siblings()` 会**写 stub `*Config.cmake`**，让后面的
+`find_package` 与 `package.xml` 解析把 `automsgs`/`autolink` 认为「已安装」。这就是为什么单仓
+构建不需要先装兄弟包。
+
+第 4 步是 `QUIT`：第一个缺依赖就停，而不是继续配置到 80% 再报一堆错。这也是「配环境失败时
+日志只有一行」的正常原因。
+
+## 只编一部分
+
+`AUTONOMY_BUILD_MODULES` 提供第三个入口：给出项目或域列表，配置阶段直接裁剪。
 
 ```bash
-ls build/lib/libautonomy_common.so build/lib/libautolink.so
-ls build/bin/autolink build/bin/autonomy.* 2>/dev/null | head
+# 只编两个域
+cmake -S . -B build/partial -GNinja -DAUTONOMY_BUILD_MODULES="autonomy/map;autonomy/planning"
+# 或走脚本（autocmake 包级选择）
+scripts/build_autonomy_autocmake.sh select automsgs autolink autonomy
 ```
 
-可选：`sudo cmake --install build --prefix /usr/local`。
+裁剪时会走 `cmake/SelectModules.cmake` 的 `autonomy_resolve_modules()`，同时打印
+`Selected projects: …; autonomy domains: …`。如果这个列表为空，`autonomy_add_companions()` 会直接
+返回——此时没有域可编，构建成功但产物为空。
 
-### 模块化编译
+## 域依赖规则
 
-Autonomy 是超工程：
+域之间是单向依赖，配置阶段就会暴露缺失：
 
-1. **始终构建**：`autolink`、`automsgs` 
-2. **业务域**：`autonomy/<域>/`，由 `AUTONOMY_BUILD_<域>` 控制（默认全 ON） 
-3. **产品子工程**：`BUILD_AUTODRIVER` / `BUILD_AUTOVIZ` / `BUILD_GRPC` 等，与域开关正交 
+```text
+common → transform → vehicle
+                └→ map → localization
+                         └→ planning → control → task
+sensor → perception → prediction
+```
 
-定义见顶层 `CMakeLists.txt`（`AUTONOMY_BUILD_*` 选项）。
+只开 `planning` 而不开 `map` 时，配置阶段就会因为找不到地图目标而失败，而不是编到链接期才炸。
 
-#### 两层开关（勿混用）
+## 数据流与接口
 
-| 层级 | 前缀 | 例子 | 作用 |
-|------|------|------|------|
-| 产品 / 子工程 | `BUILD_*` | `BUILD_GRPC`、`BUILD_AUTODRIVER` | 可选能力与独立目录 |
-| 业务域 | `AUTONOMY_BUILD_*` | `AUTONOMY_BUILD_PLANNING` | 是否编译对应域 |
+```mermaid
+flowchart TD
+  A[CMakePresets.json] --> B[cmake --preset]
+  B --> C[autonomy_modules]
+  C --> D[AUTONOMY_BUILD_<MOD>]
+  D --> E[AUTONOMY_ENABLED_MODULES]
+  E --> F[autonomy_add_proto]
+  F --> G[autonomy::autonomy]
+  G --> H[companions]
+  H --> I[install / Config]
+```
 
-关掉某域后，若仍开启依赖它的域，**configure 阶段 FATAL**。
+## 参数
 
-#### 域依赖与主要目标
+| 参数 | 默认 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `CMAKE_BUILD_TYPE` | `Release`（未设时强制） | 优化级别 | 设成 Debug 全量构建慢数倍 |
+| `BUILD_GRPC` | ON | bridge 与 gRPC 代码生成 | 关了则 `autonomy.bridge` 不存在 |
+| `BUILD_AUTOVIZ` | ON | 可视化 | 关了不生成 autoviz，对板端是必需的 |
+| `BUILD_TOOLS` | ON | 工具目标 | 关了 `autonomy.tools` 不可用 |
+| `BUILD_TEST` | OFF | 单元测试 | 打开会显著拉长构建 |
+| `BUILD_DOCS` | OFF | Sphinx 文档 | 打开需要 Sphinx 依赖 |
+| `BUILD_PROMETHEUS` | OFF | 指标导出 | 打开需要 prometheus-cpp |
+| `AUTONOMY_BUILD_MODULES` | 空 | 显式模块列表 | 列表为空时产物为空但仍「构建成功」 |
 
-| 域开关 | 硬依赖 | 主要目标 |
-|--------|--------|----------|
-| `AUTONOMY_BUILD_COMMON` | 无 | `autonomy_common` |
-| `AUTONOMY_BUILD_TRANSFORM` | COMMON | `autonomy_transform` |
-| `AUTONOMY_BUILD_MAP` | COMMON, TRANSFORM | `autonomy_map` |
-| `AUTONOMY_BUILD_VEHICLE` | COMMON | `autonomy_vehicle` |
-| （已迁出）Manipulation | 见 `automanip/` · `AUTOMANIP_BUILD_PLANNING` | `automanip`、`automanip.manipulation` |
-| `AUTONOMY_BUILD_PREDICTION` | COMMON | `autonomy_prediction` |
-| `AUTONOMY_BUILD_CONTROL` | COMMON, TRANSFORM, MAP | `autonomy_control`、`autonomy.control` |
-| `AUTONOMY_BUILD_PLANNING` | COMMON, TRANSFORM, MAP | `autonomy_planning`、`autonomy.planning` |
-| `AUTONOMY_BUILD_PERCEPTION` | COMMON, TRANSFORM, MAP | `autonomy_perception`、`autonomy.perception`、`follow_component` |
-| `AUTONOMY_BUILD_LOCALIZATION` | COMMON, TRANSFORM | `autonomy_localization`、`autonomy.localization` |
-| `AUTONOMY_BUILD_SENSOR` | COMMON, CONTROL | `autonomy_sensor` |
-| `AUTONOMY_BUILD_TASK` | COMMON, TRANSFORM, MAP, CONTROL | `autonomy_task`、`autonomy.task` |
-| `AUTONOMY_BUILD_SYSTEM` | COMMON, TASK | `autonomy_system`、`autonomy.monitor`、`autonomy.ota` |
-| `AUTONOMY_BUILD_AUDIO` | COMMON | `autonomy_audio` |
-| `AUTONOMY_BUILD_BRIDGE` | COMMON, SYSTEM, TASK + `BUILD_GRPC=ON` | `autonomy_bridge`、`autonomy.bridge` |
-| `AUTONOMY_BUILD_VISUALIZATION` | MAP + Foxglove | （可视化） |
+`CMAKE_BUILD_TYPE` 有一处特别处理：
 
-| 产品开关 | 目录 / 说明 |
-|----------|-------------|
-| `BUILD_AUTODRIVER` | `autodriver/` → `autodriver`、`autodriver_main` |
-| `BUILD_AUTOVIZ` / `BUILD_AUTOSIM` / `BUILD_ORBISVIEW` | 可视化 / 仿真 / Web HMI |
-| `BUILD_ONNXRUNTIME` | 感知 `base_component`（与 PERCEPTION 域独立） |
+```cmake
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+```
 
-#### 场景示例
+没有这个默认值时，Ninja 单配置生成器会按「空类型」编，优化级别为 0——表现是编译很慢、运行也
+慢，但没有任何报错。
 
-未列出的 `AUTONOMY_BUILD_*` 建议显式 OFF，避免默认 ON 把多余域编进来。
+## 使用指南
 
-#### A. 导航（planning + control + task）
+第一次构建建议按预设走一遍，确认工具链无误：
 
 ```bash
-cd build
-cmake -G Ninja .. \
--DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local \
--DBUILD_TEST=OFF -DBUILD_DOCS=OFF \
--DBUILD_AUTOVIZ=OFF -DBUILD_AUTOSIM=OFF -DBUILD_ORBISVIEW=OFF \
--DBUILD_AUTODRIVER=OFF -DBUILD_GRPC=OFF \
--DAUTONOMY_BUILD_COMMON=ON -DAUTONOMY_BUILD_TRANSFORM=ON \
--DAUTONOMY_BUILD_MAP=ON -DAUTONOMY_BUILD_CONTROL=ON \
--DAUTONOMY_BUILD_PLANNING=ON -DAUTONOMY_BUILD_TASK=ON \
--DAUTONOMY_BUILD_VEHICLE=OFF \
--DAUTONOMY_BUILD_PREDICTION=OFF -DAUTONOMY_BUILD_PERCEPTION=OFF \
--DAUTONOMY_BUILD_LOCALIZATION=OFF -DAUTONOMY_BUILD_SENSOR=OFF \
--DAUTONOMY_BUILD_SYSTEM=OFF -DAUTONOMY_BUILD_AUDIO=OFF \
--DAUTONOMY_BUILD_BRIDGE=OFF -DAUTONOMY_BUILD_VISUALIZATION=OFF
-ninja -j$(nproc)
+cmake --preset autonomy-minimal && cmake --build --preset autonomy-minimal -j"$(nproc)"
 ```
 
-#### B. 感知 + Autodriver
+再切到 release 全量：
 
 ```bash
-cmake -G Ninja .. \
--DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local \
--DBUILD_TEST=OFF -DBUILD_DOCS=OFF \
--DBUILD_AUTOVIZ=OFF -DBUILD_AUTOSIM=OFF -DBUILD_ORBISVIEW=OFF \
--DBUILD_GRPC=OFF -DBUILD_AUTODRIVER=ON -DBUILD_ONNXRUNTIME=ON \
--DAUTONOMY_BUILD_COMMON=ON -DAUTONOMY_BUILD_TRANSFORM=ON \
--DAUTONOMY_BUILD_MAP=ON -DAUTONOMY_BUILD_PERCEPTION=ON \
--DAUTONOMY_BUILD_VEHICLE=OFF \
--DAUTONOMY_BUILD_PREDICTION=OFF -DAUTONOMY_BUILD_CONTROL=OFF \
--DAUTONOMY_BUILD_PLANNING=OFF -DAUTONOMY_BUILD_LOCALIZATION=OFF \
--DAUTONOMY_BUILD_SENSOR=OFF -DAUTONOMY_BUILD_TASK=OFF \
--DAUTONOMY_BUILD_SYSTEM=OFF -DAUTONOMY_BUILD_AUDIO=OFF \
--DAUTONOMY_BUILD_BRIDGE=OFF -DAUTONOMY_BUILD_VISUALIZATION=OFF
-ninja -j$(nproc)
+cmake --preset release && cmake --build --preset release -j"$(nproc)"
 ```
 
-#### C. 管理面（system + bridge）
-
-打开：COMMON、TRANSFORM、MAP、CONTROL、TASK、SYSTEM、BRIDGE，以及 `BUILD_GRPC=ON`（task 依赖 control/map，不能只开 system）。
-
-#### D. 最小骨架（调试 CMake）
+要确认某个域到底编了没有，看配置摘要而不是看目录：
 
 ```bash
-cmake --preset autonomy-minimal
-cmake --build --preset autonomy-minimal
+cmake -S . -B build/check -GNinja -DAUTONOMY_BUILD_MODULES="autonomy/map" 2>&1 | grep -i 'Selected projects'
 ```
 
-见 [`CMakePresets.json`](../../../CMakePresets.json)。
+## 失败模式
 
-#### 产品级开关速查
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 配置一行报错就停 | `autocmake_build(QUIT)` 的首个缺依赖 | 装该依赖后重跑 |
+| `-DBUILD_PLANNING=OFF` 无效 | 域开关前缀是 `AUTONOMY_BUILD_` | 改用 `AUTONOMY_BUILD_PLANNING` |
+| 构建成功但没有产物 | `AUTONOMY_BUILD_MODULES` 解析出空域列表 | 检查打印的 domains 列表 |
+| 编译很慢、运行也慢 | `CMAKE_BUILD_TYPE` 为空 | 显式给 Release |
+| 找不到 automsgs/autolink | 未走根 CMakeLists | 从仓库根配置，不要单独配子目录 |
+| 板端链接失败 | 未指定 toolchain 文件 | 用 `jdr-board` 预设或给 `CMAKE_TOOLCHAIN_FILE` |
 
-| 选项 | 默认 | 说明 |
-|------|------|------|
-| `BUILD_GRPC` | ON | Bridge；关则 BRIDGE 域不可用 |
-| `BUILD_TEST` | OFF | 单测 |
-| `BUILD_DOCS` | ON | Sphinx |
-| `BUILD_AUTODRIVER` | ON | 传感器 / 底盘 |
-| `BUILD_AUTOVIZ` | ON | 3D 可视化 |
-| `BUILD_AUTOSIM` | OFF | 仿真 |
-| `BUILD_ORBISVIEW` | ON | Web HMI |
-| `BUILD_ONNXRUNTIME` | ON | 感知 Base |
-| `BUILD_TENSORRT` | OFF | TensorRT |
+## 小结
 
-### 按 target 增量编译
+三个预设分别对应「验工具链」「交付」「交叉编译」。两层开关不能混用：域看 `AUTONOMY_BUILD_<MOD>`
+（由目录 GLOB 生成），周边看显式声明的 `BUILD_*`。配置阶段先嵌兄弟包、再查依赖（首个缺失即停）、
+最后挂域与伴生包。
 
-改过 `AUTONOMY_BUILD_*` / `BUILD_*` 后须重新 `cmake`。开关未变时：
+## 延伸阅读
 
-```bash
-cd build
-cmake --build . -j$(nproc) --target autonomy.planning
-cmake --build . -j$(nproc) --target autonomy.control autonomy.task
-cmake --build . -j$(nproc) --target autonomy.perception follow_component
-cmake --build . -j$(nproc) --target autodriver autodriver_main
-cmake --build . -j$(nproc) --target autonomy.monitor autonomy.bridge
-```
-
-### 测试、文档与清理
-
-```bash
-# 测试
-cmake -S . -B build -DBUILD_TEST=ON -DCMAKE_PREFIX_PATH=/usr/local
-cmake --build build -j$(nproc)
-cd build && ctest --output-on-failure
-
-# 文档
-cd docs && pip install -r requirements.txt && sphinx-build -b html source build
-
-# 清理产物（保留 cache 时可只 ninja clean）
-cd build && ninja clean
-# 彻底重配：rm -rf build && 重新 cmake
-```
-
-### 本机 / Docker / 板端路径差异
-
-| 环境 | 源码 | build 目录 | 依赖 |
-|------|------|------------|------|
-| 本机 | 源码根 | `源码根/build` | `install_dependencies.py` |
-| Docker | 常为 `/workspace/autonomy` | 容器内 `build/` | 镜像预装或同脚本 |
-| 板端 | NFS 如 `~/autonomy` | **必须本地盘**，如 `~/autonomy_ws/build` | `--profile board` |
-
-板端示例：
-
-```bash
-cmake -S ~/autonomy -B ~/autonomy_ws/build \
--DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local \
--DBUILD_AUTOVIZ=OFF -DBUILD_ORBISVIEW=OFF -DBUILD_DOCS=OFF -DBUILD_TEST=OFF
-cmake --build ~/autonomy_ws/build -j4
-```
-
-交叉：`cmake --preset jdr-board`（需 sysroot / toolchain）。
-
----
-
-相关：[依赖](04_dependencies.md) · [Docker](05_docker.md) · [环境](07_environment.md) · [板端](09_embedded_board.md) · `cmake/README.md`
+- 依赖分三层怎么装：[依赖安装](04_dependencies.md)
+- 构建完怎么配环境：[环境配置](07_environment.md)
+- 板端交叉编译：[嵌入式板端](09_embedded_board.md)
+- 框架装配顺序：[框架架构](../05_Framework/03_architecture.md)

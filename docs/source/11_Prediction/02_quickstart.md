@@ -1,66 +1,70 @@
 # 快速开始
 
-若需在单元测试或离线工具里调用运动模型，而不是启动「预测服务」。
+本页说明在当前版本下「能跑什么」。结论先说：运动模型可以直接用，完整预测流水线还不能。
 
-仓库里**能跑起来的**是 `common/motion_model` 单测与示例调用；没有 `prediction_main` 一类可交互服务。
+## 能跑的部分
 
-- **不要**按下面 Lua 片段期望车上有预测进程；`prediction.lua` 未接入主配置加载。  
-- Perception→Prediction→Planning 整链**未实现**；检测话题来自 [10 Base](../10_Perception/10_base.md)，与 prediction 无自动连接。
-
-| 需求 | 做法 |
-|------|------|
-| 验证 CV 传播 | 跑 motion_model 测试 |
-| 车上动态障碍 | costmap + 感知刷新 |
-| 完整预测栈 | 自研或等 Server 落地 |
-
-### 运动模型示例
+运动模型是普通 C++ 类，可直接在自己的代码里实例化并前向推演：
 
 ```cpp
 #include "autonomy/common/motion_model/linear_motion_model.hpp"
-using namespace autonomy::common::motion_model;
 
-using State2D = state_vector::GenericState<4>; // x, y, vx, vy
-LinearMotionModel<State2D> model;
-State2D state;
-state.Set(0, 1.0); state.Set(1, 2.0);
-state.Set(2, 0.5); state.Set(3, 0.0);
-State2D predicted = model.predict(state, std::chrono::milliseconds(100));
+LinearMotionModel<State> model;
+// 用当前状态与速度推演若干步
 ```
 
-差速、静止模型见 [运动模型](06_motion_models.md)。
+三个模型都在 `autonomy/common/motion_model/`，与控制器共用。
 
-### 测试目标
+## 不能跑的部分
 
-```bash
-./autonomy.common.motion_model.linear_motion_model_test
-./autonomy.common.motion_model.differential_motion_model_test
-./autonomy.common.motion_model.stationary_motion_model_test
-```
+| 想做的事 | 现状 |
+|---|---|
+| 启动预测进程并收到轨迹 | 流水线未接入，无输出 |
+| 用配置选择预测算法 | 配置结构为空，无参数 |
+| 评估预测精度 | 评估器未实现 |
 
-（二进制名以构建目录实际产物为准。）
+看到「进程起来了」不代表「有预测输出」。判断方法是查输出通道是否存在。
 
-### 预留配置（仅供将来接线参考）
+## 验证运动模型
 
-```lua
--- config/prediction/prediction.lua（当前未挂 AUTONOMY）
-AUTONOMY_PREDICTION = {
-    enabled = true,
-    frequency = 10.0,
-    prediction_horizon = 5.0,
-    prediction_dt = 0.1,
-    motion_model = "cv",
-}
-```
+用已知输入验证外推结果，是当前唯一可做的验收：
 
-`ctrv` 等字符串在代码中**无**对应实现类。
+| 输入 | 期望 |
+|---|---|
+| 静止 | 位置不变 |
+| 匀速直线 | 位置按速度线性推进 |
+| 差速转弯 | 轨迹为圆弧，半径由速度与角速度决定 |
 
-### 常见坑
+第二条与第三条的差别是模型选择的核心：直线模型无法表达转弯，差速模型可以。
 
-| 现象 | 说明 |
-|------|------|
-| 链接 PredictionServer | 构造/析构可能未定义，勿依赖 |
-| 等 `/prediction/*` 话题 | 不存在 |
+## 数值示例
 
-### 延伸阅读
+以 1 米每秒、预测三秒为例：
 
-[运动模型](06_motion_models.md) · [使用指南](04_usage.md)
+| 模型 | 三秒后位置 | 说明 |
+|---|---|---|
+| 线性 | 前进 3 米 | 忽略转角 |
+| 差速 | 沿圆弧，弧长 3 米 | 转角由角速度决定 |
+
+若目标实际在转弯，线性模型的误差会随时间平方增长，这是「预测越远越不可信」的具体表现。
+
+## 何时可以开始用
+
+| 条件 | 说明 |
+|---|---|
+| 已有稳定跟踪 | 否则输入抖动大于预测误差 |
+| 场景低速 | 反应式避障已够用时，预测收益有限 |
+| 已定义评估口径 | 否则无法判断是否变好 |
+
+第三条最容易被跳过：没有评估，任何「看起来更聪明」的预测都无法验收。
+
+## 小结
+
+当前版本可直接使用运动模型，不可直接使用预测流水线。验证运动模型只需三种输入：静止、
+匀速、转弯。
+
+## 延伸阅读
+
+- 模型细节：运动模型
+- 接口位置：架构
+- 误差分析：数学原理

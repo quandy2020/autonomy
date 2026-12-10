@@ -6,15 +6,14 @@
 **何时用：** 激光（+ 可选 IMU）为主的 2D/3D 建图或纯定位；需要 `.pbstream` / PGM 工作流时。多相机视觉 / LIVO 请转 [Atlas](../08_atlas/guide.md)。
 
 
-## 步骤
 
 `autonomy/localization/cartographer`：Google Cartographer，经 autolink 提供 2D/3D 建图、纯定位、`/map` 与 `.pbstream`。
 
-> 公式 [数学原理](../03_math.md#cartographer)；架构 [Localization 模块架构](../05_architecture.md#cartographer)。
+> 公式见 [数学原理](../03_math.md) 的「局部：扫描匹配」与「全局：位姿图」；装配见 [定位架构](../05_architecture.md)。
 
 ---
 
-### . 能力与二进制
+## 能力与二进制
 
 | 能力 | 说明 |
 |------|------|
@@ -31,7 +30,7 @@
 
 ---
 
-### . 快速开始（Backpack 2D）
+## 快速开始（Backpack 2D）
 
 ```bash
 # bag → record
@@ -67,7 +66,7 @@ autolink launch start cartographer_2d.launch
 
 ---
 
-### . 启动模式
+## 启动模式
 
 | 场景 | Launch | 配置 | 进程 |
 |------|--------|------|------|
@@ -85,7 +84,7 @@ TRAJECTORY_BUILDER.pure_localization_trimmer = { max_submaps_to_keep = 3 }
 
 ---
 
-### . 命令行参数
+## 命令行参数
 
 | 参数 | 默认 | 说明 |
 |------|------|------|
@@ -100,7 +99,7 @@ Atlas / Argus：[使用指南](../04_usage.md)。
 
 ---
 
-### . 配置
+## 配置
 
 目录：`config/localization/cartographer/`
 
@@ -126,7 +125,7 @@ Atlas / Argus：[使用指南](../04_usage.md)。
 
 ---
 
-### . 话题与服务
+## 话题与服务
 
 **订阅**：`scan` / `echoes_*` / `points2` / `imu` / `odom` / `tf`（按 Lua 开关）。
 
@@ -136,7 +135,7 @@ Atlas / Argus：[使用指南](../04_usage.md)。
 
 ---
 
-### . 地图持久化
+## 地图持久化
 
 ```bash
 # 运行结束写 pbstream
@@ -152,13 +151,13 @@ cartographer_pbstream_to_map \
 
 ---
 
-### . 源码要点
+## 源码要点
 
 `cartographer/node/`：`cartographer_node`、`map_builder_bridge`、`sensor_bridge`、`occupancy_grid_node`、`pbstream_to_map_main`。引擎：`mapping/{2d,3d}`、`io/`、`common/`。
 
 ---
 
-### . 调参与排错
+## 调参与排错
 
 | 现象 | 处理 |
 |------|------|
@@ -172,7 +171,7 @@ cartographer_pbstream_to_map \
 
 ---
 
-### . 与 cartographer_ros
+## 与 cartographer_ros
 
 | 项 | Autonomy |
 |----|----------|

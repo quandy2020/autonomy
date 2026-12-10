@@ -1,170 +1,156 @@
 # 仓库与生态
 
-本章解决「东西在哪、开关叫什么、产物在哪、怎么加东西」四个问题。前面几章讲系统，
-这一章讲这棵树本身。
+本章解决四个问题：东西在哪、开关叫什么、产物长什么样、怎么加东西。前面几章讲系统，这一章讲这棵树
+本身。
+
+## 问题与适用场景
+
+新人接手时最常见的三个问题都能在本页找到答案：某个功能在哪个目录、改了它要重编什么、构建产物叫什么
+名字。名字这一项尤其容易错——库名、别名、可执行名是三套不同的写法。
+
+| 你想知道 | 看哪一节 |
+|---|---|
+| 某功能在哪 | 顶层目录、业务域清单 |
+| 改完要重编什么 | 构建目标与依赖 |
+| 目标叫什么 | 命名约定 |
+| 加一个域怎么加 | 扩展路径 |
 
 ## 顶层目录
 
+![仓库顶层结构](images/fig_repo_map.png)
+
+八个兄弟包各自带 `package.xml`，由根 `CMakeLists.txt` 的 `autonomy_embed_siblings()` 嵌入：
+
+| 包 | 内容 | 何时参与构建 |
+|---|---|---|
+| `automsgs` | protobuf 消息与 RPC | 恒定嵌入 |
+| `autolink` | IPC 运行时与 CLI | 恒定嵌入 |
+| `autodriver` | 底盘与传感器 HAL | 恒定嵌入 |
+| `automanip` | 机械臂 / 足式参考实现 | 默认嵌入 |
+| `autoviz` | Qt6 + Ogre 可视化 | `BUILD_AUTOVIZ` 控制 |
+| `autosim` | Habitat / Isaac 仿真（Python，不在 CMake 域图内） | 独立运行 |
+| `autoloop` | 数据闭环与录制 | 随启动文件使用 |
+| `ansible` | 部署编排与交叉发布 | 独立工具链 |
+
+支撑目录：`autonomy/`（十五个业务域）、`cmake/`（模块、嵌入、导出）、`docker/`（x86 与 ARM 镜像）、
+`scripts/`（安装、校验、训练）、`docs/`（本手册）、`benchmark/`（性能基准）。
+
+读代码的顺序建议 `autonomy/common` → `automsgs/proto` → `autolink` → 你负责的域。前三个定义了公共工具、
+数据结构与传输方式，跳过它们直接读算法会遇到大量不认识的类型。
+
+## 十五个业务域
+
+`autonomy/` 下每个目录是一个域，可独立编译，开关为 `AUTONOMY_BUILD_<DOMAIN>`：
+
+| 域 | 库目标 / 别名 | 可执行文件 |
+|---|---|---|
+| `common` | `autonomy_common` / `autonomy::common` | — |
+| `transform` | `autonomy_transform` / `autonomy::transform` | — |
+| `vehicle` | `autonomy_vehicle` / `autonomy::vehicle` | — |
+| `map` | `autonomy_map` / `autonomy::map` | —（被加载，无独立进程） |
+| `localization` | `autonomy_localization` / `autonomy::localization` | `autonomy.localization`、`autonomy.ekf` |
+| `perception` | `autonomy_perception` / `autonomy::perception` | 回放与桩工具；主链路以 `perception.dag` 组件加载，见下文说明 |
+| `planning` | `autonomy_planning` / `autonomy::planning` | `autonomy.planning` |
+| `control` | `autonomy_control` / `autonomy::control` | `autonomy.control` |
+| `prediction` | `autonomy_prediction` / `autonomy::prediction` | —（仅接口） |
+| `task` | `autonomy_task` / `autonomy::task` | `autonomy.task` |
+| `system` | `autonomy_system` / `autonomy::system` | `autonomy.monitor`、`autonomy.ota` |
+| `bridge` | `autonomy_bridge` / `autonomy::bridge` | `autonomy.bridge` |
+| `audio` | `autonomy_audio` / `autonomy::audio` | 以 DAG 方式启动（`audio.dag`） |
+| `sensor` | `autonomy_sensor` / `autonomy::sensor` | — |
+| `tools` | 辅助目标 | 仓库级工具 |
+
+有一处现状需要点明：`autonomy.launch` 里 perception 写的是 `autonomy.perception --conf=autonomy.pb.txt`，
+但 CMake 目标列表里没有这个二进制（只有回放、桩与房间分割工具）。perception 的主链路以
+`perception.dag` 交给 mainboard 加载，与 `audio` 的启动方式一致。以启动文件为准跑不通时，
+先核对这一项。
+
+三套命名要分清：CMake 目标 `autonomy_<domain>`、CMake 别名 `autonomy::<domain>`、可执行文件
+`autonomy.<domain>`（点号）。别名在部分域的头注释里仍写作 `autonomy::autonomy_<domain>`，那是旧注释；
+以各域 `CMakeLists.txt` 里的 `add_library(autonomy::<domain> ALIAS …)` 为准。
+
+## 构建目标与依赖
+
+域之间是单向依赖，`CMakeLists.txt` 里显式声明，代码里不允许「顺手 include」：
+
 ```text
-autonomy/
-├── autonomy/            核心业务域（15 个 domain）
-├── automsgs/            protobuf 消息与 RPC
-├── autolink/            IPC 运行时与命令行
-├── autoviz/             可视化
-├── autosim/             仿真
-├── automanip/           机械臂与足式参考实现
-├── autodriver/          底盘与传感器驱动
-├── autoloop/            数据闭环
-├── ansible/             部署编排
-├── autocmake/           CMake 打包导出
-├── cmake/               构建模块（域图、依赖、导出）
-├── docker/              x86 与 ARM 镜像
-├── scripts/             安装、校验、训练脚本
-├── tools/               仓库级工具
-├── benchmark/           性能基准
-├── docs/                Sphinx 文档（本章所在）
-├── CMakeLists.txt       顶层构建
-├── CMakePresets.json    三个构建 preset
-└── autonomy.sh          统一命令行
+common → transform → vehicle
+                 └→ map → localization
+                          └→ planning → control → task
+sensor → perception → prediction
 ```
 
-读代码的顺序建议：`autonomy/common` → `automsgs/proto` → `autolink` → 你负责的域。
-理由：前三个定义了「公共工具、数据结构、传输方式」，跳过它们直接读算法，会遇到
-大量不认识的类型。
-
-## 业务域清单
-
-`autonomy/` 下每个目录是一个域，可独立编译：
-
-| 域 | 交付物 | 依赖的关键域 |
-|---|---|---|
-| `common` | `libautonomy.common` | 无（基础库） |
-| `transform` | `libautonomy.transform` | common |
-| `vehicle` | `libautonomy.vehicle` | common、transform |
-| `map` | `libautonomy.map` + `autonomy.map` | common、transform |
-| `localization` | `libautonomy.localization` + `autonomy.localization` | map、transform |
-| `perception` | 库 + 进程 | common |
-| `planning` | 库 + `autonomy.planning` | map、common |
-| `control` | 库 + `autonomy.control` | vehicle、common |
-| `prediction` | 库 | perception |
-| `task` | 库 + `autonomy.task` | planning、control |
-| `system` | 库 + 编排与监控 | 全部门 |
-| `bridge` | 库 + `autonomy.bridge` | automsgs、gRPC |
-| `audio` | 库 + `autonomy.audio` | common |
-| `sensor` | 库 | autodriver |
-| `tools` | 头文件与辅助 | common |
-
-依赖只允许向上（后列依赖前列），跨层依赖要在 `CMakeLists.txt` 里显式声明，代码里
-不允许「顺手 include」。
+改一个域要重编多少，取决于谁链接了它：改 `common` 几乎全网重编；改 `control` 只影响 `task` 与最终
+二进制。判断方法是看该库被谁 `target_link_libraries`。
 
 ## 编译开关
 
-两类开关，语义不同：
-
 | 开关 | 作用 | 默认 |
 |---|---|---|
-| `BUILD_GRPC` | 编译 gRPC 与桥接进程 | ON |
-| `BUILD_PROMETHEUS` | 指标上报 | OFF |
-| `BUILD_TEST` | 单元测试 | OFF |
-| `BUILD_TOOLS` | 工具目标 | ON |
+| `BUILD_GRPC` | gRPC 与桥接进程 | ON |
 | `BUILD_AUTOVIZ` | 可视化 | ON |
+| `BUILD_TOOLS` | 工具目标 | ON |
+| `BUILD_TEST` | 单元测试 | OFF |
 | `BUILD_DOCS` | Sphinx 文档 | OFF |
-| `AUTONOMY_BUILD_<DOMAIN>` | 单个业务域 | 依 preset |
+| `BUILD_PROMETHEUS` | 指标上报 | OFF |
+| `AUTONOMY_BUILD_<DOMAIN>` | 单个域 | 由 `autonomy_modules()` 按目录生成 |
 
-`BUILD_*` 控制「周边能力」，`AUTONOMY_BUILD_*` 控制「业务域」。裁剪上车镜像时只动
-后者，前者保持默认，避免把工具链一起裁掉。
+前六个是根 `CMakeLists.txt` 里的 `option()`；最后一个由 `autonomy_modules()` 遍历 `autonomy/*/CMakeLists.txt`
+自动生成——写错前缀（例如 `BUILD_PLANNING`）不会报错，只会被 CMake 列进「未使用的变量」。
 
-三个 preset 的定位：
+## 数据流与接口
 
-| preset | 开关取向 | 场景 |
-|---|---|---|
-| `autonomy-minimal` | 只开 common、transform、vehicle、map | 验证工具链 |
-| `release` | 核心域全开，关测试与可视化 | 量产镜像 |
-| `jdr-board` | 板端裁剪 | 嵌入式 |
-
-## 构建产物
-
-| 产物 | 位置 | 说明 |
-|---|---|---|
-| 静态/动态库 | `build/lib` | `libautonomy.<domain>.so` |
-| 可执行文件 | `build/bin` | `autonomy.<domain>` |
-| 生成的头文件 | `build/gen` | protobuf 生成物 |
-| 安装前缀 | `install/` | `lib`、`bin`、`share/autonomy` |
-| 环境脚本 | `install/share/autonomy/setup.bash` | 安装后 source |
-
-`build/bin` 必须进 `PATH`，否则 `autolink_launch` 找不到域进程。这一点在
-[02 快速上手](02_quickstart.md) 里已经踩过一次。
-
-## 配置加载
-
-配置按三层覆盖，后加载者优先：
-
-```text
-1  代码内默认值          proto 字段默认
-2  包默认配置            autonomy/<domain>/conf/*.pb.txt
-3  用户覆盖              $AUTONOMY_CONFIG_DIR 或 --config 指定
+```mermaid
+flowchart LR
+  A[package.xml] --> B[autocmake_build]
+  B --> C[embed siblings]
+  C --> D[autonomy_add_proto]
+  D --> E[autonomy_add_domains]
+  E --> F[companions]
+  F --> G[install]
 ```
 
-排查「改了不生效」的三步：确认文件名被加载（看启动日志）、确认层级（用户覆盖是否
-被包默认值覆盖）、确认字段名（proto 字段名与配置文件键必须一致）。
+## 参数
 
-## 命名约定
-
-| 对象 | 约定 | 例子 |
+| 参数 | 位置 | 说明 |
 |---|---|---|
-| 域目录 | 小写下划线 | `localization` |
-| 库目标 | `autonomy.<domain>` | `autonomy.planning` |
-| 进程 | `autonomy.<domain>` | `autonomy.control` |
-| 通道名 | 小写斜杠分层 | `/localization/odom` |
-| 消息 | 大驼峰 | `Odometry`、`Costmap2D` |
-| 配置 | `<用途>.pb.txt` | `controller.pb.txt` |
-| 启动文件 | 小写下划线 `.launch` | `autonomy.launch` |
+| `build_depend` | `package.xml` | 只有四项：Eigen3、glog、Threads、Ceres；其余由各域 `autocmake_find` 探测 |
+| `AUTONOMY_BUILD_MODULES` | CMake 缓存 | 只编指定模块 |
+| `README.md`（各包） | 包根 | 写的是该包自身的职责与最小用法 |
 
-通道名一旦发布就不要改名：录制文件、远端订阅、监控面板都按名字索引。
+## 使用指南
 
-## 脚本与工具
+定位一个功能属于哪个域，从目录名入手最快：`ls autonomy/`。确认某域是否参与构建，看配置摘要：
 
-| 脚本 | 用途 |
-|---|---|
-| `scripts/setup_environment.bash` | 源码树环境，幂等 |
-| `scripts/install_dependencies.py` | 安装指定版本依赖 |
-| `scripts/validate_*.py` | 各子系统的自检 |
-| `autonomy.sh` | 构建、安装、测试、模块清单 |
-| `docker/build_docker_x86_64.py` | x86 镜像 |
-| `docker/build_docker_aarch64.py` | ARM 镜像 |
+```bash
+cmake -S . -B build/check -GNinja 2>&1 | grep -i 'autonomy domains'
+```
 
-`autonomy.sh modules` 会列出当前可构建的包与域目标，是确认「开关是否生效」最快的办法。
+确认某个可执行文件来自哪个域：
 
-## 扩展一个域
+```bash
+grep -rn 'autocmake_binary(autonomy\.' autonomy/*/CMakeLists.txt
+```
 
-新增域的最小改动集：
+## 失败模式
 
-1. 建目录 `autonomy/<new>/`，写 `CMakeLists.txt` 与 `main.cc`。
-2. 在顶层 `CMakeLists.txt` 增加 `AUTONOMY_BUILD_<NEW>` 开关，并加入域图。
-3. 在 `cmake/` 的域列表里注册，保证导出与安装包含它。
-4. 在 `autonomy/system/launch/` 增启动项。
-5. 更新本章表格与 [01 概览](01_overview.md) 的能力地图。
-
-漏掉第 3 步的典型症状：本机能编译，`cmake --install` 后运行时报找不到库。
-
-## 生态边界
-
-| 属于本仓库 | 不属于本仓库 |
-|---|---|
-| 通信运行时、消息、核心域、仿真、可视化 | ROS 2 发行版与 DDS 实现 |
-| 驱动适配层 | 厂商 SDK 内部实现 |
-| 部署脚本与镜像 | 云端服务实现 |
-
-边界清晰才能判断问题归属：驱动不出数据，先看厂商 SDK；数据出了但通道没有，
-看 `autolink` 与配置。
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `-DBUILD_PLANNING=OFF` 无效 | 域开关前缀是 `AUTONOMY_BUILD_` | 改用 `AUTONOMY_BUILD_PLANNING` |
+| 找不到 `autonomy::planning` | 该域未编或用错别名 | 查 `ALIAS` 行与开关 |
+| 改 `common` 后编译很久 | 依赖面最大 | 属预期；用 ccache 或只编目标 |
+| 新加目录没进构建 | 未在 `autonomy/` 下且有 `CMakeLists.txt` | `autonomy_modules()` 按 GLOB 收集 |
+| `autosim` 不在 CMake 目标里 | 它是 Python 包 | 用 `scripts/run.py` 启动 |
 
 ## 小结
 
-仓库一章的用法是查表：找目录查第一节，找开关查第三节，找产物查第四节，加东西查
-最后一节。四张表覆盖日常 80% 的「在哪」问题。
+八个兄弟包由根 CMakeLists 嵌入，十五个域由 `autonomy_modules()` 生成开关。三套命名（`autonomy_x`、
+`autonomy::x`、`autonomy.x`）不要混用。`map` 是库不是进程，`prediction` 只有接口，`autosim` 是 Python
+包不进 CMake 域图——这三点是与目录直觉最容易冲突的地方。
 
 ## 延伸阅读
 
-- 构建失败排查：[02 安装](../02_Installation/00_guide.md)
-- 进程编排：[04 运行部署](../04_Running/00_guide.md)
-- 工具链与脚本：[18 开发工具](../18_Tools/00_guide.md)
+- 八步装配顺序：[框架架构](../05_Framework/03_architecture.md)
+- 开关与预设：[编译与模块化](../02_Installation/06_build.md)
+- 消息仓库结构：[消息模型](../14_Commsgs/03_schema.md)
+- 部署编排：[交叉编译发布](../02_Installation/09_embedded_board.md)

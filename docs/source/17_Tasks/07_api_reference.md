@@ -1,32 +1,84 @@
-# API 参考
+# 任务接口参考
 
-**什么时候查：** 写嵌入代码或对照进程名；**日常发令**更常用 launch + Bridge/Action。
+本页给出任务对外的接口形状：请求、状态、结果。字段的权威定义在消息与 RPC 定义中，这里
+说明语义与常见误用。
 
-### 进程入口
+## 三类接口
 
-| 入口 | 说明 |
-|------|------|
-| `autolink_launch autonomy.launch` | 多进程栈 |
-| `autonomy.task` | TaskServer 二进制 |
-| Bridge `autonomy.bridge` | 需 `BUILD_GRPC=ON` |
+| 接口 | 方向 | 用途 |
+|---|---|---|
+| 请求 | 外到内 | 下发目标与参数 |
+| 状态 | 内到外 | 进度与阶段 |
+| 结果 | 内到外 | 终态与原因 |
 
-### C++（TaskServer）
+三者分离的好处是「过程可查、终态可判」，不需要从状态推断结果。
 
-```cpp
-auto server = std::make_shared<autonomy::task::TaskServer>();
-server->Configure(TaskServer::DefaultOptions());
-server->Start();
-```
+## 请求
 
-Conf：`CreateOptions("navigator.pb.txt")` 等在 `autonomy/task/navigation/options.hpp`；系统级 `system::CreateOptions("autonomy.pb.txt")`。
+| 字段 | 作用 |
+|---|---|
+| 目标 | 位姿或标识 |
+| 参数 | 速度、容差等 |
+| 标识 | 关联后续状态 |
 
-### 状态枚举
+第三条在并发场景必需：没有标识就无法把状态与请求对上。
 
-`NavigatorState`：Idle / Running / Completed / Failed / Canceled / Shutdown（`interface.hpp`）。
+## 状态
 
-### 对外 RPC / Action
+| 字段 | 含义 |
+|---|---|
+| 阶段 | 规划中、执行中、暂停 |
+| 进度 | 剩余距离或航点 |
+| 时间戳 | 采样时刻 |
 
-- gRPC：`automsgs.rpcs.*` → [15 rpcs](../15_Bridge/rpcs/02_service_overview.md)  
-- Action：与 `automsgs` nav action 定义一致  
+第二条的语义依任务而变：导航是距离，巡检是航点索引。
 
-不要 invent `CreateAutonomy` 或单进程 BtNavigator 入口。
+## 结果
+
+| 字段 | 含义 |
+|---|---|
+| 状态码 | 成功、失败、取消 |
+| 原因 | 失败分类 |
+| 细分码 | 领域内具体原因 |
+
+第三层常被忽略，但它是区分「目标不可达」与「地图未就绪」的唯一依据。
+
+## 常见误用
+
+| 误用 | 后果 |
+|---|---|
+| 只看状态码为零 | 忽略业务失败 |
+| 不带标识 | 并发下状态错配 |
+| 把进度当结果 | 任务结束后仍在等 |
+| 忽略细分码 | 无法定位失败原因 |
+
+## 与 RPC 的映射
+
+| 任务接口 | RPC |
+|---|---|
+| 请求 | 命令方法 |
+| 状态 | 流式响应或查询 |
+| 结果 | 流终态 |
+
+映射保持一一对应，客户端不需要理解任务内部结构。
+
+## 错误码分层
+
+| 层 | 例子 | 处理方 |
+|---|---|---|
+| 传输 | 调用失败 | 客户端重试 |
+| 任务 | 目标被拒 | 修正前置 |
+| 领域 | 规划无路径 | 改地图或目标 |
+
+分层的意义是责任清晰：传输错误是网络，任务错误是前置条件，领域错误是算法或数据。
+
+## 小结
+
+任务接口分请求、状态、结果三类。标识用于关联，细分码用于定位，两者是工程上最容易被省略
+却最影响排查的字段。
+
+## 延伸阅读
+
+- 桥接协议：桥接章节的 RPC 协议
+- 类型：任务类型
+- 执行：执行模式

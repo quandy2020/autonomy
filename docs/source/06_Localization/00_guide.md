@@ -1,53 +1,89 @@
-# Localization 指南
+# 定位指南
 
-## 背景
+定位回答一个问题：**机器人在世界里的哪一位、朝哪个方向。** 它同时是规划的前提与控制的
+输入，一旦出错，下游全部失效，而且失败方式往往不是报错，而是「路径算出来但走不到」。
 
-定位无输出、需要 TF 的后端没有 TF、和导航帧对不齐——选型和后端接线不对，后面 planning/control 再调也白搭。仓库里 **`localization_main` 只接三条后端**，没有独立 Lightning / AMCL 进程。
+本章按「先选后端、再看原理、最后调参」组织。
 
-## 思路
+## 三个后端
 
-| 后端 | 典型场景 | 文档 |
-|------|----------|------|
-| **Cartographer**（默认） | 2D/3D 激光建图与定位 | [07 Cartographer](07_cartographer/guide.md) |
-| **Atlas** | 相机（可选 IMU），单目/双目/RGB-D 视觉 SLAM 与 VIO | [08 Atlas](08_atlas/guide.md) |
-| **Argus** | 激光+IMU LIO（Voxel-SLAM），含离线数据集 | [06 Argus](06_argus.md) |
+| 后端 | 输入 | 输出 | 适用 |
+|---|---|---|---|
+| Cartographer | 2D/3D 激光，可选 IMU | 栅格地图与位姿 | 室内、结构化环境、需要 `.pbstream` |
+| Atlas | 单目、双目、RGB-D，可选 IMU | 稀疏地图与位姿 | 纹理丰富、无激光或激光退化 |
+| Argus | 激光加 IMU | 体素地图与位姿 | 剧烈运动、室外、激光为主 |
 
-- **`--localization_mode`** 只能是 `cartographer` / `atlas` / `argus`；写错等于没有后端。  
-- 话题与外参必须和传感器或仿真一致；Cartographer/Argus 可接导航 TF，Atlas 当前发布 `/atlas/odometry`、`/atlas/trajectory` 和 `/atlas/map_points`，不发布 TF 或占用栅格。
-- **默认先 Cartographer 2D** 跑通「能出 map / TF」，再换 Atlas / Argus。
+三者的差别不在精度高低，而在**传感器依赖**与**环境假设**。选错后端，调参救不回来。
 
-离线 bag / 数据集：[Tools · rosbag](../18_Tools/04_rosbag.md)、[数据集](../18_Tools/08_datasets.md)。
+## 选型判断
 
+```text
+有激光？ ── 否 ──▶ Atlas（相机为主）
+   │是
+需要栅格地图给规划用？ ── 是 ──▶ Cartographer
+   │否
+运动剧烈 / 室外 / 长走廊？ ── 是 ──▶ Argus
+   │否
+                          Cartographer（默认）
+```
 
-## 步骤
+长走廊是 Cartographer 的典型退化场景：几何约束几乎共线，扫描匹配无法约束沿走廊方向的
+位移。此时要么加 IMU，要么换 Argus。
 
-### 按问题选页
+## 输出与契约
 
-| 文档 | 解决什么 |
-|------|----------|
-| [01 概览](01_overview.md) | 三条后端对照 |
-| [02 快速开始](02_quickstart.md) | Cartographer / Atlas / Argus 最短命令 |
-| [03 数学](03_math.md) | 公式与模型 |
-| [04 用法](04_usage.md) | 配置路径与故障排查 |
-| [05 架构](05_architecture.md) | `localization_mode` 与目录 |
-| [06 Argus](06_argus.md) | LIO、话题、数据集联调 |
-| [07 Cartographer](07_cartographer/guide.md) | 默认激光方案 |
-| [08 Atlas](08_atlas/guide.md) | 视觉 / VIO 配置 |
-| [09 综述](09_survey.md) | 怎么选后端 |
+定位对外的契约只有两项，其余都是内部实现：
 
-**室内 2D** → [02](02_quickstart.md) + [Cartographer](07_cartographer/guide.md)。  
-**3D 激光 + IMU** → [Argus](06_argus.md) 或 Cartographer 3D。
-**Oxford Spires 等离线** → [Argus](06_argus.md) + [数据集](../18_Tools/08_datasets.md)。
+| 输出 | 形式 | 消费方 |
+|---|---|---|
+| `map → odom` 变换 | 变换树 | 规划、控制、可视化 |
+| 位姿与轨迹 | 通道消息 | 规划、任务、录制 |
 
-### 动手时记住
+注意 `map → odom` 由定位发布，`odom → base_link` 由载具发布。定位不发布后者，两者职责
+不能互换。
 
-1. Atlas 对图像/IMU 与相机标定敏感；Argus 对 IMU、点云和可选相机敏感。改传感器时要同步更新对应配置。
-2. 找 Lightning 定位文档 → 已移除；改用 Atlas/Argus 或 Cartographer。
+## 阅读顺序
 
-### 常见坑
+```text
+概览 ──▶ 快速开始 ──▶ 使用指南 ──▶ 数学原理
+                        │              │
+                        └──▶ 架构 ─────┘
+                               │
+              ┌────────────────┼────────────────┐
+        Cartographer         Atlas            Argus
+```
 
-| 现象 | 先查 |
-|------|------|
-| 无 TF / 无地图 | mode；话题名；是否在播数据 |
-| Atlas/Argus 无输出 | Atlas 查图像、标定和模式；Argus 查 IMU、点云与外参 |
-| 和导航对不齐 | `global_frame` / `robot_base_frame` 全栈一致 |
+先跑通默认后端，再读原理；换后端时直接看对应专题页。
+
+## 四个常见误区
+
+**误区一：以为定位只是「算个位置」。**
+它同时维护地图、坐标系变换、以及时间对齐。三者任一不稳，位姿就不可信。
+
+**误区二：以为换个后端就能解决漂移。**
+漂移通常来自传感器标定或时间同步。换后端只是换了一套对误差更敏感或更不敏感的实现。
+
+**误区三：以为 `map → odom` 越频繁越好。**
+该变换的更新频率应与定位解算频率一致。每帧都写会让下游看到位姿抖动，而不是更准。
+
+**误区四：以为纯定位不需要建图。**
+纯定位模式要求已有地图文件（`.pbstream`）。没有地图时会退化为建图，行为完全不同。
+
+## 自检清单
+
+- [ ] 能说出三个后端各自的传感器依赖
+- [ ] 知道定位发布哪一段变换，载具发布哪一段
+- [ ] 能启动默认后端并看到位姿
+- [ ] 知道纯定位与建图的区别，以及需要什么文件
+- [ ] 知道位姿抖动与漂移的不同处理方向
+
+## 小结
+
+定位这一章的主线是「选后端、看原理、调参数」。判断选型只看两条：有什么传感器、环境有
+什么几何退化。
+
+## 延伸阅读
+
+- 能力与边界：概览
+- 十分钟跑通：快速开始
+- 原理与假设：数学原理

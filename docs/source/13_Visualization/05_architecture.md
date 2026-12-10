@@ -1,58 +1,97 @@
-# 可视化架构
+# 架构设计
 
-理解「业务进程为什么不带 GUI」以及数据如何到 Autoviz / ROS / Foxglove。
+Autoviz 是一个纯 C++ 桌面程序：Qt 负责界面，OpenGL 负责渲染，插件负责显示项。本页说明
+模块划分与数据流。
 
-说明当前**实际出口**；域内 `VisualizationServer` **不存在**，`visualization.lua` **未加载**。
+## 模块
 
-| 条件 | 工具 |
-|------|------|
-| 无 ROS | Autoviz |
-| 远程浏览器 | Foxglove |
-| 已有 ROS 工具链 | RViz2 |
-| 只要日志 | glog + `ros2 topic echo` |
+| 模块 | 职责 |
+|---|---|
+| 平台层 | 窗口、图形上下文、事件循环 |
+| 渲染层 | 场景图、材质、相机 |
+| 界面层 | 面板、菜单、配置编辑 |
+| 插件层 | 显示项与工具 |
+| 变换层 | 坐标系查询 |
+| 桥接层 | 与通道系统对接 |
 
-### 当前数据怎么被看见
+六层中，插件层是扩展点，其余是实现细节。
 
-| 来源 | 到显示端的路径 |
-|------|----------------|
-| Map / costmap | 内存快照、回调；无统一 Autolink「viz Writer」 |
-| Planning | `GetPlan()` 等；ROS 侧由 autonomy_ros 发 `/plan` |
-| Sensor → 导航 | 先进 ObstacleLayer，不是先进可视化 |
-| 视觉 base/follow | Autolink 话题；Autoviz 或 bridge 订阅 |
-
-栅格代价值与 RViz 兼容时，常见映射如 `INSCRIBED` → occupancy `99`（见 map 发布代码注释）。
-
-### 三条推荐路径
+## 数据流
 
 ```text
-Stack ──Autolink──→ Autoviz（Qt+Ogre，无 ROS）
-
-Stack ──autonomy_ros──→ ROS topics ──→ RViz2
-                      └─→ foxglove_bridge ── ws://host:8765 ──→ Foxglove Studio
+通道 ──▶ 显示项.processMessage ──▶ 几何数据 ──▶ 场景图 ──▶ 按帧绘制
+                 │
+                 └─▶ 帧不同则先 lookupTransform 到 fixed_frame
 ```
 
-### 与 Bridge 的边界
+![六层目录、五个动作与三个对外入口](images/fig_autoviz_paths.png)
 
-| 模块 | 协议 | 用途 |
-|------|------|------|
-| `autonomy/bridge` | gRPC 等 | 远程发令、状态，**不是**画地图 |
-| foxglove_bridge | WebSocket + ROS 2 | 可视化 |
-| 规划中的 VisualizationServer | 未实现 | 勿等待 |
+关键是第二步：显示项在回调里就把消息转成可绘制数据，不把原始字节留在队列里。以
+`LaserScan` 为例，`processMessage` 先判断 `frame_id` 与 `fixed_frame` 是否相同，不同就查 TF——
+先按 `ZeroTime` 取最新，失败再按扫描时间戳取，两次都失败就打一条 `TF missing` 并跳过本帧。
 
-见 [15 Bridge](../15_Bridge/00_guide.md)。
+## 线程
 
-### MCAP
+| 线程 | 职责 | 注意 |
+|---|---|---|
+| 界面线程 | 事件、绘制 | 不能阻塞 |
+| 通道回调 | 把消息转成几何数据并入队 | 显示项里没有加锁，投递必须与绘制串行 |
+| 渲染 | 提交绘制 | 与界面线程同步 |
 
-`install_mcap.sh` 可装依赖；**业务 C++ 未**接 MCAP 录制 API。离线可看 ROS bag / 外部录包。
+第二条要按实现读：`laser_scan_display.cpp` 全文没有 `mutex`，`processMessage` 直接改写
+成员里的点集。这意味着消息投递与绘制不能并发；改动投递点之前，先确认它仍在同一线程上。
 
-### 常见坑
+## 队列深度
 
-| 现象 | 说明 |
-|------|------|
-| ps 找不到 VisualizationServer | 正常 |
-| Foxglove 空 | bridge 未起或端口未映射 |
-| 规划路径在 C++ 有、RViz 无 | autonomy_ros 是否 launch |
+队列深度不是全局开关，由显示项自己声明：
 
-### 延伸阅读
+| 对象 | 缺省深度 | 什么时候变 |
+|---|---|---|
+| `ChannelDisplay::messageQueueDepth()` | 1 | 子类覆写 |
+| `PointCloud2Display` | 1 | `decay_time > 0` 时变 64，用于叠加历史点云 |
+| WS 桥接读端 | 50 | 环境变量 `AUTOLINK_PENDING_QUEUE_SIZE` |
 
-[Foxglove](06_foxglove.md) · [07 Map](../07_Map/00_guide.md)
+深度 1 的含义是「只画最新」：延迟不随积压增长。把点云的 `decay_time` 调大，深度变 64，
+画面里会留下历史帧，代价是内存与绘制量随停留时间线性增长。
+
+## 显示项生命周期
+
+| 阶段 | 行为 |
+|---|---|
+| 创建 | 订阅通道、初始化资源 |
+| 更新 | 从队列取数据、更新几何 |
+| 销毁 | 退订、释放资源 |
+
+第三阶段容易遗漏：显示项被移除时若未释放资源，长时间运行会累积内存。
+
+## 扩展一个显示项
+
+| 步骤 | 内容 |
+|---|---|
+| 1 | 继承显示项基类 |
+| 2 | 声明订阅的消息类型 |
+| 3 | 实现几何构建 |
+| 4 | 注册到插件表 |
+
+第三步决定画什么，第四步决定能否被加载。漏掉第四步的表现是「编译通过但界面里找不到」。
+
+## 与其他工具的接口
+
+| 工具 | 接口 |
+|---|---|
+| 桥接 | 通道到 WebSocket |
+| 录制 | 通道到文件 |
+| 回放 | 文件到通道 |
+
+三者让可视化能脱离实时系统工作：录制一段数据，反复回放，是调显示项最有效的方法。
+
+## 小结
+
+Autoviz 的架构是「六层加一个队列」：通道数据入队，界面线程按帧消费，插件负责绘制。
+扩展点是显示项。
+
+## 延伸阅读
+
+- 显示项类型：显示数据类型
+- Autoviz 使用：Autoviz
+- 桥接细节：通信桥接章节

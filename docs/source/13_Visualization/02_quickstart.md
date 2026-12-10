@@ -1,66 +1,88 @@
 # 快速开始
 
-最快看到地图/路径/激光，按你已有的工具链三选一。
+目标：两分钟内看到第一个画面，并确认它显示的是真实数据。
 
-Autonomy 业务 bin **不带 GUI**；必须额外起 Autoviz、Foxglove bridge+Studio，或 RViz2。
-
-| 条件 | 工具 |
-|------|------|
-| 无 ROS | Autoviz |
-| 浏览器 | Foxglove |
-| 习惯 RViz | RViz2 |
-
-### RViz2（已有 ROS 2）
+## 三步
 
 ```bash
-source /opt/ros/humble/setup.bash
-source /path/to/autonomy/install/setup.bash
-ros2 launch autonomy_ros autonomy.launch.py
-rviz2
+export PATH="$PWD/build/release/bin:$PATH"
+source scripts/setup_environment.bash
+autoviz --config autoviz/config/default.autoviz
 ```
 
-| Display | 常见 Topic |
-|---------|------------|
-| Map / Path / LaserScan | `/map`、`/plan` 或 `/planning/path`、`/scan` |
-| TF | `map` → `base_link` |
+三条命令分别解决：二进制可见、库路径正确、加载预设布局。
 
-详见 [RViz2 与 ROS 2](07_rviz2_ros2.md)。
+## 预设的选择
 
-### Foxglove
+| 场景 | 预设 |
+|---|---|
+| 不知道开哪个 | `default` |
+| 导航调参 | `navigation` |
+| 建图 | `cartographer` |
+| 视觉 SLAM | `atlas` |
 
-```bash
-ros2 launch autonomy_ros autonomy.launch.py
-ros2 run foxglove_bridge foxglove_bridge
-# Studio → ws://localhost:8765
-```
+不确定时用 `default`，再手工添加显示项。
 
-Docker 映射 8765。详见 [Foxglove](06_foxglove.md)。
+## 无图形环境
 
-### 纯 C++ 栈（无 GUI）
+服务器或容器里没有显示设备时，需要软件渲染或离屏模式：
 
-```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-autolink_launch autonomy.launch
-```
+| 环境 | 做法 |
+|---|---|
+| 无 GPU | 设置软件渲染环境变量 |
+| 无 X 显示 | 用离屏或虚拟显示 |
+| 容器 | 挂载显示套接字 |
 
-要看画面需另起 [Autoviz](09_autoviz.md) 或 ROS 桥。
+软件渲染能保证功能可用，但帧率显著下降。判断方法是看启动日志里选择的后端。
 
-### 验证
+## 期望画面
 
-```bash
-ros2 topic list
-ros2 topic echo /plan
-ros2 topic hz /scan
-```
+| 元素 | 判据 |
+|---|---|
+| 网格 | 出现在世界原点 |
+| 机器人模型 | 位姿随实际移动变化 |
+| 激光或点云 | 与场景几何吻合 |
+| 面板 | 通道列表有数据 |
 
-### 常见坑
+第二项是坐标系是否正确的第一道检验：模型出现在地图外或悬空，通常是变换链缺一段。
 
-| 现象 | 说明 |
-|------|------|
-| 无 VisualizationServer 进程 | 未实现，正常 |
-| 纯 launch 无 ROS topic | 未起 autonomy_ros |
+## 添加显示项
 
-### 延伸阅读
+| 步骤 | 操作 |
+|---|---|
+| 1 | 打开显示项面板 |
+| 2 | 选择类型（位姿、激光、地图等） |
+| 3 | 指定通道名 |
+| 4 | 设置坐标系与颜色 |
 
-[00 指南](00_guide.md)
+第三步最容易错：通道名拼错时显示项不报错，只是空白。对照 `autolink channel list`
+确认名字。
+
+## 性能调优
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 画面卡顿 | 点云过大 | 降低采样或关闭部分显示项 |
+| 启动慢 | 加载大量资源 | 用精简预设 |
+| 内存增长 | 历史数据累积 | 缩短保留时长 |
+
+第一条最常见：十万一帧的点云叠加多个显示项会迅速吃满渲染预算。
+
+## 失败对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 启动即退出 | 缺图形库或显示设备 | 用软件渲染或虚拟显示 |
+| 画面全黑 | 未添加显示项 | 检查预设与通道 |
+| 模型位置错 | 变换链缺失 | 核对定位与载具的发布 |
+| 面板空 | 通道名不匹配 | 用命令行确认名字 |
+
+## 小结
+
+快速开始只需三步：环境、预设、界面。判断是否正常看两点：模型在位姿上、几何与场景吻合。
+
+## 延伸阅读
+
+- 显示项类型：数据类型
+- 配置结构：配置说明
+- 工具对照：概览

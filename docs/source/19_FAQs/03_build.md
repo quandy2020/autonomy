@@ -1,70 +1,65 @@
-# 编译问题
+# 构建问题
 
-症状包括：CMake 报找不到 Protobuf/Ceres/OpenCV/Lua/gRPC、链接 autoviz 失败、编译被 OOM kill、或改 `BUILD_*` 后目标仍不出现。
+构建阶段的问题都能归到「配置、编译、链接」三层之一。先判断层，再看对应表。
 
-先区分 **系统 apt 包**、**install_deps 第三方**、**BUILD_GRPC / BUILD_AUTOVIZ 开关** 三类根因；Bridge 与 autoviz 依赖不同，关其中一个不会自动关另一个。改 CMake 选项后宜清缓存重配。
+## 配置阶段
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 找不到包 | 前缀无该包 | 装依赖或改前缀 |
+| 域依赖报错 | 开关组合不成立 | 打开上游域 |
+| 缓存导致旧值 | 改开关未重配 | 删除构建目录重配 |
 
-### Q: 找不到 Protobuf？
+第三条最常见：改了配置文件的默认值，缓存里仍是旧值。判断方法是看缓存文件中的实际值。
 
-```bash
-sudo apt install libprotobuf-dev protobuf-compiler
+## 编译阶段
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 语法错误指向新特性 | 编译器过旧 | 升级编译器 |
+| 进程被终止 | 内存不足 | 降低并行度 |
+| 缺头文件 | 前缀路径缺失 | 检查前缀 |
+| 生成代码报错 | 工具版本不匹配 | 统一版本 |
+
+第二条在高核数机器上也会发生：并行度按内存定，不按核数定。
+
+## 链接阶段
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 未定义符号 | 目标未链接依赖 | 检查目标依赖 |
+| 重复符号 | 两处定义同一符号 | 去重 |
+| 链接成功运行失败 | 库版本不一致 | 统一前缀 |
+
+第三行说明链接成功不代表可用：符号在，但 ABI 可能不匹配。
+
+## 定位顺序
+
+```text
+看日志首条错误 ──▶ 判断阶段 ──▶ 查对应表 ──▶ 只改一处
 ```
 
-或走 `python3 -m install_deps --apt-only`。
+第四步是纪律：一次只改一个变量，否则无法判断哪个改动生效。
 
-### Q: 找不到 Ceres / OpenCV 等第三方？
+## 常见误判
 
-```bash
-python3 -m install_deps --thirdparty-only
-export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-```
+| 误判 | 事实 |
+|---|---|
+| 编译慢就是机器慢 | 可能是并行度或缓存问题 |
+| 全部重编能修一切 | 多数问题改一处即可 |
+| 警告可以忽略 | 部分警告预示 ABI 问题 |
 
-中断可从 `--resume-from install_xxx.sh` 续装。
+## 增量构建的边界
 
-### Q: 找不到 Lua？
+改消息定义会触发全量重新生成，这是预期行为；改实现文件只重编受影响的目标。判断依据是
+改动是否涉及生成代码。
 
-```bash
-sudo apt install liblua5.3-dev
-```
+## 小结
 
-### Q: gRPC / Bridge 相关 CMake 报错？
+构建问题分三层：配置、编译、链接。先看首条错误，只改一处，再验证。
 
-需要 Bridge 时保持 **`-DBUILD_GRPC=ON`**（默认）。仅想跳过 Bridge 域：
+## 延伸阅读
 
-```bash
-cmake .. -DBUILD_GRPC=OFF
-```
-
-关后不会有 `autonomy.bridge`；FAQ 里「连不上 5005」先确认是否故意关的。
-
-### Q: 找不到 autoviz / Ogre？
-
-桌面可视化需 **`-DBUILD_AUTOVIZ=ON`**（默认常开）。板端省内存可 `-DBUILD_AUTOVIZ=OFF`，与 Bridge 无关。
-
-### Q: 编译器过旧？
-
-需要 C++17；Ubuntu 22.04 自带 GCC 11 一般够用。
-
-### Q: OOM / killed？
-
-```bash
-ninja -j2
-```
-
-大模块并行度降到 2–4；build 目录放本地 SSD。
-
-### Q: submodule 缺失？
-
-```bash
-git submodule update --init --recursive
-```
-
-### Q: 清理重配？
-
-```bash
-rm -rf build/* && cmake -G Ninja -B build && ninja -C build
-```
-
-改 `BUILD_*` 开关后建议清 CMake 缓存再配。
+- 开关语义：安装章节的编译与模块化
+- 运行：运行问题
+- 模块化：框架核心章节

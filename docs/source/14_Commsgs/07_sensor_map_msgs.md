@@ -1,56 +1,85 @@
 # 传感器与地图消息
 
-接激光、点云、OccupancyGrid 或 Follow 的 GridMap 时对字段。
+这一组消息承载「世界长什么样」：传感器观测与地图表示。它们是定位与规划的主要输入。
 
-sensor_msgs / map_msgs 支撑 **costmap**、定位与 **perception/base** 输入；ToProto 对部分类型需联调验证。
+## 分组与规模
 
-| 场景 | 消息 |
-|------|------|
-| 2D 导航地图 | OccupancyGrid 或内部 Costmap |
-| 激光避障 | LaserScan |
-| 3D 障碍 | PointCloud2 + VoxelLayer |
-| 跟人 MPPI | GridMap（follow 话题） |
+| 分组 | 文件数 | 内容 |
+|---|---|---|
+| `sensor_msgs` | 28 | 相机、激光、点云、IMU |
+| `map_msgs` | 11 | 地图元信息与更新 |
+| `nav_msgs` | 10 | 占据栅格、路径、里程计 |
+| `vision_msgs` | 22 | 检测、分割、分类 |
 
-### sensor_msgs 要点
+四个分组共同描述「观测」与「环境」。
 
-| 类型 | 关键字段 |
-|------|----------|
-| `LaserScan` | `angle_*`, `range_*`, `ranges` |
-| `Imu` | orientation, angular_velocity, linear_acceleration；协方差 -1=未知 |
-| `PointCloud2` | `fields`, `point_step`, `row_step`, `data` |
-| `Image` / `CompressedImage` | encoding, step, data |
-| `CameraInfo` | K, D, R, P |
+## 传感器消息
 
-旧 `PointCloud` 已 deprecated。点云工具：`PointCloud2Modifier`、`PointCloud2Iterator`（`obstacle_layer`、`voxel_layer` 使用）。
+| 消息 | 关键字段 | 注意 |
+|---|---|---|
+| 激光扫描 | 角度范围、测距数组 | 角度分辨率决定定位精度 |
+| 图像 | 宽高、编码、数据 | 编码与位深要匹配 |
+| 点云 | 点数组、字段描述 | 是否有序影响处理方式 |
+| 相机信息 | 内参与畸变 | 深度转点云必需 |
 
-### map_msgs 要点
+第二项最容易错：编码声明与实际字节不符，颜色会错乱但不会报错。
 
-| 类型 | 说明 |
-|------|------|
-| `OccupancyGrid` | `info` + `data`：-1 未知，0 自由，100 占据 |
-| `OccupancyGridUpdate` | 矩形增量 |
-| `Costmap` / Update | Nav2 风格代价值 0–255 |
-| `GridMap` | 多层 float（如 elevation、obstacle） |
-| `Octomap` 等 | 3D / 辅助 |
+## 地图消息
 
-**转换：** OccupancyGrid / Costmap / GridMap 常用；大包体注意性能。
+| 消息 | 内容 | 用途 |
+|---|---|---|
+| 占据栅格 | 分辨率、原点、数据 | 全局规划 |
+| 地图元信息 | 版本、尺寸 | 地图管理 |
+| 地图更新 | 增量区域 | 在线更新 |
 
-### 数据流
+第一项的三个字段决定坐标换算：分辨率决定尺度，原点决定偏移，数据顺序决定行列。
 
-```text
-LaserScan / PointCloud2 → obstacle_layer / voxel_layer → Costmap2D
-OccupancyGrid ← 静态地图 / 发布快照
-GridMap ← perception/follow（不进 OccupancyGrid）
-```
+## 视觉消息
 
-### 常见坑
+| 消息 | 内容 | 用途 |
+|---|---|---|
+| 检测 | 框、类别、分数 | 目标识别 |
+| 分割 | 掩码 | 语义地图 |
+| 分类 | 类别概率 | 细分类 |
 
-| 现象 | 说明 |
-|------|------|
-| PointCloud 越界 | 先 `Modifier::resize` |
-| 地图全 -1 | 未收到 static_layer 或分辨率不对 |
-| Follow grid 当 OccupancyGrid 订阅 | 类型不同 |
+三者都带坐标系，投影到地图必须经过变换。
 
-### 延伸阅读
+## 坐标系与时间
 
-[10 Perception · 障碍](../10_Perception/08_obstacle_perception.md) · [消息体系综述](09_survey.md)
+| 要求 | 原因 |
+|---|---|
+| 每个观测带采集时刻 | 与位姿对齐 |
+| 每个观测带传感器帧 | 用于变换 |
+| 内参与外参分离 | 便于替换镜头 |
+
+第三条常被混在一起：内参属于相机，外参属于安装。混在一起后换镜头需要改安装参数。
+
+## 数据规模
+
+| 类型 | 单帧量级 | 处理方式 |
+|---|---|---|
+| 激光 | 数千点 | 直接处理 |
+| 图像 | 数兆字节 | 压缩或降采样 |
+| 点云 | 数万到数十万点 | 降采样或分块 |
+
+第三行决定是否需要零拷贝：大点云走共享内存路径，拷贝一次的成本远高于传输。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 点云与地图错位 | 外参或时间不同步 | 重新标定 |
+| 图像颜色异常 | 编码字段错 | 核对编码 |
+| 地图边缘断裂 | 分辨率不一致 | 统一分辨率 |
+| 检测框偏移 | 内参与实际镜头不符 | 用标定结果 |
+
+## 小结
+
+传感器与地图消息承载世界的观测与表示。三个字段（时间、坐标系、内参）决定数据能否被
+正确使用。
+
+## 延伸阅读
+
+- 核心类型：核心消息类型
+- 感知使用：感知章节
+- 地图使用：地图章节

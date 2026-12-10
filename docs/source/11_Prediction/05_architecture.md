@@ -1,59 +1,90 @@
-# Prediction 模块架构
+# 预测架构
 
-评估「预测模块还要补什么」或画 Perception→Planning 未来图；**不是**当前运行拓扑。
+预测域的代码结构按「流水线四段」组织，每段一个目录。当前四段都只有说明文档；服务器只有
+声明，组件是空文件，整个域不产出进程。
 
-说明 `autonomy/prediction/` 目录里有什么、真正可复用的算法在哪（`common/motion_model`）。
+![目录现状与可用的运动模型](images/fig_prediction_status.png)
 
-| 目的 | 文档 |
-|------|------|
-| 写前向传播 | [运动模型](06_motion_models.md) |
-| 看公式 | [数学原理](03_math.md) |
-| 确认能不能上车 | [模块概览](01_overview.md)、[预测综述](07_survey.md) |
+左边按文件逐个标注状态：两处「空壳」是接口与 proto，五处「无实现」是服务器、组件与三个
+目录，最后一行说明构建产物只有库。右侧是同一份代码里真正可调用部分的说明。
 
-### 现状（对照代码）
-
-| 组件 | 说明 |
-|------|------|
-| `prediction_server.hpp` | 类定义，继承空 `PredictionInterface` |
-| `prediction_server.cpp` | 空翻译单元，无 `Start`/订阅 |
-| `prediction_options.proto` | 配置字段预留 |
-| `common/motion_model` | **已实现**，见 [运动模型](06_motion_models.md) |
-| `Autonomy::Start()` 等主进程 | **未** `#include` / 构造 PredictionServer |
-
-### 目标分层（未闭合）
+## 代码结构
 
 ```text
-Perception 检测/跟踪 → 关联 + 滤波 → MotionModel 多步 → 轨迹 → Planning
+autonomy/prediction
+ ├── prediction_server       进程级装配
+ ├── prediction_component    组件封装
+ ├── common/                 接口定义
+ ├── pipeline/               阶段编排（待实现）
+ ├── predictor/              预测算法（待实现）
+ ├── evaluator/              精度评估（待实现）
+ └── container/              目标容器（待实现）
 ```
 
-当前 Planning 输入仍是 costmap + Path，无预测轨迹 channel。
+前三个是有文件但没实现，后四个是结构预留。这种「先定结构、后填实现」的做法在大型工程中
+常见，代价是读者容易误判完成度：`PredictionServer` 有构造与析构声明，
+`prediction_server.cpp` 里却没有定义，任何实例化都会在链接期报未定义符号。
 
-### 目录角色（规划 vs 已有）
+## 四段流水线
 
-| 层 | 规划组件 | 已有替代 |
-|----|----------|----------|
-| 应用 | Planning 消费动态轨迹 | costmap |
-| 服务 | `PredictionServer` | 无 |
-| 算法 | Predictor 插件 | motion_model 单步 |
-| 基础 | KF | `kalman_filter/` |
-| 输入 | Detection2DArray | base tracks（未接到 prediction） |
+| 阶段 | 输入 | 输出 |
+|---|---|---|
+| 容器 | 跟踪结果 | 目标历史轨迹 |
+| 预测器 | 历史轨迹 | 未来轨迹 |
+| 评估器 | 预测与真值 | 精度指标 |
+| 管道 | 上述组合 | 对外输出 |
 
-### 数据流（目标）
+四段是串行关系，顺序不可换：没有历史就没有外推，没有真值就没有评估。
+
+## 服务器与组件
+
+| 对象 | 职责 | 当前行为 |
+|---|---|---|
+| 服务器 | 加载配置、创建组件 | 只有声明，未定义，实例化即链接失败 |
+| 组件 | 持有接口实现 | 两个文件都是 0 行 |
+
+所以不存在「启动了但没输出」这种状态——这个域根本起不来。要接入，先按上一张图右下角的
+四步补齐实现，再谈通道与参数。
+
+## 与公共库的关系
+
+运动模型放在公共库，不在预测域内：
+
+| 模块 | 位置 | 被谁使用 |
+|---|---|---|
+| 运动模型接口 | `autonomy/common/motion_model/` | 控制器、预测器 |
+| 线性模型 | 同上 | 前向仿真 |
+| 差速模型 | 同上 | 圆弧外推 |
+| 静止模型 | 同上 | 保守处理 |
+
+把模型放进公共库是正确取舍：控制器与预测器需要同一套模型，放在任一侧都会造成重复实现。
+
+## 扩展点
+
+| 想扩展 | 改哪里 | 影响 |
+|---|---|---|
+| 新算法 | `predictor/` | 单段 |
+| 新指标 | `evaluator/` | 单段 |
+| 新输出格式 | `pipeline/` | 接口 |
+| 新参数 | 配置结构 | 全体 |
+
+第三条影响最大：输出格式变化会同时影响规划与可视化。
+
+## 接入顺序
 
 ```text
-Detection2DArray → TrackManager → MotionModel::predict → PredictedTrajectory[] → Planning
+配置结构 ──▶ 容器 ──▶ 预测器 ──▶ 评估器 ──▶ 管道
 ```
 
-TrackManager、Predictor 插件、Writer **均不在** `autonomy/prediction/` 现树中。
+先定参数，再做容器，最后编排。顺序反过来会出现「管道写好了但不知道输入从哪来」。
 
-### 常见坑
+## 小结
 
-| 误解 | 事实 |
-|------|------|
-| prediction 目录里有跟踪 | 只有 server 壳 + interface |
-| Lua 里 ctrv 会生效 | 无读取与 Predictor |
-| 必须等预测才能导航 | 否，costmap 即可 |
+预测架构是「三实体 + 四预留」：服务器、组件、接口已成，流水线四段待填。运动模型在公共
+库，被控制器与预测器共用。
 
-### 延伸阅读
+## 延伸阅读
 
-[综述](07_survey.md) · [10 Perception](../10_Perception/00_guide.md)
+- 使用方式：使用指南
+- 模型细节：运动模型
+- 控制器侧用法：控制章节的 MPPI 控制器

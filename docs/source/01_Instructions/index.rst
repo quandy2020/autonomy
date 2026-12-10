@@ -8,8 +8,8 @@
 .. toctree::
    :maxdepth: 2
 
-   指南 <00_guide>
-   概览 <01_overview>
+   入门指引 <00_guide>
+   系统概览 <01_overview>
    快速上手 <02_quickstart>
    架构与能力 <03_system_architecture>
    仓库与生态 <04_repository>

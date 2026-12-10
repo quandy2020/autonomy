@@ -1,40 +1,81 @@
-(perception-overview)=
-# 模块概览
+# 感知概览
 
-需要一张「感知在仓库里到底分几条线」的总图。
+感知域由若干独立组件构成，每个组件是一个推理或几何管线，通过通道输出观测。本页说明这些
+组件的边界、输出类型，以及它们与导航栈的关系。
 
-Perception 不是单进程全能 Server，而是 **三条可独立部署的路径**：
+## 组件清单
 
-1. **视觉 Base**（`perception/base`）— 多任务 YOLO26 + MoGe 深度，话题 `/perception/base/...` → [Perception Base](10_base.md)  
-2. **Follow**（`perception/follow`）— tracks + depth → GridMap → MPPI → [Follow](11_follow.md)  
-3. **激光/点云 → costmap** — ObstacleLayer / VoxelLayer → Planning → [障碍感知与代价地图](08_obstacle_perception.md)  
+| 组件 | 目录 | 输出 | 默认状态 |
+|---|---|---|---|
+| 视觉检测 | `yolo_detector` | 框、掩码、关键点、分类 | 头按需开启 |
+| 深度估计 | `depth_estimation` | 深度图、掩码、预览 | 需模型文件 |
+| 中心点检测 | `center_point_detector` | 目标中心 | 按需 |
+| 房间分割 | `room_segmentation` | 房间划分 | 按需 |
+| 跟踪 | `minicpm_tracker`、`uast_tracker` | 跨帧目标身份 | 按需 |
 
-推理引擎在 `common/network`（[视觉检测与 ONNX 推理](07_vision_detection.md)）。`PerceptionServer` 仅进程壳 + 探索开关告警（[探索](12_exploration.md) 后端未编）。
+前两项是主力，后三项面向特定任务。
 
-- Base/Follow 用 **DAG/launch** 起，不依赖 `PerceptionServer` 里的插件表。  
-- 导航默认可**只开 costmap**，零视觉。  
-- 探索相关 Lua **不能**当已上线能力验收。
+## 视觉组件内部的八个任务头
 
-| 目标 | 顺序 |
-|------|------|
-| 先跑通导航 | costmap + `/scan` |
-| 加视觉 | Base 出 detection/track → 再 Follow |
-| 探索建图 | 等后端或自研，勿靠 enable_rgbd_exploration |
+`yolo_detector` 不是「一个检测器」，而是一个组件里挂八个任务头：Detect、Segment、Classify、
+Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑完，Detect 与 Track 共用
+同一个模型时复用本帧检测结果。
 
-### 数据流
+![八个任务头与一次调用的三段](images/fig_perception_heads.png)
+
+左侧每个头对应一个 `TaskKind` 枚举值，右侧是同一次调用里的预处理、推理、后处理。骨架固定，
+要裁掉某个头只需在 `conf/yolo_detector.pb.txt` 里把对应的 `tasks { enable: false }`，
+不用改代码。
+
+## 输出类型
+
+| 输出 | 数据形态 | 消费方 |
+|---|---|---|
+| 检测框 | 像素坐标加类别与置信度 | 任务、可视化 |
+| 掩码 | 与输入同尺寸的二值图 | 语义地图、避障 |
+| 深度图 | 每像素距离 | 点云生成、成本地图 |
+| 障碍点 | 世界坐标点集 | 代价地图 |
+
+四类输出里只有「障碍点」直接进入导航。其余用于语义与可视化，需要转换才能被规划使用。
+
+## 与导航栈的关系
 
 ```text
-Camera → base → follow → /perception/follow/grid → MPPI
-Laser  → ObstacleLayer → costmap → Planning
+图像 ──▶ 检测 ──▶ 语义（限速、禁行、目标识别）
+图像 ──▶ 深度 ──▶ 点云 ──▶ 代价地图 ──▶ 规划
+激光 ─────────────────▶ 代价地图 ──▶ 规划
 ```
 
-### 常见坑
+三条路径中，中间一条依赖标定：相机与基座的外参错了，点云就会整体偏移。
 
-| 误解 | 事实 |
-|------|------|
-| 一个 Server 管所有感知 | 否 |
-| 检测结果默认进 costmap | 否（Follow 走 GridMap） |
+## 启停策略
 
-### 延伸阅读
+| 策略 | 做法 | 代价 |
+|---|---|---|
+| 全开 | 所有头、所有组件 | 算力高，延迟大 |
+| 按任务开启 | 任务下发时启用需要的头 | 需要任务与感知联动 |
+| 只留几何 | 关闭视觉，仅激光障碍 | 无语义，但最稳 |
 
-[00 指南](00_guide.md) · [综述](09_survey.md)
+第二项是量产常用做法：巡检时开检测，纯导航时只留几何。
+
+## 观测质量
+
+| 指标 | 含义 | 判据 |
+|---|---|---|
+| 召回 | 真目标被检出的比例 | 场景内漏检可接受 |
+| 误检 | 非目标被判为目标 | 直接影响任务 |
+| 定位误差 | 框与真值的位置差 | 影响投影精度 |
+| 延迟 | 从采图到输出 | 影响避障反应 |
+
+第三项决定语义能否投影到地图；第四项决定动态障碍能否被及时避让。
+
+## 小结
+
+感知由多个独立组件构成，只有障碍点直接进入导航。启用策略与任务绑定，质量看召回、
+误检、定位误差与延迟四项。
+
+## 延伸阅读
+
+- 数据流与线程：架构
+- 传感器接入：传感器管线
+- 视觉推理：视觉检测

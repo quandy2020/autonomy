@@ -1,63 +1,74 @@
 # 快速开始
 
-最快让栈在无真机下跑起来，或起 Gazebo 一条龙。
+目标：用最快的后端把一条感知到控制的链路跑通，再决定是否升级到照片级场景。
 
-给出两条最常见命令路径：**纯 Autolink 多进程** 与 **ROS2+Gazebo**。
-
-| 需求 | 工具 |
-|------|------|
-| BT + 全栈、少依赖 | autolink_launch + Bridge |
-| 激光相机物理 | Gazebo |
-| 定位联调 IMU/点云 | [AutoSim](06_autosim.md) |
-
-### 多进程（无 ROS）
+## 三步
 
 ```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-export GLOG_logtostderr=1
-autolink_launch autonomy.launch
+export PATH="$PWD/build/release/bin:$PATH"
+python3 -m autosim --config autosim/config/fake.yaml
+autolink_launch autonomy/system/launch/sim_fullstack.launch
 ```
 
-传感器需 Bridge / AutoSim / 录包注入。详见 [04 Running](../04_Running/02_quickstart.md)。
+第一条启动仿真（假后端），第二条启动整栈。顺序不能反：整栈启动时定位需要立刻拿到传感器
+数据，否则会在初始化阶段失败。
 
-### Gazebo（ROS 2）
+## 假后端为什么先跑
+
+| 优点 | 说明 |
+|---|---|
+| 无渲染 | 不需要 GPU 与图形栈 |
+| 启动快 | 秒级 |
+| 场景固定 | 便于回归对比 |
+
+它验证的是「通道与坐标系」，不是「视觉效果」。
+
+## 期望输出
+
+| 检查 | 命令 | 判据 |
+|---|---|---|
+| 仿真在跑 | 进程列表 | 进程存在 |
+| 有数据 | `autolink channel hz <扫描通道>` | 频率与配置一致 |
+| 有位姿 | `autolink channel echo <位姿通道>` | 数值随移动变化 |
+| 能控制 | 下发速度 | 位姿按指令变化 |
+
+第四条是闭环验证：只有「指令到动作」通了，链路才算完整。
+
+## 切换到 Habitat
 
 ```bash
-source /opt/ros/humble/setup.bash
-source /workspace/autonomy/install/setup.bash
-ros2 launch autonomy_ros autonomy.launch.py \
-  use_gazebo:=true world_type:=house use_sim_time:=true
+python3 -m autosim --config autosim/config/habitat.yaml
 ```
 
-详见 [Gazebo 与 ROS 集成](07_gazebo_ros.md)。
+差异只在配置：场景文件、渲染开关、资源路径。上层启动命令不变。
 
-### Docker
+## 关键参数
 
-```bash
-python3 docker/run_autonomy.py -p x86_64
-# 容器内编译后
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-autolink_launch autonomy.launch
-```
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| 控制频率 | 50 Hz | 仿真推进速度 |
+| 看门狗 | 0.5 秒 | 超时判定通信中断 |
 
-### 环境变量
+两者必须匹配：控制频率掉到 2 Hz 以下，看门狗会判定超时并停车。这是仿真里最常见的
+「莫名其妙停车」原因。
 
-| 变量 | 说明 |
-|------|------|
-| `AUTOLINK_LAUNCH_PATH` | launch 搜索 |
-| `AUTONOMY_BT_PLUGIN_PATH` | BT 插件 |
-| `GLOG_logtostderr=1` | 日志到终端 |
+## 失败对照
 
-### 常见坑
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 启动报缺资源 | 场景文件路径错 | 核对配置里的资源根 |
+| 无传感器数据 | 后端能力未声明 | 检查能力配置 |
+| 位姿不动 | 速度通道无人消费 | 确认仿真订阅了指令 |
+| 间歇停车 | 看门狗超时 | 提高控制频率或放宽看门狗 |
+| Isaac 启动很慢 | 首次加载 USD 资产 | 预热或改用 Habitat |
 
-| 现象 | 先查 |
-|------|------|
-| 无 `/scan` | 仿真是否起、bridge |
-| BT 插件加载失败 | `AUTONOMY_BT_PLUGIN_PATH` |
+## 小结
 
-### 延伸阅读
+快速开始的关键是「先假后真」：用假后端验证通道与坐标系，再用照片级后端验证场景。两个
+关键参数（控制频率、看门狗）必须匹配。
 
-[使用指南](04_usage.md) · [04 Running · Docker](../04_Running/05_docker_runtime.md)
+## 延伸阅读
+
+- 后端选择：概览
+- 参数细节：使用指南
+- AutoSim 结构：AutoSim

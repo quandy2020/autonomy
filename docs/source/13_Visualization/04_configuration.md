@@ -1,47 +1,92 @@
 # 配置说明
 
-仓库里看到 `visualization.lua`，想知道改它会不会影响运行——**默认不会**。
+Autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通道、用什么颜色与尺寸。本页说明
+预设的结构与修改方式。
 
-记录 `config/visualization/visualization.lua` 里**预留**的 WebSocket/Foxglove 风格字段，供将来若有原生可视化进程时使用。
+## 预设文件
 
-- 该文件 **未被** `autonomy.lua` include，C++ 侧 **无** `LoadOptions("visualization")`。  
-- 改 `host`/`port`/`topic_subscriptions` **不会**改变当前 Autoviz/Foxglove/RViz 行为。  
-- Docker 映射 **8765** 是为 **foxglove_bridge**（ROS），不是未实现的 VisualizationServer。
+预设位于 `autoviz/config/*.autoviz`，仓库提供多份：
 
-怎么选调试手段：
+| 文件 | 面向 |
+|---|---|
+| `default.autoviz` | 通用 |
+| `navigation.autoviz` | 导航调车 |
+| `cartographer.autoviz` | 建图 |
+| `atlas.autoviz` | 视觉 SLAM |
+| `argus.autoviz` | 激光惯性 |
+| `far_planner.autoviz` | 探索 |
+| `radar.autoviz` | 雷达 |
 
-| 需求 | 用啥 |
-|------|------|
-| 本机 Autolink 桌面 | [Autoviz](09_autoviz.md) |
-| 浏览器 WS | foxglove_bridge + [Foxglove](06_foxglove.md) |
-| ROS RViz | [RViz2 与 ROS 2](07_rviz2_ros2.md) |
-| 改 visualization.lua 立刻生效 | **不支持** |
+文件名即场景，启动时用 `--config` 指定。
 
-### 文件内字段（参考）
+## 预设包含什么
 
-| 字段 | 默认 | 含义 |
-|------|------|------|
-| `server_name` | `"AutonomyViewer"` | 预留服务名 |
-| `host` / `port` | `0.0.0.0` / `8765` | 与 Foxglove 常用端口对齐 |
-| `enable_autolink` 等 | true | 预留转发开关 |
+| 内容 | 说明 |
+|---|---|
+| 显示项列表 | 类型、名称、通道 |
+| 视图 | 相机位姿、网格、背景 |
+| 面板布局 | 停靠位置与尺寸 |
+| 坐标系 | 全局与固定帧 |
 
-`topic_subscriptions` 里列了 `/planning/path`、`/map` 等示例名；实际栈里可能是 `/plan`、`map`，以 [common.lua](../05_Framework/04_configuration.md) 与 launch 为准。
+四项中前三项是「看到什么」，第四项决定「在哪个坐标系里看」。
 
-### 若将来接入（未做）
+## 修改预设
 
-```lua
--- 仅为规划片段，当前仓库未启用
-include "visualization/visualization.lua"
-AUTONOMY = { visualization = AUTONOMY_VISUALIZATION }
-```
+| 步骤 | 操作 |
+|---|---|
+| 1 | 复制一份预设 |
+| 2 | 增删显示项 |
+| 3 | 调整视图与布局 |
+| 4 | 保存并在启动时引用 |
 
-### 常见坑
+第一条是纪律：直接改共享预设会在拉取更新时冲突，也会影响他人。
 
-| 误解 | 事实 |
-|------|------|
-| 8765 没人听 = Server 挂了 | 可能未起 bridge，或 lua 本就不加载 |
-| 配了订阅列表就有数据 | 无进程读该 lua |
+## 通道绑定
 
-### 延伸阅读
+| 字段 | 作用 | 常见错误 |
+|---|---|---|
+| 通道名 | 订阅哪条数据 | 拼写与分层不符 |
+| 消息类型 | 解析方式 | 与实际类型不一致 |
+| 坐标系 | 在哪个帧里绘制 | 用了不存在的帧 |
 
-[架构](05_architecture.md) · [Foxglove](06_foxglove.md)
+第一项最常错：通道名是分层的（如 `/perception/base/detections`），少写一层就订阅不到。
+
+## 视图与坐标系
+
+| 项 | 影响 |
+|---|---|
+| 固定帧 | 场景原点与跟随目标 |
+| 相机视角 | 观察角度与距离 |
+| 网格间距 | 空间尺度感 |
+
+第一项决定「相机跟谁走」：设成地图帧时视角固定，设成基座帧时随机器人移动。
+
+## 性能相关配置
+
+| 配置 | 影响 |
+|---|---|
+| 点云采样 | 帧率与细节 |
+| 保留时长 | 内存与拖尾 |
+| 绘制频率 | 渲染负担 |
+
+三者是调优的主要入口，其余配置对性能影响很小。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 显示项空白 | 通道名或类型不符 | 用命令行核对 |
+| 位置错位 | 坐标系不存在 | 检查变换发布 |
+| 启动慢 | 预设包含过多显示项 | 精简预设 |
+| 更新后配置丢失 | 改了共享文件被覆盖 | 复制成自己的预设 |
+
+## 小结
+
+预设是「布局与绑定」的集合。修改遵循三条纪律：复制、只绑存在的通道、只引用存在的
+坐标系。
+
+## 延伸阅读
+
+- 数据类型：显示数据类型
+- 工具对照：概览
+- Autoviz 实现：Autoviz

@@ -1,41 +1,77 @@
-# Tools 指南
+# 开发工具指南
 
-## 背景
+工具页回答「怎么少花时间」：怎么一键构建、怎么批量验证、怎么回放数据、怎么看系统状态。
+工具不是可选项——没有它们，每次改动都要手工重复十步。
 
-离线 bag 播不出、Docker 里缺数据集、`No module named autonomy.tools`——开发和联调时真正要敲的命令散在 `scripts/`、`tools/python/` 和各子包里。整机怎么起见 [04 Running](../04_Running/00_guide.md)；本章收 **可复用的命令与脚本入口**。
+## 六类工具
 
-## 思路
+| 类别 | 代表 | 减少的工作 |
+|---|---|---|
+| 构建命令 | 统一命令行 | 手写 cmake 参数 |
+| 环境脚本 | 环境加载 | 手工设 PATH |
+| 验证脚本 | 各子系统自检 | 手工跑用例 |
+| 命令行工具 | 通道与服务调试 | 写临时程序 |
+| 容器脚本 | 镜像构建与运行 | 手工拼参数 |
+| 数据工具 | 录制、回放、数据集 | 手工转换 |
 
-- **rosbag**：源码在 `autonomy/autonomy/tools/rosbag/`，调用 `python -m autonomy.tools.rosbag`（`convert` / `dump` / `sample` / `stats` / `tf-stats` / `extract-trajectory`）。  
-- **数据集发布** 与 Running 的 **`AUTONOMY_DATASETS`** 一起看（[08 数据集](08_datasets.md)）。  
-- **`evaluator` 目录几乎是空 README** — 不要当成可用评测套件。  
-- 顶层包（autoviz / autodriver / automanip）文档不在本树 → [09 其它包](09_ecosystem.md)。
+前两类每人每天都用，后四类按场景使用。
 
+## 三层脚本
 
-## 步骤
+| 层 | 位置 | 例子 |
+|---|---|---|
+| 仓库级 | 根目录 | 统一命令行 |
+| 脚本目录 | `scripts/` | 安装、验证、同步 |
+| 包内脚本 | 各包 `scripts/` | 组件专用 |
 
-### 按问题选页
+层级越低越专用。改脚本前先判断属于哪一层，避免把仓库级逻辑写进包内。
 
-| 文档 | 解决什么 |
-|------|----------|
-| [01 概览](01_overview.md) | 工具落点一览 |
-| [02 快速开始](02_quickstart.md) | 常用命令串 |
-| [03 开发脚本](03_dev_scripts.md) | `scripts/`、`tools/python/` |
-| [04 rosbag](04_rosbag.md) | ROS1 bag → autolink record |
-| [05 监控](05_monitor.md) | system monitor |
-| [06 Autolink 工具](06_autolink_tools.md) | CLI / recorder |
-| [07 Docker 脚本](07_docker_scripts.md) | `run_autonomy.py` 等 |
-| [08 数据集](08_datasets.md) | 离线序列按时间发布（Argus 等） |
-| [09 其它包](09_ecosystem.md) | autoviz / autodriver / automanip |
+## 工具选择
 
-**Cartographer 示例 bag** → [04](04_rosbag.md) + [Localization](../06_Localization/00_guide.md)。  
-**Argus 离线** → [08](08_datasets.md)。  
-**容器里跑** → [07](07_docker_scripts.md) + [Running · Docker](../04_Running/05_docker_runtime.md)。
+```text
+要构建或测试？ ── 是 ──▶ 统一命令行
+   │否
+要看数据在不在？ ── 是 ──▶ 命令行工具
+   │否
+要复现一段问题？ ── 是 ──▶ 录制回放
+   │否
+要交付环境？ ── 是 ──▶ 容器脚本
+```
 
-### 常见坑
+## 四个常见误区
 
-| 现象 | 先查 |
-|------|------|
-| `No module named autonomy.tools...` | `PYTHONPATH`；源码根；python 包路径 |
-| record 播不出 | 话题名 leading `/`；preset 是否匹配 |
-| Docker 无数据 | 挂载字符串格式 |
+**误区一：以为脚本只是快捷方式。**
+脚本固化了参数组合与顺序，是团队一致性的载体。手写命令总会漏项。
+
+**误区二：以为验证脚本可选。**
+它是上车前唯一的自动化关口。跳过验证的代价通常在几天后才显现。
+
+**误区三：以为命令行工具只能调试。**
+它也是脚本的组成单元：CI 用同一套命令做健康检查。
+
+**误区四：以为数据集是外部资源。**
+数据集需要转换、切片、版本管理，属于工具链的一部分。
+
+## 阅读顺序
+
+```text
+概览 ──▶ 快速开始 ──▶ 开发脚本 ──▶ 命令行工具 ──▶ 容器与数据
+```
+
+## 自检清单
+
+- [ ] 知道统一命令行支持哪些子命令
+- [ ] 知道验证脚本覆盖哪些子系统
+- [ ] 能用命令行观察通道、调用服务
+- [ ] 知道录制与回放的用途
+- [ ] 知道容器脚本解决什么问题
+
+## 小结
+
+工具分六类三层。它们的作用是「把重复工作固定下来」，让每次改动都有可重复的执行路径。
+
+## 延伸阅读
+
+- 清单：概览
+- 最短路径：快速开始
+- 脚本：开发脚本

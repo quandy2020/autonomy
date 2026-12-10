@@ -1,54 +1,114 @@
-(control-architecture)=
-# Control 模块架构
+# 控制架构
 
-## 背景
+控制域是一个进程、一套控制器插件、两类检查器与一个平滑器。本页说明每拍的执行顺序。
 
-Control 负责 **跟全局 Path 发 `cmd_vel`**：`ControllerServer` 从配置加载控制器插件，在 FollowPath 循环里调用 `ComputeVelocityCommands`，并用 Goal / Progress Checker 判到达与卡住。
-
-## 思路
-
-FollowPath 已在 `ControllerServer` 闭环实现：控制器插件产出 `cmd_vel`，默认 Goal/Progress 为 Simple 系列；VelocitySmoother 库存在但未接在出口。读数据流图后对照 `controller_server.*` 与 conf 中的插件 id。
-
-
-## 步骤
+## 组件结构
 
 ```text
-Planning.Path → ControllerServer
-                  ├── 控制器插件（RPP / Graceful / MPPI / …）
-                  ├── GoalChecker（默认 SimpleGoal）
-                  ├── ProgressChecker（默认 SimpleProgress）
-                  ├── Costmap2DWrapper（共享或局部）
-                  └── OdomSmoother（平滑里程计读数，不是 cmd_vel 平滑）
-                → cmd_vel
+autonomy.control
+ ├── 控制服务器     接收跟随请求、按周期推进
+ ├── 本地代价地图   滚动窗口，0.16 米半径，10 Hz 更新
+ ├── 控制器插件     按 id 选择（Graceful / MPPI / NMPC / Sando / Policy）
+│                   工厂里另有纯跟踪与 NeuPAN 两个实现，默认不挂载
+ ├── 目标检查器     位置、朝向、停止状态
+ ├── 进度检查器     是否在推进
+ ├── 速度平滑器     限加速度与转向变化率
+ └── 指令门         原生指令与外部指令的仲裁
 ```
 
-配置入口：`AUTONOMY_CONTROLLER` / `ControllerOptions`；实现：`autonomy/control/controller_server.*`。
+七个部件里「指令门」容易被忽略：它决定当前速度由谁发布，是防冲突的最后一道。
 
-### FollowPath 循环（已实现）
+![控制器按 id:类名加载，请求按 id 选择](images/fig_controller_select.png)
 
-1. `ComputeControl()`：校验 path、解析 controller / checker id，`SetPlan`，置 `follow_path_active_`。
-2. 周期 `ComputeAndPublishVelocity()`（频率 `controller_frequency`）：
-   - TF 取位姿；里程计填当前速度；
-   - `progress_checker->Check` 失败 → `FailedToMakeProgress`；
-   - `controller->ComputeVelocityCommands` → `cmd_vel`；
-   - `goal_checker->IsGoalReached` → 结束并发零速。
+控制器不是自动发现的：`controller_plugins` 里写一行就加载一个，格式是 `id:ClassName`。
+类名由工厂里一条固定的 if 链匹配，认不出就跳过；请求侧写错 id 则在调用时抛
+`InvalidController`。图中的配置摘录、类名清单、请求侧规则与加载三步，就是这条链条的四段。
 
-Policy 控制器推理较慢，实现里对 costmap 加锁策略与其它插件不同（避免长时间持锁）。
+## 每拍顺序
 
-### 插件加载
+| 步骤 | 内容 | 失败处理 |
+|---|---|---|
+| 1 | 查询当前位姿 | 用上一拍位姿，记录失败计数 |
+| 2 | 更新本地代价地图 | 用上一帧代价 |
+| 3 | 调用控制器生成速度 | 本拍输出零速 |
+| 4 | 平滑限幅 | 超限则截断 |
+| 5 | 发布速度 | 失败时记录 |
+| 6 | 目标与进度检查 | 满足条件则结束 |
 
-- **控制器**：`controller_plugins` 列表，经 PluginManager 注册名加载；空列表会 `AFATAL`。
-- **Checker**：`LoadPlugins()` 里 **写死** 只构造 `SimpleGoalChecker` 与 `SimpleProgressChecker`，容差来自 `checker_options`。`PositionGoalChecker`、`StoppedGoalChecker`、`PoseProgressChecker` 有源码，**尚未** 挂进 Server 注册表；要用需改 `controller_server.cpp` 或后续插件化接线。
-- **VelocitySmoother**：`utils/velocity_smoother.*` 库存在，**未** 在 FollowPath 出口默认调用；见 [03](03_velocity_smoother.md)。
+六步按固定顺序执行。第三步失败不终止任务，而是累计失败计数；超过容忍拍数才放弃。
 
-### 扩展新控制器
+## 三个关键参数
 
-实现 `ControllerInterface` → `ComputeVelocityCommands` / `SetPlan` / `Reset` → `AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN` → 在 conf 的 `controller_plugins` 里写 id。
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| 控制频率 | 20 Hz | 决定每拍预算 50 毫秒 |
+| 失效容忍 | 30 | 连续失败拍数，约 1.5 秒 |
+| 零速发布 | 开启 | 停止时显式发布零速 |
 
-Checker 扩展：实现 `GoalChecker` / `ProgressChecker`，并在 Server 里像 Simple 一样 `make_shared` + 插入 map（当前需改 C++）。
+第二个参数与频率共同决定「卡住多久放弃」。容忍拍数过大，机器人会顶墙十几秒；过小，
+瞬时查询失败就会中断任务。
 
-### 与 Planning / Map
+## 本地代价地图
 
-Planning 只给几何 Path；局部避障靠控制器内 costmap 查询（RPP regulated、MPPI critic 等）。`SetSharedCostmap` 可与 Planner 共用同一份 `Costmap2DWrapper`。
+| 项 | 值 | 说明 |
+|---|---|---|
+| 形状 | 滚动窗口 | 只覆盖机器人周围 |
+| 机器人半径 | 0.16 米 | 内切判定 |
+| 观测距离 | 5 米 | 激光标记与清除范围 |
+| 更新频率 | 10 Hz | 低于控制频率 |
 
-上手与选型：[00 指南](00_guide.md)、[04 算法总览](04_controller_algorithms.md)、[05 综述](05_survey.md)。
+更新频率低于控制频率是刻意的：代价地图每两拍更新一次，控制每拍都在跑。这样控制不受
+地图更新抖动影响。
+
+## 检查器
+
+| 类型 | 判断 | 常见误判 |
+|---|---|---|
+| 目标 | 位置、朝向、是否停止 | 高速冲过目标 |
+| 进度 | 位移是否超过阈值 | 原地小幅摆动被判卡住 |
+
+两类检查器分别在任务结束与过程监控中发挥作用，见专门的检查器页。
+
+## 指令门
+
+同一时刻只应有一个速度来源。指令门负责仲裁：
+
+| 来源 | 优先级 | 典型场景 |
+|---|---|---|
+| 安全停止 | 最高 | 急停与碰撞预警 |
+| 遥操 | 高 | 人工接管 |
+| 控制器 | 常规 | 自动导航 |
+
+仲裁结果写入速度通道的唯一写者，避免两个来源交替写导致车身抖动。
+
+## 线程
+
+| 线程 | 职责 | 频率 |
+|---|---|---|
+| 控制线程 | 每拍计算 | 20 Hz |
+| 地图回调 | 接收观测 | 与传感器同频 |
+| 发布线程 | 输出速度 | 与控制同步 |
+
+控制线程必须短：一次超时会让车在 50 毫秒内没有新指令，底盘通常按上一拍继续执行。
+
+## 源码地图
+
+| 想看 | 路径 |
+|---|---|
+| 进程入口 | `autonomy/control/control_main.cpp` |
+| 服务器 | `autonomy/control/controller_server.*` |
+| 控制器目录 | `autonomy/control/controller/` |
+| 检查器目录 | `autonomy/control/checker/` |
+| 默认配置 | `autonomy/control/conf/controller.pb.txt` |
+| 指令门 | `native_command_gate.*` |
+
+## 小结
+
+控制每拍六步，三个参数决定安全边界，本地代价地图与指令门是两个容易被忽略但关键的部件。
+理解顺序比记住参数更重要。
+
+## 延伸阅读
+
+- 控制器对照：控制器总览
+- 到点与卡住：检查器
+- 平滑：速度平滑器

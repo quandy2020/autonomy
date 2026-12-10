@@ -4,6 +4,11 @@
 
 同机 channel 走 INTRA/SHM 即可，不必编 Fast DDS。只有跨主机 RTPS 才开 `AUTOLINK_ENABLE_FASTDDS` 并配置 FastRTPS 环境；连通与 QoS 验证通过后再上车，latency 与运维成本都会上升。
 
+![一条判断决定要不要编 Fast DDS](images/fig_fastdds_gate.png)
+
+图的左上是唯一的判断点：通道两端是否在同一台机器上。是，就什么都不用做；否，才需要
+同时改构建开关与运行时环境变量，两者缺一不可。
+
 ## 编译
 
 ```bash
@@ -35,6 +40,20 @@ ctest --test-dir autolink/build-fastdds \
 | `AUTOLINK_RTPS_MAX_PAYLOAD_BYTES` | 4 MiB | payload 软限 |
 | `AUTOLINK_RTPS_SECURITY` | 关 | `1` → DDS Security |
 | `AUTOLINK_RTPS_SECURITY_DIR` | 空 | 证书目录（Security 时必填） |
+
+## 验证
+
+```bash
+autolink doctor
+```
+
+输出分三段。第一段 `=== Environment ===` 打印 `AUTOLINK_DOMAIN_ID` 与 `AUTOLINK_IP`；
+第二段 `=== Topology ===` 打印本机 `channels=` 与 `nodes=` 的条数；第三段 `=== Summary ===`
+最后一行提示 `AUTOLINK_IP should be a real NIC when using SHM`。
+
+判据只有一条：`AUTOLINK_IP` 必须是真实网卡地址。打印成回环地址时，共享内存与 RTPS 都
+走不通，而 `nodes=` 仍然可能是正数——它统计的是本机拓扑。跨机连通性以
+`rtps_transceiver` 测例结果为准，不要拿 `nodes=` 推断。
 
 ## 双机清单
 

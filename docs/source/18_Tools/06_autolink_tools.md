@@ -1,29 +1,151 @@
 # Autolink 工具
 
-独立构建 autolink 时：`-DAUTOLINK_BUILD_TOOLS=ON`。
-| 工具 | 用途 |
-|------|------|
-| `autolink_channel` | 列 channel / 类型 |
-| `autolink_node` | 节点列表 |
-| `autolink_service` / `action` | 服务与 action 调试 |
-| `autolink_monitor` | 拓扑 |
-| `autolink_recorder` | record / play |
-| `autolink_launch` | 起 launch（`autonomy.launch`） |
-| `autolink_mainboard` | 单模块 DAG |
+命令行工具是与运行系统对话的最短路径。一个二进制 `autolink` 带十一个子命令，覆盖观测、触发
+与状态改变三类动作。本页按「先看、再调、最后发」的顺序给出真实命令与参数。
+
+## 问题与适用场景
+
+调一个机器人系统需要回答的问题按顺序是：有没有数据、谁在发、发得多快、内容对不对、能不能
+改。前四个是只读操作，可以随意重复；第五个会改变系统状态，需要先确认对象。命令行的分组正
+对应这个顺序，从左到右风险递增。
+
+![子命令分组](images/fig_cli_tree.png)
+
+| 类别 | 命令 | 风险 |
+|---|---|---|
+| 观测 | `channel`、`node`、`service`、`action`、`doctor` | 只读，可重复 |
+| 触发 | `param`、`service call`、`action send_goal` | 单次副作用 |
+| 改变 | `launch`、`recorder`、`bridge`、`monitor`、`completion` | 影响进程或文件 |
+
+## 观测
+
+`channel` 是使用频率最高的一组，七个子命令各回答一个问题：
+
+| 子命令 | 参数 | 回答什么 |
+|---|---|---|
+| `list` | `-v/--verbose` 显示类型 | 有哪些通道 |
+| `type` | `channel`（必填） | 这个消息是什么类型 |
+| `info` | `channel`，或 `-a/--all` | 谁在读、谁在写、队列深度 |
+| `echo` | `channel`，`--once`，`-n/--times` | 内容长什么样 |
+| `hz` | `channel` | 每秒多少条 |
+| `bw` | `channel` | 每秒多少字节 |
+| `pub` | `channel`、`json`（必填），`--type`、`--rate`、`--times` | 手工注入一条/一串消息 |
+
+`hz` 与 `bw` 要一起看。频率正常但带宽异常，说明消息尺寸不对（例如点云点数配置错了）；
+带宽正常但频率低，说明上游在丢帧。
+
+`node list` 与 `node info` 看进程粒度；`service list` 与 `action list` 看有哪些可调用对象；
+`doctor` 做一次运行时自检（初始化状态、共享内存、插件路径等）。
+
+## 触发
+
+参数是运行期可改的状态，三个子命令都需要显式给出节点名：
+
 ```bash
-autolink_channel list
-autolink_node list
-autolink_recorder record -o /tmp/autolink.record
+autolink param list /controller_server
+autolink param get  /controller_server controller_frequency
+autolink param set  /controller_server controller_frequency 20
 ```
 
-**什么时候用：** 查 channel、录包、起 launch；**嵌入 autonomy 构建默认不编全量 CLI**。
+`param set` 只改运行期内存值，不改配置文件。进程重启后回到配置里的值——这一点在「改了不生效」
+类问题里经常被忽略。
 
-### 常见坑
+服务调用与动作下发都需要 JSON 与类型：
 
-| 现象 | 说明 |
-|------|------|
-| command not found | 未 `export PATH=build/bin` 或未开 BUILD_TOOLS |
-| list 空 | 栈未起或未 Init |
-| play 无数据 | 话题名 leading `/` 与 record 不一致 |
+```bash
+autolink service call /compute_path_to_pose \\
+  '{"goal": {"pose": {"position": {"x": 2.0, "y": 0.0}}}}' \\
+  --type automsgs.actions.ComputePathToPoseAction.Goal --timeout 5
 
-与 FAQ：[06 Autolink](../19_FAQs/06_autolink.md)。
+autolink action send_goal /follow_path \\
+  '{"controller_id": "graceful_controller"}' \\
+  --type automsgs.actions.FollowPathAction.Goal
+```
+
+`--type` 指向 protobuf 类型全名，`--descriptor-set` 用于类型不在已加载描述符集里的情况。
+`--timeout` 只影响客户端等待，不会中断服务端已经开始的执行。
+
+## 改变
+
+| 命令 | 子命令 | 说明 |
+|---|---|---|
+| `launch` | `start`、`stop`、`list` | 按 launch 文件起停模块 |
+| `recorder` | `record`、`play`、`split`、`recover`、`info` | 录制与回放 |
+| `bridge` | — | WebSocket 桥，供浏览器端接入 |
+| `monitor` | — | 交互式拓扑监视 |
+| `completion` | `bash`、`zsh` | 输出补全脚本 |
+
+`launch start` 起的是后台进程，`launch list` 能看到正在跑的模块；停的时候用 `launch stop`，
+不要直接 `kill`——直接杀进程会跳过正常关闭流程，录制文件会缺少索引。
+
+补全脚本建议一次性装上：
+
+```bash
+eval "$(autolink completion bash)"        # 当前 shell 生效
+```
+
+装上之后 `autolink channel <TAB>` 会列出所有正在发布的通道名，比手敲快得多。
+
+## 数据流与接口
+
+命令与运行时之间没有中间层：每个子命令都直接创建 autolink 节点、订阅或发布，做完即退出。
+因此有一个前提——**运行时必须已经初始化**（`autolink` 的共享内存与发现服务已就绪），否则
+命令会看到空列表。
+
+```mermaid
+flowchart LR
+  A[autolink CLI] --> B[创建节点]
+  B --> C[发现：通道/节点/服务/动作]
+  C --> D[订阅或发布]
+  D --> E[打印或退出]
+```
+
+这条路径也就解释了为什么 `channel list` 有时为空：不是命令坏了，是当前环境里没有任何进程
+在发布。用 `doctor` 可以区分「环境没起来」与「通道名写错」。
+
+## 使用指南
+
+一个典型的排查序列，从粗到细：
+
+```text
+1. autolink doctor                    环境是否就绪
+2. autolink node list                 进程是否在
+3. autolink channel list -v           有哪些通道与类型
+4. autolink channel hz /scan          频率是否正常
+5. autolink channel echo /scan --once 内容是否合理
+6. autolink channel info /plan        谁在发、谁在读
+```
+
+第 6 步能直接看出「有没有订阅者」。没有订阅者时，上游可能跳过了昂贵计算（`HasReader()` 为
+假时的常见优化），表现为「通道有频率但下游无数据」。
+
+要临时注入一条消息验证下游，用 `channel pub`：
+
+```bash
+autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
+```
+
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `channel list` 为空 | 运行时未起或环境未初始化 | 先跑 `doctor` 与 `node list` |
+| `echo` 无输出 | 通道名错，或类型与声明不符 | 用 `channel type` 核对 |
+| `hz` 显示 0 | 有发布者但没数据 | 看上游节点状态 |
+| `param set` 后重启失效 | 只改内存不改配置文件 | 同步修改 `*.pb.txt` |
+| `service call` 返回 OK 但业务失败 | 只读了传输状态 | 检查响应体里的错误码 |
+| `action send_goal` 立即失败 | 目标与服务端前置条件不符 | 看返回的错误码 |
+| `launch stop` 后端口仍占用 | 子进程未退出 | 用 `launch list` 确认，必要时查进程 |
+
+## 小结
+
+十一个子命令按风险分成三组：观测、触发、改变。日常排查的主力是 `channel` 这一组，七个
+子命令分别回答「有没有、是什么、谁在用、什么内容、多快、多大、能不能塞一条」。`param set`
+只改内存、`launch` 才是起停进程，这两条边界要分清。
+
+## 延伸阅读
+
+- 通道的订阅语义：[通道](../03_Communication/03_channel.md)
+- 动作的下发与取消：[动作](../03_Communication/05_action.md)
+- 录制文件的格式：[录制与回放](04_rosbag.md)
+- 节点与执行器：[节点](../03_Communication/02_node.md)

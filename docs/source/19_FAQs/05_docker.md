@@ -1,60 +1,68 @@
-# Docker 问题
+# 容器问题
 
-常见症状：容器起不来、挂载空目录、容器内找不到数据集或连不上 Bridge/GPU。
+容器里的问题集中在四处：挂载、共享内存、路径、库版本。本页按症状给出判断。
 
-宿主 **`AUTONOMY_ENV`** 指向含源码的树；数据集用 **`AUTONOMY_DATASETS`**。Bridge 在宿主机时需映射端口或 host 网络；与 BUILD_AUTOVIZ 无直接关系。
+## 挂载
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 看不到源码改动 | 挂载路径错 | 核对宿主与容器路径 |
+| 写文件失败 | 只读挂载 | 改为可写 |
+| 容器内路径不存在 | 用了宿主路径 | 换成容器内路径 |
 
-### Q: 无法启动容器？
+第三条最常见：宿主上能跑的命令，容器里路径全错。
 
-```bash
-sudo systemctl start docker && docker --version
+## 共享内存
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 大包传输失败 | 容量不足 | 提高运行时上限 |
+| 与其他容器互扰 | 共享了 IPC | 用独立 IPC |
+
+第一项的表现是「小包正常、大包失败」，容易被误判为网络问题。
+
+## 库与版本
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 缺库 | 运行期依赖未带入 | 补齐依赖 |
+| 崩溃 | 库版本不一致 | 统一版本 |
+| 找不到命令 | 环境未加载 | 容器内加载 |
+
+第二条在「宿主构建、容器运行」模式下最常见：两侧第三方版本不一致。
+
+## 验证顺序
+
+```text
+库齐全 ──▶ 命令可跑 ──▶ 共享内存到位 ──▶ 数据能通
 ```
 
-用户需在 `docker` 组，或按 Docker 文档 rootless。
+四步对应「能不能运行、能不能启动、能不能传输、能不能工作」。
 
-### Q: 容器里 /workspace/autonomy 是空的？
+## 常见误判
 
-```bash
-export AUTONOMY_ENV=/path/to/host/repo
-python3 docker/run_autonomy.py -p x86_64
-```
+| 误判 | 事实 |
+|---|---|
+| 容器内慢是容器问题 | 常是资源限制 |
+| 缺库要重装镜像 | 多数是挂载或版本 |
+| 端口通就能连 | 还要看监听地址 |
 
-### Q: docker exec 进不去？
+## 容器与宿主的分界
 
-```bash
-docker ps && docker exec -it SpaceHero /bin/bash
-```
+容器内构建可以保证环境一致，宿主构建可以复用工具链。两种方式都能用，但不能混用两侧的
+产物与库版本。
 
-容器名以 `run_autonomy.py` 输出为准。
+## 路径的两种写法
 
-### Q: 数据集路径不存在？
+宿主路径与容器路径只差一个前缀，但混淆后表现为「文件不存在」。约定是：容器内的命令一律
+用容器内路径，挂载语句里才写宿主路径。
 
-```bash
-export AUTONOMY_DATASETS=/path/to/datasets
-AUTONOMY_FORCE_RECREATE=1 python3 docker/run_autonomy.py
-```
+## 小结
 
-见 [18 · 数据集](../18_Tools/08_datasets.md)。
+容器问题看四点：挂载、共享内存、路径、库版本。验证按「库、命令、内存、数据」推进。
 
-### Q: 容器内 grpcurl 连 Bridge？
+## 延伸阅读
 
-Bridge 在宿主机：映射 `5005` 或 host 网络；在容器内 launch 则用 `127.0.0.1:5005`。
-
-### Q: GPU 不可用？
-
-安装 NVIDIA Container Toolkit；镜像需 cuda 变体。
-
-### Q: 生成文件属主 root？
-
-```bash
-python3 docker/run_autonomy.py --as-host-user
-```
-
-### Q: 核对挂载？
-
-```bash
-docker exec SpaceHero ls /workspace/autonomy /data
-docker exec SpaceHero printenv AUTONOMY_DATASETS
-```
+- 运行时：安装章节的容器运行时
+- 脚本：开发工具章节的容器脚本
+- 桥接端口：桥接章节的参数配置

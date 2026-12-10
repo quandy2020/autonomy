@@ -1,43 +1,95 @@
-# 组件 Component
+# 组件
 
-生产环境推荐的模块形态：编 `.so`，在 DAG 里声明输入 channel，由 Scheduler 调 `Proc()`。支持 1–4 路输入（`Component<M0,…,M3>`）。 Component 把输入 channel 写进 DAG，由 Scheduler 调 `Proc()`，是车上推荐的模块形态。多路输入时注意时间对齐与丢帧策略，否则 fusion 会在控制环里表现为抖动。
+组件是「带生命周期与配置的节点」：它把通道、服务、定时器的创建收进一个类，由框架按配置
+实例化。业务域的主对象通常是组件，而不是裸节点。
 
-## 流程
+## 与节点的关系
 
-```text
-mainboard LoadLibrary → Initialize(注入 node_) → Init()
-→ DataVisitor 对齐 readers → Scheduler 调 Proc() → Writer 输出
-```
+| 项 | 节点 | 组件 |
+|---|---|---|
+| 职责 | 持有原语，分发回调 | 读配置、建原语、组织业务 |
+| 生命周期 | 手动创建与销毁 | 框架按配置加载 |
+| 配置 | 由代码传入 | 由配置文件注入 |
+| 复用 | 进程内 | 可被多个进程加载 |
 
-## 实现要点
+判断标准：一次性脚本用节点，业务域用组件。组件多出来的是「配置驱动」与「统一生命周期」。
 
-```cpp
-class CommonComponentSample : public Component<Chatter, Chatter> {
-    bool Init() override { return true; }
-    bool Proc(const std::shared_ptr<Chatter>& m0,
-        const std::shared_ptr<Chatter>& m1) override {
-        // 多路齐备后触发
-        return true;
-    }
-};
-AUTOLINK_REGISTER_COMPONENT(CommonComponentSample)
-```
+## 生命周期
 
-| 规则 | 说明 |
-|------|------|
-| 勿在 `Init` 里 `CreateNode` | 使用框架注入的 `node_` |
-| Writer 在 `Init` 创建 | channel 名可硬编码或读 conf |
-| `Proc` 勿阻塞 | 重逻辑移交工作线程 |
+| 阶段 | 回调 | 该做什么 |
+|---|---|---|
+| 构造 | 无 | 只初始化成员，不访问外部 |
+| 注入 | `Initialize(config)` | 框架调用；按 `readers` 建读者，把 `Process` 挂到回调上 |
+| 初始化 | `Init()` | 业务实现；读自己的 `.pb.txt`，建服务与定时器 |
+| 运行 | 回调与定时器 | 处理数据 |
+| 关闭 | `Shutdown()` | 停止定时器、释放资源 |
 
-## 运行
+构造里访问外部资源是常见错误：此时配置尚未注入，日志可能也未初始化。`Initialize` 与
+`Init` 的分工是固定的——前者是框架搭骨架，后者是业务补内容；把建服务写到 `Initialize`
+里会在骨架阶段就依赖业务配置文件，容易拿到空指针。
+
+![组件的四个阶段与配置字段](images/fig_component_life.png)
+
+右侧上半是框架传进来的东西：`name`、`config_file_path`、`flag_file_path`、`readers`。
+读者不是组件自己建的，是框架按 `readers` 的顺序建好、再把 `Process` 挂上去的——所以
+模板参数个数必须等于 `readers` 的条数。
+
+## 配置注入
+
+
+`ComponentConfig` 只有四个字段，全部是字符串或字符串列表：
+
+| 字段 | 类型 | 作用 |
+|---|---|---|
+| `name` | string | 组件名，日志与进程标识里用 |
+| `config_file_path` | string | 该组件自己的 protobuf 配置 |
+| `flag_file_path` | string | gflags 文件，可空 |
+| `readers` | repeated ReaderOption | 每条含 `channel`、`qos_profile`、`pending_queue_size` |
+
+真正的业务参数在 `config_file_path` 指向的 `.pb.txt` 里，由组件在 `Init()` 里读。
+这样拆成两层的好处是：通道拓扑由 DAG 描述，参数由配置文件描述，两者可以独立改。
+配置缺失时的行为应当是「启动失败并打印缺哪个键」，而不是静默使用默认值。静默降级会让
+配置错误延迟到运行时才暴露。
+
+## 初始化失败的语义
+
+`Init()` 返回布尔值，框架据此决定是否继续：
+
+| 返回值 | 含义 | 框架行为 |
+|---|---|---|
+| 真 | 初始化完成 | 注册到拓扑 |
+| 假 | 缺依赖或缺配置 | 记录错误并退出该进程 |
+
+不要让 `Init()` 抛异常：异常会绕过清理路径，留下未释放的通道。返回失败让框架按统一
+顺序回收。
+
+## 组件的边界
+
+| 应该做 | 不应该做 |
+|---|---|
+| 组织本域的通道与服务 | 直接调用其他域的私有函数 |
+| 读取本域配置 | 修改全局单例 |
+| 暴露少量查询接口 | 承担多个域的职责 |
+
+第二条是架构约束的落点：域间只能通过通道交互，组件不持有其他域的对象。违反时会得到
+「单域可替换」能力的丧失，而这一能力是回放与故障隔离的前提。
+
+## 调试
 
 ```bash
-mainboard -d …/common.dag
-# 或 autolink_launch …/common.launch
+autolink node info planner -a     # 组件注册的通道、服务与定时器
 ```
 
-| 维度 | Binary | Component |
-|------|--------|-----------|
-| 配置 | channel 硬编码 | DAG 改配置 |
-| 调度 | 自建 `Rate` | Scheduler |
-| 用途 | 示例、工具 | 生产模块 |
+组件初始化失败时，先看配置键名是否与代码一致，再看依赖的通道是否已就绪。两者都不是，
+再怀疑实现本身。
+
+## 小结
+
+组件的三段生命周期（构造、初始化、运行）对应三类责任：不碰外部、建好原语、处理数据。
+配置驱动与失败返回是它与裸节点的两个区别。
+
+## 延伸阅读
+
+- 节点与回调：节点
+- 插件选择：插件
+- 启动编排：启动编排

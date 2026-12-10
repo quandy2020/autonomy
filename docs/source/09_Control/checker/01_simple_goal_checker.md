@@ -1,44 +1,63 @@
-(simple-goal-checker)=
-# SimpleGoalChecker
+# 简单目标检查器
 
-`ControllerServer` **默认** 使用的 Goal checker。源码：`checker/simple_goal_checker.*`。
-
-平面距离 + 航向差同时满足才算到达；`stateful=true` 时 XY 达标后会锁定，之后主要检 yaw。**ControllerServer 默认 Goal checker**。不关心最终朝向时改 PositionGoalChecker（需自行注册）。
+最简单的到点判据：当前位置与目标位置的距离小于容差，即判定到达。它不看朝向，也不看
+速度。
 
 ## 判据
 
-平面距离 $d_{xy}^2=(x-x_g)^2+(y-y_g)^2$，航向差 $\Delta\theta=\mathrm{AngleDiff}(\theta,\theta_g)$。
+$$
+\lVert p_{\text{robot}} - p_{\text{goal}} \rVert_2 < r_{\text{tolerance}}
+$$
 
-1. 若 `check_xy_` 为真：需 $d_{xy}^2\le\varepsilon_{xy}^2$；`stateful=true` 时 XY 一旦达标会 **锁定**，之后只检 yaw。
-2. 始终要求 $|\Delta\theta|\le\varepsilon_\theta$。
+一个阈值、一次距离计算。判定在每一拍结束时执行。
 
-另有 `path_length_tolerance`（Server 默认可设 0.35 m）用于沿路径长度相关逻辑，见源码 `IsGoalXYReached`。
+## 参数
 
-## 参数（常用）
+| 参数 | 作用 | 调大 | 调小 |
+|---|---|---|---|
+| 位置容差 | 到达半径 | 更容易成功，终点偏移大 | 更精确，容易反复微调 |
+| 朝向容差 | 通常忽略 | 无影响 | 无影响 |
 
-| 参数 | 典型值 |
-|------|--------|
-| `xy_goal_tolerance` | 0.25 m（Lua）；C++ 构造默认 0.25 |
-| `yaw_goal_tolerance` | 0.35 rad（Lua 常见） |
-| `stateful` | true |
+## 适用
 
-新目标或新 FollowPath 前应 `Reset()`（Server 已在 `ComputeControl` 调用）。
+| 场景 | 是否适用 | 原因 |
+|---|---|---|
+| 巡检点停留 | 适用 | 朝向不重要 |
+| 货物对接 | 不适用 | 需要姿态对齐 |
+| 高速通过点 | 不适用 | 可能冲过 |
+| 调试与联调 | 适用 | 行为最易预测 |
 
-## 何时用
+## 常见问题
 
-默认室内导航、需要最终朝向对齐的场景。若 **不关心 yaw**，改用 PositionGoalChecker（需自行注册到 Server）。
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 到点仍有姿态偏差 | 本检查器不看朝向 | 换位置目标检查器 |
+| 反复微调不停 | 容差小于控制精度 | 增大容差 |
+| 高速冲过 | 未检查速度 | 换停止目标检查器 |
 
-## 常见坑
+## 小结
 
-| 现象 | 处理 |
-|------|------|
-| 到点附近来回扭 | 略增 xy 容差或先 stateful 锁 xy |
-| 永远不到点 | yaw 容差过严；或 goal 与 path 末 pose 不一致 |
-| 改 conf 不生效 | 确认走 `checker_options.goal_checker` 且 Server 已重载 |
+简单目标检查器只回答「够不够近」。它是最可靠的判据，也是最不精确的。
 
-```cpp
-SimpleGoalChecker c;
-c.Initialize("goal_checker", nullptr);
-c.SetTolerances(0.25, 0.35, true, 0.35);
-bool ok = c.IsGoalReached(query, goal, vel);
-```
+## 与容差的配合
+
+容差不是越小越好，它与控制精度、底盘分辨率共同决定能否稳定满足：
+
+| 容差相对控制精度 | 结果 |
+|---|---|
+| 明显大于 | 稳定通过，终点略偏 |
+| 接近 | 偶发满足，表现为时好时坏 |
+| 明显小于 | 永不满足，任务超时 |
+
+第二种最危险：它不会立刻失败，而是在不同场地得到不同结论，让问题难以复现。设定容差时
+应至少为控制精度的两倍。
+
+判定通过之后，任务层还应确认车辆确实停在该点，否则宽松容差会让后续作业在错误位置
+开始。工程上常见的做法是把容差写成配置而不是常量，便于按任务类型区分：巡检点可以宽，
+对接点必须严。
+
+## 延伸阅读
+
+- 需要姿态：位置目标检查器
+- 需要停稳：停止目标检查器
+- 检查器总览：检查器

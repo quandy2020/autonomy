@@ -1,33 +1,112 @@
-# 局部控制器
+# 控制器总览
 
-实现目录 `autonomy/control/controller/`，经 `controller_plugins` 加载。FollowPath 周期调用 `ComputeVelocityCommands`；选型详见 [00 指南](00_guide.md)、[05 综述](05_survey.md)。
+工厂里认识七个控制器类，仓库默认挂载五个。按决策方式分三类：几何跟踪、优化求解、学习
+策略。本页给出每类的代表参数与适用边界。
 
-按「问题 → 算法族 → 插件 id → conf 字段」阅读；默认项以代码注册为准。
+![控制器加载与请求侧选择](images/fig_controller_select.png)
 
-| 插件 | 目录 | 适合 | 文档 |
-|------|------|------|------|
-| Graceful | `graceful_controller/` | 平滑差速跟踪、算力低 | [01](controller/01_graceful_controller.md) |
-| MPPI | `mppi_controller/` | 动态障、多 critic、Follow GridMap | [02](controller/02_mppi_controller.md) |
-| RPP | `pure_pursuit_controller/` | 默认室内、调参少 | [03](controller/03_rpp_controller.md) |
-| NMPC | `nmpc_controller/` | 显式时域约束、OCP | [04](controller/04_nmpc_controller.md) |
-| NeuPAN | `neupan_controller/` | 激光 + ONNX 距离场 | [05](controller/05_neupan_controller.md) |
-| SANDO | `sando_controller/` | 走廊 + MIQP、动态障碍 | [06](controller/06_sando_controller.md) |
-| Policy | `policy_controller/` | 自训 ONNX/TRT 策略 | [07](controller/07_policy_controller.md) |
+图里三件事决定了「配了却没生效」：类名要在工厂的 if 链里，id 要写进 `controller_plugins`，
+请求里的 id 要与注册的那个一致。三者任一错，症状各不同：类名错是启动日志少一行
+`Created controller plugin`；id 与请求不一致是请求抛 `InvalidController`；两者都对但请求没写
+id，跑的就是默认的 `mppi_controller`。
 
-**没有** DWB、TEB 插件。
+## 三类对比
 
-## 怎么选（简表）
+| 类别 | 控制器 | 决策方式 | 算力 | 默认挂载 |
+|---|---|---|---|---|
+| 几何跟踪 | Graceful、纯跟踪 | 解析几何 | 低 | Graceful 挂载，纯跟踪不挂 |
+| 优化求解 | MPPI、NMPC、Sando | 采样或求解 | 中到高 | 三个都挂 |
+| 学习策略 | Policy、NeuPAN | 模型推理 | 依模型 | Policy 挂载，NeuPAN 注释掉 |
 
-| 情况 | 控制器 |
-|------|--------|
-| 先跑通跟线 | RPP 或 Graceful |
-| 行人/动态障 | MPPI 或 NeuPAN |
-| 硬约束、显式 OCP | NMPC |
-| 时空走廊、动态盒 | SANDO |
-| 已有 RL/IL 策略图 | Policy |
+第三类需要外部产物（训练权重或模型文件），前两类只需配置。这也是 NeuPAN 默认不挂载的
+原因：没有模型文件时挂上只会让启动多一条失败日志。
 
-NeuPAN / Policy 需准备 ONNX（或 TRT）与路径 sidecar。Checker：[02](02_checkers.md)。输出速度平滑库（未默认接入）：[03](03_velocity_smoother.md)。
+## Graceful
 
-## 共性依赖
+几何跟踪的代表：按前视点与曲率生成速度。
 
-有效 TF、`map`/`base_link`、多数插件要 costmap（Policy 内部加锁策略不同）。「有 Path 无 cmd_vel」先查插件是否加载、`follow_path_active_`、里程计与 costmap current。
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| `slowdown_radius` | 1.5 米 | 进入该半径开始减速 |
+| `deceleration_max` | 2.5 | 减速度上限 |
+| `initial_rotation` | 开启 | 起步先转向 |
+| `prefer_final_rotation` | 开启 | 到点前先转向 |
+| `rotation_scaling_factor` | 0.5 | 转向速度缩放 |
+| `transform_tolerance` | 0.1 秒 | 变换查询容忍 |
+
+两个「旋转」参数决定行为形态：开启初始旋转会先转后走，路径更像人开车；关闭则边走边转，
+路径更短但对跟踪精度要求高。
+
+## MPPI
+
+采样型最优控制：生成大量候选轨迹，按代价函数选最优。
+
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| `time_steps` | 仓库配置 48；代码缺省 56 | 预测步数，配 0 时回落 56 |
+| `model_dt` | 0.05 秒 | 单步时长，与 20 Hz 控制一致 |
+| `batch_size` | 2000 | 每拍采样轨迹数 |
+| `vx_max` | 仓库配置 0.8；proto 缺省 0.5 | 线速度上限 |
+| `vx_std` / `vy_std` / `wz_std` | 0.2 / 0.2 / 0.4 | 三个方向的采样噪声标准差 |
+| `temperature` | 0.3 | 采样权重温度，越小越接近贪心 |
+
+前两行各给了两套值：`time_steps` 与 `vx_max` 在 proto 注释与仓库配置里不同。proto 缺省是
+配置缺项时的兜底，仓库配置是实际生效值；改之前先确认改的是哪一层。
+
+九个 critic 按 `controller.pb.txt` 的 `critics` 列表依次评分：ConstraintCritic、CostCritic、
+GridObstaclesCritic、GoalCritic、GoalAngleCritic、PathAlignCritic、PathFollowCritic、
+PathAngleCritic、PreferForwardCritic，各自带独立权重子块。权重决定「贴路径」与「避障」
+的取舍。
+
+第二个参数必须与控制频率对应：`model_dt` 0.05 对应 20 Hz。不一致时预测与实际脱节，
+表现为超调或滞后。
+
+## NMPC
+
+非线性模型预测：显式写出动力学约束与代价，求解一次优化。
+
+| 特点 | 说明 |
+|---|---|
+| 约束表达 | 速度与加速度上限可直接写入 |
+| 求解时间 | 与预测步数相关 |
+| 初值敏感 | 初值差时可能不收敛 |
+
+## Sando
+
+面向动态障碍的控制器，核心是针对移动障碍的速度限制（`obst_max_vel`）。
+
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| `obst_max_vel` | 0.8 | 动态障碍的速度上界估计 |
+
+该值偏大会让控制器过度保守，偏小则来不及避让。
+
+## 学习策略
+
+| 控制器 | 输入 | 依赖 |
+|---|---|---|
+| Policy | 局部观测与目标 | 训练权重 |
+| NeuPAN | 点云与目标 | 模型文件与运行时 |
+
+两者都需要额外的模型产物与版本管理。部署时应把模型文件与二进制一同记录版本。
+
+## 选择建议
+
+| 场景 | 建议 |
+|---|---|
+| 板端单核、路径平顺 | Graceful |
+| 通用室内、需要避障 | MPPI |
+| 明确速度与加速度约束 | NMPC |
+| 人机混行、动态障碍 | Sando |
+| 已验证的策略模型 | Policy |
+
+## 小结
+
+七个实现的差别在决策方式：解析、采样、求解、推理。选型先看算力与是否动态障碍，再看
+是否需要显式约束。默认只挂五个：不需要的实现不必挂载，挂上就多一个实例、多一份配置要维护。
+
+## 延伸阅读
+
+- 各控制器细节：控制器专题
+- 平滑：速度平滑器
+- 到点判定：检查器

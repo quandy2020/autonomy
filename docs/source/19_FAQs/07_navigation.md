@@ -1,50 +1,69 @@
-# 导航与 BT
+# 导航问题
 
-常见症状：GetPlan 失败、path 过短、Navigate 一直 RUNNING、BT 插件 load 失败、Bridge OK 但车不动。
+导航链路由「定位、规划、控制、任务」四段组成。本页按「卡在哪一段」组织。
 
-**TaskServer** 收令并跑 **BT**（代码在 `autonomy/task/`）。先 map/TF/costmap，再 planning/control 日志；Bridge **BUSY** 与 Task `enable_*` 不一致时常见「有响应无运动」。
+## 定位段
 
-## 问答
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 无位姿 | 传感器未就绪 | 查驱动与通道 |
+| 位姿抖动 | 时间同步 | 统一时钟 |
+| 位姿漂移 | 标定或退化 | 重标或换后端 |
 
-### Q: GetPlan 失败或 path 为空？
+第三类在长走廊与空旷场地常见，属环境退化，调参只能缓解。
 
-先 `SetCurrentMap`、起终点在 free space、TF `map`→`base` 可用；看 Planning 第一条 FATAL。
+## 规划段
 
-### Q: planned path too short？
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 无路径 | 目标不可达 | 移动目标 |
+| 路径穿墙 | 代价地图不健康 | 查障碍层 |
+| 路径绕远 | 膨胀过大 | 调半径 |
 
-起终点同格或 goal 在 lethal 边缘；用 RViz/autoviz 点选验证（autoviz 需 `BUILD_AUTOVIZ=ON`）。
+第二类是安全相关：路径穿墙说明地图与实际不符，必须先修地图。
 
-### Q: 导航一直 RUNNING 不到点？
+## 控制段
 
-- GoalChecker 容差与 BT `GoalReached` 不一致  
-- Recovery 循环 → 查 costmap、里程计  
-- Bridge：Navigate stream 的 `state`、`remaining_distance_meters`
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 有轨迹不动 | 控制未跟随 | 查控制通道 |
+| 跟随超调 | 参数或路径曲率 | 调参或平滑 |
+| 抖动 | 路径尖角 | 开平滑 |
 
-### Q: 超时？
+第三条的根因常在路径而非控制器：尖角路径任何控制器都会抖。
 
-增大 navigator / Navigate `timeout_seconds`；查 Recovery 或 LocalSurvival。
+## 任务段
 
-### Q: BT 插件 load 失败？
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 到点不停 | 检查器容差 | 调容差 |
+| 反复重试 | 恢复策略 | 收紧次数 |
+| 状态不回写 | 上报缺失 | 查上报逻辑 |
 
-```bash
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-ls build/lib/*behavior_tree*
+## 排查顺序
+
+```text
+有位姿？ ──▶ 有路径？ ──▶ 有速度？ ──▶ 到位？
 ```
 
-名与 `navigator.pb.txt` 的 `plugin_lib_names` 一致（无 `lib` 前缀、无 `.so`）。
+四问对应四段。答案决定去哪一节查。
 
-### Q: TransformAvailable 一直失败？
+## 四问的判据
 
-帧名与 common 一致；仿真是否发 TF。
+每问都有可执行的判据：位姿看通道频率与数值稳定性，路径看规划输出，速度看控制通道，
+到位看任务状态。判据明确，结论才不含糊。
 
-### Q: Bridge 返回 OK 但车不动？
+## 地图健康检查
 
-TaskServer 未起或槽位 BUSY；`GetActiveGoal` + task/planning/control 进程。
+路径异常时先看地图：关闭动态障碍层，只留静态层，观察墙体是否与真实环境一致。这一条能排
+除大部分「规划器看起来有问题」的情况。
 
-### Q: 看 Tasks 还是 Navigator？
+## 小结
 
-任务与配置 → [17](../17_Tasks/00_guide.md)。BT 树与插件 → [16](../16_Navigator/00_guide.md)。
+导航问题按四段定位：定位、规划、控制、任务。四问顺序排查，比整体调参有效得多。
 
-### Q: BT 还是直驱？
+## 延伸阅读
 
-见 [17 · §6](../17_Tasks/06_execution_modes.md)。
+- 定位：定位章节
+- 规划：规划章节
+- 控制：控制章节

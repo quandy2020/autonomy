@@ -1,104 +1,118 @@
 # 导航与规划消息
 
-发 Path、调 NavigateToPose Action，或解析 error_code。
+这一组消息承载「怎么走」：路径、里程计、导航动作与错误码。规划产出路径，控制消费路径，
+任务下发目标，三者都通过这里的定义交互。
 
-planning_msgs 承载路径与里程计；nav 相关 **Action/Service 在 proto**，C++ 侧常用 `commsgs::proto::nav_msgs::*`。
+## 分组与职责
 
-| 需求 | 消息 |
-|------|------|
-| 显示/检查路径 | Path |
-| BT 导航 | NavigateToPose Action |
-| 检测框 | Detection2DArray |
-| RViz Marker | 先确认 visualization 转换是否 stub |
+| 分组 | 内容 | 主要消费者 |
+|---|---|---|
+| `planning_msgs` | 路径、里程计、目标集合 | 规划与控制 |
+| `nav_msgs` | 速度限制、动作、服务 | 任务与编排 |
+| `error_code` | 统一错误码 | 全部 |
 
-### planning_msgs
+三者中错误码最容易被忽略，但它决定了上层能否区分「重试」与「放弃」。
 
-| 类型 | 组成 | 转换 |
-|------|------|------|
-| `Path` | header + poses[] | 完整 |
-| `Odometry` | header, child_frame_id, pose, twist | 完整 |
-| `Goals` | header + goals[] | 视实现 |
+## 规划消息
 
-### nav_msgs
+| 类型 | 组成 | 转换完整度 |
+|---|---|---|
+| `Path` | 头加位姿数组 | 完整 |
+| `Odometry` | 头、子帧、位姿、速度 | 完整 |
+| `Goals` | 头加目标数组 | 视实现 |
 
-**C++ struct：** 主要是 `SpeedLimit`（percentage / speed_limit）。
+第二条里的「子帧」是常被忽略的字段：它声明位姿属于哪个坐标系，缺失会导致变换链断裂。
 
-**Service（proto）：** 如 `IsPathValid`（path + max_cost → is_valid）。
+## 导航动作
 
-**Action（proto）：** 统一 Goal / Feedback / Result（含 error_code）。
+| 动作 | 目标要点 |
+|---|---|
+| 导航到点 | 位姿、行为树 |
+| 沿路径 | 路径、控制器标识 |
+| 计算路径 | 起点、终点、规划器标识 |
 
-| Action | Goal 要点 |
-|--------|-----------|
-| NavigateToPose / ThroughPoses | pose(s)、behavior_tree |
-| FollowPath | path、controller_id |
-| ComputePathToPose / ThroughPoses | start、goal(s)、planner_id |
-| Spin / BackUp / Wait 等 | 各行为参数字段 |
+第二列的关键是「标识」字段：它让同一次运行中可以指定不同插件，用于对比实验。
 
-### error_code
+## 服务
 
-定义在 `error_code.proto`（仅 proto）。例：`OK=0`、`PLANNING_NO_PATH_FOUND=6007`、`MAP_NOT_READY=7003`。Action Result 里常带错误码字段。
+| 服务 | 输入 | 输出 |
+|---|---|---|
+| 路径有效性 | 路径、最大代价 | 是否有效 |
 
-### vision_msgs / visualization_msgs
+服务是同步问答，适合「快速判断」而不适合「长时间计算」。
 
-| 包 | 说明 |
-|----|------|
-| vision_msgs | Detection2D/3D、BoundingBox*；Perception base 输出相关 |
-| visualization_msgs | Marker 等；**ToProto 多为 stub**，见 [消息体系综述](09_survey.md) |
+## 错误码
 
-### 其他包（低优先）
+定义在独立文件中，全部为整数常量：
 
-trajectory_msgs、diagnostic_msgs：stub。shape_msgs：命名空间历史问题。vehicle_msgs / pcl_msgs：占位。
+| 含义 | 示例 |
+|---|---|
+| 成功 | 0 |
+| 规划无路径 | 6007 |
+| 地图未就绪 | 7003 |
 
-### Action 调用示例
+约定：零表示成功，其余表示失败。上层的处理策略应当按错误码分类，而不是只看是否为零。
+
+## 视觉与可视化
+
+| 分组 | 内容 | 完整度 |
+|---|---|---|
+| `vision_msgs` | 检测框、三维框 | 主体完整 |
+| `visualization_msgs` | 标记与交互元素 | 部分转换尚未实现 |
+
+第二行的「尚未实现」意味着标记类消息在本仓库内可能只保留定义，用于对接外部工具。
+
+## 动作调用示例
 
 ```cpp
-using ActionT = commsgs::proto::nav_msgs::NavigateToPoseAction;
+using ActionT = automsgs::msgs::nav_msgs::NavigateToPoseAction;
 *goal.mutable_pose() = ToProto(target_pose);
 client->SendGoal(goal, on_result, on_feedback);
 ```
 
-### 常见坑
+三个要点：目标用可变字段填充、结果与反馈分别回调、动作类型必须与服务器一致。
+
+## 路径证据扩展
+
+路径查询服务在原有字段之外增加了「证据」相关字段，用于判断路径是否来自真实规划而非
+回退结果：
+
+| 字段 | 作用 |
+|---|---|
+| 规划器标识 | 说明由哪个插件产生 |
+| 请求标识 | 用于精确匹配请求与响应 |
+| 仅证据标志 | 只要证据不要路径 |
+| 超时 | 客户端可接受的上限 |
+
+证据本身记录地图版本、几何修订号与两类传感器的观测前缀。这样做的目的是让「路径是否
+可信」成为可判定的问题，而不是靠时间戳或字符串推断。
+
+## 语义约定
+
+| 约定 | 说明 |
+|---|---|
+| 零不表示成功 | 未指定的错误码必须显式处理 |
+| 证据完整才可判成功 | 缺证据时按失败处理 |
+| 不把版本编码进帧名或时间戳 | 用独立字段表达 |
+
+第二条是本设计的关键：宁可判失败，也不接受「无法证明来源」的成功。
+
+## 常见问题
 
 | 现象 | 说明 |
-|------|------|
-| Action 编译不过 | 包含 `proto/nav_msgs.pb.h` |
-| Result 错误码未读 | 看 Result proto 字段 |
-| Path frame 错 | header.frame_id 应为 map 等 |
+|---|---|
+| 动作编译不过 | 缺生成头文件 |
+| 结果错误码未读 | 忽略 Result 字段 |
+| 路径帧错误 | 头里的坐标系不是地图帧 |
+| 证据字段为空 | 服务端未部署相容版本 |
 
-### 原生 GetPlan 图证据扩展
+## 小结
 
-现有 `automsgs/proto/srvs/get_plan.proto` 保留 Request 的 start/goal/tolerance 和
-Response 的 plan 字段编号。新增 planner_id、request_id、evidence_only、timeout_ms
-和 require_graph_evidence；响应回传 request_id、实际插件 id、明确 Status、
-长度、grid fallback 标志及 GraphEvidence。几何仍使用现有 PoseStamped/Path。
+导航与规划消息的三个核心是路径、动作与错误码。路径证据扩展让「结果可信度」成为可判定
+字段，这是它与普通路径消息的最大差别。
 
-GraphEvidence 明确保存 frame_id、map_epoch、geometry_revision、诊断水位和
-两种传感器各自的 ObservationPrefix。每个前缀包含 present 位掩码与独立
-lidar_sequence/rgbd_sequence；observation_baseline 和 recovery generation
-来自实际图 owner，不由客户端或时间戳制造。
+## 延伸阅读
 
-`UNSPECIFIED=0` 不表示成功。要求图证据时，SUCCESS 必须具备完整匹配的证据；NO_ROUTE
-可以返回源证据，但没有可执行路径。需要图证据的客户端拒绝只支持旧 plan
-字段的服务器。所有请求结果通过精确 token 和插件 id 匹配，不把版本编码到
-frame_id、时间戳或 error_msg。客户端还验证路径长度、端点、朝向与容量。
-
-生成后的 C++ 包含 `<automsgs/srvs/get_plan.pb.h>`，使用
-`automsgs::srvs::GetPlan::Request/Response`；传输为原生 Autolink Service/Client。
-新增字段需要重新生成消息并部署相容的 PlannerServer 和任务客户端。
-
-原生 Client 的 `RetransmitRequest` 只重发仍未完成的同一 shared request，
-保留原 sequence 与 promise。它是显式启用的幂等查询能力；路线客户端在
-原始 deadline 内使用，超时后保留单个 pending slot 等待真正的迟到回复。
-此能力不自动应用于导航动作或其他有副作用的服务。
-
-传输回调的生命周期独立于消息协议。原生 Client/Service 每次初始化使用
-新的回调世代，销毁时关闭入口并等待已接收的工作退出。Service 在实际
-worker 退出后撤销拓扑端点，保留已进入请求发送回复的机会。接收器的普通和
-历史监听器持有可关闭的共享状态，分发器复制监听器后仍能安全处理
-接收器退役。历史到达标志不引用线程栈，也不需要为此扩展 automsgs。
-
-路线调用和错误行为见 [FarPlanner](../08_Planning/07_far_planner.md)。
-
-### 延伸阅读
-
-[错误码段](03_schema.md) · [13 Visualization](../13_Visualization/00_guide.md)
+- 字段规则：消息模型与版本演进
+- 规划器实现：规划章节的 FAR 增量可见性图
+- 动作语义：通信层章节的动作

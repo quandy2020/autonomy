@@ -1,16 +1,18 @@
 Map 地图模块
 ============
 
-``autonomy/map`` 是 Autonomy 的**环境地图**子系统，对齐 nav2 ``nav2_costmap_2d`` 与 ETH ``grid_map``。
+``autonomy/map`` 是环境地图子系统：占据栅格给结构，代价地图给代价，多层栅格给地形，
+语义层给规则。上层规划与控制都建立在这四者之上。
 
-**§0–§5**：指南 · 架构 · 组件总览 · Costmap2D / GridMap · 综述。新手 §0→§1→§2；算法 §5→§2→§3–§4。
+新手按「架构 → 组件总览 → 代价地图」阅读；要判断用哪种表示，直接看综述。
 
 .. toctree::
    :maxdepth: 2
 
    指南 <00_guide>
-   模块架构设计 <01_architecture>
-   地图组件总览 <02_map_components>
+   模块架构 <01_architecture>
+   地图组件 <02_map_components>
    Costmap2D 代价地图 <03_costmap2d>
-   GridMap 2.5D 栅格地图 <04_grid_map>
+   GridMap 多层栅格 <04_grid_map>
+   ESDF 距离场 <06_esdf>
    地图表示综述 <05_survey>

@@ -1,79 +1,94 @@
 # 快速开始
 
-若需在无整车「感知 Server」的前提下，先跑通激光避障、或自己接 ONNX、或启动 Base/Follow 组件。
+目标：让一条感知链路跑起来，并确认输出可被下游读取。以视觉检测为例，三步即可看到结果。
 
-| 目标 | 走哪条 |
-|------|--------|
-| 导航避障（默认） | 激光/点云 → costmap，见 [障碍感知与代价地图](08_obstacle_perception.md) |
-| 视觉检测/跟踪/深度 | `perception/base` + DAG，见 [Perception Base](10_base.md) |
-| 跟人走 | base 出 tracks/depth 后开 follow，见 [Follow](11_follow.md) |
-| 只试 ONNX 引擎 | `common/network`，见 [视觉检测与 ONNX 推理](07_vision_detection.md) |
+## 准备模型
 
-`PerceptionServer` 只有 `Start`/`Shutdown` 和探索开关告警，**不接** Base/Follow；视觉任务用各自 DAG/launch，不要等 `autonomy.lua` 里一个总开关。
-
-- Base/Follow 与 costmap **是两套栈**，话题和规划入口不同。  
-- 模型权重在 `config/perception/base/`，仓库里通常没有，需自行导出。  
-- `config/perception/perception.lua` 存在，但**未**挂进主进程 `Autonomy::Start()`（与文档旧描述不同，以代码为准）。
-
-### 障碍感知（costmap，可立刻用）
-
-```lua
--- config/map/costmap.lua
-obstacle_layer = {
-    observation_sources = "scan",
-    scan = {
-        topic = "/scan",
-        sensor_frame = "laser_link",
-        data_type = "LaserScan",
-        marking = true,
-        clearing = true,
-    },
-}
-```
-
-### ONNX 最小调用
-
-```cpp
-#include "autonomy/common/network/network.hpp"
-using namespace autonomy::common::network;
-
-InferenceOptions opts;
-opts.model_path = "/path/to/model.onnx";
-opts.onnx.execution_provider = "cpu"; // 或 "cuda"
-
-auto engine = BackendFactory::Create(opts);
-engine->Warmup();
-FloatTensorMap inputs, outputs;
-engine->Run(inputs, &outputs);
-```
-
-后处理见 `common/network/detail/postprocess/`；业务侧多任务见 [Base](10_base.md)。
-
-### 多进程联调
+模型文件不随仓库分发，需要按配置中的路径放置：
 
 ```bash
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-autolink_launch autonomy.launch
+cd autonomy/perception/yolo_detector
+ls models | head
+ls labels | head
 ```
 
-### 构建选项
+配置里引用的是相对路径（`models/yolo26n.onnx`、`labels/yolo26n.txt`），因此工作目录必须
+是组件根目录。路径不对时进程会报「模型不存在」，而不是静默降级。
 
-| 依赖 | 用途 |
-|------|------|
-| OpenCV | 图像预处理 |
-| ONNX Runtime | `USE_ONNX` |
-| TensorRT | `USE_TENSORRT` |
+## 启动检测
 
-### 常见坑
+```bash
+export PATH="$PWD/build/release/bin:$PATH"
+autolink_launch autonomy/perception/yolo_detector/launch/yolo_detector.launch
+```
 
-| 现象 | 先查 |
-|------|------|
-| 开了 `perception.enabled` 仍无检测 | Server 不驱动 Base；改跑 base DAG |
-| costmap 空 | `/scan`、TF、`observation_sources` |
-| exploration 无输出 | 后端未编，见 [探索](12_exploration.md) |
+启动后检查通道：
 
-### 延伸阅读
+```bash
+autolink channel list | grep -i detection
+autolink channel hz <检测通道>
+```
 
-[04 Running](../04_Running/02_quickstart.md) · [视觉](07_vision_detection.md) · [障碍](08_obstacle_perception.md)
+第二条的频率应与相机帧率一致（允许丢帧）。频率为零说明没有图像输入，而不是推理失败。
+
+## 深度估计
+
+```bash
+autolink_launch autonomy/perception/depth_estimation/launch/<name>.launch
+```
+
+配置给出的关键参数：
+
+| 参数 | 值 | 含义 |
+|---|---|---|
+| 输入尺寸 | 640 × 480 | 网络导出尺寸 |
+| 深度比例 | 1000.0 | 16 位毫米转米 |
+| 最小深度 | 0.1 米 | 小于此值视为无效 |
+| 最大深度 | 6.0 米 | 预览色带上限 |
+| 执行后端 | CUDA | 无 GPU 时改为 CPU |
+
+第二项最容易错：传感器输出毫米时用 1000 做比例，输出米时用 1。比例错会让整张深度图
+差三个数量级。
+
+## 期望输出
+
+| 通道 | 内容 | 判据 |
+|---|---|---|
+| 深度 | 每像素距离 | 近处小、远处大，无大面积突变 |
+| 掩码 | 有效区域 | 天空与玻璃区域应为无效 |
+| 预览 | 彩色图 | 用于人工检查 |
+| 帧 | 原始帧 | 供回放 |
+
+四个通道同源，任一缺失说明对应发布开关被关闭。
+
+## 接入导航
+
+感知输出要进入规划，需要经过障碍层：
+
+```text
+深度或激光 ──▶ 障碍层 ──▶ 代价地图 ──▶ 规划
+```
+
+直接在感知里「加障碍」是错误做法：障碍必须在代价地图层完成，否则膨胀与清理逻辑不会生效。
+
+## 失败对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 报模型不存在 | 工作目录不对 | 在组件根目录启动 |
+| 无检测输出 | 无图像输入 | 检查相机通道 |
+| 输出频率远低于帧率 | 推理慢 | 降低输入尺寸或换后端 |
+| 深度图整体偏小 | 比例错 | 核对毫米与米 |
+| 框位置偏移 | 预处理与还原不一致 | 检查 letterbox 还原 |
+| CUDA 报错 | 无 GPU 或驱动不匹配 | 改 CPU 后端验证 |
+
+## 小结
+
+快速开始的关键是三条：工作目录、模型路径、深度比例。验证只看两件事：通道有频率、
+内容符合物理直觉。
+
+## 延伸阅读
+
+- 参数含义：使用指南
+- 推理细节：视觉检测
+- 障碍接入：障碍感知

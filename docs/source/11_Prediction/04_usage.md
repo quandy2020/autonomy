@@ -1,65 +1,92 @@
-(prediction-usage)=
 # 使用指南
 
-实验里要用运动模型或卡尔曼积木，或想确认 `PredictionServer` 能不能订阅检测——后者目前不行。
+本页说明预测接口怎么被使用、参数在哪里配置、以及当前版本下应该怎样落地。先给结论：
+**接口是扩展点，运动模型是可直接使用的部分。**
 
-| 块 | 能否直接用 |
-|----|------------|
-| `common/motion_model/*` | 能，`predict` + `jacobian` |
-| `common/state_estimation/kalman_filter/` | 能，自行组合 |
-| `PredictionServer` | 不能：仅有类声明，`.cpp` 无实现，主进程未构造 |
-| `config/prediction/prediction.lua` | 占位，未挂 `AUTONOMY` |
+## 接口
 
-- 导航栈**不依赖**预测话题；动态障碍靠 costmap 刷新。  
-- Lua 里 `motion_model = "ctrv"` 等选项**没有**对应 Predictor 实现。  
-- `PredictionInterface` 是空虚基类，没有 `OnDetections` 等虚函数落地。
+预测接口是一个虚基类，声明在 `autonomy/prediction/common/prediction_interface.hpp`：
 
-| 目标 | 建议 |
-|------|------|
-| 仿真/工具里滚几个障碍点 | 直接用 [运动模型](06_motion_models.md) |
-| 车上要预测话题 | 自建节点或等 Server 接线 |
-| Planning 要时空障碍 | 当前用静态 costmap + 重规划 |
+| 项 | 内容 |
+|---|---|
+| 命名空间 | `autonomy::prediction::common` |
+| 形式 | 纯虚接口，当前仅有虚析构 |
+| 用途 | 作为自定义预测器的基类 |
 
-### 运动模型（可用）
+接口不含方法，意味着「契约尚未固定」。新增方法属于接口演进，需要同步所有实现。
 
-```cpp
-#include "autonomy/common/motion_model/linear_motion_model.hpp"
-using namespace autonomy::common::motion_model;
+## 配置
 
-using State2D = state_vector::GenericState<4>; // x, y, vx, vy
-LinearMotionModel<State2D> model;
-State2D predicted = model.predict(state, std::chrono::milliseconds(100));
-auto F = model.jacobian(state, std::chrono::milliseconds(100));
-```
+配置结构 `PredictionOptions` 当前为空：
 
-| 模型 | 头文件 | 适用 |
-|------|--------|------|
-| `LinearMotionModel` | `linear_motion_model.hpp` | 恒速（状态维由 `StateT` 决定） |
-| `DifferentialDriveMotionModel` | `differential_drive_motion_model.hpp` | 差速 |
-| `StationaryMotionModel` | `stationary_motion_model.hpp` | 静态/保守 |
+| 项 | 现状 | 影响 |
+|---|---|---|
+| 字段 | 无 | 无法通过配置选择算法 |
+| 默认文件 | 无参数 | 启动不依赖配置 |
 
-仓库**没有**独立 CTRV/CA 类；CA 需自己扩状态维并用 `LinearMotionModel`，或自写 `MotionModelInterface`。
+空结构不代表不能用，而代表「还没有可配置的决策」。新增预测器时应先设计参数，再实现算法。
 
-### proto 预留字段（未驱动 Server）
+## 四段目录
 
-| 字段 | 含义 |
-|------|------|
-| `enabled` | 预留启停 |
-| `prediction_horizon` / `prediction_dt` | 预留时域 |
-| `motion_model` | 字符串占位，无读取逻辑 |
+预测域按流水线分成四段，每段一个目录：
 
-### 规划中的输出形态（未实现）
+| 目录 | 职责 | 现状 |
+|---|---|---|
+| `pipeline` | 组织输入输出与阶段 | 仅说明 |
+| `predictor` | 具体预测算法 | 仅说明 |
+| `evaluator` | 精度评估 | 仅说明 |
+| `container` | 目标容器与生命周期 | 仅说明 |
 
-业务若需要统一轨迹结构，可参考 Nav2 风格自行定义；仓库内**没有**已发布的 `PredictedTrajectory` Writer。
+四段划分对应标准预测流水线，接入实现时按此归位。
 
-### 常见坑
+## 接入一个预测器
 
-| 现象 | 说明 |
-|------|------|
-| 找不到预测话题 | 正常 |
-| 开了 `prediction.enabled` 无进程 | 主栈未接 PredictionServer |
-| 文档里的匈牙利/CTRV 类 | 数学在 [数学原理](03_math.md)，代码未全 |
+| 步骤 | 内容 |
+|---|---|
+| 1 | 继承预测接口 |
+| 2 | 在容器中维护目标轨迹 |
+| 3 | 在流水线中调用并发布 |
+| 4 | 在评估器中定义精度口径 |
 
-### 延伸阅读
+第三步决定输出通道，第四步决定能否验收。跳过第四步的实现无法判断好坏。
 
-[快速开始](02_quickstart.md) · [运动模型](06_motion_models.md) · [综述](07_survey.md)
+## 与规划对接
+
+预测输出最终要进入规划，两种方式：
+
+| 方式 | 做法 | 适用 |
+|---|---|---|
+| 轨迹输入 | 规划把未来轨迹当作动态障碍 | 局部规划 |
+| 占据预测 | 把未来时刻展开成栅格 | 采样型规划 |
+
+第一种改动小，第二种更通用但计算量大。
+
+## 当前建议
+
+| 场景 | 建议 |
+|---|---|
+| 需要动态避障 | 先用代价地图的反应式避障 |
+| 需要预判 | 用运动模型自行外推，接入局部规划 |
+| 需要算法对比 | 先定义评估口径，再谈模型选择 |
+
+第二行是当前最实用的路径：不等待流水线，直接用公共库里的模型做外推。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 启动后无输出 | 流水线未接入 | 属预期，不要当故障 |
+| 配置改动无效果 | 配置结构为空 | 暂无参数可调 |
+| 外推结果发散 | 输入抖动 | 先修跟踪 |
+| 轨迹与地图错位 | 坐标系不一致 | 统一到地图帧 |
+
+## 小结
+
+预测域当前提供接口与骨架，运动模型可独立使用。接入顺序应是「接口 → 容器 → 流水线 →
+评估器」，缺评估则不构成可验收能力。
+
+## 延伸阅读
+
+- 结构划分：架构
+- 模型选择：运动模型
+- 精度口径：数学原理

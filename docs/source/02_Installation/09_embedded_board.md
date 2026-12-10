@@ -1,160 +1,222 @@
-(installation-embedded-board)=
-# 嵌入式板端（逐步操作）
+# 嵌入式板端
 
-## 背景
+板端与桌面的差别不在命令，而在三件事：ABI 由谁决定、在哪台机器编、运行期依赖怎么带过去。三条
+任一出错，产物都能编出来，但板上一跑就缺符号或缺库。本页讲两条路径：板上原生构建，与控制机
+交叉发布。
 
-Firefly / RK3588 等 **aarch64** 上，常见做法是开发机改代码、经 **NFS** 同步源码，在板子 **本地盘** 编译运行。若在 NFS 上 build，会极慢且易 OOM。
+## 问题与适用场景
 
-## 思路
+板卡算力弱，全量编译往往要几十分钟到小时级；板上磁盘与内存也紧张，交叉编译中间产物会把它压满。
+因此量产与联调普遍采用「控制机编译、目标机只运行」。但纯原生构建在调试时仍然有用——省掉一次
+产物传输，且能用板上的真实编译器复现问题。
 
-源码可挂 NFS；**`build` 必须在板子本地盘**（勿用 `~/autonomy/build` 当主产物目录）。依赖用 `--profile board` 对齐镜像；环境与车上运行优先 `cmake --install` + `/usr/local/share/autonomy/setup.bash`。
+| 场景 | 路径 | 理由 |
+|---|---|---|
+| 首次点亮、验工具链 | 板上原生构建 | 只需一个编译器，链路最短 |
+| 日常联调、改一个模块 | 控制机交叉 + 增量部署 | 编译在 x86 上快数倍 |
+| 批量出货 | 交叉发布 + 制品分发 | 一次编译，多台复用 |
+| 现场排障 | `deploy.sh verify` | 只读核对，不重启 |
 
-```text
-[开发机] autonomy 源码根 ──NFS──► [板] ~/autonomy（源码）
-[板] ~/autonomy_ws/build（本地产物）
-[板] /usr/local（第三方库）
-```
+## 路径一：板上原生构建
 
-脚本参数全文见仓库 `scripts/README.md`。
+`jdr-board` 预设固化了板卡组合：
 
-
-## 步骤
-
-### 开发机：SSH 与出网（装依赖需要）
-
-把下面 IP 换成你的板 / 开发机地址：
-
-```bash
-# 开发机 → 板子免密
-ssh-copy-id -i ~/.ssh/id_ed25519.pub firefly@192.168.234.1
-
-# 开发机开启转发（换电脑时做一次）
-sudo sysctl -w net.ipv4.ip_forward=1
-sudo iptables -t nat -A POSTROUTING \
--s 192.168.234.0/24 ! -d 192.168.234.0/24 -j MASQUERADE
-
-# 板子默认路由走开发机
-ssh firefly@192.168.234.1 \
-'sudo ip route replace default via 192.168.234.50'
-```
-
-### 开发机：一键 NFS
-
-在 **开发机源码根**：
+| 配置项 | 取值 | 原因 |
+|---|---|---|
+| `CMAKE_BUILD_TYPE` | `Release` | 板端算力有限，关断言与调试符号 |
+| `CMAKE_TOOLCHAIN_FILE` | `/opt/cross/toolchain.cmake` | 交叉入口；板上原生时可用空实现 |
+| `BUILD_AUTOVIZ` | OFF | 无显示器，图形依赖体积大 |
+| `BUILD_GRPC` | ON | 板端仍需与上位机通信 |
+| `BUILD_TEST` | OFF | 省下测试目标的编译与体积 |
+| 构建目录 | `build/jdr-board` | 与桌面构建隔离 |
 
 ```bash
-cd /path/to/autonomy
-bash scripts/share_nfs_workspace.sh all --board-ip 192.168.234.1
-bash scripts/share_nfs_workspace.sh status --board-ip 192.168.234.1
+cmake --preset jdr-board
+cmake --build --preset jdr-board -j"$(nproc)"
 ```
 
-成功：板子上 `df -h ~/autonomy` 为 NFS；`~/autonomy_ws/src/autonomy` 指向该挂载。
+改开关时在预设之外追加参数，不要改预设本身——预设是团队对「一套完整构建」的定义，改它会让所有
+人的构建范围分叉。
 
-换板 / 换网段：
+## 路径二：控制机交叉发布
+
+![板端交付六阶段](images/fig_cross_pipeline.png)
+
+六个阶段里，前四个在控制机，后两个打到目标机：
+
+| 阶段 | 做什么 | 关键输入 |
+|---|---|---|
+| 1 采集 sysroot | 从参考板拉 rootfs，或复用预置目录 | `sysroot.host` / `sysroot.user` |
+| 2 plan 预检 | 查 inventory、SSH、目标 OS、ABI、磁盘 | `--release-config vars/release-cross.yml` |
+| 3 cross-build | 增量编译，按 profile 隔离缓存 | `cross_profile` |
+| 4 制品 | 打包 + 校验值，安装前缀 `/opt/autonomy` | `artifact_dir` |
+| 5 cross-release | 增量传输，逐台或按批次激活 | inventory 分组 |
+| 6 verify / 回滚 | 健康探针失败即还原并复检 | `autonomy_health_probe_argv` |
+
+`vars/release-cross.yml` 的内容就是一份构建契约：
+
+```yaml
+cross_profile: rockchip-rk3588-ubuntu2204
+artifact_dir: ~/.autonomy/artifacts
+install_prefix: /opt/autonomy
+build_args:
+  - -DBUILD_AUTOVIZ=OFF
+  - -DBUILD_GRPC=ON
+  - -DAUTONOMY_BUILD_BRIDGE=ON
+  - '-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/../lib'
+```
+
+`CMAKE_INSTALL_RPATH` 这一项是板端能跑起来的前提之一：可执行文件按 `$ORIGIN` 找同目录与
+`../lib` 的库，部署到 `/opt/autonomy` 后不必设置 `LD_LIBRARY_PATH`。
+
+## 工具链文件的四道隔离
+
+![工具链隔离](images/fig_toolchain_guards.png)
+
+`docker/cross/toolchain.cmake` 把「只能从 sysroot 取目标产物」写成四行：
+
+| 变量 | 值 | 作用 |
+|---|---|---|
+| `CMAKE_FIND_ROOT_PATH_MODE_LIBRARY` | `ONLY` | 库只在 sysroot 里找 |
+| `CMAKE_FIND_ROOT_PATH_MODE_INCLUDE` | `ONLY` | 头文件只在 sysroot 里找 |
+| `CMAKE_FIND_ROOT_PATH_MODE_PACKAGE` | `ONLY` | Config 包只在 sysroot 里找 |
+| `CMAKE_FIND_ROOT_PATH_MODE_PROGRAM` | `NEVER` | 代码生成工具仍用宿主程序 |
+
+第四行是 `NEVER` 而不是 `ONLY`，理由很实际：`protoc`、`grpc_cpp_plugin` 必须能在控制机上执行，
+目标架构的二进制跑不起来。这也意味着镜像里要有与 sysroot 目标库匹配的宿主 `protoc`。
+
+另有三条配套：
+
+```cmake
+set(CMAKE_IGNORE_PATH "/usr/lib/x86_64-linux-gnu" "/usr/lib" "/usr/local/lib")
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "${TARGET_SYSROOT}")
+set(RPATH_LINK_FLAGS "-Wl,-rpath-link,${TARGET_SYSROOT}/usr/lib/aarch64-linux-gnu:...")
+```
+
+`IGNORE_PATH` 屏蔽宿主的同名目录，`PKG_CONFIG_SYSROOT_DIR` 让 pkg-config 也只在 sysroot 里解析，
+`-rpath-link` 让链接器能找到间接依赖。缺任意一条，configure 都可能悄悄用上宿主 x86 的头文件，
+症状是「链接通过、目标机加载失败」。
+
+## 交叉编译的三条硬约束
+
+| 约束 | 违反后的现象 | 做法 |
+|---|---|---|
+| 工具链 glibc 不高于板端 | 板上启动报缺符号 | 用与板端镜像同源的 SDK / sysroot |
+| 构建目录在本地盘 | 构建随机失败、文件锁报错 | 用 `/tmp` 或本地 SSD |
+| 运行期依赖随包带入 | 板上 `ldd` 显示 `not found` | 打进制品，或预装同版本前缀 |
+
+第一条最难发现：交叉工具链比板端新时，桌面链接成功、板上加载失败，报错只提某个符号缺失，
+不提版本。
+
+### 不要在 NFS 上构建
+
+构建过程依赖文件锁、`rename` 原子性与高并发小文件写入，这三点在 NFS 上都不可靠。把构建目录
+指向本地：
 
 ```bash
-bash scripts/share_nfs_workspace.sh all \
---board-ip 10.0.0.5 --board-user firefly \
---host-ip 10.0.0.1 --client-net 10.0.0.0/24
+cmake --preset jdr-board -B /tmp/build-jdr
+cmake --build /tmp/build-jdr -j"$(nproc)"
 ```
 
-或用配置档：`scripts/nfs_boards/<name>.env` + `--board-profile <name>`。
+源码可以放 NFS，构建目录不能。这条区分能避免大部分「板端构建玄学失败」。
 
-卸挂载：`bash scripts/share_nfs_workspace.sh down --board-ip …`
+## 增量与模块发布
 
-### 板端：安装依赖
+`cross-build` 的缓存按 profile 隔离，位于 `tools/cross-build/work/incremental/<profile>/`，
+同一源码目录可跨提交复用。触发新缓存的条件是：镜像、sysroot 内容、工具链或 CMake 参数变化。
 
 ```bash
-ssh firefly@192.168.234.1
-ping -c1 8.8.8.8 # 确认出网
-
-cd ~/autonomy
-python3 scripts/install_dependencies.py --profile board --skip-installed
+./deploy.sh plan robots -l robot01 --release-config vars/release-cross.yml
+./deploy.sh cross-build --incremental
+./deploy.sh cross-release robots -l robot01 -K --incremental
+./deploy.sh verify robots -l robot01
 ```
 
-| 要点 | 说明 |
-|------|------|
-| `--profile board` | 对齐 aarch64 Dockerfile；无 Qt/Ogre/Sphinx |
-| 安装前缀 | glog / protobuf **3.19** / gRPC / ceres 等 → **`/usr/local`** |
-| 冲突 apt | 脚本会 purge apt 版 glog/protobuf/grpc，避免混 ABI |
-| 续装 | `--thirdparty-only --resume-from install_protobuf.sh --skip-installed` |
-| 内存 | `AUTONOMY_MAKE_JOBS=2 bash docker/install/install_ceres_solver.sh` |
+只发布某个模块需要一条已验收的完整基线：
 
 ```bash
-python3 scripts/install_dependencies.py --list --profile board
-/usr/local/bin/protoc --version # 期望 3.19.x
+base=/absolute/path/to/current-autonomy.tar.gz
+./deploy.sh cross-release robots -l robot01 -K \\
+  --base-artifact "$base" --module automsgs --module autonomy/control
 ```
 
-### 板端：CMake 构建（本地盘）
+约束是基线与模块构建的 profile、sysroot、镜像必须一致；不一致时只能走完整发布。增量包会保留现场
+配置与 systemd 单元，只替换运行文件。
+
+## 数据流与接口
+
+```mermaid
+flowchart LR
+  A[参考板 rootfs] --> B[sysroot]
+  B --> C[toolchain.cmake]
+  C --> D[cross-build]
+  D --> E[tar.gz + SHA-256]
+  E --> F[deploy / cross-release]
+  F --> G[/opt/autonomy]
+  G --> H[systemd 单元 + 健康探针]
+  H -->|失败| I[回滚快照]
+```
+
+## 参数
+
+| 参数 | 位置 | 默认 | 作用 | 调错的后果 |
+|---|---|---|---|---|
+| `cross_profile` | `vars/release-cross.yml` | `rockchip-rk3588-ubuntu2204` | 目标平台 | 与 sysroot 不匹配时 ABI 错 |
+| `install_prefix` | 同上 | `/opt/autonomy` | 安装位置 | 与 systemd 单元里的路径不一致 |
+| `artifact_dir` | 同上 | `~/.autonomy/artifacts` | 制品目录 | 空间不足时打包失败 |
+| `sysroot.host` / `user` | 同上 | 无 | 从哪台板采 rootfs | 首次无预置 sysroot 时必需 |
+| `sysroot.refresh` | 同上 | `false` | 强制重采 | 永久开着会让每次构建都拉一遍 |
+| `SYSROOT_DIR` | 环境变量 | 无 | 工具链读的 sysroot 路径 | 缺失时报 `SYSROOT_DIR is not set` |
+| `AUTONOMY_CROSS` | profile `cross` | `1` | 标记交叉构建 | 缺省时部分脚本按宿主处理 |
+
+## 使用指南
+
+板上自测：
 
 ```bash
-cd ~/autonomy_ws
-
-cmake -S src/autonomy -B build \
--DCMAKE_BUILD_TYPE=Release \
--DCMAKE_PREFIX_PATH=/usr/local \
--DCMAKE_INSTALL_PREFIX=/usr/local \
--DBUILD_AUTOVIZ=OFF \
--DBUILD_ORBISVIEW=OFF \
--DBUILD_DOCS=OFF \
--DBUILD_TEST=OFF
-
-cmake --build build -j$(nproc)
-# 内存紧：-j2 或 -j4
+cmake --preset jdr-board -B /tmp/build-jdr
+cmake --build /tmp/build-jdr -j4
+cmake --install /tmp/build-jdr --prefix /opt/autonomy
 ```
 
-只需部分模块时，加上与本机相同的 `-DAUTONOMY_BUILD_*=` / `-DBUILD_*=`，见 [编译构建](06_build.md)。
-
-开发机改代码后 NFS 即时可见，板子再执行 `cmake --build build` 即可。
-
-### 板端：环境与验证
-
-**方式 A — 直接用 build（开发）**
+交叉发布前先预检，它会检查目标 OS、ABI、磁盘和必要命令：
 
 ```bash
-export AUTONOMY_BUILD_DIR=$HOME/autonomy_ws/build
-source $HOME/autonomy/scripts/setup_environment.bash
-ls "$AUTONOMY_BUILD_DIR/lib"/libautonomy_common.so
-which autolink
+./deploy.sh plan robots -l robot01 --release-config vars/release-cross.yml
 ```
 
-**方式 B — 安装到 `/usr/local`（车上常用）**
+发布后核对版本与服务，不重启：
 
 ```bash
-sudo cmake --install ~/autonomy_ws/build --prefix /usr/local
-source /usr/local/share/autonomy/setup.bash
-# 勿再让旧 build/bin 排在 PATH 前面
-autolink launch start task.launch
+./deploy.sh verify robots -l robot01
 ```
 
-板端资源实测：[板端 task.launch 报告](../04_Running/09_board_task_launch_benchmark.md)。
+判断「产物是否真的能跑」，在板上做两件事：`ldd` 看有没有 `not found`，以及启动一个最小模块看
+日志里有没有 `load conf:`。前一条查动态库，后一条查配置路径——两者都过，剩下的才是功能问题。
 
-### 换板 / 换开发机
+## 失败模式
 
-```bash
-# 开发机
-bash scripts/share_nfs_workspace.sh down --board-ip 192.168.234.1
-bash scripts/share_nfs_workspace.sh all --board-ip 192.168.234.20
-```
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 板上报缺符号 | 交叉工具链 glibc 比板端新 | 换同源 SDK / 重新采 sysroot |
+| `SYSROOT_DIR is not set` 后 fatal | 未挂载 rootfs | 挂 `<rootfs>:/sysroot:ro` 并导出变量 |
+| 链接到宿主 x86 库 | 少了 `FIND_ROOT_PATH_MODE_*` 或 `IGNORE_PATH` | 用仓库的 toolchain 文件 |
+| `protoc` 找不到 | 镜像里缺宿主 protoc | 装与 sysroot 匹配的宿主版本 |
+| 板上找不到 `.so` | RPATH 未设或装错前缀 | 加 `$ORIGIN` RPATH，或对齐 `install_prefix` |
+| 构建随机失败 | 构建目录在 NFS | 改用本地盘 |
+| 每次构建都重采 sysroot | `refresh: true` 未复位 | 改回 `false` |
+| 模块发布被拒 | 基线与当前 profile 不一致 | 重新做完整发布 |
 
-换开发机后若板子仍挂旧 IP：
+## 小结
 
-```bash
-ssh firefly@<板IP>
-sudo umount ~/autonomy || sudo umount -l ~/autonomy
-sudo sed -i '\#/home/firefly/autonomy#d' /etc/fstab
-```
+板端两条路：`jdr-board` 预设下板上原生构建，或控制机交叉发布（采集 sysroot → 预检 → 增量编译 →
+制品 → 分发激活 → 验活回滚）。工具链靠四道 `FIND_ROOT_PATH_MODE` 加 `IGNORE_PATH`、
+`PKG_CONFIG_SYSROOT_DIR` 把依赖锁在 sysroot 里，`CMAKE_INSTALL_RPATH=$ORIGIN` 让产物在
+`/opt/autonomy` 下自洽。构建目录别放 NFS。
 
-再在新电脑源码根执行 Step 2。
+## 延伸阅读
 
-### 常见问题（板端）
-
-| 现象 | 处理 |
-|------|------|
-| apt 无法解析域名 | NAT + 默认路由 + `nameserver 8.8.8.8` |
-| 编译极慢 | 确认 `-B` 在本地盘，不是 NFS |
-| glog / protobuf 链接错乱 | 只用 `/usr/local`；`--profile board` |
-| OOM | `-j2`；Ceres 用 `AUTONOMY_MAKE_JOBS=2` |
-| launch / 二进制版本不对 | install 后 `source /usr/local/share/autonomy/setup.bash`，检查 `which autolink` |
-
-通用排错：[故障排查](08_troubleshooting.md)。
+- 编译开关与预设：[编译与模块化](06_build.md)
+- 依赖与 ABI 冲突：[依赖安装](04_dependencies.md)
+- 容器里的交叉构建：[Docker 安装](05_docker.md)
+- 部署与运维概览：[工具与运维](../18_Tools/07_docker_scripts.md)

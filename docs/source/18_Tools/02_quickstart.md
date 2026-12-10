@@ -1,40 +1,74 @@
 # 快速开始
 
-新 clone 后需要一条最短路径完成依赖安装、编译、launch，并（可选）验证 Bridge 或 autoviz 是否编入。
+目标：用五条命令覆盖「构建、验证、观察、录制、回放」，形成日常最小工作流。
 
-默认 **`BUILD_GRPC=ON`**、桌面常 **`BUILD_AUTOVIZ=ON`**；板端或 CI 可关 AUTOVIZ 省依赖。BT 插件路径与 launch 目录必须在 shell 里 export，否则 TaskServer 找不到树。
-
-### 编译与 launch
+## 五条命令
 
 ```bash
-python3 -m install_deps
-python3 tools/python/clang_format_sources.py --check
-cmake -G Ninja -B build && ninja -C build
-export PATH="$PWD/build/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
-export AUTONOMY_BT_PLUGIN_PATH="$PWD/build/lib"
-autolink_launch autonomy.launch
+./autonomy.sh build --cmake -m planning,control
+./autonomy.sh status
+autolink channel list | head
+autolink recorder record -o /tmp/run.record -a
+autolink recorder play -f /tmp/run.record
 ```
 
-### Docker（可选）
+五条分别解决：构建、环境检查、观察、录制、回放。
 
-```bash
-python3 docker/run_autonomy.py -p x86_64
+## 构建
+
+| 参数 | 作用 |
+|---|---|
+| `-m` | 指定域列表 |
+| `--cmake` | 走 CMake 而非其他构建系统 |
+| `-j` | 并行度 |
+
+域列表会自动补齐依赖，不需要手工列出上游域。
+
+## 状态检查
+
+状态命令输出工作区与工具链摘要，用于确认「当前用的是哪套环境」。
+
+| 项 | 判据 |
+|---|---|
+| 工作区 | 路径正确 |
+| 工具链 | 版本符合要求 |
+| 前缀 | 指向预期目录 |
+
+三项与预期不符时，先修环境再构建。
+
+## 录制与回放
+
+| 步骤 | 命令 | 说明 |
+|---|---|---|
+| 录制 | `recorder record` | 按通道记录 |
+| 查看 | `recorder info` | 通道与时长 |
+| 回放 | `recorder play` | 按速率重放 |
+
+回放的价值是「把一次故障变成可重复的输入」。没有录制，问题只能靠描述复现。
+
+## 典型工作流
+
+```text
+改代码 ──▶ 构建 ──▶ 起栈 ──▶ 录制 ──▶ 分析 ──▶ 回放验证
 ```
 
-### Bridge 冒烟
+第五步常被跳过：改完之后用同一段录制回放，能确认修复是否真的生效。
 
-另开终端，需 bridge 进程已起且 **`BUILD_GRPC=ON`**：
+## 失败对照
 
-```bash
-grpcurl -plaintext -import-path $PWD -proto automsgs/proto/rpcs/system.proto \
-  -d '{}' 127.0.0.1:5005 automsgs.rpcs.system.SystemService/GetCapabilities
-```
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 构建报缺域 | 域列表未含依赖 | 让工具补全 |
+| 状态异常 | 环境变量残留 | 新开终端重设 |
+| 录制为空 | 未指定通道 | 检查参数 |
+| 回放无输出 | 文件损坏或版本不符 | 重新录制 |
 
-### 可视化
+## 小结
 
-`BUILD_AUTOVIZ=ON` 时编 autoviz，见 [13 · autoviz](../13_Visualization/09_autoviz.md)。无 `VisualizationServer` 进程属预期。
+日常五条命令覆盖构建到回放的闭环。录制与回放是其中最容易被忽略、收益最高的一环。
 
-### Bazel（可选）
+## 延伸阅读
 
-`./autonomy.sh build -m planning,control`（需已有 CMake 前缀）。
+- 脚本：开发脚本
+- 命令行：Autolink 工具
+- 数据：数据集发布

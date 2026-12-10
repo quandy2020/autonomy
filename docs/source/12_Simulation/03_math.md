@@ -1,45 +1,89 @@
-(simulation-math)=
-# 数学原理
+# 仿真中的数学
 
-理解 vehicle 限幅、差速积分或 Gazebo 侧运动学；实现见 [车辆抽象与 Stage](08_vehicle_stage.md)。
+仿真需要把「速度指令」变成「下一时刻的位姿」，再把位姿变成「传感器看到的几何」。本页给
+出这两步的公式与常见偏差。
 
-公式与实现一一对应；调参时区分 network 后处理与 costmap/层参数。
+## 积分
 
-### 差速运动学
-
-输入 $(v,\omega)$：
+差速底盘的速度到位姿，用一阶积分：
 
 $$
-\dot x=v\cos\theta,\quad \dot y=v\sin\theta,\quad \dot\theta=\omega
+x_{k+1} = x_k + v \cos\theta_k \, \Delta t, \qquad
+y_{k+1} = y_k + v \sin\theta_k \, \Delta t, \qquad
+\theta_{k+1} = \theta_k + \omega \Delta t
 $$
 
-前向欧拉（步长 $\Delta t$）：
+这是显式欧拉法，误差与步长成正比。步长取控制周期的整数倍时，仿真与真机的离散误差接近。
+
+## 步长的影响
+
+| 步长 | 每步转角 | 圆弧误差 |
+|---|---|---|
+| 0.02 秒 | 小 | 小 |
+| 0.1 秒 | 大 | 明显 |
+
+0.1 秒步长、1 弧度每秒时，每步转角 5.7 度，圆弧被离散成折线，转弯半径看起来偏大。
+
+## 传感器几何
+
+激光扫描的每个点由距离与角度决定：
 
 $$
-x\leftarrow x+v\cos\theta\,\Delta t,\quad
-y\leftarrow y+v\sin\theta\,\Delta t,\quad
-\theta\leftarrow\mathrm{NormalizeAngle}(\theta+\omega\Delta t)
+p_i = \left(x + r_i \cos(\theta + \phi_i), \; y + r_i \sin(\theta + \phi_i)\right)
 $$
 
-### 轮速与 Ackermann
+$\phi_i$ 是扫描内第 $i$ 束的角度。角度分辨率的设置会直接影响定位精度：分辨率越粗，
+匹配时可用约束越少。
 
-| 模型 | 关系 |
-|------|------|
-| 差速逆解 | $v=r(\omega_R+\omega_L)/2$，$\omega=r(\omega_R-\omega_L)/L$ |
-| Ackermann | $\omega=v\tan\delta/L$ |
+## 深度到点云
 
-### 限幅
+仿真提供的深度图与真实相机一样需要反投影：
 
-$v^{cmd}=\mathrm{clip}(v^{raw},-v_{rev},v_{max})$；加加速度限制见 `KinematicsControl`。
+$$
+X = \frac{(u - c_x) Z}{f_x}, \qquad Y = \frac{(v - c_y) Z}{f_y}
+$$
 
-### 仿真时间
+内参与真机不一致时，仿真里看起来正常的点云到真机会整体伸缩。
 
-$t_{sim}$ 由 Gazebo `/clock` 或 Autolink `EnableSimulationMode()` 驱动。
+## 噪声模型
 
-### 符号
+| 噪声 | 典型做法 | 影响 |
+|---|---|---|
+| 测距噪声 | 高斯加偏置 | 影响匹配收敛 |
+| 角度噪声 | 均匀分布 | 影响远距离点 |
+| 里程计漂移 | 速度相关 | 影响定位长时稳定 |
 
-$v,\omega,\Delta t,L,\theta$ — 线/角速度、步长、轮距、航向。
+第一项若设为理想值，仿真里的定位会显著优于真机，导致参数过拟合。
 
-### 延伸阅读
+## 数值示例
 
-[Vehicle](08_vehicle_stage.md) · [Gazebo](07_gazebo_ros.md)
+以 0.8 米每秒、0.5 弧度每秒、0.02 秒步长为例：
+
+| 量 | 值 |
+|---|---|
+| 每步位移 | 0.016 米 |
+| 每步转角 | 0.01 弧度 |
+| 一秒后转角 | 0.5 弧度 |
+| 圆弧半径 | 1.6 米 |
+
+半径由速度除以角速度得到，与步长无关。这一条常被用来校验仿真配置是否正确。
+
+## 失效条件
+
+| 条件 | 现象 |
+|---|---|
+| 步长过大 | 转弯半径偏大 |
+| 角分辨率过粗 | 定位抖动 |
+| 内参与真机不符 | 点云伸缩 |
+| 无噪声 | 参数过拟合 |
+
+## 小结
+
+仿真的数学只有两步：速度积分位姿、位姿生成观测。步长、分辨率、内参、噪声四项决定
+仿真与真机的接近程度。
+
+## 延伸阅读
+
+- 参数配置：使用指南
+- 后端差异：概览
+- 车辆模型：车辆抽象
