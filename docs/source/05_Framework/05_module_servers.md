@@ -130,12 +130,12 @@ flowchart TD
 
 模块级参数都在各自的 `*.pb.txt` 里，这里只列 main 层可控的几项：
 
-| 参数 | 来源 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--conf` | 命令行 | 配置文件名或路径 | 命中错误文件（见五级查找） |
-| 日志级别 | `BindCommonOptions` | glog 详细度 | 过低时看不到 `load conf:` 路径 |
-| `extrinsic_file` | transform 配置 | 静态外参文件 | 为空时不注入静态 TF，`map→base_link` 可能缺 |
-| `default_planner_id` 等 | 模块配置 | 默认插件 | id 不存在时请求返回无效插件 |
+| `--conf` | string，空 | 配置文件名或绝对路径 | 命中错误文件（见五级查找） |
+| 日志级别 | 环境变量 `GLOG_v` / flag `--v`，0 | glog 详细度 | 过低时看不到 `load conf:` 路径 |
+| `extrinsic_file` | string，空 | 静态外参文件 | 为空时不注入静态 TF，`map→base_link` 可能缺 |
+| `default_planner_id` 等 | string，见各模块 conf | 默认插件 id | id 不存在时请求返回无效插件 |
 
 ## 使用指南
 

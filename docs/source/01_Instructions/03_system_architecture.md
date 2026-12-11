@@ -1,7 +1,7 @@
 # 架构与能力
 
-本章回答一个问题：**一条「去 B 点」的指令进入系统后，经过哪些进程、哪些通道、哪些坐标变换，才变成
-底盘上的轮速。** 理解这条链路，后面所有章节都能挂到链路的某一环上。
+**一条「去 B 点」的指令进入系统后，经过哪些进程、哪些通道、哪些坐标变换，才变成底盘上的轮速。**
+这是本章的主线；后面所有章节都能挂到链路的某一环上。
 
 ## 问题与适用场景
 
@@ -37,13 +37,24 @@
 | 1 | 下发：gRPC 或任务通道写入目标 | `/goal_pose`（`PoseStamped`） |
 | 2 | 拆解：`task` 把目标转成一次导航请求，交给行为树编排 | 一次导航请求 |
 | 3 | 补全：`planning` 读当前位姿与全局代价地图，校验可达性 | 可达性结论 |
-| 4 | 全局：选默认规划器（`far_planner`）生成路径 | `/plan`（`nav_msgs/Path`） |
+| 4 | 全局：按请求或默认规划器生成路径（任务层默认 `far_planner`） | `/plan`（`nav_msgs/Path`） |
 | 5 | 局部：控制器按控制周期生成候选或求解 | 带时戳的轨迹 |
 | 6 | 跟随：`control` 以 `controller_frequency: 20` 输出 | `/cmd_vel` |
 | 7 | 执行：`autodriver` 或 `autosim` 消费速度并回写 | 轮速与里程计 |
 
 第 6 步与频率强绑定：`controller_frequency: 20`（即 50 ms 一拍）必须与 MPPI 的 `model_dt: 0.05`
 一致，否则预测轨迹与真实执行错位，表现为系统性超调或滞后。
+
+这七步对应的名字都是代码里的常量，排查时直接拿去搜：`/goal_pose`、`/compute_path_to_pose`（action）、`/plan`、`/follow_path`（action）、`/cmd_vel`。
+
+第 4 步的「默认规划器」有两层，容易读成一个值：
+
+| 层 | 配置 | 值 | 什么时候生效 |
+|---|---|---|---|
+| 探索与任务层 | `task/conf/navigator.pb.txt` | `far_planner` | 任务层发起导航时覆盖编译期默认 |
+| 规划服务本身 | `planning/conf/planner.pb.txt`、`system/conf/autonomy.pb.txt` | `navfn_planner` | 请求里没写规划器 id 时 |
+
+也就是说：从任务层发起的一次导航走 FAR；直接向 `PlannerServer` 发一个不带 id 的请求走 NavFn。两者都在 `planner_plugins` 里注册过，所以都能跑通，差别只在「谁选的」。代码里的覆盖在`navigation.cpp`：`navigator.default_planner_id()` 非空才覆盖编译期的 `navfn_planner`。
 
 ## 进程拓扑
 
@@ -85,13 +96,13 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 所属层 | 影响 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `controller_frequency` | 20 | 决策层 | 控制周期，必须与 `model_dt` 匹配 |
-| `model_dt` | 0.05 | 决策层 | 预测步长 |
-| `default_planner_id` | `far_planner` | 决策层 | 全局规划器 |
-| `goal_reached_tolerance` | 0.20 m | 应用层 | 到点判定 |
-| `bt_loop_duration` | 10 ms | 应用层 | 行为树 tick 周期 |
+| `controller_frequency` | double，20 Hz（`controller.pb.txt`） | 决策层的控制周期 | 必须与 `model_dt` 匹配；不一致时控制与预测各跑各的节拍 |
+| `model_dt` | double，0.05 s | 预测步长 | 与 `controller_frequency` 的倒数不符时，预测轨迹的时间轴失真 |
+| `default_planner_id` | string；任务层 `far_planner`，规划服务 `navfn_planner` | 全局规划器 | 两层各有一个值，改一处不会同步另一处 |
+| `goal_reached_tolerance` | double，0.20 m（不生效） | 应用层的到点判定 | 真正生效的是控制器 `xy_goal_tolerance`，改 navigator 无效 |
+| `bt_loop_duration` | int，10 ms（不生效） | 行为树 tick 周期 | 周期由 `BtDefaults` 按树写死 |
 
 ## 使用指南
 

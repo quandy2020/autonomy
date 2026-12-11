@@ -28,18 +28,31 @@ c(n)=
 \begin{cases}
 254 & d=0\\
 253 & 0<d\cdot r\le r_{\text{inscribed}}\\
-253\cdot\exp\bigl(-f\,(d\cdot r-r_{\text{inscribed}})\bigr) & d\cdot r>r_{\text{inscribed}}
+252\cdot\exp\bigl(-f\,(d\cdot r-r_{\text{inscribed}})\bigr) & d\cdot r>r_{\text{inscribed}}
 \end{cases}
 $$
 
 $d$ 是以格为单位的到最近障碍的距离，$r$ 是分辨率（米每格），$f$ 是 `cost_scaling_factor`，
 $r_{\text{inscribed}}$ 是由足迹算出的内切半径。
 
+两个参数在两处取值不同：`planning/conf/planner.pb.txt` 与 `system/conf/autonomy.pb.txt` 写的是
+0.25 / 12，`system/conf/exploration.pb.txt` 用 0.2 / 3，而 `inflation_layer.cpp` 在没有
+`inflation_layer` 配置块时回落到 0.55 / 10。改之前先确认改的是哪一份配置。
+
+:::{note}
+`inflation_radius` 小于内切半径时只打一条 `AERROR`，**不会自动钳位**：膨胀照旧按配置半径执行，
+内切圈仍是 253。日志里出现这行说明配置本身不合法，不是程序已经纠正过。
+:::
+
 ![膨胀层的代价衰减](images/fig_costmap_inflation.png)
 
-黑色两格是障碍，粉色深浅是衰减后的代价。$f=12$、$r=0.05$、内切半径 0.16 m 时，离障碍
-0.5 m 处的代价约为 $253e^{-12\times 0.34}\approx 4$，已经接近自由；离障碍 0.2 m 处仍在 150 以上。这解释了为什么把 `inflation_radius` 调大并不会让路径明显远离障碍——真正决定
-梯度的起点是内切半径，膨胀半径只决定衰减到零的距离。
+黑色两格是障碍，粉色深浅是衰减后的代价。取 $f=12$、$r=0.05$、内切半径 0.16 m：离障碍
+0.5 m 处的代价是 $252e^{-12\times 0.34}\approx 4.3$，已经接近自由；0.2 m 处是
+$252e^{-12\times 0.04}\approx 156$。系数是 252 而不是 253，因为源码写的是
+`(INSCRIBED_INFLATED_OBSTACLE - 1) * factor`。
+
+这也解释了为什么把 `inflation_radius` 调大并不会让路径明显远离障碍：梯度的起点是内切半径，
+膨胀半径只决定衰减到零的距离。
 
 距离场本身用两遍扫描加队列传播计算，不逐格调用开方。实现细节在 `distance_matrix_` 与
 `inflation_cells_`：先按行、按列算出整数距离表，再按距离分桶入队，一次遍历完成赋值。
@@ -61,6 +74,20 @@ $r_{\text{inscribed}}$ 是由足迹算出的内切半径。
 
 层按 `plugins` 列表的顺序叠加，膨胀层必须最后。顺序错的表现是障碍未被膨胀，或膨胀被后续层
 覆盖。
+
+并入主图的方式每层不同，所以次序才重要。下面是各层实际调用的合并函数：
+
+| 层或过滤器 | 并入方式 | 细节 |
+|---|---|---|
+| `static_layer` | 覆盖或取最大 | `use_maximum` 缺省 false，走 `updateWithTrueOverwrite`，连未知一起覆盖 |
+| `obstacle_layer` | 取最大 | `combination_method_` 硬编码为 1；0 覆盖、2 不覆盖未知两个分支没有配置入口 |
+| `voxel_layer` | 同障碍层 | 继承 `ObstacleLayer`，共用这套合并 |
+| `range_sensor_layer` | 取较大值 | 主图为未知或旧值更小时才写入 |
+| `inflation_layer` | 取最大 | 每格 `max(旧值, 膨胀值)`；`inflate_unknown` 打开时未知格也写 |
+| `denoise_layer` | 直接改主图 | 不走合并函数，按邻域大小就地翻转孤立组 |
+| 三个过滤器 | 覆盖代价 | 禁区置致命、限速区压上限、二值化按阈值 |
+
+插件面分两类：**6 个层**（`costmap_2d/layers/` 下 6 个实现，对应 `map_2d_option.proto` 的 6 个 `*Layer` 消息）与 **3 个过滤器**（`costmap_2d/filters/` 下除基类 `costmap_filter.cpp` 外的 3 个）。层与过滤器按 `plugins` 列表顺序叠加。
 
 | 组件 | 类型 | 作用 |
 |---|---|---|
@@ -92,8 +119,8 @@ $r_{\text{inscribed}}$ 是由足迹算出的内切半径。
 | `width` / `height` | int，20 / 20（全局）、5 / 5（局部） | 地图尺寸，单位米 | 全局图小于运行范围时远端目标直接失败 |
 | `robot_radius` | double，0.2（全局）、0.16（局部） | 圆形足迹半径 | 小于实际尺寸时内切判定偏松，会擦碰 |
 | `footprint.points` | 四个角点 | 矩形足迹，优先级高于 `robot_radius` | 填错会导致窄通道判为不可通行或反之 |
-| `inflation_radius` | double，0.25 | 膨胀影响范围 | 小于内切半径时路径贴墙；过大时窄门口封死 |
-| `cost_scaling_factor` | double，12 | 衰减指数 $f$ | 调大后代价集中贴障碍，路径贴墙；调小后整片区域代价趋同 |
+| `inflation_radius` | 仓库配置 0.25；代码缺省 0.55 | 膨胀影响范围 | 小于内切半径时路径贴墙；过大时窄门口封死 |
+| `cost_scaling_factor` | 仓库配置 12；代码缺省 10 | 衰减指数 $f$ | 调大后代价集中贴障碍，路径贴墙；调小后整片区域代价趋同 |
 | `update_frequency` | double，5（全局）、10（局部） | 重算频率，Hz | 局部降到 5 Hz 时快速障碍会被漏检 |
 | `rolling_window` | bool，false（全局）、true（局部） | 是否随机器人平移 | 局部关闭后机器人走出地图就丢失代价 |
 | `always_send_full_costmap` | bool，true | 是否每次发完整栅格 | 关闭后只发增量，可视化需要重建 |
@@ -108,6 +135,28 @@ $r_{\text{inscribed}}$ 是由足迹算出的内切半径。
 | `static_layer.track_unknown_space` | bool，true | 是否保留未知区 | 关闭后未知区被当成自由，规划会直接穿进去 |
 | `inflation_layer.inflate_unknown` | bool，false | 是否膨胀未知区 | 打开后未知区周围也产生代价，探索时视野收缩 |
 | `obstacle_layer.raytrace_max_range` | double，8（全局）、5（局部） | 射线追踪清除的最远距离 | 过大时远处误清除，过小时障碍残留 |
+
+`voxel_layer` 用于点云，参数在 `map_2d_option.proto` 的 `VoxelLayer` 消息里：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `z_voxels` | int32，10（上限 16） | 每列体素数 | 超过 16 被 `min(size_z, 16)` 静默截断 |
+| `z_resolution` | double，0.2 | 垂直分辨率，米 | 与水平分辨率差太多时，斜射点落错层 |
+| `origin_z` | double，0.0 | 最底层体素的世界 z | 抬高后地面点全部落到图外 |
+| `max_obstacle_height` | double，2.0 | 参与体素化的最高点 | 这一项与障碍层同名项不同：它**会**生效 |
+| `mark_threshold` | int32，0 | 判定致命所需的已标记层数 | 0 与 1 都是一次命中即致命，要两格才得设 2 |
+| `unknown_threshold` | int32，15 | 未观测层的位掩码偏移 | **当前不生效**：只被赋值，没有读取点 |
+| `publish_voxel_map` | bool，false | 是否发布体素可视化 | 打开后带宽与序列化开销上升 |
+
+![一列 32 位里 16 层的位布局：偶数位记已标记，奇数位在本实现中没有读取点](images/fig_voxel_word.png)
+
+一个 $(x,y)$ 列就是一个 32 位字，16 层各占两位：低位放 $z=0$，偶数位记「已标记」，
+奇数位记「未知」。`unknown_threshold` 想移动的是未知位的偏移，本实现没有读取点，
+16 个奇数位写入后无人消费；真正参与判定的只有偶数位。
+
+内存只与水平格数有关：每个 $(x, y)$ 列占一个 32 位字，每层用 2 位（已标记 / 未知），
+所以 $16 	imes 2 = 32$ 位刚好装满，这也是 `z_voxels` 上限为 16 的原因。全局图 400×400 格时体素存储约 640 KB，
+与 `z_voxels` 取 10 还是 16 无关。
 
 ## 使用指南
 

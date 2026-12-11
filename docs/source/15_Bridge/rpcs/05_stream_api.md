@@ -150,14 +150,14 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 位置 | 默认 | 作用 | 调错的后果 |
-|---|---|---|---|---|
-| `watchdog_timeout_seconds` | `VelocityOptions` | 实现默认 | 无 TWIST 自动停 | 过大时链路断了车还在动 |
-| `disable_collision_checks` | `VelocityOptions` / `RelativeOptions` | false | 关闭碰撞校验 | 遥控贴障碍时会撞 |
-| `timeout_seconds` | `RelativeOptions` / `NavigateOptions` | 实现默认 | 整体超时 | 0 表示不限，长任务可能永久挂住 |
-| `position_tolerance_meters` | `RelativeOptions` | 实现默认 | 相对位移容差 | 过大提前停，过小到不了 |
-| `yaw_tolerance_radians` | `RelativeOptions` | 实现默认 | 转向容差 | 同上 |
-| `rate_limit_qps` | `grpc` 配置 | 注释值 50 | 每秒请求上限 | 流式方法按帧计，可能误伤 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `watchdog_timeout_seconds` | optional float，`VelocityOptions`，未设置取实现默认 | 无 TWIST 自动停 | 过大时链路断了车还在动 |
+| `disable_collision_checks` | bool，`VelocityOptions` / `RelativeOptions`，false | 关闭碰撞校验 | 遥控贴障碍时会撞 |
+| `timeout_seconds` | optional float，`RelativeOptions` / `NavigateOptions`，未设置取实现默认 | 整体超时 | 0 表示不限，长任务可能永久挂住 |
+| `position_tolerance_meters` | optional float，`RelativeOptions`，未设置取实现默认 | 相对位移容差 | 过大提前停，过小到不了 |
+| `yaw_tolerance_radians` | optional float，`RelativeOptions`，未设置取实现默认 | 转向容差 | 同上 |
+| `rate_limit_qps` | double，`grpc` 配置，注释值 50 | 每秒请求上限 | 流式方法按帧计，可能误伤 |
 
 最后一行是流式接口与限流的冲突点：一个 `Velocity` 会话可能每 20 ms 发一帧，如果限流按「请求数」
 计，正常遥控就会被打回。开启限流时应把 `rate_limit_qps` 按最高帧率估算，而不是按调用次数。

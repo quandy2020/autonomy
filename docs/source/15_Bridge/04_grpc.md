@@ -40,23 +40,34 @@ flowchart LR
 两条队列分开的意义在于隔离：请求路径上的慢调用不会堵住事件推送。若合并成一条，一个慢的
 业务请求会让所有事件延迟，表现为「状态不更新但调用能返回」。
 
+![两条队列、三组线程与各自的调参入口](images/fig_grpc_queues.png)
+
+看图时分清三组线程各管哪一格：网络线程只轮询请求完成队列，处理线程把请求翻成通道读写，
+worker 池只接阻塞型 action 的接受与取消。请求排队看 `num_grpc_threads`，事件积压看
+`num_event_threads`，action 阻塞看 `num_worker_threads`。
+
 ## 服务清单
 
-`automsgs/proto/rpcs/` 下有 11 个 proto，对应 11 类服务：
+`automsgs/proto/rpcs/` 下有 11 个 proto，其中 **10 个定义服务**；`common.proto` 只放共享类型
+（`Status` 与空请求），不定义 `service`。下表按文件列全 11 个：
 
 | proto | 覆盖能力 |
 |---|---|
-| `navigation.proto` | 目标下发（流式）、暂停/恢复/重规划/取消、状态快照 |
+| `navigation.proto` | 目标下发（流式）、暂停/恢复/取消、状态快照；`Replan` 已声明但无处理器 |
 | `follow.proto` | 人体跟随的开关与参数 |
-| `teleop.proto` | 遥操作速度与模式 |
+| `teleop.proto` | 遥操速度与模式 |
 | `exploration.proto` | 探索开始、暂停、状态 |
 | `mapping.proto` | 建图控制与地图保存 |
 | `localization.proto` | 初始化位姿、重定位 |
 | `charge.proto` | 回充与对接 |
 | `sensor.proto` | 传感器开关与配置 |
 | `system.proto` | 健康检查、OTA、日志 |
-| `voice.proto` | 语音指令 |
-| `common.proto` | 公共状态码与空消息 |
+| `voice.proto` | 语音指令的 `Execute`；`Cancel` 与 `GetStatus` 已声明但无处理器 |
+| `common.proto` | 公共状态码与空消息（**不定义服务**） |
+
+服务清单只说明 IDL 覆盖的能力，不等于都能调用：`grpc/server.cpp` 的 `RegisterHandlers<…>` 只展开
+71 个处理器，proto 里有 74 个 `rpc`。未注册的方法返回 `UNIMPLEMENTED`，清单见
+[异步 gRPC 框架](grpc/01_overview.md)的「声明了但没有处理器」一节。
 
 每个服务是否对外可见由 `capabilities_options` 决定。`supports_*` 字段是 `optional bool`，
 不设置等于启用，显式设成 false 才会声明「不支持」。这条规则容易误读：写成默认构造的空配置，
@@ -72,14 +83,15 @@ flowchart LR
 | `num_grpc_threads` | uint32，5 | 完成队列线程数 | 过少时并发请求排队，延迟上升 |
 | `num_event_threads` | uint32，5 | 事件线程数 | 过少时状态推送滞后 |
 | `num_worker_threads` | uint32，0 | Action 阻塞线程，0 表示按事件线程数推算 | 显式设为 1 会让并发 Action 串行 |
-| `enable_health_check` | bool | 是否暴露健康检查 | 关闭后编排系统无法探活 |
-| `enable_server_reflection` | bool | 是否暴露反射 | 关闭后 `grpcurl` 无法列服务 |
-| `require_robot_id_metadata` | bool | 是否强制携带机器人标识 | 打开后缺 metadata 的请求全部拒绝 |
-| `enable_rate_limit` | bool | 是否限流 | 关闭后恶意客户端可打满线程 |
+| `enable_health_check` | bool，配置 true | 是否暴露健康检查 | 关闭后编排系统无法探活 |
+| `enable_server_reflection` | bool，false | 是否暴露反射 | 关闭后 `grpcurl` 无法列服务 |
+| `require_robot_id_metadata` | bool，false | 是否强制携带机器人标识 | 打开后缺 metadata 的请求全部拒绝 |
+| `enable_rate_limit` | bool，false | 是否限流 | 关闭后恶意客户端可打满线程 |
 | `rate_limit_qps` | double | 每秒请求上限 | 设置过低会拒绝正常业务 |
-| `max_receive_message_bytes` | int32，0 | 单条消息上限，0 取默认 | 过小导致大请求被拒 |
+| `max_receive_message_bytes` | int32，0 | 单条消息上限，0 取 100 MiB | 过小导致大请求被拒 |
+| `max_send_message_bytes` | int32，0 | 单条响应上限，0 取 100 MiB | 过小导致大响应发不出去 |
 | `keepalive_time_ms` | int32，0 | 保活间隔，0 关闭 | 过小会被中间设备判为异常 |
-| `enable_ssl_encryption` | bool | 是否启用 TLS | 打开但证书路径错时服务起不来 |
+| `enable_ssl_encryption` | bool，false | 是否启用 TLS | 证书路径错时**服务照常起来**，只回落明文 |
 
 ## 数据流与接口
 
@@ -126,8 +138,11 @@ grpcurl -plaintext -H 'x-robot-id: robot-1' -d '{}' \\
 ```
 
 `Navigate` 是 server streaming：一次请求下发目标，服务端持续推送进度，直到取消、失败或客户端
-断开。`Pause`、`Resume`、`Replan`、`Cancel` 是一元调用，`goal_id` 留空表示当前目标。同一时刻
+断开。`Pause`、`Resume`、`Cancel` 是一元调用，`goal_id` 留空表示当前目标。同一时刻
 只允许一个活动目标，重复下发返回 `NAVIGATION_BUSY`（105）。
+
+IDL 里还有一个 `Replan`，同样是 `goal_id` 留空即当前目标，但本仓库没有为它注册处理器，
+调用会直接得到 `UNIMPLEMENTED`。需要重规划时走任务层的目标重下发。
 
 ## 失败模式
 
@@ -150,3 +165,5 @@ gRPC 服务端分四层，只有处理器层随业务增长。并发上靠双队
 - 协议定义：[RPC 协议](03_rpc_protocol.md)
 - 桥接参数全量：[桥接参数](01_options.md)
 - 与任务栈的关系：[桥接架构](02_architecture.md)
+
+接下来读：[桥接综述](05_survey.md)。

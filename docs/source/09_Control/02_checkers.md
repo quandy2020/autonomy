@@ -1,7 +1,7 @@
 # 检查器
 
 检查器回答两个问题：**到没到**、**卡没卡**。前者决定任务何时成功结束，后者决定何时放弃。
-两者判错，都会让上层看到与事实不符的状态。实现位于 `autonomy/control/checker/`，一共五个类，
+两者判错，都会让上层看到与事实不符的状态。实现位于 `autonomy/control/checker/`，一共 5 个类，
 参数只有一个共享的 `CheckerOptions`。
 
 ## 问题与适用场景
@@ -12,24 +12,41 @@
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
-| 普通导航到点 | `SimpleGoalChecker` + `SimpleProgressChecker` | 只看位置误差，代价最小 |
-| 充电桩、对接 | `PositionGoalChecker` | 位置与朝向同时满足 |
-| 需要确认停稳 | `StoppedGoalChecker` | 速度归零才算成功 |
-| 窄道慢速通行 | `PoseProgressChecker` | 位姿变化比单点位移更适合判断 |
+| 普通导航到点 | `SimpleGoalChecker` + `SimpleProgressChecker` | 中段只判位置，终止时位置与朝向都要满足 |
+| 只要求位置、不要求朝向 | `PositionGoalChecker` | 两个入口都不判朝向，比 `SimpleGoalChecker` 更宽 |
+| 需要确认停稳 | `StoppedGoalChecker` | 在 `SimpleGoalChecker` 的终止判据上再加线速度与角速度归零 |
+| 窄道慢速通行 | 降 `required_movement_radius` | 换类不生效，只能调这一个参数 |
 | 高速长距离 | 放宽进度阈值 | 否则每个控制周期都可能被判卡住 |
+
+![5 个实现、2 个判据与 2 套缺省值](images/fig_checkers.png)
+
+这张表的前四行要打个折扣：`autonomy/control/checker/` 下确实有 5 个实现，但
+`ControllerServer::LoadPlugins()` 里只 `make_shared` 了两个——`SimpleGoalChecker` 与
+`SimpleProgressChecker`，id 固定为 `goal_checker` 与 `progress_checker`。
+`checker_options.goal_checker.plugin` 里的字符串会被读入，却没有参与选类；把配置改成
+`PositionGoalChecker` 不会换掉实际使用的实现。
+
+按场景换检查器目前只能改代码接上插件工厂；配置侧能调的只有两个 Simple 的参数。
 
 ## 数学原理
 
-到点判定是一个带容差的合取：
+到点判定有两项判据，分别用在两个入口，不是一次性全部合取。中段入口（`IsGoalXYReached`）判的是
+剩余路径长度与位置：
 
 $$
-\lVert p-p^{\text{goal}}\rVert\le\varepsilon_{xy}\ \wedge\
-|\Delta\psi|\le\varepsilon_{\psi}\ \wedge\
-\lVert p^{\text{goal}}-p^{\text{path}}_{\text{end}}\rVert\le\varepsilon_{L}
+L_{\text{rem}}\le\varepsilon_{L}\ \wedge\ \lVert p-p^{\text{goal}}\rVert\le\varepsilon_{xy}
 $$
 
-第三项是 `path_length_tolerance`，用来处理「路径末端与目标点不重合」的情况：规划器的容忍度
-可能让路径在目标前 0.1 m 结束，若只判位置，永远到不了。
+$\varepsilon_L$ 是 `path_length_tolerance`，用来处理「路径末端与目标点不重合」：规划器的容忍度可能
+让路径在目标前 0.1 m 结束，只看位置就永远到不了。终止入口（`IsGoalReached`）判位置与朝向：
+
+$$
+\lVert p-p^{\text{goal}}\rVert\le\varepsilon_{xy}\ \wedge\ |\Delta\psi|\le\varepsilon_{\psi}
+$$
+
+哪些量参与由实现决定：`SimpleGoalChecker` 的两个入口就是上面两条；`PositionGoalChecker` 把朝向
+那一项去掉，两个入口都不判 $\Delta\psi$；`StoppedGoalChecker` 在终止入口上再加速度两项。
+把三者当成「同一公式的三个参数」是误读——换的是判据组合，不是阈值。
 
 进度判定用滑动窗口内的位移：
 
@@ -40,6 +57,12 @@ $$
 $T$ 是 `movement_time_allowance`（默认 20 秒），$r$ 是 `required_movement_radius`（默认
 0.10 m）。含义是「最近 20 秒内至少移动过 10 厘米」，否则判卡住。两者必须与正常速度匹配：
 以 0.1 m/s 爬行时，20 秒也能走 2 米；但若速度为 0.005 m/s，就会被误判。
+
+:::{note}
+**两套缺省值要分清。** 20 秒与 0.10 米来自 `conf/controller.pb.txt`（实际生效值）；代码里的兜底
+是 10 秒与 0.5 米，只在 `checker_options` 整段缺失时才用。删掉配置块会让容差突然变宽，表现为
+「卡住不报、到点不准」。
+:::
 
 `stateful` 打开后，目标判定会记住「已经满足过」，避免机器人被推离后再次判为未到达。
 
@@ -70,8 +93,9 @@ stateDiagram-v2
 | `ABORTED` | 行为树 / 任务层 | 卡死或被取消 |
 | `distance_to_goal` | 反馈通道 | 上层显示进度 |
 
-选择哪个检查器由请求里的 `goal_checker_id` 与 `progress_checker_id` 指定，留空时用
-`controller.pb.txt` 的默认组合。
+请求里的 `goal_checker_id` 与 `progress_checker_id` 会在已注册的检查器里查一次，查不到就回落到默认组合。
+由于 `LoadPlugins()` 只注册了 `goal_checker` 与 `progress_checker` 两个 id，写别的值不会报错、也不会
+换成别的实现，只会静静回落——这是「配了 id 没反应」的直接原因。
 
 ## 参数
 
@@ -84,7 +108,7 @@ stateDiagram-v2
 | `goal_checker.yaw_goal_tolerance` | double，0.2 | 朝向容差，弧度（约 11°） | 过小在大转弯半径的底盘上反复修正 |
 | `goal_checker.path_length_tolerance` | double，0.35 | 路径末端与目标的允许间距 | 小于规划器 `tolerance` 时永远判不到点 |
 | `goal_checker.stateful` | bool，true | 是否记住已达成 | 关闭后机器人被推离会重新判为未到达 |
-| `goal_checker.plugin` | string | 检查器类名 | 填错时回退到默认实现 |
+| `goal_checker.plugin` | string，不参与选类 | 检查器类名的声明位 | 填什么都用默认实现 |
 | `progress_checker.required_movement_radius` | double，0.10 | 窗口内最小位移，米 | 过大会把慢速正常行进判为卡住 |
 | `progress_checker.movement_time_allowance` | double，20 | 窗口长度，秒 | 过短在窄道里频繁误报 |
 
@@ -121,7 +145,7 @@ autolink action send_goal /follow_path \\
 | 停在目标前 0.2 m 就报成功 | `xy_goal_tolerance` 过大 | 降到 0.05 |
 | 永远不到点 | `path_length_tolerance` 小于规划器 `tolerance` | 提高到 0.4 |
 | 慢速行进被判卡住 | `required_movement_radius` 过大 | 降到 0.05 |
-| 原地转向被判卡住 | 使用 `SimpleProgressChecker` | 换成 `PoseProgressChecker` |
+| 原地转向被判卡住 | 0.35 rad 门限写死，转不够 | 提高转速，或改 `yaw_progress_rad_` 重编 |
 | 被推离后重新判未到达 | `stateful` 关闭 | 打开它 |
 
 ## 小结

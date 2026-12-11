@@ -20,7 +20,7 @@
 
 ## 五道闸
 
-![配置查找顺序](images/fig_conf_funnel.png)
+![配置查找顺序：从显式路径到默认值，逐级回退](images/fig_conf_funnel.png)
 
 | 顺序 | 条件 | 候选路径 |
 |---|---|---|
@@ -86,7 +86,7 @@ flowchart LR
 conf not found: module=control file=controller.pb.txt (set AUTONOMY_PATH or AUTONOMY_CONF_PATH)
 ```
 
-## 参数
+## 环境变量
 
 | 环境变量 | 作用 | 未设时的行为 |
 |---|---|---|
@@ -137,7 +137,7 @@ AUTONOMY_CONFIG_DIR=/tmp/myconf ./autonomy.control --conf=controller.pb.txt
 
 ## 小结
 
-五道闸的顺序是「显式 > 用户 > 搜索 > 用户目录 > 默认」，最后一道闸内部是 3 个根 × 2 种布局。
+检索分成 5 道闸，顺序是「显式 > 用户 > 搜索 > 用户目录 > 默认」，最后一道闸内部是 3 个根 × 2 种布局。
 判定永远是「先命中者生效」，所以排查的唯一起点是 `load conf:` 这行日志；传相对路径时 CWD 会
 参与解析，这是「本地能跑、服务不行」的根源。
 

@@ -4,9 +4,10 @@ Foxglove 是浏览器里的可视化工具，通过 WebSocket 接收数据。它
 的问题，代价是一条转换链路。
 
 :::{warning}
-**Autoviz 自带的 WebSocket 服务器不是 Foxglove 服务端。** 它用的是自有帧格式：二进制帧为
-`opcode(1) + channel_id(u32) + timestamp_ns(u64) + payload`，文本帧给出通道名、类型与
-`schema`（base64 的 `FileDescriptorSet`）。Foxglove 客户端解不了这套帧，要用它得自己写转换。
+**autoviz 自带的 WebSocket 服务器不是 Foxglove 服务端。** 它用的是自有帧格式：二进制帧的头是
+13 字节，`opcode(1) + channel_id(u32 LE) + timestamp_ns(u64 LE)`，其后紧跟 protobuf 业务字节；
+文本帧给出通道名、类型与 `schema`（base64 的 `FileDescriptorSet`）。Foxglove 客户端解不了这套
+帧，要用它得自己写转换。
 :::
 
 ## 接入结构
@@ -17,10 +18,27 @@ Foxglove 是浏览器里的可视化工具，通过 WebSocket 接收数据。它
 
 桥接进程把通道数据转成 WebSocket 消息。它可以独立启停，也可以是 autoviz 自己：autoviz
 用 `--ws-port` 起内嵌服务器（缺省 8765，`0` 关闭），也能用 `--bridge-url` 反过来连远端
-bridge，此时它只是客户端。
+bridge，此时它只是客户端。四条路径的差别与门槛见[RViz2 与 ROS 2](07_rviz2_ros2.md)里的对照图。
+
+![三条链路里转换器分别站在哪一端](images/fig_foxglove_paths.png)
+
+三行从左到右是同一条通道的三种接法：内嵌服务端、反过来做客端、独立进程。看的时候只要问一句
+「WebSocket 服务端在哪台机器上」，就能判断该配 `--ws-port` 还是 `--bridge-url`；只有中间那一行
+需要令牌文件，也只有它要求 `wss://` 或回环地址。
 
 远程客户端带令牌时走标准头：`Authorization: Bearer <token>`，令牌从
 `--bridge-token-file` 指定的文件读入，不放在命令行上。
+
+三个启动参数决定它站在哪一侧：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--ws-port` | int，8765（`0` 关闭） | 起内嵌服务端 | 端口被占时服务端启动失败，日志里才看得到 |
+| `--bridge-url` | string，空 | 反过来连远端 bridge，只作为客户端 | 不是 `ws://`/`wss://` 或路径不是 `/` 时被拒 |
+| `--bridge-token-file` | 路径，空 | 从文件读 Bearer 令牌 | 明文 `ws://` 配令牌会被拒，只允许 `wss` 或回环地址 |
+| `--bridge-latest-topic` | string，可重复，空 | 只订阅最新帧的通道 | 不与 `--bridge-url` 同用时无效 |
+
+第三条是刻意加的校验：令牌走明文传输等于公开。第四条是带宽手段——把高频通道降成"只留最新"。
 
 ## 何时使用
 
@@ -54,9 +72,9 @@ bridge，此时它只是客户端。
 
 第二条很重要：桥接本身不提供账号体系，暴露到公网等于公开数据。
 
-## 与 Autoviz 的分工
+## 与 autoviz 的分工
 
-| 任务 | Autoviz | Foxglove |
+| 任务 | autoviz | Foxglove |
 |---|---|---|
 | 高频调试 | 是 | 否 |
 | 远程巡检 | 否 | 是 |
@@ -65,7 +83,7 @@ bridge，此时它只是客户端。
 
 两者可以同时开：本地看细节，远程看整体。
 
-## 常见问题
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -80,6 +98,6 @@ Foxglove 用「一条转换链路」换取远程能力。适合观察与协作�
 
 ## 延伸阅读
 
-- 桥接实现：通信桥接章节
-- 本地工具：Autoviz
-- 工具对照：概览
+- 桥接实现： [通信桥接章节](../15_Bridge/00_guide.md)
+- 本地工具： [autoviz](08_autoviz.md)
+- 工具对照：[概览](01_overview.md)

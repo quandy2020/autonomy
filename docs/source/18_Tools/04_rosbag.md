@@ -21,7 +21,7 @@
 
 ## 文件结构
 
-![录制文件布局](images/fig_record_layout.png)
+![录制文件的分段布局：一个 segment 的内部结构](images/fig_record_layout.png)
 
 一个文件就是一个 segment，内部依次是：
 
@@ -80,14 +80,14 @@ $f_i$ 与 $s_i$ 是第 $i$ 个通道的频率与单帧字节数。上表说明�
 
 录制（`autolink recorder record`）：
 
-| 参数 | 含义 | 说明 |
-|---|---|---|
-| `-o, --output` | 输出文件 | 留空时用当前目录 + 时间戳命名 |
-| `-a, --all` | 全部通道 | 与 `-c` 二选一，必须给其一 |
-| `-c, --white-channel` | 白名单通道，可重复 | 只录这些 |
-| `-k, --black-channel` | 黑名单通道，可重复 | 排除这些 |
-| `-i, --segment-interval` | 分段间隔，秒 | 写入 `segment_interval`，单位纳秒 |
-| `-m, --segment-size` | 分段大小，MB | 写入 `segment_raw_size` |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `-o, --output` | string，空 | 输出文件 | 留空时用当前目录 + 时间戳命名，容易找不到 |
+| `-a, --all` | flag，false | 录全部通道 | 与 `-c` 二选一，必须给其一 |
+| `-c, --white-channel` | 可重复的 string，空 | 白名单：只录这些 | 与 `-a` 都不给时命令直接失败 |
+| `-k, --black-channel` | 可重复的 string，空 | 黑名单：排除这些 | 它是排除而不是类型过滤，容易记反 |
+| `-i, --segment-interval` | int，-1（不分段） | 分段间隔，秒 | 写入 `segment_interval` 时换算成纳秒 |
+| `-m, --segment-size` | int，-1（不分段） | 分段大小，MB | 写入 `segment_raw_size`，单位是字节 |
 
 `-c` 与 `-a` 必须给一个，否则命令直接失败并提示
 `MUST specify channels option (-c) or all channels option (-a)`。`-k` 是**排除**而不是类型过滤，
@@ -104,6 +104,24 @@ $f_i$ 与 $s_i$ 是第 $i$ 个通道的频率与单帧字节数。上表说明�
 
 回放参数里有三个容易混淆的时间概念：`-b/-e` 是录制文件里的绝对时间点，`-s` 是相对文件开头的
 偏移秒数，`-d` 是开始回放前的等待。用 `-s` 做「跳过前 N 秒」比算绝对时间方便。
+
+## Python 侧的 rosbag 工具
+
+`autolink recorder` 处理 `.record`；要读 ROS1 `.bag`、做类型映射或统计，用另一个入口：
+
+```bash
+python3 -m autonomy.tools.rosbag --help
+python3 -m autonomy.tools.rosbag info run.bag
+python3 -m autonomy.tools.rosbag convert run.bag -o run.record
+```
+
+八个子命令分别是 `convert`、`info`、`list-types`、`dump`、`sample`、`stats`、`tf-stats`、
+`extract-trajectory`。用途见 [工具概览](01_overview.md) 的对照图。
+
+:::{note}
+**入口是包，不是 `cli.py`。** `python3 autonomy/tools/rosbag/cli.py` 不会打印任何东西——那个
+文件只有类与参数定义，入口在 `__main__.py`。用 `-m autonomy.tools.rosbag` 调用。
+:::
 
 ## 使用指南
 
@@ -168,4 +186,6 @@ autolink channel hz /scan
 
 - 数据集的录制与发布：[数据集](08_datasets.md)
 - 通道的语义与订阅关系：[通道](../03_Communication/03_channel.md)
-- 录制文件如何被可视化：[Autoviz 使用](../13_Visualization/09_autoviz.md)
+- 录制文件如何被可视化：[autoviz 使用](../13_Visualization/08_autoviz.md)
+
+接下来读：[系统监控](05_monitor.md)。

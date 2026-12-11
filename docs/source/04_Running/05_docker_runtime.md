@@ -36,16 +36,16 @@ docker run --rm -it \\
   <image> bash
 ```
 
-![容器的四条边界](images/fig_runtime_bounds.png)
+![容器的四条边界与对应参数，越界时的症状写在右侧](images/fig_runtime_bounds.png)
 
 ## 四个参数与后果
 
-| 参数 | 作用 | 缺失后果 |
-|---|---|---|
-| `--ipc=private` | 独立 IPC 命名空间 | 与其他容器的信号量互相污染 |
-| `--shm-size=8g` | `/dev/shm` 上限 | 大包通道块分配失败 |
-| `-v` 挂载 | 容器看到宿主源码 | 编译的是镜像内旧代码 |
-| `-w` 工作目录 | 相对路径正确解析 | 找不到 `conf` 与 `data` |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--ipc` | docker flag，取 `private` | 独立 IPC 命名空间 | 误用 `shareable` 时与其他容器的信号量互相污染 |
+| `--shm-size` | docker flag，取 `8g` | `/dev/shm` 上限 | 小于 8 GB 时大包通道块分配失败 |
+| `-v` | docker flag，宿主路径:容器路径 | 容器看到宿主源码 | 不挂载时编译的是镜像内旧代码 |
+| `-w` | docker flag，路径 | 工作目录，决定相对路径如何解析 | 设错时找不到 `conf` 与 `data` |
 
 共享内存是自研通道的硬约束：容量上限约束「块大小 × 块数」之和。小于 8 GB 时，10 MiB 量级的
 点云会失败，而报错不一定指向共享内存——所以进容器第一件事应当是核对容量：
@@ -62,7 +62,7 @@ df -h /dev/shm | tail -1     # 应等于 --shm-size
 export PATH="/workspace/autonomy/build/release/bin:$PATH"
 export AUTOLINK_LAUNCH_PATH="/workspace/autonomy/autonomy/system/launch"
 cd /workspace/autonomy && mkdir -p data/maps
-autolink_launch autonomy.launch
+autolink launch start autonomy.launch
 ```
 
 三处容易漏：`build/release/bin` 而不是 `build/bin`（用预设构建时产物在预设目录下）；
@@ -102,7 +102,7 @@ grpcurl -plaintext localhost:5005 list
 flowchart LR
   A[宿主源码 $PWD] -->|-v| B[/workspace/autonomy]
   B --> C[容器内构建 build/release]
-  C --> D[autolink_launch autonomy.launch]
+  C --> D[autolink launch start autonomy.launch]
   D --> E[bridge 监听 5005]
   E -->|--publish| F[宿主 5005]
   G[--datasets] --> B
@@ -110,13 +110,13 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--shm-size` | 64 MB（Docker 默认） | 共享内存 | 大包通道失败 |
-| `--ipc` | `shareable` | IPC 命名空间 | 多容器串扰 |
-| `-w` | `/` | 工作目录 | 相对路径找不到配置 |
-| `--publish` | 无 | 端口映射 | 平台连不上 |
-| `--as-host-user` | 关 | 以宿主 UID 运行 | 产物归 root |
+| `--shm-size` | docker 参数（size），64 MB（Docker 默认） | 共享内存 | 大包通道失败 |
+| `--ipc` | docker 参数（string），`shareable` | IPC 命名空间 | 多容器串扰 |
+| `-w` | docker 参数（path），`/` | 工作目录 | 相对路径找不到配置 |
+| `--publish` | docker 参数（可重复），无 | 端口映射 | 平台连不上 |
+| `--as-host-user` | flag，关 | 以宿主 UID 运行 | 产物归 root |
 
 ## 使用指南
 
@@ -136,7 +136,7 @@ autolink node list                                          # 4 进程是否都�
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 点云通道失败、小消息正常 | `/dev/shm` 不足 | `--shm-size=8g --ipc=private` |
-| `autolink_launch` 找不到文件 | 容器内路径写成宿主路径 | 用 `/workspace/autonomy/...` |
+| `autolink launch` 找不到文件 | 容器内路径写成宿主路径 | 用 `/workspace/autonomy/...` |
 | `autolink.*` 命令不存在 | PATH 未含 `build/release/bin` | 显式 export，或用脚本挂载的来源 |
 | 配置改了不生效 | 改的是宿主另一份拷贝 | 对照路径表确认是同一个文件 |
 | 平台连不上 5005 | 只做了端口映射 | 同时改 `grpc.host` |
@@ -155,3 +155,5 @@ autolink node list                                          # 4 进程是否都�
 - 环境变量与布局：[环境变量](04_environment.md)
 - 多进程启动文件：[多进程栈](03_autonomy_process.md)
 - 通道与共享内存：[通道](../03_Communication/03_channel.md)
+
+接下来读：[ROS 2 集成](06_ros2_integration.md)。

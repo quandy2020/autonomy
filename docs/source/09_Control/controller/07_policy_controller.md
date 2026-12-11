@@ -4,6 +4,11 @@
 它既能跑单次前向的策略网络，也能跑扩散模型的多步去噪，还能接 SanD-Planner 的 B 样条
 扩散。实现位于 `control/controller/policy_controller/`。
 
+![观测维度、三种推理路径与出口过滤](../images/fig_policy_paths.png)
+
+左边是必须与 ONNX 图逐维对上的五个观测，中间是 `mode` 决定的三条路径，右边是出口处的四道
+闸与失败策略。形状错配要到推理时才报错——这是排查中最容易走弯路的地方。
+
 ## 问题与适用场景
 
 几何控制器把「怎么走」写成规则，规则之外的场景只能靠调参。策略控制器把规则换成从数据里
@@ -34,6 +39,10 @@ $$
 $$
 x^{(k-1)}=x^{(k)}-\eta\,\varepsilon_\theta\bigl(x^{(k)},k,o_t\bigr),\qquad k=K\ldots 1
 $$
+
+侧车文件（`config_path` 指向的那份）里 `mode` 取 `INFERENCE_SINGLE_SHOT` 或
+`INFERENCE_DIFFUSION`，动作类型 `action.type` 取 `ACTION_SPACE_SAND_PLANNER` 时进入 SanD 路径。
+仓库自带的 toy 侧车里是 `steps: 1`、`horizon: 8`、`candidates: 8`、`ddim: true`，只用于冒烟测试。
 
 `Diffusion.steps` 是去噪步数，`prediction_type` 决定网络输出的是干净动作（SAMPLE）、噪声
 （EPSILON）还是速度（VELOCITY）；`candidates` 大于 1 时每拍并行跑多个独立的逆向过程，

@@ -3,6 +3,14 @@
 目标：单独启动一个域进程，用显式配置路径跑通，确认它读到了你指定的文件。这是调试框架
 问题最快的路径——不涉及整栈，只涉及一个进程。
 
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| 已编译出目标域的可执行文件 | 每个域一个 main，名字形如 `autonomy.planning` |
+| 知道要起的是哪个域 | 起错域时日志看着正常，但通道上没有你要的数据 |
+| 配置文件在 `autonomy/<module>/conf/` 下 | `--conf` 只给 basename 时就是在这里找 |
+
 ## 单独启动
 
 ```bash
@@ -15,16 +23,28 @@ autonomy.planning --conf=autonomy/planning/conf/planner.pb.txt
 
 ## 三个常用参数
 
-| 参数 | 作用 | 用法 |
-|---|---|---|
-| `--conf` | 指定配置文件 | `--conf=<path>` |
-| `--verbose` | 打开详细日志 | `--verbose` |
-| `--help` | 打印全部参数 | `--help` |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--conf` | string，空 | 配置文件：basename 或绝对路径，留空走进程默认 | basename 写错时加载失败；绝对路径写错时同样失败 |
+| `--conf_module` | string，`system` | `--conf` 只给 basename 时，用它拼 `autonomy/<module>/conf/` | 模块名错时拼出不存在的路径 |
+| `--help` | flag | 打印该进程真实支持的参数 | 无副作用 |
 
 `--help` 由命令行解析器生成，列出的是该进程真实支持的参数，不是文档抄写。排查「参数不
 生效」时，第一步是 `--help` 确认参数名。
 
+:::{warning}
+**`--verbose` 目前不起作用。** 它在 `autonomy/common/cli_options.cpp` 里定义，帮助文本写的是“Show autonomy version info”，但全仓库没有任何代码读取这个标志。
+所以它既不会打印版本，也不会提高日志级别。要看更细的日志，用 glog 的环境变量：`GLOG_v` 调 VLOG 级别，
+`GLOG_minloglevel` 调最低输出级别，`GLOG_logtostderr` 决定是否同时写屏幕。
+:::
+
 ## 期望输出
+
+![单域进程的五个日志锚点](images/fig_single_domain.png)
+
+五条按顺序出现，每一条对应一件已完成的事；哪一条断了，问题就停在那层。右栏是三个参数的真实
+行为——第三个（`--verbose`）只被解析、没有效果。
+
 
 健康的启动会在日志里依次出现：
 
@@ -41,7 +61,7 @@ autonomy.planning --conf=autonomy/planning/conf/planner.pb.txt
 改一个可见的参数，再启动一次，观察日志中的值是否变化。例如规划器的插件名或控制频率。
 
 ```bash
-autonomy.control --conf=<file> --verbose 2>&1 | head -30
+GLOG_v=2 GLOG_alsologtostderr=1 autonomy.control --conf=<file> 2>&1 | head -30
 ```
 
 若改动的值没有出现在日志里，说明读的是另一个文件，回到配置管线页核对查找顺序。
@@ -66,7 +86,7 @@ autonomy.control --conf=<file> --verbose 2>&1 | head -30
 单域启动（配置 + 插件） ──▶ 两域（数据依赖） ──▶ 整栈（闭环）
 ```
 
-## 失败对照
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -83,6 +103,6 @@ autonomy.control --conf=<file> --verbose 2>&1 | head -30
 
 ## 延伸阅读
 
-- 启动步骤：框架架构
-- 配置查找顺序：配置管线
-- 插件名从哪来：插件系统
+- 启动步骤：[框架架构](03_architecture.md)
+- 配置查找顺序：[配置管线](04_configuration.md)
+- 插件名从哪来：[插件系统](06_plugin_system.md)

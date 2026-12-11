@@ -112,14 +112,14 @@ Argus/Atlas 后端（换 `process_name` 即可，见 `localization_*.launch`）�
 | 目录 | `mkdir -p data/maps`（localization 会写 `cartographer.pbstream`） |
 | 配置 | `system/conf/{autonomy,monitor}.pb.txt`、`task/conf/*`、`audio/dag/audio.dag`、`bridge/conf/bridge.pb.txt` |
 
-`AUTOLINK_LAUNCH_PATH` 是 `autolink_launch` 的搜索根：用到的每个包的 `launch` 目录都要进这个路径，
-否则 `autolink_launch autonomy.launch` 会报找不到文件。
+`AUTOLINK_LAUNCH_PATH` 是 `autolink launch` 的搜索根：用到的每个包的 `launch` 目录都要进这个路径，
+否则 `autolink launch start autonomy.launch` 会报找不到文件。
 
 ## 数据流与接口
 
 ```mermaid
 flowchart TD
-  A[autolink_launch] --> B[解析 XML 的 module 列表]
+  A[autolink launch] --> B[解析 XML 的 module 列表]
   B --> C[按顺序 spawn 进程]
   C --> D[注册 respawn 策略]
   D --> E{进程退出?}
@@ -130,13 +130,13 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 位置 | 说明 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `exception_handler` | `<module>` | `respawn` 或 `exit` | 数据源用 respawn 会掩盖状态不同步 |
-| `respawn_limit` | `<module>` | 重启次数上限 | 过大时反复重启刷日志 |
-| `process_name` | `<module>` | 命令行字符串 | 换后端/换配置只改这一行 |
-| `dag_conf` | `<module>` | DAG 文件（如 audio） | 与 `type=binary` 二选一 |
-| `AUTOLINK_LAUNCH_PATH` | 环境变量 | launch 搜索根 | 缺包路径时报找不到文件 |
+| `exception_handler` | launch 属性，字符串：`respawn` 或 `exit` | 子进程异常退出后的处置 | 数据源用 `respawn` 会掩盖状态不同步 |
+| `respawn_limit` | launch 属性，整数 | 重启次数上限 | 过大时反复重启刷日志 |
+| `process_name` | launch 属性，字符串 | 要启动的命令行 | 换后端/换配置只改这一行；改错则整段起不来 |
+| `dag_conf` | launch 属性，路径 | DAG 文件（如 audio） | 与 `type=binary` 二选一，同时给时以 DAG 为准 |
+| `AUTOLINK_LAUNCH_PATH` | 环境变量，路径 | launch 文件的搜索根 | 缺包路径时报找不到文件 |
 
 ## 使用指南
 
@@ -146,14 +146,14 @@ flowchart TD
 export PATH=$PWD/build/bin:$PATH
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/system/launch
 mkdir -p data/maps
-autolink_launch autonomy.launch
+autolink launch start autonomy.launch
 ```
 
 只跑导航链（含规划与控制）：
 
 ```bash
 export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/task/launch
-autolink_launch task.launch
+autolink launch start task.launch
 ```
 
 确认起的是哪几个进程：

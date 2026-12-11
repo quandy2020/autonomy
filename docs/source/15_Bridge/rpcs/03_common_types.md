@@ -18,7 +18,7 @@
 
 ## 两层状态码
 
-![状态码分带](../images/fig_status_bands.png)
+![状态码分两带：粗码对外、细码对内，分界按谁读它](../images/fig_status_bands.png)
 
 源码注释把设计写得很直接：「(1) THIN CODES — use in rpcs.common.Status / (2) FINE CODES — for internal
 StatusPb diagnostics」。两层的分界不是数值大小，而是**谁读它**：
@@ -55,7 +55,7 @@ $$
 | 3000–3099 | localization / TF | 3 | `LOCALIZATION_NOT_READY`(3002) |
 | 4000–4099 | recovery | 9 | `RECOVERY_IMPASSABLE`(4008) |
 | 4500–4599 | recovery primitives | 19 | `SPIN_*`(4500–4503)、`BACK_UP_*`(4510–4514)、`DRIVE_ON_HEADING_*`(4520–4524) |
-| 6000–6199 | planning | 20 | 规划器内部失败 |
+| 6000–6099 | planning | 20 | `PLANNING_ERROR` 到 `PLANNING_NO_WAYPOINTS`，再加一条 6099 兜底 `PLANNING_UNKNOWN` |
 | 6200–6299 | path smoother | 7 | 平滑器内部失败 |
 | 7000–7099 | map / costmap | 4 | `MAP_*` 细码，与 600 段的存储码不同 |
 | 8000–8099 | routing | 5 | |
@@ -137,7 +137,7 @@ flowchart LR
 薄码出现在每个响应的 `status` 字段里；细码不出现在 RPC 响应中，只在日志与事件包里。这条边界决定
 了「客户端能自动化处理什么」——它只能看到薄码。
 
-## 参数
+## 常量
 
 这一页没有可调参数，但三个常量会出现在代码里：
 

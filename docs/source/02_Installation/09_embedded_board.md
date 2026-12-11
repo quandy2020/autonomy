@@ -40,7 +40,7 @@ cmake --build --preset jdr-board -j"$(nproc)"
 
 ## 路径二：控制机交叉发布
 
-![板端交付六阶段](images/fig_cross_pipeline.png)
+![板端交付六阶段：前四段在控制机，后两段打到目标机](images/fig_cross_pipeline.png)
 
 六个阶段里，前四个在控制机，后两个打到目标机：
 
@@ -71,7 +71,7 @@ build_args:
 
 ## 工具链文件的四道隔离
 
-![工具链隔离](images/fig_toolchain_guards.png)
+![工具链隔离的四行 CMake：只允许从 sysroot 取目标产物](images/fig_toolchain_guards.png)
 
 `docker/cross/toolchain.cmake` 把「只能从 sysroot 取目标产物」写成四行：
 
@@ -122,8 +122,8 @@ cmake --build /tmp/build-jdr -j"$(nproc)"
 
 ## 增量与模块发布
 
-`cross-build` 的缓存按 profile 隔离，位于 `tools/cross-build/work/incremental/<profile>/`，
-同一源码目录可跨提交复用。触发新缓存的条件是：镜像、sysroot 内容、工具链或 CMake 参数变化。
+`cross-build` 的缓存按 profile 隔离，位于 `tools/cross-build/work/incremental/<profile>/`（首次交叉构建时生成，
+构建前不存在），同一源码目录可跨提交复用。触发新缓存的条件是：镜像、sysroot 内容、工具链或 CMake 参数变化。
 
 ```bash
 ./deploy.sh plan robots -l robot01 --release-config vars/release-cross.yml
@@ -159,15 +159,15 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 位置 | 默认 | 作用 | 调错的后果 |
-|---|---|---|---|---|
-| `cross_profile` | `vars/release-cross.yml` | `rockchip-rk3588-ubuntu2204` | 目标平台 | 与 sysroot 不匹配时 ABI 错 |
-| `install_prefix` | 同上 | `/opt/autonomy` | 安装位置 | 与 systemd 单元里的路径不一致 |
-| `artifact_dir` | 同上 | `~/.autonomy/artifacts` | 制品目录 | 空间不足时打包失败 |
-| `sysroot.host` / `user` | 同上 | 无 | 从哪台板采 rootfs | 首次无预置 sysroot 时必需 |
-| `sysroot.refresh` | 同上 | `false` | 强制重采 | 永久开着会让每次构建都拉一遍 |
-| `SYSROOT_DIR` | 环境变量 | 无 | 工具链读的 sysroot 路径 | 缺失时报 `SYSROOT_DIR is not set` |
-| `AUTONOMY_CROSS` | profile `cross` | `1` | 标记交叉构建 | 缺省时部分脚本按宿主处理 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `cross_profile` | YAML 字符串，`rockchip-rk3588-ubuntu2204` | 目标平台 | 与 sysroot 不匹配时 ABI 错 |
+| `install_prefix` | YAML 路径，`/opt/autonomy` | 安装位置 | 与 systemd 单元里的路径不一致 |
+| `artifact_dir` | YAML 路径，`~/.autonomy/artifacts` | 制品目录 | 空间不足时打包失败 |
+| `sysroot.host` / `sysroot.user` | YAML 字符串，未设置 | 从哪台板采 rootfs | 首次无预置 sysroot 时必需 |
+| `sysroot.refresh` | YAML bool，false | 是否强制重采 sysroot | 永久开着会让每次构建都拉一遍 |
+| `SYSROOT_DIR` | 环境变量，路径，未设置 | 工具链读的 sysroot 路径 | 缺失时报 `SYSROOT_DIR is not set` |
+| `AUTONOMY_CROSS` | 环境变量，`cross` profile 下为 `1` | 标记交叉构建 | 缺省时部分脚本按宿主处理 |
 
 ## 使用指南
 
@@ -220,3 +220,5 @@ cmake --install /tmp/build-jdr --prefix /opt/autonomy
 - 依赖与 ABI 冲突：[依赖安装](04_dependencies.md)
 - 容器里的交叉构建：[Docker 安装](05_docker.md)
 - 部署与运维概览：[工具与运维](../18_Tools/07_docker_scripts.md)
+
+接下来读：[批量部署与运维](10_ansible_ops.md)。

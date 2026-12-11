@@ -1,7 +1,7 @@
 # 板端资源基线
 
-本页给出一组实测基线：在 RK3588 上只启动导航三进程（规划、控制、任务）时的 CPU、内存与线程占用。
-用途是容量规划与自身回归对比，不是跨系统性能排名。
+RK3588 上只启动导航三进程（规划、控制、任务）时，实测 CPU、内存与线程占用如下，用于容量规划
+与自身回归对比，不作跨系统排名。
 
 ## 问题与适用场景
 
@@ -32,7 +32,7 @@
 
 ## 总览
 
-![板端三进程基线](images/fig_board_baseline.png)
+![板端三进程基线的实测占用，用来判断这块板子够不够用](images/fig_board_baseline.png)
 
 | 指标 | 数值 |
 |---|---|
@@ -98,7 +98,7 @@ export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/task/launch"
 autolink launch start task.launch
 ```
 
-若使用 Bazel 布局，最后一行换成 `autolink_launch task.launch`。
+两种构建的命令相同，最后一行就是 `autolink launch start task.launch`。
 
 另开终端采样，三次取中位：
 
@@ -124,7 +124,7 @@ flowchart LR
   E -->|约 600 ms| F[可收发数据]
 ```
 
-## 参数
+## 规模
 
 | 项 | 本组取值 | 说明 |
 |---|---|---|
@@ -170,3 +170,5 @@ flowchart LR
 - 裁剪与子集启动：[多进程栈](03_autonomy_process.md)
 - 交叉编译与部署：[嵌入式板端](../02_Installation/09_embedded_board.md)
 - 通信开销来源：[通道](../03_Communication/03_channel.md)
+
+接下来读：[底盘驱动与安全门控](10_chassis_hal.md)。

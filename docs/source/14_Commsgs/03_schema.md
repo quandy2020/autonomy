@@ -42,7 +42,7 @@ $$
 
 $N=360$ 时是 $1+2+1440=1443$ 字节。这就是激光雷达单帧的编码开销下限——几乎没有浪费。
 
-![编码开销](images/fig_wire_format.png)
+![四类消息的线上字节数：Time 11 B 到 PointCloud2 1.6 MB](images/fig_wire_format.png)
 
 上图下半部分是同一套接口承载的四类消息：`Time` 11 字节、`Twist` 52 字节、360 束 `LaserScan`
 1.4 KB、10 万点的 `PointCloud2` 1.6 MB。跨五个数量级。这解释了 autolink 为什么要提供
@@ -168,3 +168,5 @@ proto3 的标量没有「未设置」状态，未赋值即默认值。这对配�
 - 具体类型清单：[核心消息](06_core_msgs.md)
 - 大头消息怎么传：[通信架构](../03_Communication/01_architecture.md)
 - 通道的三种传输路径：[通道](../03_Communication/03_channel.md)
+
+接下来读：[使用指南](04_usage.md)。

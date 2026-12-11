@@ -31,11 +31,14 @@ g(c)+w_{\text{euc}}\lVert c-n\rVert & \text{否则}
 $$
 
 视线通畅时，$n$ 的新父节点直接设为 $p(c)$，路径因此跳过 $c$，得到一条直线段；否则退回普通
-A* 的逐格连接。$w_{\text{traversal}}$ 乘以目标格的通行代价，加到上式的右边：
+A* 的逐格连接。通行代价先除以 252 再乘权重，所以 252 一格正好加一个 $w_{\text{traversal}}$：
 
 $$
-\text{cost}(n)=w_{\text{euc}}\cdot\text{dist}+w_{\text{traversal}}\cdot c(n)
+\text{cost}(n)=w_{\text{euc}}\cdot\text{dist}+w_{\text{traversal}}\cdot\frac{c(n)}{252}
 $$
+
+未知格不参与这个归一化：`traversalCost` 见到 `NO_INFORMATION` 直接返回整个 $w_{\text{traversal}}$，
+等价把未知格当成最贵的一档，而不是按 255 缩放。
 
 启发式取欧氏距离乘以 $w_{\text{heuristic}}$。源码在 `planning/planner/theta_star/`，
 `lineOfSight` 沿两点连线采样判障，`terminal_checking_interval` 控制取消检查的间隔。
@@ -129,4 +132,4 @@ Theta* 用一次视线检查换掉一串拐点，扩展逻辑与 A* 相同，区
 
 - 无视线检查的基准：[Dijkstra 规划器](04_dijkstra.md)
 - 默认规划器：[NavFn 规划器](03_navfn.md)
-- 不依赖栅格的可见性图：[FAR 规划器](07_far_planner.md)
+- 不依赖栅格的可见性图：[FAR 规划器](06_far_planner.md)

@@ -40,7 +40,7 @@ C++ 侧只做单位转换，不重写这部分逻辑。有效像素比例不足�
 图中从深度图到 `Twist` 的每一步都不改变坐标系语义：深度在光学坐标系，token 没有坐标系，
 下游策略把 token 与运动学、路径一起编码后再解码动作。
 
-## 输入输出契约
+## 数据流与接口
 
 | 名称 | 形状 | 类型 | 含义 |
 |---|---|---|---|
@@ -93,6 +93,37 @@ payload/shape 不匹配与非有限特征。
 | 缓存帧数 | 4 | 同帧复用的窗口 | 过小导致重复推理，过大占内存 |
 | 最大观测年龄 | 0.2 秒 | 特征有效期 | 过期后策略侧拒绝使用该特征 |
 | 有效像素下限 | 由预处理掩码决定 | 低于该比例不推理 | 设为 0 会让全黑帧也进入模型 |
+
+## 使用指南
+
+最短接入路径是三步：建编码器、编码一帧、把特征交给策略。三个调用都返回显式错误，不要忽略：
+
+```cpp
+#include "autonomy/control/controller/policy_controller/observation/defm_encoder.hpp"
+
+DefmEncoderOptions options;
+options.inference = /* 后端与模型路径，见 InferenceOptions */;
+options.calibration = /* 标定与不可变修订号 */;
+options.decoding = /* 字节布局、单位与分配策略 */;
+
+std::string error;
+auto encoder = DefmEncoder::Create(options, &error);
+if (!encoder) {
+    // error 里是布局、标定或后端初始化失败的具体原因
+}
+
+auto features = encoder->Encode(image, now_sec, &error);
+if (!features) {
+    // 过期、全无效或布局不符时返回空，不会用零填充冒充特征
+}
+
+if (!pipeline.SetDepthFeatures(*features, input_name, "patch_tokens", now_sec, &error)) {
+    // 形状不符、特征已过期，或策略被配置成 ZERO_FILL
+}
+```
+
+三个返回值都要判：`Create` 失败多半是模型或标定问题，`Encode` 失败多半是帧本身不可用，
+`SetDepthFeatures` 失败才轮到策略配置。把它们混成一个错误码，现场就只能靠猜。
 
 ## 导出与验证
 
@@ -149,6 +180,20 @@ fixture 在测试前后校验摘要，报告保存逐步日志。这里的 SDK �
 tokens 不提供实测自由空间、clearance、覆盖完成或定位健康证据。共享样条的 C2 连续性不证明
 最终 Twist 的 jerk 有界；底盘命令与停止安全仍需要执行侧核验。
 
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `Create` 返回空 | 模型路径、标定或后端初始化失败 | 读 `error` 里的具体原因，不要先改分辨率 |
+| `Encode` 返回空 | 帧过期、有效像素不足或布局不符 | 查时间戳与掩码比例 |
+| 策略持续拒绝特征 | 特征已超 `最大观测年龄` | 提高编码频率，或放宽年龄上限 |
+| 形状断言失败 | 分辨率或 patch 边长与导出不符 | 重新导出并重测张量一致性 |
+| 板上帧率骤降 | ViT-S/14 在 CPU 上推理 | 改用 GPU 后端，或降采样后编码 |
+| 同帧重复推理 | 缓存帧数为 0 或关键帧不命中 | 恢复默认缓存 4 帧 |
+
+这些失败都不会返回「零特征」冒充成功：要么给出特征，要么返回空并写 `error`。下游拿到零填充只可能来自
+策略侧的 `ZERO_FILL` 配置，那是显式选择的降级，不是编码器的默认行为。
+
 ## 小结
 
 DeFM 提供的是特征而不是几何：输入米制深度，输出 256 个 384 维 token 与一个全局向量。它的
@@ -159,3 +204,5 @@ DeFM 提供的是特征而不是几何：输入米制深度，输出 256 个 384
 - 深度相机的接入：[传感器管线](06_sensor_pipeline.md)
 - 策略如何使用这些 token：[Policy 控制器](../09_Control/controller/07_policy_controller.md)
 - 训练与导出全流程：[DeFM 与 SanD 训练](../09_Control/controller/10_defm_sand_training.md)
+
+接下来读：[房间分割](15_room_segmentation.md)。

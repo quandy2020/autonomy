@@ -2,12 +2,27 @@
 
 目标：用最快的后端把一条感知到控制的链路跑通，再决定是否升级到照片级场景。
 
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| `autosim` 的 Python 依赖可用 | 它既有 C++ 也有 Python 组件，缺依赖时先报导入错误 |
+| 场景资源路径可访问 | 缺场景时 Habitat 起不来，错误多半只说资源找不到 |
+| 先跑 `fake` 后端确认链路 | 它不依赖渲染，能把「配置错」与「引擎错」分开 |
+
 ## 三步
+
+![两个入口与九个参数](images/fig_autosim_cli.png)
+
+`python3 -m autosim` 直接进 `Runner`，参数最全；`autosim/scripts/run.py` 是包装脚本，额外提供
+`--profile` 与 `tb3/go2/g1` 这类别名，再拼成 `--config` 传下去。左边九行是直接入口的真实参数，
+其中 `--people` 是 0/1 开关而不是人数；`--check-config` 与 `--print-config` 是不起仿真就能
+验证配置的两个开关。
 
 ```bash
 export PATH="$PWD/build/release/bin:$PATH"
 python3 -m autosim --config autosim/config/fake.yaml
-autolink_launch autonomy/system/launch/sim_fullstack.launch
+autolink launch start autonomy/system/launch/sim_fullstack.launch
 ```
 
 第一条启动仿真（假后端），第二条启动整栈。顺序不能反：整栈启动时定位需要立刻拿到传感器
@@ -42,9 +57,9 @@ python3 -m autosim --config autosim/config/habitat.yaml
 
 差异只在配置：场景文件、渲染开关、资源路径。上层启动命令不变。
 
-## 关键参数
+## 两个关键量
 
-| 参数 | 默认 | 说明 |
+| 量 | 默认 | 说明 |
 |---|---|---|
 | 控制频率 | 50 Hz | 仿真推进速度 |
 | 看门狗 | 0.5 秒 | 超时判定通信中断 |
@@ -52,7 +67,7 @@ python3 -m autosim --config autosim/config/habitat.yaml
 两者必须匹配：控制频率掉到 2 Hz 以下，看门狗会判定超时并停车。这是仿真里最常见的
 「莫名其妙停车」原因。
 
-## 失败对照
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -69,6 +84,8 @@ python3 -m autosim --config autosim/config/habitat.yaml
 
 ## 延伸阅读
 
-- 后端选择：概览
-- 参数细节：使用指南
-- AutoSim 结构：AutoSim
+- 后端选择：[概览](01_overview.md)
+- 参数细节：[使用指南](04_usage.md)
+- autosim 结构：[autosim](06_autosim.md)
+
+接下来读：[仿真中的数学](03_math.md)。

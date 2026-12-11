@@ -1,6 +1,6 @@
 # 任务类型
 
-任务层对外暴露九个任务类型，每个由 `TaskInterface` 的实现类提供，用 `RobotTaskType` 枚举识别。
+任务层对外暴露 9 个任务类型，每个由 `TaskInterface` 的实现类提供，用 `RobotTaskType` 枚举识别。
 本页把「配置开关、任务类型枚举、调度器归类」三张表对齐——它们不是一一对应的，这一点最容易
 在排查「任务发了但没反应」时踩坑。
 
@@ -38,7 +38,7 @@
 
 第一，`enable_tracking` 对应的枚举是 `FOLLOW`，`enable_charging` 对应 `DOCK`，
 `enable_exploration_bridge` 对应 `EXPLORATION`。名字不同是因为开关按「业务域」命名、枚举按
-「底盘动作」命名。
+「底盘动作」命名。回充这一路的判决与对接细节见[自动回充](11_charging.md)。
 
 第二，字段号 4 是 `reserved`，旧的 `enable_exploration` 已改名为 `enable_exploration_bridge`，
 编号保留不复用。读旧配置时会看到这个字段名不存在。
@@ -91,7 +91,7 @@ $$
 \text{engine}=\{\text{NAVIGATION},\text{EXPLORATION},\text{COVERAGE}\}
 $$
 
-![任务冲突矩阵](images/fig_task_conflicts.png)
+![任务冲突矩阵：深色格抢同一引擎，浅色格只共享输入](images/fig_task_conflicts.png)
 
 左图把这条公式画成矩阵：深色格是「抢同一引擎」，这类冲突无论配置如何都存在；中蓝色格是
 「同为底盘类」，只有 `exclusive_navigation_tasks: true` 时才冲突；浅色格可并行。
@@ -111,7 +111,7 @@ $$
 | `exclusive_navigation_tasks` | bool，false | 是否让六个底盘类任务互斥 | 关闭时 FOLLOW 与 DOCK 可能同时驱动底盘 |
 | `allow_preemption` | optional bool，未设置即 true | 新任务是否可抢占持有者 | 关闭后新任务直接被拒，只能先手动取消 |
 | `feedback_period_ms` | uint32，0 → 100 | 状态快照周期，毫秒 | 过小增加日志与序列化开销 |
-| `default_task_timeout_sec` | float，0 | 默认任务超时，秒 | 为 0 表示不超时，长任务可能永久挂住 |
+| `default_task_timeout_sec` | float，0 | 声明位，**调度器不读** | 改成任何正数也不会让任务到期 |
 
 `allow_preemption` 是 `optional`，这条设计有实际意义：老配置里没有这个字段，若按 proto3 默认
 false 处理，升级后所有抢占都会失效。用 `optional` 让「未设置」与「显式关闭」区分开，默认落在
@@ -166,7 +166,7 @@ autolink channel hz /task/status
 
 ## 小结
 
-九个任务、十个开关与十个枚举值之间不是同构的：名字不同、编号有保留位、还有一个
+9 个任务、10 个开关与 10 个枚举值之间不是同构的：名字不同、编号有保留位、还有一个
 返回 `NONE` 的定位任务。互斥由一条组合公式决定，其中「抢同一引擎」这一项与配置无关，是结构
 性的。排查任务不下发时，按开关、类型、冲突、抢占四步查。
 
@@ -176,3 +176,5 @@ autolink channel hz /task/status
 - 执行模式与抢占语义：[执行模式](06_execution_modes.md)
 - 任务层的对外接口：[API 参考](07_api_reference.md)
 - 底盘互斥的上游闸门：[编排模块架构](../16_Navigator/01_architecture.md)
+
+接下来读：[任务配置](04_configuration.md)。

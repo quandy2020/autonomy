@@ -6,7 +6,7 @@
 ## 问题与适用场景
 
 同一个仓库要产出三种东西：验工具链的最小构建、交付用的完整 Release、板端交叉编译。三者的差别
-几乎全在 CMake 缓存变量里，因此仓库用 `CMakePresets.json` 把它们固定成三个预设——预设不是便捷
+几乎全在 CMake 缓存变量里，因此仓库用 `CMakePresets.json` 把它们固定成 3 个预设——预设不是便捷
 脚本，而是团队对「一套完整构建」的定义。
 
 | 场景 | 用哪个预设 | 理由 |
@@ -18,7 +18,7 @@
 
 ## 三个预设
 
-![三个预设的开关矩阵](images/fig_build_presets.png)
+![3 个预设的开关矩阵](images/fig_build_presets.png)
 
 | 预设 | 构建目录 | 类型 | 关键差异 |
 |---|---|---|---|
@@ -120,16 +120,16 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `CMAKE_BUILD_TYPE` | `Release`（未设时强制） | 优化级别 | 设成 Debug 全量构建慢数倍 |
-| `BUILD_GRPC` | ON | bridge 与 gRPC 代码生成 | 关了则 `autonomy.bridge` 不存在 |
-| `BUILD_AUTOVIZ` | ON | 可视化 | 关了不生成 autoviz，对板端是必需的 |
-| `BUILD_TOOLS` | ON | 工具目标 | 关了 `autonomy.tools` 不可用 |
-| `BUILD_TEST` | OFF | 单元测试 | 打开会显著拉长构建 |
-| `BUILD_DOCS` | OFF | Sphinx 文档 | 打开需要 Sphinx 依赖 |
-| `BUILD_PROMETHEUS` | OFF | 指标导出 | 打开需要 prometheus-cpp |
-| `AUTONOMY_BUILD_MODULES` | 空 | 显式模块列表 | 列表为空时产物为空但仍「构建成功」 |
+| `CMAKE_BUILD_TYPE` | CMake STRING，`Release`（未设时强制） | 优化级别 | 设成 Debug 全量构建慢数倍 |
+| `BUILD_GRPC` | CMake BOOL，ON | bridge 与 gRPC 代码生成 | 关了则 `autonomy.bridge` 不存在 |
+| `BUILD_AUTOVIZ` | CMake BOOL，ON | 可视化 | 关了不生成 autoviz，对板端是必需的 |
+| `BUILD_TOOLS` | CMake BOOL，ON | 工具目标 | 关了 `autonomy.tools` 不可用 |
+| `BUILD_TEST` | CMake BOOL，OFF | 单元测试 | 打开会显著拉长构建 |
+| `BUILD_DOCS` | CMake BOOL，OFF | Sphinx 文档 | 打开需要 Sphinx 依赖 |
+| `BUILD_PROMETHEUS` | CMake BOOL，OFF | 指标导出 | 打开需要 prometheus-cpp |
+| `AUTONOMY_BUILD_MODULES` | CMake STRING，空 | 显式模块列表 | 列表为空时产物为空但仍「构建成功」 |
 
 `CMAKE_BUILD_TYPE` 有一处特别处理：
 

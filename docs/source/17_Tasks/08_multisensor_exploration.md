@@ -7,32 +7,40 @@
 
 ## 所有权与目录职责
 
-`ExplorationTask` 负责原生任务生命周期及身份化输入。
-应用通过 `ConfigureNativeExploration()` 同时安装原生 Session 工厂、传感器
-配置和采集时刻定位查询。既有 `ConfigureSession()` 与
-`ConfigureObservationSource()` 保留为独立接入接口。安装后，task owner
-自动管理预 START、START 替换和终态的
-原生 Reader。暂停/恢复保留序号；替换必须等待旧 Reader 成功退役。
-退役超时或失败会锁存输入错误并拒绝新 START。
-输入清理 future 与机器人停止/地图落盘回执分别审计，详细契约见
-[多传感器观测入口](../10_Perception/13_multisensor_observation.md)。
-`ExplorationSession` 是状态、观测账本、完成证据和异步阶段的唯一写入者。
-策略工作线程对不可变输入进行选择/适配；迟到结果需通过请求身份和依赖
-版本检查才能被 Session 接纳。
+`ExplorationTask` 负责原生任务生命周期与身份化输入。七条所有权规则：
 
-- `strategy/`：分层覆盖选择和可恢复的候选遍历。
-- `frontier/`：边界提取、公平重访和暂时不可达记录。
-- `coverage/`：覆盖账本、增益、局部覆盖路线及完成判据。
-- `viewpoint/`、`observation/`：位置/yaw 候选及真实传感器可视模型。
-- `region/`、`routing/`：区域管理、历史通行关系和访问顺序优化。
-- `integration/`：读取地图、查询 Vista、目标位姿适配和导航派发。
-- `plugins/`：原生 BT 动作、条件及阶段驱动。
+| 规则 | 具体表现 |
+|---|---|
+| 一次装配 | `ConfigureNativeExploration()` 装上 Session 工厂、传感器配置与采集时刻定位查询 |
+| 也可分步 | `ConfigureSession()` 与 `ConfigureObservationSource()` 仍可单独接入 |
+| Reader 由 owner 管 | 预 START、START 替换与终态都由 task owner 管理 |
+| 替换先退役 | 暂停/恢复保留序号；替换必须等旧 Reader 成功退役 |
+| 退役失败即锁存 | 超时或失败时锁存输入错误，拒绝新的 START |
+| 三个回执分开审计 | 输入清理 future、机器人停止回执与地图落盘回执各自记账 |
+| 单一写入者 | `ExplorationSession` 独占状态、观测账本、完成证据与异步阶段 |
 
-地图所有权留在已有 map 模块；PlannerServer 持有一份增量 Vista 图。
-BT 与自动驱动是可选择的 Session 驱动方式，不是两个同时发送运动目标的
-执行者。NavigationTask 的 invocation gate 约束本次任务的动作派发。
+最后一条配一个约束：迟到结果要过身份与依赖版本检查才被接纳。
+
+| 目录 | 职责 |
+|---|---|
+| `strategy/` | 分层覆盖选择与可恢复的候选遍历 |
+| `frontier/` | 边界提取、公平重访、暂时不可达记录 |
+| `coverage/` | 覆盖账本、增益、局部覆盖路线与完成判据 |
+| `viewpoint/` `observation/` | 位置与 yaw 候选、真实传感器可视模型 |
+| `region/` `routing/` | 区域管理、历史通行关系、访问顺序优化 |
+| `integration/` | 读地图、查 Vista、目标位姿适配、导航派发 |
+| `plugins/` | 原生 BT 动作、条件与阶段驱动 |
+
+地图所有权留在已有 map 模块；PlannerServer 持有一份增量 Vista 图。BT 与自动驱动是可选择的
+Session 驱动方式，不会同时发运动目标。NavigationTask 的 invocation gate 约束本次任务的动作派发。
 
 ## 完整数据流
+
+![探索的十三步与四条不变量](images/fig_exploration_flow.png)
+
+左列是「拿到输入、确认覆盖」的前半段，右列是「选点、派发、复核、存档」的后半段。右栏四条不变量
+决定了哪些捷径不被允许，尤其第二条与第三条：迟到结果要过身份与版本检查，到达替代位姿不算完成
+观测意图。
 
 配置与任务启动 → 原生 RGB-D/LiDAR 观测入口 → 采集时刻定位及原子数据包
 → 有限输入前缀处理 → 实测覆盖确认 → 原有地图融合回执与读取副本
@@ -76,7 +84,7 @@ RGB-D 对同一几何的重复观察直接相加。
 ## 跨进程路线查询
 
 任务进程通过 `integration/native_far_path_provider.hpp/.cpp` 复用 PlannerServer
-的 `/get_plan`。调用方向是探索 worker → 原生 Autolink GetPlan → 服务器已配置的
+的 `/get_plan`。调用方向是探索 worker → 原生 autolink GetPlan → 服务器已配置的
 FarPlanner → 同一张持久化增量图 → automsgs Path 与实际图证据 → worker 结果。
 同进程嵌入使用 `FarPathProvider`；两个实现都满足现有 `PathProvider` 接口。
 
@@ -91,16 +99,14 @@ FarPlanner → 同一张持久化增量图 → automsgs Path 与实际图证据 
 非法响应产生查询错误，进入原有 worker 的错误/重试路径；它们不能提供区域
 不可达证明，也不能满足完成判据。
 
-在原始响应预算内，`retry_interval` 允许同一只读 GetPlan 请求重传，仍使用
-同一个原生 sequence/promise 和业务 token。它解决晚发现接收器时的首包丢失，
-不扩张客户端 pending 队列；暂停/取消或超时后不会继续重传。客户端销毁关闭
-回调入口后才释放 transport，服务销毁关闭入口、清理待执行队列并等待
-实际 worker 退出后再退出拓扑并释放传输端点，以保留已进入请求的回复
-通道。异步历史发送持有独立快照，不引用已经销毁的发送器。
-历史接收同样使用拥有独立状态的静态任务；到达标志是共享原子变量，
-不引用已经返回的函数栈。所有接收传输的分发器监听器复制基类的回调
-状态，析构先关闭转发并等待实际调用退出，晚到的副本不再调用业务层。
-历史任务通过协程友好的短轮询观察退役，并释放临时通道接收器。
+在原始响应预算内，`retry_interval` 允许同一只读 GetPlan 请求重传。重传复用同一个原生
+sequence/promise 与业务 token，解决晚发现接收器时的首包丢失，不扩张客户端 pending 队列；
+暂停、取消或超时后停止重传。
+
+销毁顺序决定会不会丢回复：客户端先关回调入口再释放 transport；服务端先关入口、清待执行队列，
+等 worker 真正退出后再退拓扑、释放端点，以保证已进入请求的回复通道还在。异步历史发送持独立
+快照，不引用已销毁的发送器；历史接收用拥有独立状态的静态任务，到达标志是共享原子变量。
+所有接收传输的分发器监听器复制基类回调状态，析构时先关转发并等调用退出。
 
 该适配器及原生 Session 工厂已实现；平台仍需提供实际定位、地图融合和
 前缀回执。接口和测试可用不等于整机探索部署已完成。
@@ -248,19 +254,14 @@ reaper 不因原生任务暂时 idle 就释放它。领域工厂消耗预约并�
 释放新工作。旧权限在恢复、再初始化及重启后仍保持撤销。暂停的探索会
 撤销旧子请求，恢复后派发新的身份和子权限。
 
-NavigationTask 与 ExplorationTask 提供 `MotionDrained`，涵盖领域待准入、
-实际运行和所持动作清理。导航还检查真实 runner 的 `IsRunning`：终态
-发布早于取消回调和树销毁，这段时间仍保留所有权。父探索 dispatcher 与
-Scheduler 同时取消同一个子导航时，重复取消返回不代表另一线程已清理；
-版本化取消回调在锁外有界等待对应 worker 的清理，不因此制造永久 fault。
-其他旧插件仍只有 TaskInterface 的取消/生命周期
-契约；这些软件状态不能作为底盘已经停稳的物理回执。完整生产闭环仍需
-实际定位、地图融合/持久化、模型配置和底盘执行验证。
-TaskServer 对已 active 的 NavigationTask 可能跳过 RequestActivation。
-普通导航的领域准入仍经过 Scheduler，因此探索子导航占用同一个引擎时，
-外部导航会按抢占配置被拒绝，或在父子权限退役并确认软件清理后接管。
-该路径已在 Scheduler 和领域任务中接入；TaskServer 保留用户版本。
-这项所有权接入仍需与真实建图会话、定位和模型配置一起完成生产组装。
+`NavigationTask` 与 `ExplorationTask` 都提供 `MotionDrained`，涵盖领域待准入、实际运行与所持
+动作清理；导航还检查 runner 的 `IsRunning`，因为终态发布早于取消回调与树销毁。
+
+- 父探索与 Scheduler 同时取消同一子导航时，重复取消返回不代表另一线程已清理。
+- 版本化取消回调在锁外有界等待对应 worker 清理，不制造永久 fault。
+- 其他旧插件仍只有 `TaskInterface` 的取消/生命周期契约，软件状态不能当底盘停稳回执。
+- `TaskServer` 对已 active 的 `NavigationTask` 可能跳过 `RequestActivation`；普通导航仍过 Scheduler，
+  探索子导航占着引擎时外部导航会被拒绝，或等父子权限退役后接管。
 
 ## 实际部署与独立地图评估
 
@@ -271,7 +272,7 @@ TaskServer 对已 active 的 NavigationTask 可能跳过 RequestActivation。
 NMPC/MPPI 和 automsgs `Path` / `TwistStamped` 完成跟踪。map 源码继续
 保持不变，应用配置需要显式接通这些已有入口。
 
-2026-11-18 的真实 AutoSim 结果目前只覆盖独立 RGB-D 环境启动及原生
+2026-11-18 的真实 autosim 结果目前只覆盖独立 RGB-D 环境启动及原生
 消息传输，生产 Task/Planning/Control 应用也已编译。探索会话、实际
 RGB-D 定位/地图融合保存、DeFM 条件 SanD 和执行安全供应者的完整组合
 仍未验收。当前 SanD ONNX 是原始深度条件，不能据此声明已经适配 DeFM。
@@ -284,3 +285,17 @@ free 覆盖、错误占用及剩余未知区域；算法预测信息增益、目
 [原生探索验证](09_native_exploration_validation.md)。
 
 原生构建与证据见 [检查方法](09_native_exploration_validation.md)。
+
+## 小结
+
+多传感器探索的验收核心是「真实覆盖」，不是「预测收益」。真值 OccupancyGrid 只进离线比较
+脚本，按固定的起点连通自由域分别量已知程度、正确 free 覆盖、错误占用与剩余未知；算法自己
+报的信息增益、目标到达数、消息条数都不能替代它。
+
+比较前必须先对齐 frame、resolution 与原点，否则数字没有意义。
+
+## 延伸阅读
+
+- 观测输入怎么接：[探索任务的多传感器观测入口](../10_Perception/13_multisensor_observation.md)
+- 构建与证据：[探索原生构建与验证](09_native_exploration_validation.md)
+- 任务层总览：[任务概览](01_overview.md)

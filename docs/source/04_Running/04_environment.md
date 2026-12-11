@@ -20,14 +20,14 @@
 
 ## 四组变量
 
-![环境变量四组](images/fig_env_groups.png)
+![环境变量按用途分组，每组决定一类可见性](images/fig_env_groups.png)
 
 ### 可见性：命令与插件能否被找到
 
 | 变量 | 读取方 | 缺了会怎样 |
 |---|---|---|
-| `PATH` | shell | `autolink_launch`、`autonomy.*` 命令不存在 |
-| `AUTOLINK_LAUNCH_PATH` | `autolink_launch` | 只写文件名启动时找不到 XML |
+| `PATH` | shell | `autolink launch`、`autonomy.*` 命令不存在 |
+| `AUTOLINK_LAUNCH_PATH` | `autolink launch` | 只写文件名启动时找不到 XML |
 | `AUTOLINK_LIB_PATH` | 插件/库搜索 | 外部 `.so` 插件加载失败 |
 | `AUTONOMY_PREFIX` | 少数示例工具（如 grid_map demo） | 示例找不到资源 |
 
@@ -92,7 +92,7 @@ flowchart LR
   C[shell 手设] --> B
   B --> D[conf_loader 五道闸]
   D --> E[各域进程读 pb.txt]
-  F[AUTOLINK_LAUNCH_PATH] --> G[autolink_launch]
+  F[AUTOLINK_LAUNCH_PATH] --> G[autolink launch]
   H[AUTOLINK_SHM_MAX_MSG_SIZE] --> I[共享内存分配器]
   J[AUTONOMY_PERCEPTION_ONNX_EP] --> K[ONNX 会话]
 ```
@@ -128,7 +128,7 @@ source /opt/autonomy/share/autonomy/setup.bash
 
 ```bash
 autonomy.planning --conf=planner.pb.txt 2>&1 | grep 'load conf'   # 验证 AUTONOMY_PATH
-autolink_launch autonomy.launch --help >/dev/null || echo 'check AUTOLINK_LAUNCH_PATH'
+autolink launch start autonomy.launch --help >/dev/null || echo 'check AUTOLINK_LAUNCH_PATH'
 ```
 
 第一行打印的路径就是五道闸的最终结果，比猜环境变量可靠。
@@ -156,3 +156,5 @@ autolink_launch autonomy.launch --help >/dev/null || echo 'check AUTOLINK_LAUNCH
 - 布局与四个导出变量：[环境配置](../02_Installation/07_environment.md)
 - 多进程启动：[多进程栈](03_autonomy_process.md)
 - 通道与共享内存上限：[通道](../03_Communication/03_channel.md)
+
+接下来读：[容器运行时](05_docker_runtime.md)。

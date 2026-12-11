@@ -4,6 +4,12 @@
 矩阵当作线性约束交给凸优化求解。网络负责感知几何，优化负责满足运动学。实现位于
 `control/controller/neupan_controller/`。
 
+![一拍内的五步与示例配置](../images/fig_neupan_loop.png)
+
+左边五步每拍全走一遍：点云截断、编码距离、线性化、凸优化、输出。右侧十个量来自
+`conf/neupan_controller_example.pb.txt`；注意它是示例，不是默认值——`controller.pb.txt` 里
+neupan 那一行是注释掉的，需要自己加一行 `controller_plugins` 才会加载。
+
 ## 问题与适用场景
 
 点云障碍物数量不定，直接写进优化问题会让规模随观测变化，求解时间不可控。NeuPAN 的做法是
@@ -39,8 +45,9 @@ $$
 即用当前位姿处的一阶近似替代真实距离，迭代求解时更新线性化点。这就是它被称为「神经」
 MPC 的原因：网络不输出控制量，只输出约束的几何系数。
 
-网络部分是距离编码器，输入形状 $[N,2]$ 的点坐标，输出 $[N,\text{edge\_count}]$ 的距离特征，
-权重需先用 `tools/neupan/export_distance_encoder_onnx.py` 从训练产物导出为 ONNX。
+网络部分是距离编码器，输入形状 $[N,2]$ 的点坐标，输出 $[N,\text{edge\_count}]$ 的距离特征。
+权重用 `autonomy/control/controller/neupan_controller/tools/export_distance_encoder_onnx.py`
+从训练产物导出：
 
 ```mermaid
 flowchart LR

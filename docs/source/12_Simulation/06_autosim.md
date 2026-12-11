@@ -1,6 +1,6 @@
-# AutoSim
+# autosim
 
-AutoSim 是仓库根目录下的 Python 仿真包（`autosim/`），负责场景加载、后端适配与通道桥接。
+autosim 是仓库根目录下的 Python 仿真包（`autosim/`），负责场景加载、后端适配与通道桥接。
 它不参与 C++ 构建，也不依赖 ROS：传感器数据直接写 autolink 通道，控制指令从同名通道读回。
 本页说明它的后端协议、底盘模型、通道约定与参数。
 
@@ -142,16 +142,20 @@ $$
 
 ## 使用指南
 
-启动器是 `scripts/run.py`，后端、模式、场景、机器人都在命令行上选：
+启动器是 `autosim/scripts/run.py`，后端、模式、场景、机器人都在命令行上选：
 
 ```bash
 python3 autosim/scripts/run.py -b habitat -m slam -s 17DRP5sb8fy -r turtlebot3_burger
 python3 autosim/scripts/run.py -b fake -m nav
-python3 autosim/scripts/run.py -b isaac -m nav -r unitree_go2
+python3 autosim/scripts/run.py -b isaac -m nav -r husky
 ```
 
 配置是「层层覆盖」的：`-c` 指定基础 YAML，文件里的 `extends:` 再指向场景或机器人片段，
 后面的覆盖前面的。换机器人只改 `-r`，不必复制整份配置。
+
+`-b isaac` 只对带 USD 资产的 profile 有效。`google_robot`、`unitree_go2`、`unitree_g1` 三个只有
+URDF，校验期会直接报 `Isaac requires robot.usd_robot`；它们能跑的是 `habitat` 与 `fake`。
+四条命令先跑 `--check-config` 更省时间。
 
 跑完一步要确认的三件事：
 
@@ -165,8 +169,9 @@ autolink channel echo /cmd_vel # 控制端发的类型与仿真端是否一致
 类型包括 `posts`、`maze`、`random_forest`、`random_room`、`perlin` 等，靠 `scenario.type`
 与 `seed` 复现。
 
-`autosim/backends/` 下还有 `gzsim` 与 `holoocean` 两个目录，但 `run.py` 的 `-b` 目前只提供
-`habitat`、`fake`、`isaac` 三个选项，这两个后端尚未接入启动器。
+`autosim/backends/` 下还有 `gzsim` 与 `holoocean` 两个目录，但两者都没有实现：`gzsim/` 里只有一份
+`README.md`，`holoocean/` 是空目录。`BACKENDS` 常量与 `-b` 的 choices 都只含 `habitat`、`fake`、
+`isaac`，传 `-b gzsim` 会在参数解析阶段被拒，提示里会列出这三个合法值。
 
 ## 失败模式
 
@@ -182,7 +187,7 @@ autolink channel echo /cmd_vel # 控制端发的类型与仿真端是否一致
 
 ## 小结
 
-AutoSim 的边界很清晰：后端只实现 `WorldBackend` 协议，底盘是无侧滑单轨模型加一阶速率限制，
+autosim 的边界很清晰：后端只实现 `WorldBackend` 协议，底盘是无侧滑单轨模型加一阶速率限制，
 数据全部经 autolink 通道进出。调参的关键三项是 `control_hz`、`watchdog_sec` 与 `cmd_vel_type`，
 前三者错了，后面的算法调试都没有意义。
 
@@ -192,3 +197,5 @@ AutoSim 的边界很清晰：后端只实现 `WorldBackend` 协议，底盘是�
 - 后端如何选择：[概览](01_overview.md)
 - 仿真时间与真值：[数学原理](03_math.md)
 - 机器人资产与场景：[使用指南](04_usage.md)
+
+接下来读：[Gazebo 与 ROS 对接](07_gazebo_ros.md)。

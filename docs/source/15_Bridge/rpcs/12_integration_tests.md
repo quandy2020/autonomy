@@ -19,9 +19,9 @@
 
 ## 拦截器链
 
-链的构造在 `tools/interceptors/server_interceptor_chain.cpp`，顺序是硬编码的：
+链的构造在 `autonomy/bridge/tools/interceptors/server_interceptor_chain.hpp`，顺序是硬编码的：
 
-![测试覆盖映射](../images/fig_test_map.png)
+![拦截器与测试用例的覆盖映射：每个用例证明哪一道拦截](../images/fig_test_map.png)
 
 | 序号 | 拦截器 | 生效条件 | 拒绝时的语义 |
 |---|---|---|---|
@@ -67,7 +67,7 @@ burst 决定突发容量：`qps=50`、`burst=50` 意味着最多允许 50 个瞬
 
 ## 测试覆盖
 
-`bridge/test/` 下 22 个文件分两层：
+`bridge/test/` 下 22 个测试文件（另有一份 `README.md`）分两层：
 
 | 层 | 数量 | 目录 | 特点 |
 |---|---|---|---|
@@ -120,16 +120,16 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `enable_metadata_interceptor` | true | 是否装元数据拦截器 | 关闭后 `x-robot-id` 不再校验 |
-| `require_robot_id_metadata` | false | 是否强制非空 | 打开后缺键请求全拒 |
-| `auth_mode` | `AUTH_MODE_NONE` | 鉴权模式 | 留 NONE 等于无鉴权 |
-| `enable_rate_limit` | false | 是否限流 | 关闭时令牌桶不构造 |
-| `rate_limit_qps` | 注释值 50 | 每秒补币数 | ≤0 等价于关闭 |
-| `rate_limit_burst` | 注释值 50 | 桶容量 | 过小会把突发打回 |
-| `enable_opentelemetry` | false | 是否装追踪 | 打开会增加每请求开销 |
-| `enable_ssl_encryption` | false | TLS | 与客户端 `--tls` 必须一致 |
+| `enable_metadata_interceptor` | bool，true | 是否装元数据拦截器 | 关闭后 `x-robot-id` 不再校验 |
+| `require_robot_id_metadata` | bool，false | 是否强制非空 | 打开后缺键请求全拒 |
+| `auth_mode` | AuthMode 枚举，`AUTH_MODE_NONE` | 鉴权模式 | 留 NONE 等于无鉴权 |
+| `enable_rate_limit` | bool，false | 是否限流 | 关闭时令牌桶不构造 |
+| `rate_limit_qps` | double，注释值 50 | 每秒补币数 | ≤0 等价于关闭 |
+| `rate_limit_burst` | uint32，注释值 50 | 桶容量 | 过小会把突发打回 |
+| `enable_opentelemetry` | bool，false | 是否装追踪 | 打开会增加每请求开销 |
+| `enable_ssl_encryption` | bool，false | TLS | 与客户端 `--tls` 必须一致 |
 
 `auth_mode` 有三个取值：`AUTH_MODE_NONE`(0)、`AUTH_MODE_TLS`(1)、`AUTH_MODE_BEARER_TOKEN`(2)。注意
 `AUTH_MODE_TLS` **不会**装 Auth 拦截器——链里只在 `BEARER_TOKEN` 时才加鉴权。想同时要 TLS 与令牌，

@@ -1,7 +1,7 @@
 # 安装总体模型
 
-本章用一个模型解释安装：**四层 + 单前缀 + 两次注入**。理解这个模型之后，任何安装报错都能归到某
-一层，而不是靠猜。
+安装可以概括成一个模型：**四层 + 单前缀 + 两次注入**。记住它，任何安装报错都能归到某一层，
+而不是靠猜。
 
 ## 问题与适用场景
 
@@ -80,12 +80,12 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `CMAKE_PREFIX_PATH` | 空 | 前缀层查找入口 | 找不到 protobuf/gRPC |
-| `CMAKE_BUILD_TYPE` | 未设时强制 `Release` | 优化级别 | 空类型时优化为 0，编译与运行都慢 |
-| `AUTONOMY_INSTALL_PREFIX` | 自动推断 | 安装前缀 | 与 `~/.local` 混用时出现两套依赖 |
-| `BUILD_<FEATURE>` | 见编译章节 | 是否编周边 | 关掉 `BUILD_GRPC` 就没有 `autonomy.bridge` |
+| `CMAKE_PREFIX_PATH` | CMake 变量（分号分隔路径），空 | 前缀层查找入口 | 找不到 protobuf/gRPC |
+| `CMAKE_BUILD_TYPE` | CMake STRING，未设时强制 `Release` | 优化级别 | 空类型时优化为 0，编译与运行都慢 |
+| `AUTONOMY_INSTALL_PREFIX` | 环境变量（路径），自动推断 | 安装前缀 | 与 `~/.local` 混用时出现两套依赖 |
+| `BUILD_<FEATURE>` | CMake BOOL option，见编译章节 | 是否编周边 | 关掉 `BUILD_GRPC` 就没有 `autonomy.bridge` |
 
 ## 使用指南
 
@@ -122,3 +122,5 @@ which -a autonomy.planning                # 会话层
 - 编译开关与三个预设：[编译与模块化](06_build.md)
 - 环境变量与布局判定：[环境配置](07_environment.md)
 - 按阶段定位故障：[安装故障排查](08_troubleshooting.md)
+
+接下来读：[快速安装](02_quickstart.md)。

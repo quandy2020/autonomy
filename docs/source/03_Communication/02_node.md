@@ -111,6 +111,6 @@ autolink node info planner -a   # 该节点的通道、服务、定时器
 
 ## 延伸阅读
 
-- 运行时结构：通信架构
-- 通道读写：通道
-- 命令行：开发工具章节
+- 运行时结构：[通信架构](01_architecture.md)
+- 通道读写：[通道](03_channel.md)
+- 命令行：[开发工具章节](../18_Tools/00_guide.md)

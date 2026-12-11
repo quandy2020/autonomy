@@ -1,22 +1,69 @@
 # 探索任务的多传感器观测入口
 
-观测入口位于 `autonomy/common/observation/`，读取 Autolink 的原生
+观测入口位于 `autonomy/common/observation/`，读取 autolink 的原生
 Image、CameraInfo 和 PointCloud2 消息，构造具有采集时刻、标定、位姿及
 来源信息的 `ObservationPacket`。它不拥有定位器、地图或运动控制器。
 
 ## 三种传感器配置
 
-- `lidar_only`：真实三维点云、该点云源的采集时刻定位证明，以及实际 LiDAR
+![三种配置、一条管线、七个环节](images/fig_observation_ingress.png)
+
+左侧三种配置只决定哪些源进得来；右侧七个环节对三者完全相同，尤其第 4 步与第 6 步：定位证明
+必须对应采集时刻，身份必须在解码前捕获。左下的四样东西都不能替代定位健康证明。
+
+- 只用激光：真实三维点云、该点云源的采集时刻定位证明，以及实际 LiDAR
   可视模型。没有 RGB-D 帧，不向模型填充虚拟图像。
-- `rgbd_only`：真实深度帧、匹配的 CameraInfo、光学帧标定和采集时刻视觉定位证明。
+- 只用 RGB-D：真实深度帧、匹配的 CameraInfo、光学帧标定和采集时刻视觉定位证明。
   点云来自实际深度反投影，视场、深度范围和遮挡受相机模型约束。
-- `lidar_rgbd`：两种观测分别保留来源、序号和质量，经过相同地图坐标世代的
+- 两路并用：两种观测分别保留来源、序号和质量，经过相同地图坐标世代的
   独立定位证明后交给消费者。输入顺序不能改变障碍物优先于自由空间的规则。
+
+这三种叫法是本页对输入组合的称呼，不是配置里的枚举值：代码按「哪些源有数据」判断，
+不存在一个名为 `lidar_only` 的开关。
 
 每种配置都需要能够独立工作的定位链路。代码不默认设备具有 IMU。
 静态 TF、相同 frame 字符串或预填的初始位姿都不能代替定位健康证明。
 运行时输入可用性与任务启动时的覆盖要求分别维护，传感器掉线不能悄悄
 降低双源任务的验收要求。
+
+## 输入输出
+
+| 方向 | 内容 | 来源或去向 |
+|---|---|---|
+| 输入 | `Image`、`CameraInfo`、`PointCloud2` 的原生字节 | autolink Reader，每个源各自一条队列 |
+| 输入 | 采集时刻的定位证明 `AcquisitionLocalization` | 定位所有者，按消息时间查询，不由入口插值 |
+| 输出 | `ObservationPacket::observation` | 世界系射线，带来源与时间标识，交给 `ExplorationTask` |
+| 输出 | `ObservationPacket::depth_view` | 可选的真实深度帧，留给 DeFM 编码 |
+| 输出 | `ObservationPacket::acquisition_poses` | 激光逐束位姿证明；RGB-D 为空 |
+| 拒绝 | `ObservationIngressResult` | 八个枚举值区分关闭、模式不符、消息非法、定位或证据非法、下游拒绝与依赖失败 |
+
+输出是一个原子包：定位、射线、深度视图与逐束证明要么同时成立，要么整包不进。
+
+## 数学原理
+
+RGB-D 的每条实测射线由针孔反投影得到。深度 $z$ 是沿光轴的轴向深度，像素 $(u,v)$ 对应
+
+$$
+p=\left(\frac{(u-c_x)z}{f_x},\ \frac{(v-c_y)z}{f_y},\ z\right),\qquad
+r=\lVert p\rVert,\qquad d=\frac{R\,p}{r}
+$$
+
+$r$ 是量测距离，$d$ 是转到世界系后的单位方向，$R$ 来自采集时刻的位姿证明。射线起点取该位姿的平移，
+因此同一条射线同时带着「哪一帧、哪个位姿、哪个标定」三个身份。
+
+采样步长 $s$ 只改变枚举的射线数，不改变有效性口径：
+
+$$
+N_{\text{rays}}\le\left\lceil\frac{W}{s}\right\rceil
+\left\lceil\frac{H}{s}\right\rceil,\qquad
+\text{valid\_fraction}=\frac{\#\{\text{有效像素}\}}{W H}
+$$
+
+分母始终是整幅图，所以把 $s$ 从 1 调到 4，射线数降到约 $1/16$，而 `valid_fraction` 不变。激光侧同理，
+分母是总束数：$\text{valid\_fraction}=\#\{\text{可用束}\}/N_{\text{beams}}$。
+
+观测证据有寿命：$t_{\text{expire}}=t_{\text{capture}}+$ `valid_for`，超过即不可用。默认 0.5 秒，意味着
+队列里积压超过半秒的帧会被判过期，而不是被当成新帧。
 
 ## 数据流与身份
 
@@ -36,6 +83,29 @@ RGB-D 保留最近真实深度视图，历史缓存不意味着重建或刷新�
 仍按整个实际图像计算。只有选中且有效的像素产生实测射线；其余像素
 没有变成无障碍射线。这一工作预算不替代完整深度的控制安全校验。
 身份在解码前捕获，任务被替换后迟到的包不能进入新的任务世代。
+
+## 参数
+
+解码策略在 `SensorDecodingOptions`，延迟关联在 `NativeObservationOptions`，两组默认值都在头文件里。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `rgbd_pixel_stride` | unsigned，1；合法范围 1–32 | 枚举射线的像素步长 | 写 0 或大于 32 直接拒绝该帧 |
+| `uint16_depth_scale` | double，0.001 | 16UC1 每单位多少米 | 填错时距离整体缩放，`32FC1` 不受影响 |
+| `minimum_range` / `maximum_range` | double，0.1 / 30 m | 激光可用量程 | 放宽会把噪声当障碍，收窄会漏掉近处地面 |
+| `maximum_scan_duration` | double，0.5 s | 允许的逐点相对时间上限 | 超过即拒绝，防止把长扫描当瞬时 |
+| `instantaneous_cloud` | bool，false | 显式声明整帧同时采集 | 误开会在运动中引入拖影 |
+| `expected_scan_points` | size_t，0 | 已知束数，用于完整性校验 | 0 表示不校验完整性 |
+| `valid_for` | double，0.5 s | 证据寿命 | 过大时旧位姿被采纳 |
+| `maximum_image_pixels` | size_t，1920×1080 | 深度输入的工作上限 | 超限即拒绝，防止大图拖垮实时 |
+| `maximum_cloud_points` | size_t，200000 | 点云点数上限 | 同上 |
+| `maximum_payload_bytes` | size_t，64 MiB | 单条消息字节上限 | 同上 |
+| `localization_wait_timeout` | milliseconds，0 | 等待同帧定位证明的时间 | 0 表示只接同步入口 |
+| `localization_queue_size` | uint32，8 | 每源排队与在飞消息数 | 过小在慢定位下丢帧 |
+| `localization_queue_bytes` | size_t，32 MiB | 每源保留的序列化字节 | 正在处理的队首也计入 |
+
+原生 RGB-D 平台另有 `ray_pixel_stride`，缺省 4，直接决定建图工作量；它与解码层的
+`rgbd_pixel_stride` 是两个开关，前者管平台任务，后者管单帧解码。
 
 ## 定位处理延迟与有界关联
 
@@ -164,3 +234,52 @@ future，不阻塞等待原生回调退出。超时、关闭失败、Reader 创�
 原生消息转换、Source 和 `ReaderRetirement` 统一由
 `autonomy_navigation_support` 编译一次，Task 与可选 Perception 域共享该实现。
 原生输入测试链接同一个生产目标，不再在测试里单独重编这些实现。
+
+## 使用指南
+
+选配置只看两件事：有没有 RGB-D 帧，以及定位能否给出采集时刻的证明。
+
+```text
+# 只用激光
+channels: [/scan]             # 需要该源的定位证明 + LiDAR 可视模型
+
+# 只用 RGB-D
+ray_pixel_stride: 4           # 建图工作量；深度视图与有效掩码仍完整保留
+localization_wait_timeout: 300ms   # 视觉定位晚于深度回调时
+
+# 两路并用
+# 两条链路各自独立取证明，不共享 frame 字符串或静态 TF
+```
+
+按三步验证接入是否正确：
+
+1. 看 `valid_fraction`：与整幅图的有效像素比一致，不随步长变化。
+2. 看包内 `stamp` 与定位证明的时间戳：两者必须同源同帧，不能是「最新位姿」。
+3. 拔掉一路源：任务覆盖要求不应自动降低，缺源应表现为未满足而不是静默降级。
+
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 帧被直接丢弃 | `rgbd_pixel_stride` 为 0 或大于 32 | 改回 1–32 |
+| 距离整体偏大或偏小 | `uint16_depth_scale` 与编码单位不符 | 按传感器手册设 0.001 或实际比例 |
+| 点云拖影 | 长扫描被当成瞬时帧 | 关掉 `instantaneous_cloud` 并给逐点时间 |
+| 观测被判过期 | 队列积压超过 `valid_for` | 缩短定位等待或提高处理速度 |
+| 双源任务静默变单源 | 掉线后覆盖要求被放宽 | 覆盖要求独立维护，缺源即不满足 |
+| 迟到帧进了新任务 | 身份在解码后才捕获 | 身份必须解码前锁定 |
+
+## 小结
+
+这套观测入口只有一个目的：让任务在「多源是否就绪、超时后谁负责善后」上不再各写一套。
+`GetObservationSourceSnapshot()` 给出原因与真实 Reader 状态，超时退役最终成功也保留此前错误；
+`ObservationSourceShutdownCompletion()` 在 join owner 之后核验输入是否清干净。
+
+两者都只回答输入问题，不证明机器人停稳、地图融合完成或 SLAM 健康——那三件事各有自己的
+验收口径。
+
+## 延伸阅读
+
+- 任务侧怎么用这些输入：[多传感器室内探索任务](../17_Tasks/08_multisensor_exploration.md)
+- 下游看到的只读视图与损失账本：[观测契约与损失记账](../05_Framework/11_observation_contract.md)
+- 端到端验证：[探索原生构建与验证](../17_Tasks/09_native_exploration_validation.md)
+- 感知域的其他入口：[感知概览](01_overview.md)

@@ -33,7 +33,7 @@
 | `emergency_stop_latched` | bool | 急停锁存（RPC 或外部硬件） |
 | `host` | `HostResourceSnapshot` | CPU / 内存 / 磁盘 / 负载 / NTP 偏移 |
 | `channels[]` | `ChannelHealth` | 每通道 `ever_received`/`healthy`/`age`/`rate` |
-| `latencies[]` | `LatencyHealth` | 每通道 `message_age` |
+| `latencies[]` | `LatencyHealth` | 每通道 `message_age_seconds` |
 | `processes[]` | `ProcessHealth` | `name`/`match`/`alive`/`pid`/`restart_hint` |
 | `detail` | string | 聚合说明 |
 
@@ -185,4 +185,5 @@ grpcurl -plaintext -d '{"package_uri": "/data/cfg/v2", "dry_run": true}' localho
 - 健康字段如何被查询：[查询接口](04_query_api.md)
 - 急停在准入链上的位置：[双队列与准入](../grpc/02_dual_queue.md)
 - 任务层如何清空与回收：[任务架构](../../17_Tasks/05_architecture.md)
+- 监控聚合、急停锁与 OTA 状态机：[系统域：监控、安全与 OTA](../../05_Framework/15_system_domain.md)
 - OTA 与系统模块：[系统模块概览](../../05_Framework/03_architecture.md)

@@ -1,7 +1,7 @@
 # 仓库与生态
 
-本章解决四个问题：东西在哪、开关叫什么、产物长什么样、怎么加东西。前面几章讲系统，这一章讲这棵树
-本身。
+东西在哪、开关叫什么、产物长什么样、怎么加东西——这四个问题构成本章。前面几章讲系统，这一章讲
+这棵树本身。
 
 ## 问题与适用场景
 
@@ -17,9 +17,11 @@
 
 ## 顶层目录
 
-![仓库顶层结构](images/fig_repo_map.png)
+![仓库顶层八个目录，以及由根 CMakeLists 纳入构建的五个](images/fig_repo_map.png)
 
-八个兄弟包各自带 `package.xml`，由根 `CMakeLists.txt` 的 `autonomy_embed_siblings()` 嵌入：
+八个平级目录里，五个由根 `CMakeLists.txt` 纳入构建：`automsgs` / `autolink` 由
+`autonomy_embed_siblings()` 恒定嵌入，`autodriver` / `automanip` 默认随 `autonomy_add_companions()`
+加入，`autoviz` 受 `BUILD_AUTOVIZ` 控制。`autosim`、`autoloop` 各自独立运行，`ansible` 是剧本目录。
 
 | 包 | 内容 | 何时参与构建 |
 |---|---|---|
@@ -32,13 +34,13 @@
 | `autoloop` | 数据闭环与录制 | 随启动文件使用 |
 | `ansible` | 部署编排与交叉发布 | 独立工具链 |
 
-支撑目录：`autonomy/`（十五个业务域）、`cmake/`（模块、嵌入、导出）、`docker/`（x86 与 ARM 镜像）、
+支撑目录：`autonomy/`（15 个域目录）、`cmake/`（模块、嵌入、导出）、`docker/`（x86 与 ARM 镜像）、
 `scripts/`（安装、校验、训练）、`docs/`（本手册）、`benchmark/`（性能基准）。
 
 读代码的顺序建议 `autonomy/common` → `automsgs/proto` → `autolink` → 你负责的域。前三个定义了公共工具、
 数据结构与传输方式，跳过它们直接读算法会遇到大量不认识的类型。
 
-## 十五个业务域
+## 十五个域目录
 
 `autonomy/` 下每个目录是一个域，可独立编译，开关为 `AUTONOMY_BUILD_<DOMAIN>`：
 
@@ -110,13 +112,17 @@ flowchart LR
   F --> G[install]
 ```
 
-## 参数
+## 构建配置
 
-| 参数 | 位置 | 说明 |
-|---|---|---|
-| `build_depend` | `package.xml` | 只有四项：Eigen3、glog、Threads、Ceres；其余由各域 `autocmake_find` 探测 |
-| `AUTONOMY_BUILD_MODULES` | CMake 缓存 | 只编指定模块 |
-| `README.md`（各包） | 包根 | 写的是该包自身的职责与最小用法 |
+`build_depend` 这类字段属于 `package.xml`，`AUTONOMY_BUILD_MODULES` 属于 CMake 缓存，两者不是同一层：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `build_depend` | `package.xml` 字段，只有四项：Eigen3、glog、Threads、Ceres | 声明硬依赖 | 漏写时上游包在干净环境里编不过 |
+| `AUTONOMY_BUILD_MODULES` | CMake STRING，空 | 只编指定模块（分号分隔） | 写错域名时该域被跳过，构建「成功」但没有产物 |
+
+其余依赖由各域 `autocmake_find` 探测，不写进 `package.xml`；各包根目录的 `README.md` 只写该包自身的
+职责与最小用法，不是配置来源。
 
 ## 使用指南
 
@@ -140,11 +146,11 @@ grep -rn 'autocmake_binary(autonomy\.' autonomy/*/CMakeLists.txt
 | 找不到 `autonomy::planning` | 该域未编或用错别名 | 查 `ALIAS` 行与开关 |
 | 改 `common` 后编译很久 | 依赖面最大 | 属预期；用 ccache 或只编目标 |
 | 新加目录没进构建 | 未在 `autonomy/` 下且有 `CMakeLists.txt` | `autonomy_modules()` 按 GLOB 收集 |
-| `autosim` 不在 CMake 目标里 | 它是 Python 包 | 用 `scripts/run.py` 启动 |
+| `autosim` 不在 CMake 目标里 | 它是 Python 包 | 用 `autosim/scripts/run.py` 启动 |
 
 ## 小结
 
-八个兄弟包由根 CMakeLists 嵌入，十五个域由 `autonomy_modules()` 生成开关。三套命名（`autonomy_x`、
+五个兄弟包由根 CMakeLists 嵌入，十四个域由 `autonomy_modules()` 生成开关。三套命名（`autonomy_x`、
 `autonomy::x`、`autonomy.x`）不要混用。`map` 是库不是进程，`prediction` 只有接口，`autosim` 是 Python
 包不进 CMake 域图——这三点是与目录直觉最容易冲突的地方。
 

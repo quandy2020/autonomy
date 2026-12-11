@@ -1,8 +1,13 @@
 # 插件节点
 
-树是骨架，节点是实现。本仓库在 `task/navigation/plugins/` 下提供 15 个动作节点与 6 个条件节点，
-覆盖导航所需的全部动作；节点类型名与 XML 里的标签名一一对应。本页给出完整清单、端口与
-新增节点的步骤。
+树是骨架，节点是实现。本仓库在 `task/navigation/plugins/` 下提供 13 个动作类与 6 个条件类，
+注册成 18 个动作名与 9 个条件名。XML 里写的是**注册名**，与类名并不总是一一对应：一个类可能
+注册两三个名字，也有一个文件里注册三个类。本页给出完整清单、端口与新增节点的步骤。
+
+![类名与注册名的对照](images/fig_bt_plugins.png)
+
+左边是动作、右边是条件。蓝色/青色是主名，灰色是保留给旧树文件的别名。看这张图只需要记住：
+改注册名会立刻打断既有 XML，改类名不会。
 
 ## 问题与适用场景
 
@@ -55,7 +60,50 @@
 | `TransformAvailable` | `parent → child` 的 TF 是否存在 | `parent`、`child` |
 | `PathValid`（别名 `IsPathValid`） | 路径上最大代价是否低于阈值 | `path`、`max_cost`、`consider_unknown_as_obstacle` |
 | `PoseReady` | 定位是否可规划 | 无 |
+| `ServersReady` | 规划/控制/平滑三个服务是否就绪 | 无 |
+| `TransformValid` | `parent → child` 的变换是否可用且未过期 | `parent`、`child` |
 | `TimeExpired` | 是否已过指定时长 | `seconds` |
+
+### 端口名以代码为准
+
+两份 `*_tree_nodes.xml` 是给编辑器用的模型，不是运行时校验依据。
+真正定义端口的是节点类的 `providedPorts()`，模型文件已经落后于代码：
+
+| 节点 | 代码里有、模型里没有 |
+|---|---|
+| `GoalReached` | `transform_tolerance`（默认 0.1 s） |
+| `FollowPath` | `max_path_poses`（默认 2048） |
+
+按模型文件填端口，这两个会被编辑器当成未知端口；反过来，照着代码写又不会得到
+补全提示。新增端口时两边都要改：先改 `providedPorts()`，再同步模型文件，
+否则下一个人在得到提示之前会先撞上一次报错。
+### `PathValid` 的三条容错
+
+这个条件调用 `PlannerServer::IsPathValid`，它比「逐点查代价」多三个行为，都不写在接口上：
+
+| 行为 | 条件 | 后果 |
+|---|---|---|
+| 跳过起点障碍块 | 点距车体小于 1.0 m | 这一段不参与判定，避免起步位姿附近的占据直接否决 |
+| 未知格可配 | `consider_unknown_as_obstacle` 为假时当自由 | 默认树传 `false`，未知区不会让路径失效 |
+| 定位不可用时放行 | `getRobotPose` 失败 | 直接返回 `true`，不做任何检查 |
+
+第一条与 NavFn 里的「起点强制自由」对应：两边都不希望机器人自己身体占满的格子
+把本来合法的剩余路径直接否掉。第三条是失败开放：定位没好时
+它不会拦住任务，而是让后续节点去发现问题。
+`RemovePassedGoals` 还有 `along_track`（默认 0.35 m），含义是「沿路径方向已越过该距离即算通过」。
+只用 `radius` 会在绕行时误删尚未到达的航点。
+
+### 注册名的来历
+
+| 类 | 主名 | 别名 | 别名为什么在 |
+|---|---|---|---|
+| `ComputePathAction` | `ComputePathToPose` | `PlanPath` | Nav2 旧树的写法 |
+| `ComputePathThroughPosesAction` | `ComputePathThroughPoses` | `PlanPoses` | 同上 |
+| `ClearCostmapAction` | `ClearEntireCostmap` | `ClearCostmap` | 短名，便于手写 |
+| `PathValidCondition` | `PathValid` | `IsPathValid` | Nav2 命名 |
+
+默认树 `navigate_to_pose.xml` 用的是主名：`ComputePathToPose`、`ClearEntireCostmap`、
+`GoalReached`、`FollowPath`、`SmoothPath`、`BackUp`、`Spin`。
 
 条件节点必须是纯函数：同一拍里 tick 两次与一次结果相同。它们不发起异步调用，也不写黑板。
 `GoalReached` 的 `goal_mode` 与 `allow_alternative_completion` 让它能表达「按位置到达」与
@@ -104,7 +152,7 @@ flowchart LR
 
 端口默认值以代码为准，下表是树里最常显式覆盖的几个：
 
-| 端口 | 默认 | 调小 | 调大 |
+| 端口 | 节点默认 | 调小 | 调大 |
 |---|---|---|---|
 | `BackUp.backup_dist` | 0.30 m | 退不出障碍 | 退得太远，浪费节拍 |
 | `BackUp.time_allowance` | 10.0 s | 没退完就判失败 | 卡住时等太久 |
@@ -112,10 +160,18 @@ flowchart LR
 | `Wait.wait_duration` | 1.0 s | 条件还没恢复 | 空等 |
 | `TimeExpired.seconds` | 0 | 立即超时 | 超时形同虚设 |
 | `RemovePassedGoals.radius` | 0.6 m | 已通过的航点没剔除 | 提前剔除还没到的航点 |
-| `PathValid.max_cost` | 253 | 稍高代价即判无效 | 允许路径穿过膨胀区 |
+| `PathValid.max_cost` | 253 | 代价 ≥ 阈值即判无效 | 调到 254 即容忍内切膨胀圈 |
 
-`RemovePassedGoals` 还有 `along_track`（默认 0.35 m），含义是「沿路径方向已越过该距离即算通过」。
-只用 `radius` 会在绕行时误删尚未到达的航点。
+这一列是节点自己写在 `BT::InputPort` 里的默认值，只有树没传时才生效。
+实际发布的树覆盖了其中两项，两个数字都真，但含义不同：
+
+| 端口 | 节点默认 | `navigate_to_pose.xml` 里的值 |
+|---|---|---|
+| `BackUp.backup_dist` | 0.30 m | 0.55 m |
+| `Spin.spin_dist` | 1.57 rad | 0.6 rad |
+
+末一行差距最大：节点默认转半圈，而默认树只转 0.6 rad。
+按节点默认估算恢复时长会偏大，按树里的值才对。
 
 ## 使用指南
 
@@ -150,7 +206,7 @@ flowchart LR
 
 ## 小结
 
-15 个动作与 6 个条件覆盖了导航树的全部叶子。写节点只需关心三态映射、黑板端口与错误码回写；
+13 个动作类与 6 个条件类（18 + 9 个注册名）覆盖了导航树的全部叶子。写节点只需关心三态映射、黑板端口与错误码回写；
 接入只需记得在 `plugin_lib_names` 里登记库名。条件节点保持纯函数、动作节点保持跨拍，是两条
 最基本的要求。
 
@@ -159,3 +215,5 @@ flowchart LR
 - 控制节点语义：[行为树算法](02_bt_algorithms.md)
 - 运行循环：[行为树引擎](03_bt_engine.md)
 - 树里怎么用这些节点：[单点导航树](04_navigate_to_pose.md)
+
+接下来读：[导航编排综述](06_survey.md)。

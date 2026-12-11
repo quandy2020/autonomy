@@ -4,6 +4,12 @@
 三次 Bézier 最小急动度规划在走廊里选出一段多项式。在线形式是滚动时域，提交过的前缀保留。
 实现位于 `control/controller/sando_controller/`，算法来源见该目录的 `README.md`。
 
+![八个阶段与各自的源文件](../images/fig_sando_pipeline.png)
+
+左边八行是每拍固定要走的顺序，每个阶段对应目录里的一个 `.cpp`；右上四个量决定这一拍有没有解，
+右下是 `motion_model` 的真实取值表——只认四个字符串，写别的会静默回落成差速。
+
+
 ## 问题与适用场景
 
 静态地图上的局部规划只需要避开已知障碍。一旦环境里有移动体，规划必须考虑「障碍下一刻在哪」。
@@ -14,7 +20,7 @@
 | 场景 | 结论 | 理由 |
 |---|---|---|
 | 有移动障碍的室内通道 | 首选 | 速度信息参与约束，不是事后避让 |
-| 四足、人形等全向移动底盘 | 适合 | `motion_model` 可切到 holonomic |
+| 四足、人形等全向移动底盘 | 适合 | `motion_model` 填 `quadruped` / `humanoid` / `wheeled_leg` 即切全向 |
 | 极低算力平台 | 不适合 | 每个周期含 A* 搜索与二次规划 |
 | 只有静态地图、无速度观测 | 一般 | 退化为普通走廊规划，收益有限 |
 | 需要保证无碰撞证明 | 谨慎 | 最坏可达集依赖速度估计的准确性 |
@@ -86,7 +92,7 @@ flowchart TD
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `motion_model` | string，`diff_drive` | 底盘模型：diff_drive / quadruped / humanoid / wheeled_leg | 差速底盘填 holonomic 会输出不可执行的横向速度 |
+| `motion_model` | string，`diff_drive` | 只认四个字符串：`quadruped`、`humanoid`、`wheeled_leg`（或 `wheel_leg`）；其余按差速 | 写 `holonomic` 这类不存在的名字不报错，会静默按差速处理 |
 | `horizon` | double，8.0 | 滚动时域长度，米 | 过短看不到障碍，过长预测失真 |
 | `max_linear_vel` | double，0.8 | 线速度上限 | 超过底盘能力时可行解不存在 |
 | `max_lateral_vel` | double，0.5 | 横向速度上限（全向底盘） | 差速底盘下无效 |
@@ -126,6 +132,15 @@ SANDO 的失败通常表现为「一直走上一条轨迹」，排查顺序是�
 autolink channel hz /cmd_vel
 autolink node info controller_server
 ```
+
+改完 `motion_model` 先看启动日志确认真的生效：
+
+```text
+Configured SANDO ground controller: <id> model=<你的值>
+```
+
+写了 `holonomic` 却看到 `model=diff_drive`，就是回落了——这类错误不会报错，只会让横向速度
+永远为零。
 
 如果日志里持续出现重规划失败，先把 `j_max` 放宽到 8.0、`inflation` 降到 0.2，确认走廊存在
 再逐步收紧。四足机器人把 `motion_model` 改成 `quadruped`，此时横向速度生效。

@@ -44,6 +44,10 @@
 后两项是最容易在跨模块协作中出错的：日志没初始化就打不出东西，时间基没换算会让所有「消息年龄」
 计算失效。细节见[消息集成](07_commsgs_integration.md)。
 
+上表是 `common/` 根下的**头文件**；子目录（`math`、`observation`、`navigation` 等）另有十六个，
+其中八个真在链路里、五个零引用，另有一个靠 include 重定向间接在用；清单与统计口径见
+[共享组件清单](14_shared_inventory.md)。
+
 ## 两个核心抽象
 
 | 抽象 | 负责 | 不负责 |
@@ -101,12 +105,12 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| `--conf` | 空 | 模块配置文件名或绝对路径 |
-| `--conf_module` | `system` | 模块名，用于拼默认路径 |
-| `--configuration_directory` / `--configuration_basename` | 空 | 仅 localization 的 Lua 配置使用 |
-| `-v, --verbose` | false | 声明为打印版本信息；当前无读取方 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--conf` | string，空 | 模块配置文件名或绝对路径 | 填错文件名时启动即加载失败 |
+| `--conf_module` | string，`system` | 模块名，用于拼默认路径 | 写错会拼出不存在的路径，等同加载失败 |
+| `--configuration_directory` / `--configuration_basename` | string，空 | 仅 localization 的 Lua 配置使用 | 留空时该域的 Lua 配置不生效 |
+| `-v, --verbose` | flag，false | 声明为打印版本信息 | 当前无读取方，打开也不会打印 |
 
 ## 使用指南
 
@@ -142,4 +146,6 @@ I... planner_server: plugins=[…]  Server 装配完成
 - 六阶段与失败痕迹：[框架架构](03_architecture.md)
 - 五道配置查找：[配置管线](04_configuration.md)
 - Server 与插件分工：[模块 Server](05_module_servers.md)、[插件系统](06_plugin_system.md)
-- 与主流框架的取舍：[框架综述](08_survey.md)
+- 与主流框架的取舍：[框架综述](16_survey.md)
+
+接下来读：[快速开始](02_quickstart.md)。

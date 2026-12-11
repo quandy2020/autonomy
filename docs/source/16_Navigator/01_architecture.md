@@ -1,8 +1,14 @@
 # 模块架构
 
 编排层由五部分构成：任务入口、互斥与准入、行为树引擎、节点、状态回报。与通用行为树框架相比，
-本仓库多了两层保护——`NavigatorMuxer` 保证同一时刻只有一个导航器在跑，`MotionDispatchGate`
-保证被撤销的调用方拿不回运动控制权。本页说明这条链路上每一层的职责。
+本仓库多了三层保护——调度器管「谁在跑」、一次性准入管「准不准跑」、调度门控管「撤销之后还能不能发」。
+本页按这三层展开。
+
+:::{warning}
+**`NavigatorMuxer` 在这套实现里没有接线。** `behavior_tree_navigator.hpp` 里确实定义了它，接口与
+注释都写着「同一时刻只允许一个导航器」，但全仓库没有任何一处构造该对象，`muxer_` 恒为 `nullptr`，
+`HandleGoalReceived` 里的判断直接短路。不要按类名找保护。
+:::
 
 ## 问题与适用场景
 
@@ -19,10 +25,15 @@
 
 ## 分层
 
+![三层保护各自负责什么](images/fig_nav_guards.png)
+
+三列对应三个不同的失败问题：外层问「现在有没有人在跑」，中层问「这个目标准不准跑」，内层问
+「撤销之后这个调用方还能不能发」。底栏说明一个容易误会的同名类为什么不起作用。
+
 ```mermaid
 flowchart TD
   A[/navigate_to_pose action] --> B[NavigationTask · BtTaskApp]
-  B --> C[NavigatorMuxer · 只允许一个导航器]
+  B --> C[TaskScheduler · 互斥与抢占]
   C --> D[MotionAdmission · 一次性准入句柄]
   D --> E[BtRunner · 工作线程 tick]
   E --> F[行为树节点]
@@ -35,7 +46,7 @@ flowchart TD
 | 层 | 实现 | 职责 |
 |---|---|---|
 | 任务入口 | `NavigationTask : BtTaskApp<Goal, Feedback, Result>` | 收目标、发反馈、回结果 |
-| 互斥 | `navigation::NavigatorMuxer` | 同一时刻只允许一个导航器处于活动状态 |
+| 互斥 | `scheduler::TaskScheduler` | `RequestActivation` 拿不到许可即失败；可抢占 |
 | 准入 | `common::MotionAdmission` | 一次性句柄：接受或拒绝，之后不可改 |
 | 引擎 | `behavior_tree::BtRunner` | 建树、tick、取消、状态日志 |
 | 节点 | `navigation/plugins/` | 把 action 调用包装成三态 |
@@ -43,8 +54,13 @@ flowchart TD
 
 ## 互斥与准入
 
-`NavigatorMuxer::IsNavigating()` 用一把互斥锁加一个活动名字符串实现，语义是「当前有没有导航器
-在跑」。它的作用不是排队，而是让第二个目标立刻知道「现在不能开始」，而不是两个目标各跑一半。
+真正的互斥在 `TaskScheduler`：`TaskServer` 收到目标后调 `RequestActivation(task)`，内部是
+`state_->Acquire(task, true)`，拿不到就返回失败。它的作用不是排队，而是让第二个目标立刻知道
+「现在不能开始」，而不是两个目标各跑一半。开关是 `scheduler.exclusive_navigation_tasks`，缺省
+为 `true`。
+
+抢占走的是「先退役、再授予」：把前一轮的根任务与委派许可标记退役，在调度器锁外调用取消，然后
+最多等 2 秒让原生清理完成，才发放新的 generation。清理未被确认时保留退役屏障并拒绝激活。
 
 准入是另一个层次的问题。`MotionAdmission` 是一个一次性句柄：
 
@@ -108,15 +124,17 @@ $$
 |---|---|---|---|
 | `global_frame` | string，`map` | 全局坐标系 | 与定位输出不一致时 TF 检查永远失败 |
 | `robot_base_frame` | string，`base_link` | 机体坐标系 | 同上 |
-| `bt_loop_duration` | int，10 | 树 tick 周期，毫秒 | 过大条件响应慢，过小空转 |
-| `default_server_timeout` | int，20000 | 单个 action 超时，毫秒 | 过小则规划稍慢即失败 |
-| `local_survival_timeout` | int，120 | 本地存活时间，秒 | 过短长任务被中断 |
-| `goal_reached_tolerance` | double，0.20 | 到达容差，米 | 见单点导航树一页 |
-| `default_planner_id` | string，`far_planner` | 默认规划器 | 不存在时规划节点报无效插件 |
+| `bt_loop_duration` | int，10（不生效） | 树 tick 周期，毫秒 | 周期由 `BtDefaults` 按树写死 |
+| `default_server_timeout` | int，20000（不生效） | 单个 action 超时，毫秒 | `BtDefaults` 固定 20000 ms |
+| `local_survival_timeout` | int，120（不生效） | 本地存活时间，秒 | 黑板写死 120.0，改配置不变 |
+| `goal_reached_tolerance` | double，0.20（不生效） | 到达容差，米 | 实际取控制器 `xy_goal_tolerance` 与 `navigation.cpp` 的 0.10 |
+| `default_planner_id` | string，`far_planner` | 默认规划器（任务层） | 不存在时规划节点报无效插件 |
 | `default_controller_id` | string，`policy_controller` | 默认控制器 | 同上 |
 | `default_smoother_id` | string，`simple_smoother` | 默认平滑器 | 同上 |
-| `enable_autolink_action_servers` | bool，true | 是否对外暴露 action | 关闭后只能内部调用 |
+| `enable_autolink_action_servers` | bool，true（不生效） | 是否对外暴露 action | 两个 action server 始终创建，关掉无效 |
 | `plugin_lib_path` | string，空 | 节点库目录，空取安装目录 | 指向错误目录时插件全部加载失败 |
+
+`default_planner_id` 这一行容易和规划服务度量混：这里写的 `far_planner` 是**任务层**的选择，会覆盖规划服务自身的编译期默认 `navfn_planner`（写在 `planning/conf/planner.pb.txt`）。两层都注册了插件，所以都能跑；判断实际用了哪个，看请求里有没有写 id。
 
 ## 使用指南
 
@@ -139,10 +157,10 @@ autolink channel hz /cmd_vel           # 控制是否在输出
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 第二个目标直接失败 | `NavigatorMuxer` 拒绝并发 | 先 cancel 再下发 |
+| 第二个目标直接失败 | `RequestActivation` 拿不到互斥槽 | 先 cancel 再下发 |
 | 取消后机器人还动 | 运动发送未被门控回收 | 确认节点通过门控发起调用 |
 | 目标被接受但树没跑 | 准入后未启动 runner | 查任务日志里的 runner 启动记录 |
-| 规划节点反复超时 | `default_server_timeout` 过小 | 提高到 20 s |
+| 规划节点反复超时 | 规划本身超过 20 s；配置改不动这个上限 | 查规划耗时，拆大地图或换规划器 |
 | 换目标后立即失败 | 上一次的运动未排空 | 等 cancel 完成后重试 |
 | 插件全部加载失败 | `plugin_lib_path` 指向错误 | 留空用安装目录 |
 

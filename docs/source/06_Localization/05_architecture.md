@@ -83,7 +83,7 @@ Atlas 的输出通道全部可改，包括 `atlas_odometry_topic`、`atlas_traje
 
 ## 变换为什么只发一段
 
-![TF 链](images/fig_tf_chain.png)
+![TF 三段链与各自的发布者：map→odom、odom→base、base→传感器](images/fig_tf_chain.png)
 
 三段变换由三个域发布，任何一段都不该有两个来源：
 
@@ -157,7 +157,7 @@ autolink channel info /tf
 
 ## 延伸阅读
 
-- 里程计与陀螺如何融合出 `odom → base_link`：[里程计融合](10_odometry_fusion.md)
+- 里程计与陀螺如何融合出 `odom → base_link`：[里程计融合](09_odometry_fusion.md)
 - 激光 SLAM 的数学：[数学原理](03_math.md)
 - Cartographer 配置与建图：[Cartographer](07_cartographer/index.rst)
 - Atlas 视觉 SLAM：[Atlas](08_atlas/index.rst)

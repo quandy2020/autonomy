@@ -41,13 +41,13 @@ library 适合「一个进程装多个组件」的场合，底盘驱动就是用
 ## 运行方式
 
 ```bash
-autolink_launch autonomy/system/launch/autonomy.launch
+autolink launch start autonomy/system/launch/autonomy.launch
 autolink launch start autonomy/system/launch/task.launch
 autolink launch stop  autonomy/system/launch/task.launch
 ```
 
-两种入口等价：`autolink_launch` 是前台运行，`autolink launch` 是受控子命令，可停止。
-调试用前者，部署用后者。
+三种动作同属一个入口：`start` 前台起、`list` 看当前在跑哪几个、`stop` 让它们按序退出。
+调试时前台看输出，交付时交给 systemd 或容器 entrypoint 托管。
 
 ## 分层组织
 
@@ -114,7 +114,7 @@ autolink node list
 等全部子进程都退出，启动器自己退出。`handler=exit` 是唯一会主动停掉整组的方式，适合
 「一个模块死了就不该继续跑」的场景。
 
-## 常见故障
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -127,8 +127,8 @@ autolink node list
 
 ## 部署时的差异
 
-同一套启动逻辑有两个调用名：Bazel 布局里它以 autolink_launch 的名字直接调用，CMake
-布局里走 autolink launch 子命令，行为一致。
+启动器只有一个：`autolink launch`。CMake 与 Bazel 两种构建产出同一个 `autolink`，
+子命令列表也相同，不存在按构建体系切换命令的情形。
 
 | 场景 | 入口 | 日志 |
 |---|---|---|
@@ -148,6 +148,8 @@ autolink node list
 
 ## 延伸阅读
 
-- 进程拓扑：运行部署章节
-- 通道与服务：通道、服务
-- 仿真启动：仿真章节
+- 进程拓扑： [运行部署章节](../04_Running/00_guide.md)
+- 通道与服务： [通道、服务](03_channel.md)
+- 仿真启动： [仿真章节](../12_Simulation/00_guide.md)
+
+接下来读：[组件](10_component.md)。

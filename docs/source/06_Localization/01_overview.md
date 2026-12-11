@@ -1,6 +1,10 @@
 # 定位概览
 
-本页说明定位在整机中的位置、它维护的三类状态、以及三种后端共享的接口形状。
+定位维护三类状态，3 种后端共享同一个出口：换后端只改 `--localization_mode`，下游订阅不变。
+
+![一个域、三种后端、三样产物](images/fig_localization_overview.png)
+
+上面一排是三样产物，下面三张卡是三种后端：输入不同、内部方法不同，但出口相同。看这张图只需要记住：换后端只改 `--localization_mode`，下游订阅的东西不变。
 
 ## 在系统中的位置
 
@@ -48,6 +52,10 @@
 纯定位的关键是状态文件：没有它就没有地图，也就没有初始位姿。融合模式的输入必须与
 坐标链一致，否则修正量会把位姿拉偏。
 
+后端由 `--localization_mode` 选，缺省是 `cartographer`。同一个进程加载不同后端，配置目录与文件名随之后端变化——Cartographer 读 `conf/cartographer/*.lua`，`--configuration_basename` 缺省 `backpack_2d.lua`；纯定位用 `backpack_2d_localization.lua`，仿真用 `autosim_2d.lua`。
+
+Atlas 有六种视觉组合，不是一个开关：`monocular` / `stereo` / `rgbd`，各带一个 `_inertial` 版本（`mono`、`vio`、`rgb-d_imu` 等是别名）。选错组合的表现是「能启动但位姿不收敛」，而不是启动失败。
+
 ## 精度与代价
 
 | 后端 | 精度来源 | 代价 |
@@ -64,7 +72,7 @@
 |---|---|---|
 | 位姿频率 | `autolink channel hz <位姿通道>` | 与配置一致 |
 | 位姿内容 | `autolink channel echo <位姿通道>` | 静止时数值稳定 |
-| 变换 | `autolink node info <定位节点> -a` | 存在发布者 |
+| 变换 | `autolink node info -a` | 列出的节点里有定位与 TF 发布者 |
 | 地图 | 可视化里观察栅格 | 边界闭合并与真实环境一致 |
 
 第三项确认「有没有发」，第四项确认「发得准不准」。两者都通过，定位才算可用。
@@ -76,7 +84,7 @@
 
 ## 延伸阅读
 
-- 跑通默认后端：快速开始
-- 原理推导：数学原理
-- 后端专题：Cartographer、Atlas、Argus
-- 轮速与陀螺如何合成 `odom → base_link`：[里程计融合（平面 EKF）](10_odometry_fusion.md)
+- 跑通默认后端：[快速开始](../14_Commsgs/02_quickstart.md)
+- 原理推导：[数学原理](../11_Prediction/03_math.md)
+- 后端专题： [Cartographer、Atlas、Argus](00_guide.md)
+- 轮速与陀螺如何合成 `odom → base_link`：[里程计融合（平面 EKF）](09_odometry_fusion.md)

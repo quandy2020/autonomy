@@ -1,7 +1,7 @@
 # 框架架构
 
-本页按 `planning_main.cpp`、`control_main.cpp`、`task_main.cpp` 的共同顺序，展开一次域进程从 `main`
-第一行到开始服务的六个阶段：每一步读什么、写什么、失败时进程是退出还是继续。
+域进程从 `main` 第一行到开始服务有六个阶段。顺序按 `planning_main.cpp`、`control_main.cpp`、
+`task_main.cpp` 的共同写法展开：每一步读什么、写什么、失败时进程是退出还是继续。
 
 ## 问题与适用场景
 
@@ -57,13 +57,13 @@ $$
 
 `BindCommonOptions` 只注册五个 flag，全部是进程级的：
 
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| `--conf` | 空 | 模块配置文件名（相对 `autonomy/<module>/conf/`）或绝对路径 |
-| `--conf_module` | `system` | `--conf` 只给文件名时用它拼模块路径 |
-| `--configuration_directory` | 空 | Cartographer/Lua 配置目录（历史选项） |
-| `--configuration_basename` | 空 | Cartographer/Lua 配置文件名（历史选项） |
-| `-v, --verbose` | false | 声明为「打印版本信息」 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--conf` | string，空 | 模块配置文件名（相对 `autonomy/<module>/conf/`）或绝对路径 | 文件名写错时启动即加载失败 |
+| `--conf_module` | string，`system` | `--conf` 只给文件名时用它拼模块路径 | 写错会拼出不存在的路径 |
+| `--configuration_directory` | string，空 | Cartographer/Lua 配置目录（历史选项） | 非 localization 进程填了也没人读 |
+| `--configuration_basename` | string，空 | Cartographer/Lua 配置文件名（历史选项） | 同上 |
+| `-v, --verbose` | flag，false | 声明为「打印版本信息」 | 当前无读取方，打开也不会打印 |
 
 后两项只对 localization 的 Lua 配置有意义，其它模块不读。这也是为什么在 planning 上给它们传值
 不会有任何效果——不是被忽略，是没人读。
@@ -124,12 +124,12 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 来源 | 作用 | 调错的后果 |
+五个公共 flag 的类型与默认值见[框架概览](01_overview.md)的参数表，这里只列本页独有的两项：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--conf` | 命令行 | 指定配置 | 五道闸命中别的文件 |
-| `--conf_module` | 命令行 | 默认 `system`；`--conf` 只给文件名时用 | 模块名错时装配路径错误 |
-| `GLOG_v` 等环境变量 | 环境 | 日志详细度 | 过低时看不到 `load conf:` 路径 |
-| `extrinsic_file` | transform 配置 | 静态外参 | 为空则无静态变换 |
+| `GLOG_v` | 环境变量，未设时 0 | 日志详细度；`--v` 是同一项的 flag 写法 | 过低时看不到 `load conf:` 那一行，无法确认读了哪份配置 |
+| `extrinsic_file` | string，默认空（`transform_options.proto`） | 静态外参文件 | 为空时不注入静态 TF，`map→base_link` 可能查不到 |
 
 ## 使用指南
 

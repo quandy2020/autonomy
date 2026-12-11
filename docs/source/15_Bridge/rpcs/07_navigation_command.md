@@ -18,11 +18,14 @@
 | 中途换目标 | 先 `Cancel` 再发 | 同左 |
 | 保持目标重算路径 | `Replan` | 原目标，不换服务端 |
 
-![按航点数量分派](../images/fig_nav_dispatch.png)
+![按航点数量分派：单点、多点与重规划走不同分支](../images/fig_nav_dispatch.png)
 
 ## 分派与校验
 
-四个 traits 字段决定走哪条支路，除 `ServerName()` 外两个 traits 还各自提供 `ServerNotReadyReason()`：
+走哪条支路由航点数决定，不是由 traits 决定：
+
+`navigate_to_pose` 与 `navigate_through_poses` 各有一个 traits 结构，两者都提供 11 个同名成员：
+5 个类型别名（`Client`、`Request`、`Response`、`Goal`、`Feedback`）与 6 个函数（`ServerName`、`ServerNotReadyMessage`、`ConvertToGoal`、`MakeAccept`、`MakeAfterAccept`、`MakeFeedback`）。
 
 $$
 \text{server}=\begin{cases}
@@ -84,14 +87,14 @@ flowchart LR
 |---|---|---|
 | `Navigate` | 服务端流 | 下发航点，收进度 |
 | `Pause` / `Resume` | 一元 | `goal_id` 留空表示当前目标 |
-| `Replan` | 一元 | 保持目标，重新算路径 |
+| `Replan` | 一元 | 保持目标，重新算路径；**本仓库无处理器，调用返回 `UNIMPLEMENTED`** |
 | `Cancel` | 一元 | 释放槽位与运动所有权 |
 | `GetStatus` | 一元 | 快照，断流后对齐 |
 
-四个生命周期方法共享同一个 `GoalRequest`，唯一字段是 `goal_id`。留空等于「当前目标」这条约定
+`Pause`、`Resume`、`Replan`、`Cancel` 四个生命周期方法共享同一个 `GoalRequest`，唯一字段是 `goal_id`；其中 `Replan` 只有声明，没有注册处理器。留空等于「当前目标」这条约定
 让单目标场景不必记 id，但也意味着并发场景必须显式传——否则会操作到别人的目标。
 
-## 参数
+## 请求字段
 
 请求侧的 `NavigateOptions` 在 proto 里声明了五个可选字段：
 
@@ -121,7 +124,7 @@ goal 里没有承载速度上限、容差或超时的字段，`options` 也没�
 | 层 | 位置 | 决定什么 |
 |---|---|---|
 | 行为树 | `navigate_to_pose.xml` 内联值 | 到达容差、重规划频率、恢复动作 |
-| 编排 | `task/conf/navigator.pb.txt` | `goal_reached_tolerance`、超时、tick 周期 |
+| 编排 | `task/conf/navigator.pb.txt` | 插件 id 与插件库清单；容差、超时、tick 周期不生效 |
 | 控制 | `control/conf/controller.pb.txt` | 速度与加速度上限 |
 | 规划 | `planning/conf/planner.pb.txt` | 容忍度、膨胀、允许未知 |
 

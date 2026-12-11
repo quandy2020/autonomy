@@ -45,7 +45,7 @@ auto service = node->CreateService<QueryRequest, QueryResponse>(
 ```cpp
 std::shared_ptr<Service<QueryRequest, QueryResponse>> service;
 service = node->CreateDeferredService<QueryRequest, QueryResponse>(
-    "/plan/request",
+    "/get_plan",
     [&](const std::shared_ptr<QueryRequest>& req,
         const transport::MessageInfo& header) {
       queue_.push([service, req, header] {
@@ -87,7 +87,7 @@ auto client = node->CreateClient<QueryRequest, QueryResponse>("/map/query");
 
 | 规则 | 说明 |
 |---|---|
-| 名字用名词短语 | `/map/query`、`/mode/switch` |
+| 名字用名词短语 | 例如 `/map/query`、`/mode/switch`（举例，不是本仓库现有的服务） |
 | 请求与响应成对演进 | 加字段不改名，删字段保留编号 |
 | 服务名不复用 | 语义变化时换新名字 |
 
@@ -105,7 +105,7 @@ autolink service call /map/query '{"cell_id": 3}' --type QueryRequest
 命令行调用需要显式给出类型或描述集，因为 shell 里没有编译期类型信息。返回值直接打印
 为文本格式，便于脚本断言。
 
-## 常见故障
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -121,6 +121,6 @@ autolink service call /map/query '{"cell_id": 3}' --type QueryRequest
 
 ## 延伸阅读
 
-- 长任务用动作：动作
-- 数据流用通道：通道
-- 命令行：开发工具章节
+- 长任务用动作：[动作](05_action.md)
+- 数据流用通道：[通道](03_channel.md)
+- 命令行：[开发工具章节](../18_Tools/00_guide.md)

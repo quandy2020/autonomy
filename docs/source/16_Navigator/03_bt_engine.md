@@ -3,6 +3,12 @@
 引擎负责三件事：把 XML 变成树、在一个工作线程上按固定周期 tick、把每次状态迁移记成可观测的
 事件流。实现位于 `task/behavior_tree/bt_runner.*`，核心是 `BtRunner` 一个类。
 
+![XML、节点实现与 profile 三者如何对上](images/fig_bt_anatomy.png)
+
+引擎只做装配与驱动，树的内容在别处：`task/conf/behavior_tree/` 下共 15 个 XML，其中 13 个是树、2 个是节点模型（`autonomy_tree_nodes.xml` 与 `tree_nodes_model.xml`）；右上说明节点名从哪来（内置
+插件与各业务域的 `BT_REGISTER_NODES`），右下是 `navigate_to_pose.xml` 的骨架，底部是决定
+周期与加载路径的 `BtProfile`。
+
 ## 问题与适用场景
 
 行为树本身是同步的：`tickOnce()` 调用会一直执行到某个节点返回 `RUNNING`。放在任务线程里跑会
@@ -15,6 +21,35 @@
 | 需要确定性单步调试 | 用 `Pause`/`Resume` | 暂停不停止监控 |
 | 高频控制回路 | 不适合 | 10 ms 的树周期不够快 |
 | 单次纯计算 | 用服务 | 不需要状态机 |
+
+## 数学原理
+
+行为树库只提供 `tickOnce()`，它不知道时间。引擎的全部职责是把「一次调用」变成时间轴上的一段，
+并用一个原子状态对外汇报。`WorkerLoop()` 把这段拆成五段，顺序固定：
+
+| 段 | 做什么 | 失败时 |
+|---|---|---|
+| 1 建黑板 | 新建 `BT::Blackboard`，调 `SetupBlackboard` 注入目标 | 回调抛异常则整段记 `kFailed` |
+| 2 建树 | `CreateTreeFromFile` 按 XML 装配节点 | XML 解析或节点未注册，抛异常，记 `kFailed` |
+| 3 跑树 | `RunTree` 按拍驱动，直到不再是 `RUNNING` | 节点抛异常被 `try/catch` 兜住，记 `kFailed` |
+| 4 停树 | `HaltTreeSafely` 让所有节点归位 | 停不下来强制改判 `kFailed` |
+| 5 收尾 | 先写终态，再 flush 状态日志、调一次 `OnTick` | 回调抛异常则把终态改成 `kFailed` |
+
+第 5 段的顺序值得单独说：`state_.store(outcome)` 发生在最后一次 `OnStatusLog` 与 `OnTick` **之前**。
+所以宿主在终止回调里读 `state()`，拿到的一定是这次调用的最终结果，不会是还在跑的 `kRunning`。
+
+`running_` 与 `state_` 不是一回事，这是最容易混的一对：
+
+| 标志 | 为假的含义 |
+|---|---|
+| `state_` 进入终态 | 树的结论已经定了：成功、失败或取消 |
+| `running_` 为假 | 连收尾回调与树对象析构都做完了，外部可以安全销毁 |
+
+两者之间有窗口：`state_` 已是 `kSucceeded`，`running_` 仍为真，此时宿主还可能收到终止回调。
+判断「能不能销毁」只能看 `running_`，判断「任务成不成」才看 `state_`。
+
+取消的优先级也在这段里定死：`cancel_requested_` 为真且结论不是 `kFailed` 时改判 `kCanceled`；
+结论已是 `kFailed` 则保留失败。这条规则让「取消时正好在收尾抛异常」不会被伪装成一次干净取消。
 
 ## 线程模型
 
@@ -73,6 +108,58 @@ $$
 
 这样 Pause/Resume 能立刻打断等待，不必等满一个周期。`wake_generation_` 在进入等待之前就被
 记录，避免「刚检查完就收到通知」的丢失唤醒。
+
+## 数据流与接口
+
+引擎的输入只有三样：树文件路径、`BtProfile`、宿主钩子。输出只有四样：终态、运行标志、
+状态事件流、每拍监控回调。
+
+| 输入 | 从哪来 | 约束 |
+|---|---|---|
+| 树 XML 路径 | `Run(path)` 参数 | 必须是已存在的文件，否则只打 `nav bt missing file=` 并返回 false |
+| `BtProfile` | `Configure(profile)` | 先停掉上一次调用再重配；从工作线程回调里调用会被拒绝 |
+| 宿主钩子 | `SetHooks(host)` | 非拥有指针，宿主生命周期必须长于工作线程 |
+
+黑板内容不在引擎里，由宿主的 `SetupBlackboard` 注入。导航任务实际写入的键如下，节点通过
+`get("键名", …)` 读取，键名写错不会报错、只会取到默认值或抛 `RuntimeError`：
+
+| 键 | 类型 | 谁写 | 用途 |
+|---|---|---|---|
+| `navigation_client` | 共享指针 | 导航、回充等宿主 | 动作节点调规划与跟随 |
+| `charging_client` | 共享指针 | 回充任务 | 对接、退桩、电池目标 |
+| `localization_client` | 共享指针 | 定位相关任务 | 切换与查询后端 |
+| `global_frame`、`robot_base_frame` | string | 各宿主 | 拼 `PoseStamped` 的坐标系 |
+| `default_planner_id`、`default_controller_id`、`default_smoother_id` | string | 各宿主或目标字段覆盖 | 选择插件 |
+| `goal_reached_tol` | double | 各宿主 | 到点判据 |
+| `dock_pose`、`dock_station_id`、`use_dock_id`、`dock_type` | Pose / string / bool | 回充任务 | 对接参数 |
+| `goal_epoch` | int | 宿主 | 目标代数；`RateController` 用它判断要不要重置节流 |
+
+`goal_epoch` 是唯一带「跨拍语义」的键：同一个目标重复 tick 时它不变，新目标到来必须递增，
+否则限流装饰器会沿用上一个目标的计时。
+
+三个入口的并发语义各不相同，写错就会出现「看起来没生效」：
+
+| 调用 | 从外部线程 | 从工作线程回调里 |
+|---|---|---|
+| `Configure` | 先 `StopWorker` 再重配，可随时调用 | 直接返回 false，不做任何改动 |
+| `SetHooks` | 运行中拒绝，日志 `nav bt reject_hooks reason=worker_active` | 直接返回，不生效 |
+| `Run` | 先停掉上一次调用再起新的 | 被 `IsWorkerThread()` 识别并拒绝 |
+
+`Configure` 不只保存 profile：它还注册内置节点、补一个 `Retry` 兼容别名，并关闭
+`ReactiveSequence` / `ReactiveFallback` 的异常传播。后一条决定了一件事——子树里的顺序节点即使
+抛异常，也不会把整棵树带崩，异常会沿返回值向上走，最终被 `RunTree` 的 `try/catch` 收成 `kFailed`。
+
+| 输出 | 形式 | 读法 |
+|---|---|---|
+| 终态 | `state()` | 只在 `running_` 为假后是最终值 |
+| 运行标志 | `IsRunning()` | 为真时说明还有回调或析构未完成 |
+| 活动树 | `active_tree()` | 本次调用实际加载的 XML 路径 |
+| 状态事件 | `OnStatusLog(events)` | 批量交付，字段含节点全路径、注册 id、前后状态、纳秒时间戳 |
+| 监控 | `OnTick()` | 每拍一次，外加终止后一次 |
+
+`Run` 的返回值只表示「有没有成功启动」，不表示任务成功：返回 true 时任务刚进 `kRunning`，
+要等 `state()` 变终态才知道结果。启动失败只有两种日志：`nav bt not_configured`（没 `Configure`）
+与 `nav bt missing file=<path>`（路径不存在）。
 
 ## 状态与生命周期
 

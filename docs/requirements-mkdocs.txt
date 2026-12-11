@@ -1,0 +1,5 @@
+# Second renderer: Material for MkDocs.
+#   pip install --target /tmp/mkdeps -r docs/requirements-mkdocs.txt
+# Then: python3 docs/tools/mkdocs_build.py
+mkdocs-material>=9.5
+mkdocs-glightbox>=0.4

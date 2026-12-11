@@ -6,7 +6,7 @@
 ## 问题与适用场景
 
 回充看似就是「导航到桩」，实际多两个特殊点：一是末端要精确对位（厘米级），普通导航按
-`goal_reached_tolerance = 0.20` 停下根本对不上；二是「到了」不等于「充上了」，中间还有一个
+`xy_goal_tolerance = 0.15` 停下根本对不上；二是「到了」不等于「充上了」，中间还有一个
 上电过程。接口因此把 `DOCKED_NOT_CHARGING` 与 `CHARGING` 分成两个状态。
 
 | 场景 | 结论 | 理由 |
@@ -21,7 +21,7 @@
 
 十个状态，`Return` 与 `Leave` 各走一条链：
 
-![回充状态机](../images/fig_charge_sm.png)
+![回充状态机：IDLE 经对齐入桩到充电，失败回 IDLE 并报原因](../images/fig_charge_sm.png)
 
 | 状态 | 值 | 说明 |
 |---|---|---|
@@ -126,16 +126,16 @@ flowchart LR
 `ReturnRequest` 只有三个字段：`header`、`station_id`（空 = 默认桩）、`goal_id`。`LeaveRequest`
 两个：`header`、`goal_id`。整个服务没有可调的超时或容差参数——它们全部来自任务侧配置：
 
-| 参数 | 位置 | 默认 | 作用 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `controller_frequency` | `task/conf/charging.pb.txt` | 50.0 | 回充控制频率，Hz |
-| `dock_approach_timeout` | 同上 | 30.0 | 接近桩的超时，秒 |
-| `wait_charge_timeout` | 同上 | 5.0 | 等待充电信号，秒 |
-| `undock_linear_tolerance` | 同上 | 0.05 | 离桩位移容差，米 |
-| `undock_angular_tolerance` | 同上 | 0.05 | 离桩角度容差，弧度 |
-| `max_retries` | 同上 | 3 | 对位重试次数 |
-| `dock_prestaging_tolerance` | 同上 | 0.5 | 预对位容差，米 |
-| `docking_threshold` | 同上 `plugins.simple` | 0.05 | 对位完成阈值，米 |
+| `controller_frequency` | double，`charging.pb.txt` 50.0 | 回充控制频率，Hz | 过低时对位抖动，过高时底盘跟不上 |
+| `dock_approach_timeout` | double，30.0 | 接近桩的超时，秒 | 过短在需要反复微调时提前失败 |
+| `wait_charge_timeout` | double，5.0 | 等待充电信号，秒 | 过短时桩还没建立电流就判失败 |
+| `undock_linear_tolerance` | double，0.05 | 离桩位移容差，米 | 过大时未完全脱离就报成功 |
+| `undock_angular_tolerance` | double，0.05 | 离桩角度容差，弧度 | 过大时车头还朝着桩 |
+| `max_retries` | int32，3 | 对位重试次数 | 过大时在同一个桩前反复撞 |
+| `dock_prestaging_tolerance` | double，0.5 | 预对位容差，米 | 过小时两段式退化成一段，耗时上升 |
+| `docking_threshold` | double，`plugins.simple` 0.05 | 对位完成阈值，米 | 过小永远判不到完成 |
 
 三处数量级值得对照：`docking_threshold` 是 5 厘米，比导航的 20 厘米严格四倍；
 `dock_prestaging_tolerance` 0.5 米是「先大致到位再精对」的两段式；`dock_approach_timeout` 30 秒

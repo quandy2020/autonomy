@@ -19,7 +19,7 @@
 
 ## 三条路径
 
-![三种集成方式](images/fig_ros_paths.png)
+![三种集成方式的分岔：离线转换、桥接进程、直接链接](images/fig_ros_paths.png)
 
 ### A 离线转换（最常用）
 
@@ -63,7 +63,7 @@ cmake -DAUTOLINK_ENABLE_FASTDDS=ON …
 
 ## bag 转换工具
 
-![bag 转换](images/fig_bag_convert.png)
+![rosbag 工具的八个子命令：转换与检查各占一半](images/fig_bag_convert.png)
 
 `autonomy.tools.rosbag` 是一个多子命令工具，八个子命令覆盖「转换 + 检查」：
 
@@ -140,17 +140,17 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--preset` | 无 | 用现成话题白名单 | 不指定时按全部话题转，容易撞未知类型 |
-| `--topics` | 无 | 话题白名单 | 漏了关键话题则数据不全 |
-| `--topic-remap` | 无 | 话题重映射 | 下游订阅名对不上 |
-| `--leading-slash` | 关 | 保留 `/` 前缀 | 打开后 autolink 侧订阅不到 |
-| `--compress` | `lz4` | 写入 record 的压缩方式 | 无（回放自动识别） |
-| `--skip-unsupported` | 关 | 跳过无 proto 的类型 | 打开时静默丢数据 |
-| `--max-messages` | 无 | 只转前 N 条 | — |
-| `AUTOLINK_ENABLE_FASTDDS` | 关 | 编译期开关 | 未开时选不到 RTPS 后端 |
-| `AUTOLINK_DOMAIN_ID` | 80 | RTPS 域号 | 两端不一致时互相发现不到 |
+| `--preset` | str，无 | 用现成话题白名单 | 不指定时按全部话题转，容易撞未知类型 |
+| `--topics` | list[str]，无 | 话题白名单 | 漏了关键话题则数据不全 |
+| `--topic-remap` | list[str]，无 | 话题重映射 | 下游订阅名对不上 |
+| `--leading-slash` | flag，关 | 保留 `/` 前缀 | 打开后 autolink 侧订阅不到 |
+| `--compress` | choices，`lz4` | 写入 record 的压缩方式 | 无（回放自动识别） |
+| `--skip-unsupported` | flag，关 | 跳过无 proto 的类型 | 打开时静默丢数据 |
+| `--max-messages` | int，无 | 只转前 N 条 | — |
+| `AUTOLINK_ENABLE_FASTDDS` | CMake BOOL，关 | 编译期开关 | 未开时选不到 RTPS 后端 |
+| `AUTOLINK_DOMAIN_ID` | 环境变量（uint32），80 | RTPS 域号 | 两端不一致时互相发现不到 |
 
 ## 使用指南
 
@@ -199,4 +199,6 @@ autolink channel hz /imu
 - 回放与录制命令：[录制与回放](../18_Tools/04_rosbag.md)
 - 通道的三种传输：[通道](../03_Communication/03_channel.md)
 - 环境变量全表：[环境变量](04_environment.md)
-- 与主流框架的取舍：[框架综述](../05_Framework/08_survey.md)
+- 与主流框架的取舍：[框架综述](../05_Framework/16_survey.md)
+
+接下来读：[运行验证](07_verification.md)。

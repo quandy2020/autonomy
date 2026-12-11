@@ -19,7 +19,7 @@ protobuf、gRPC、OpenCV、BehaviorTree.CPP 等都由 autocmake 的 Find 模块�
 
 ## 三层与安装顺序
 
-![依赖三层](images/fig_dep_layers.png)
+![依赖分三层：apt 系统包、源码第三方库、随仓库构建的组件](images/fig_dep_layers.png)
 
 | 层 | 内容 | 安装方式 | 落地位置 |
 |---|---|---|---|
@@ -96,18 +96,18 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--profile {full,board}` | 按主机推断 | 选依赖集合 | 板端选 full 会白装 ogre/assimp |
-| `--prefix` | `/usr/local` | 源码装前缀 | 换 `~/.local` 会与 `/usr/local` 形成两套 |
-| `--skip-installed` | 关 | 跳过已有产物 | 仍会强制重跑 5 个 ABI 关键库 |
-| `--force-thirdparty` | 关 | 全部重建，忽略 skip | 构建时间显著拉长 |
-| `--apt-only` | 关 | 只做 apt 阶段 | 缺源码装依赖时编不过 |
-| `--thirdparty-only` | 关 | 只做源码装阶段 | 缺 apt 依赖时编不过 |
-| `--no-purge-conflicts` | 关 | 不清理 apt 冲突包 | 极易出现双 glog |
-| `--resume-from <script>` | 无 | 从某脚本继续 | 脚本名写错直接失败 |
-| `--list` / `--dry-run` | 关 | 只打印清单 / 只打印命令 | — |
-| `--repo-root` | `scripts/` 的上一级 | 仓库根 | 路径错时找不到 `docker/install` |
+| `--profile {full,board}` | choices，按主机推断 | 选依赖集合 | 板端选 full 会白装 ogre/assimp |
+| `--prefix` | str，`/usr/local` | 源码装前缀 | 换 `~/.local` 会与 `/usr/local` 形成两套 |
+| `--skip-installed` | flag，关 | 跳过已有产物 | 仍会强制重跑 5 个 ABI 关键库 |
+| `--force-thirdparty` | flag，关 | 全部重建，忽略 skip | 构建时间显著拉长 |
+| `--apt-only` | flag，关 | 只做 apt 阶段 | 缺源码装依赖时编不过 |
+| `--thirdparty-only` | flag，关 | 只做源码装阶段 | 缺 apt 依赖时编不过 |
+| `--no-purge-conflicts` | flag，关 | 不清理 apt 冲突包 | 极易出现双 glog |
+| `--resume-from <script>` | str，无 | 从某脚本继续 | 脚本名写错直接失败 |
+| `--list` / `--dry-run` | flag，关 | 只打印清单 / 只打印命令 | — |
+| `--repo-root` | Path，`scripts/` 的上一级 | 仓库根 | 路径错时找不到 `docker/install` |
 
 ## 使用指南
 

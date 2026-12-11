@@ -93,6 +93,6 @@ Habitat 没有物理引擎，所以配了 `block_motion: true`：越出导航网
 
 ## 延伸阅读
 
-- AutoSim 实现：AutoSim
-- Gazebo 对接：Gazebo 与 ROS
-- 车辆模型：车辆抽象
+- autosim 实现：[autosim](06_autosim.md)
+- Gazebo 对接： [Gazebo 与 ROS](07_gazebo_ros.md)
+- 车辆模型： [车辆抽象](08_vehicle_stage.md)

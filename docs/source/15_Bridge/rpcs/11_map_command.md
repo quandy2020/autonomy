@@ -3,6 +3,11 @@
 `MapService` 有 10 个 RPC，分两组：四个管**建图会话**，六个管**地图仓库**。两组共享同一套标识
 规则，但状态与错误码完全不同——把建图当成「存一张图」，是这一章最常见的误解。
 
+![MapService 的调用链、两份状态与三个容易踩空的地方](../images/fig_map_command.png)
+
+看这张图先分清上下两层：上面是请求走过的五个环节，下面左边是桥自己记的 `session_state_`，右边是
+下游任务真实汇报的状态。两者不自动同步，这是本页大多数排障结论的来源。
+
 ## 问题与适用场景
 
 建图是一个有过程的会话：开始、跑若干分钟、结束、落盘。地图仓库则是增删改查：列表、取图、读
@@ -41,14 +46,17 @@ $$
 
 | 状态 | 值 | 说明 |
 |---|---|---|
-| `MAPPING_STATE_IDLE` | 1 | 无会话 |
-| `MAPPING_STATE_MAPPING` | 2 | 正在建图 |
-| `MAPPING_STATE_SAVING` | 3 | 正在落盘 |
-| `MAPPING_STATE_FAILED` | 4 | 失败 |
-| `MAPPING_STATE_CANCELLED` | 5 | 已取消 |
+| `MAPPING_STATE_IDLE` | 1 | 无会话；任务成功也映射到它 |
+| `MAPPING_STATE_MAPPING` | 2 | 正在建图；任务一切非终态都映射到它 |
+| `MAPPING_STATE_SAVING` | 3 | 枚举里有，当前实现从不赋值 |
+| `MAPPING_STATE_FAILED` | 4 | 建图任务失败 |
+| `MAPPING_STATE_CANCELLED` | 5 | 枚举里有，当前实现从不赋值 |
 
-`SAVING` 独立存在，是因为「建完」与「存完」是两件事：`FinishMapping` 带 `persist: true` 时，栅格
-要写进仓库，这段时间状态是 `SAVING`。此时读 `GetMap` 拿到的还是旧内容。
+五个值里只有三个会被真正用上。`MappingStub` 的 `ToMappingState` 把任务状态压成三档：成功 →
+`IDLE`，失败 → `FAILED`，其余一律 → `MAPPING`。所以 `SAVING` 与 `CANCELLED` 是留给未来的定义，
+当前不会出现在任何响应里——按这两个值写分支的客户端永远进不去。
+
+`persist` 的那段复制是同步做的，就发生在 `FinishMapping` 的处理过程中，没有单独的「保存中」窗口。
 
 ## `persist` 的两种结果
 
@@ -107,6 +115,32 @@ $$
 最后一行是持久化配置里最容易出错的地方：如果保存时写的是名字，而用户后来改了名字，标识还在、
 名字已失效。配置里应当存 `map_identifier`。
 
+## 实现要点
+
+读源码时有三件事和接口文档给人的印象不同，都会直接影响客户端的写法。
+
+**仓库是进程内的。** `catalog_` 是 `MapServiceStub` 的普通成员，`FinishMapping(persist: true)` 与
+`SaveMap` 把栅格放进这张表就结束了，`bridge/` 下没有任何把地图写到磁盘的代码。进程重启后
+`ListMaps` 返回空表，`GetMap` 也读不到旧图。需要跨重启保留，得在别的层面上落盘（例如建图任务
+自己的 `--save_state_filename` 或由外部保存 `OccupancyGrid`）。
+
+**两份状态不互通。** `session_state_` 只被 `StartMapping`、`FinishMapping`、`CancelMapping` 三个
+RPC 改写；`GetMappingStatus` 原样返回它。下游任务失败时，`MappingStub` 会在 `FinishMapping` 的
+响应里报 `FAILED`，但不会回写 `session_state_`。于是出现这样的组合：
+
+| 现场 | `GetMappingStatus` | 任务实际 | 后果 |
+|---|---|---|---|
+| 建图任务崩了 | `MAPPING_STATE_MAPPING` | 已失败 | 再调 `StartMapping` 一直返回 1100 |
+| 调过 `FinishMapping` | `IDLE` | 已结束 | 正常 |
+| 调过 `CancelMapping` | `IDLE` | 可能仍在跑 | 桥以为结束了，任务侧未必停 |
+
+第一行是最常见的死锁式困惑：修法是失败后显式发一次 `FinishMapping`（会得到 `INVALID_ARGUMENT`）
+或 `CancelMapping`（强制回 `IDLE`），把桥的账平掉再重开。
+
+**1100 承担了两个意思。** `MAPPING_BUSY` 既用于「已在建图」，也用于「建图失败」——
+`MappingTraits::ConvertFromFeedback` 把任务失败翻译成同一枚状态码加 `mapping failed` 文案。
+客户端按状态码分支时，必须再看 `status.message` 或响应里的 `state`，只看 1100 会把失败当成忙等。
+
 ## 数据流与接口
 
 ```mermaid
@@ -130,7 +164,7 @@ flowchart LR
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `FinishMapping.persist` | bool，false | 是否落盘 | 忘了置 true 时，重启后地图消失 |
+| `FinishMapping.persist` | bool，false | 是否写入内存仓库 | 置 true 也只写内存；重启后同样消失 |
 | `StartMapping.map_name` | string | 地图别名 | 只给名字时改不了名，标识才是主键 |
 | `SaveMap.map` | `OccupancyGrid` | 留空 = 存当前缓冲 | 传了旧栅格会覆盖当前内容 |
 | `MappingStatus.progress` | optional float | 建图/保存进度 | 未设表示未知，不是 0 |

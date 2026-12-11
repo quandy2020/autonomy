@@ -2,6 +2,16 @@
 
 目标：用默认后端（Cartographer 2D）把定位跑起来，并确认位姿在输出。全程三条命令。
 
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| 已编译出 `autonomy.localization` | 本页三条命令都调它 |
+| `data/maps` 目录存在 | 父目录不存在时不报错也不生成文件，日志仍打印 saved |
+| Lua 配置目录可读 | 目录或文件名写错时启动即失败 |
+
+![三步：备目录与产物、启动、用通道验证；底部是五个参数](images/fig_loc_quickstart.png)
+
 ## 启动
 
 ```bash
@@ -17,15 +27,23 @@ autonomy.localization \
 
 五个参数的含义：
 
-| 参数 | 作用 | 缺失后果 |
-|---|---|---|
-| 模式 | 选择后端 | 默认已是 cartographer，可省略 |
-| 配置目录 | Lua 配置文件所在目录 | 找不到配置，启动失败 |
-| 配置文件名 | 具体场景配置 | 启动失败 |
-| 默认话题 | 使用约定的话题名 | 收不到激光数据 |
-| 状态文件 | 建图结果保存位置与加载来源 | 不保存地图 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--localization_mode` | string，`cartographer` | 选后端（3 个取值）：`cartographer` / `atlas` / `argus` | 写错只会打一条 `Unknown localization backend` 警告并回落 `cartographer`，不会启动失败 |
+| `--configuration_directory` | string，空 | Lua 配置文件所在目录 | 指错目录时启动即失败 |
+| `--configuration_basename` | string，空 | 具体场景配置文件名 | 同上 |
+| `--start_trajectory_with_default_topics` | bool，false | 用约定的通道名自动起轨迹 | 关掉且不手动喂数据时收不到激光 |
+| `--save_state_filename` | string，空 | 建图结果保存位置，也是下次加载的来源 | 留空则不落盘，重启后地图丢失 |
 
-`data/maps` 必须存在：状态文件的父目录不存在时，保存会失败。
+`data/maps` 必须存在，而且这一步完成时没有任何报错提示：
+
+| 现象 | 原因 |
+|---|---|
+| 日志打印 `saved Cartographer state to ...`，但目录里没有文件 | 父目录不存在，写入失败被丢弃 |
+
+原因在两层的接缝：`ProtoStreamWriter::Close` 返回写入是否成功，而
+`CartographerNode::SerializeState` 的返回类型是 `void`，信息在这里断开。
+上下游都没错，只是日志不可信；验证只能用 `ls -lh`。
 
 ## 验证
 
@@ -74,14 +92,14 @@ autonomy.localization \
 
 第 5 条之前没有位姿是正常的：需要收到足够观测才能给出第一帧解。
 
-## 失败对照
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 找不到 Lua 文件 | 配置目录或文件名错 | 用绝对路径排除 |
-| 启动后无位姿 | 未收到激光或 IMU | 检查话题名与驱动 |
+| 启动后无位姿 | 未收到激光或 IMU | 检查通道名与驱动 |
 | 位姿乱跳 | 外参或时间戳不一致 | 核对静态变换与时钟 |
-| 保存失败 | 目录不存在或无权限 | 建目录、检查权限 |
+| 保存失败 | 目录不存在或无权限；日志不报错 | 先 `mkdir -p`，再用 `ls -lh` 确认文件存在 |
 | 纯定位报无地图 | 状态文件路径错 | 核对文件是否存在 |
 
 ## 与整栈一起跑
@@ -96,6 +114,6 @@ autonomy.localization \
 
 ## 延伸阅读
 
-- 参数细节：使用指南
-- 原理：数学原理
-- Cartographer 专题：Cartographer
+- 参数细节：[使用指南](04_usage.md)
+- 原理：[数学原理](03_math.md)
+- Cartographer 专题： [Cartographer](07_cartographer/guide.md)

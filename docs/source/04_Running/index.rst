@@ -16,3 +16,4 @@
    运行验证 <07_verification>
    运行故障排查 <08_troubleshooting>
    板端资源基线 <09_board_task_launch_benchmark>
+   底盘驱动与安全门控 <10_chassis_hal>

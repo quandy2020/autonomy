@@ -32,7 +32,7 @@ autolink channel list -v | head
 
 ## 四步定位
 
-![四步定位](images/fig_triage_tree.png)
+![四步定位的顺序：进程、通道、频率、行为，答否即停](images/fig_triage_tree.png)
 
 每一步只回答一个是非问题，答「否」就地处理。跳步会把原因和现象混在一起：比如跳过进程层直接看
 频率，看到 0 Hz 也无从判断是「没发布」还是「发布了但没人订阅」。
@@ -103,7 +103,7 @@ flowchart TD
   E -->|正常| G[闭环：目标→/plan→/cmd_vel]
 ```
 
-## 参数
+## 判据
 
 | 判据 | 阈值 | 出处 |
 |---|---|---|
@@ -149,3 +149,5 @@ df -h /dev/shm >> /tmp/rep.txt
 - 进程依赖与互斥：[多进程栈](03_autonomy_process.md)
 - 环境变量全表：[环境变量](04_environment.md)
 - 安装期故障：[安装故障排查](../02_Installation/08_troubleshooting.md)
+
+接下来读：[板端资源基线](09_board_task_launch_benchmark.md)。

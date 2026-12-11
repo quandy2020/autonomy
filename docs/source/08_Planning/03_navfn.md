@@ -20,16 +20,69 @@ NavFn 是这个仓库的默认全局规划器，`planner.pb.txt` 把 `default_pl
 
 ## 数学原理
 
-设栅格单元的通行代价为 $c(n)\in[0,254]$，从单元 $m$ 到相邻单元 $n$ 的边代价为
+设栅格单元的通行代价为 $c(n)$，从单元 $m$ 到相邻单元 $n$ 的边代价为
 $c(n)\cdot\lVert m-n\rVert$。势场 $C(n)$ 定义为从 $n$ 走到目标的最小累计代价：
 
 $$
 C(n)=\min_{m\in N(n)}\bigl[C(m)+c(n)\cdot\lVert m-n\rVert\bigr],\qquad C(\text{goal})=0
 $$
 
-这是标准的 Dijkstra 递推。实现上由 `NavFn::propNavFnDijkstra` 用优先队列完成松弛，
-`calcNavFnAstar` 打开后改用带启发式的 `propNavFnAstar`，把扩展上限压到
-$\max(n_x n_y/20,\ n_x+n_y)$，用最优性换速度。
+代价不是直接拿代价地图的值：`setCostmap` 先做一次仿射映射
+
+$$
+c=50+0.8\,c_{\text{costmap}}\quad(c_{\text{costmap}}<253)
+$$
+
+三个常量写死在 `navfn.hpp`：`COST_NEUTRAL = 50`、`COST_FACTOR = 0.8`、`COST_OBS = 254`。
+自由格因此是 50 而不是 0，另用 `priInc = 2 * COST_NEUTRAL` 作为优先队列的分桶宽度。
+
+映射只在 $c_{\text{costmap}}<253$ 时发生。**253 与 254 都落进禁行**：前者是膨胀层写下的内切
+值，后者是命中障碍，代码里两者走同一条 `else` 分支，保持 `COST_OBS`。一圈内切膨胀对 NavFn
+等于一圈墙，窄门口若被膨胀填满，规划器看到的是死路而不是高代价。
+
+![左图只看映射尾部：252 到 251 后直落到禁行；右表是六个代表值](images/fig_navfn_cost_map.png)
+
+读这张图看两跳：252 之后曲线断在崖边，253 起整段平在禁行线上；绿色那点是未知格在
+`allow_unknown` 打开时的落点 253。映射是截断取整而非四舍五入，所以 252 落到 251。
+
+:::{note}
+`allow_unknown` 为真时未知格映射成 253（可通行但几乎最贵），为假时映射成 254（禁行）。
+同一个 `unknown` 值在两种配置下走法完全不同，这是「规划绕远」最常见的原因。
+:::
+
+这是标准的 Dijkstra 递推，实现上由 `propNavFnDijkstra` 用分桶优先队列做松弛。
+`use_astar` 打开后走 `propNavFnAstar`，差别只在优先级键：
+
+$$
+k(n)=C(n)+\mathrm{h}(n),\qquad
+\mathrm{h}(n)=\left\lVert n-n_{\text{start}}\right\rVert\cdot 50
+$$
+
+常数 50 就是 `COST_NEUTRAL`。源码注释写「uses Euclidean distance heuristic」，
+量的是**到起点**的欧氏距离。势场从目标格 `initCost(goal, 0)` 起往外铺，键里再加
+到起点的距离，等于把扩展偏向连着起点的那一侧；它既不是 octile，也不是到目标的
+估计。两条分支的势场极小值位置相同，扩展顺序不同。
+
+扩展预算与这一开关无关，两条入口都给足 $\max(n_xn_y,\ n_x+n_y)$ 个周期。真正带压缩的是
+遗留的 C 风格辅助函数 `create_nav_plan_astar`，它传 `nx*ny/20`：
+
+| 入口 | 扩展上限 | 优先级键 | 谁在用 |
+|---|---|---|---|
+| `calcNavFnAstar` | $\max(n_xn_y,\ n_x+n_y)$ | $C+\mathrm{h}$ | `use_astar: true` |
+| `calcNavFnDijkstra` | 同上 | $C$ | `use_astar: false`（缺省） |
+| `create_nav_plan_astar` | $\max(n_xn_y/20,\ n_x+n_y)$ | $C+\mathrm{h}$ | 遗留辅助函数 |
+
+规划器不走第三行，所以按 5% 预算估最坏耗时会偏小。
+
+两条入口的扩展预算不同，差别在**谁在调**：
+
+| 入口 | 扩展上限 | 谁在用 |
+|---|---|---|
+| `calcNavFnAstar` | $\max(n_x n_y,\ n_x+n_y)$，不压缩 | 规划器的 A* 分支 |
+| `calcNavFnDijkstra` | 同上 | 规划器的 Dijkstra 分支 |
+| `create_nav_plan_astar` | $\max(n_x n_y/20,\ n_x+n_y)$，压到 5% | 遗留的 C 风格辅助函数 |
+
+实际跑规划时没有那层 5% 的压缩；按 `nx*ny/20` 估最坏耗时会偏小。
 
 传播完成后路径并不按搜索树回溯，而是对势场做梯度下降：从起点出发，逐步移动到场势最小的
 邻格，直到进入容忍半径。这一区别很重要——路径形状由势场的等值面决定，搜索树的父子关系
@@ -40,9 +93,8 @@ $\max(n_x n_y/20,\ n_x+n_y)$，用最优性换速度。
 图中颜色越浅表示到目标的通行代价越小，粉线是从起点沿势场下降得到的路径。注意势场在障碍
 后方出现明显的高值阴影区，路径会绕开它而不是贴近它。
 
-梯度下降每步只比较八个邻居，单次取路径的开销是 $O(L)$，$L$ 为路径格数；传播阶段的开销
-是 $O(N\log N)$，$N$ 为可通行格数。两者相差两个数量级，因此 NavFn 的耗时几乎全部花在
-传播上。
+梯度下降每步只比较八个邻居，单次取路径的开销是 $O(L)$，$L$ 为路径格数；传播阶段铺满
+可通行格，开销与格数 $N$ 同阶。两者差一个量级以上，耗时几乎全部花在传播上。
 
 ## 数据流与接口
 
@@ -55,8 +107,8 @@ $\max(n_x n_y/20,\ n_x+n_y)$，用最优性换速度。
 | action | `/smooth_path` | 单独调用平滑器 |
 | service | `/compute_path_to_pose` | 同步版本，便于脚本调用 |
 | service | `/is_path_valid` | 校验一条路径当前是否仍然可通行 |
-| 输出话题 | `/plan` | 最新全局路径，供可视化与控制订阅 |
-| 输出话题 | `/global_costmap` | 全局代价地图，调规划前先看它 |
+| 输出通道 | `/plan` | 最新全局路径，供可视化与控制订阅 |
+| 输出通道 | `/global_costmap` | 全局代价地图，调规划前先看它 |
 
 请求与响应字段：
 
@@ -79,7 +131,7 @@ $\max(n_x n_y/20,\ n_x+n_y)$，用最优性换速度。
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
 | `tolerance` | double，0.1 | 离目标多近算到达，单位米 | 过大时路径在目标前 0.5 m 就结束，控制器反复微调；过小时目标被膨胀层覆盖会直接失败 |
-| `use_astar` | bool，false | 用 A* 传播替代 Dijkstra | 目标远、障碍少时明显加速；代价反常时可能给出比 Dijkstra 更差的路径 |
+| `use_astar` | bool，false | 优先级键加上到起点的欧氏距离 | 键不满足可采纳性，路顺时少扩格但不再保证栅格最优 |
 | `allow_unknown` | bool，false | 是否允许穿越未知格 | 打开后路径可能进入未观测区，实车遇到玻璃或深色地面会直接撞上 |
 | `use_final_approach_orientation` | bool，false | 末端是否对齐目标朝向 | 对接、充电桩场景必须打开；打开后窄处会绕行，路径变长 |
 
@@ -136,12 +188,13 @@ default_planner_id: "navfn_planner"   # 可改为 dijkstra_planner / theta_star_
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 立即返回失败，`planning_time` 近零 | 目标落在障碍、膨胀区或地图外 | 把目标移到可通行格，或检查全局代价地图是否收到 `/map` |
+| 目标看着空旷却立即失败 | 目标落进 253 内切区，或地图外 | 把目标移到 252 及以下的格子 |
 | 路径贴墙 | `cost_scaling_factor` 过大或 `inflation_radius` 过小 | 恢复 12 / 0.25 的默认组合再试 |
 | 路径绕远、走到地图边缘 | `allow_unknown` 打开且未知区代价低 | 关闭 `allow_unknown` |
 | 终点姿态对不上 | 未启用 `use_final_approach_orientation` | 打开该参数，并接受末段绕行 |
 | 规划耗时超过 200 ms | 可通行格数过多或分辨率过细 | 缩小 `width`/`height`，或放大 `resolution` |
 | 路径在障碍后突然折回 | 势场在窄通道里出现等值面脊线 | 打开 `auto_smooth_after_plan`，或改用 Theta* |
+| 窄门口永远无路 | 膨胀半径大于门半宽，门口全被 253 填满 | 降 `inflation_radius`，或放大 `resolution` 让门口留出 252 |
 
 ## 小结
 
@@ -154,4 +207,4 @@ NavFn 用一次反向传播换多次快速下降，耗时集中在传播阶段�
 - 三种规划器的横向对比：[规划算法总览](02_planner_algorithms.md)
 - 无启发式的基准实现：[Dijkstra 规划器](04_dijkstra.md)
 - 任意角度路径：[Theta* 规划器](05_theta_star.md)
-- 不依赖栅格的可见性图：[FAR 规划器](07_far_planner.md)
+- 不依赖栅格的可见性图：[FAR 规划器](06_far_planner.md)

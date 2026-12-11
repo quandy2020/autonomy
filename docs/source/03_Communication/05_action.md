@@ -20,7 +20,7 @@
 
 目标从提交到终结只有一条主路径，取消是唯一的分叉：
 
-![目标状态机](images/fig_action_states.png)
+![动作目标状态机：从 ACCEPTED 走到终态，CANCELING 是唯一中间态](images/fig_action_states.png)
 
 | 状态 | 值 | 含义 |
 |---|---|---|

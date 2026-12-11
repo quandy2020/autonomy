@@ -53,7 +53,7 @@ autolink channel info /cmd_vel
 
 ### 第 3 层：频率
 
-![频率判据](images/fig_freq_threshold.png)
+![频率判据是区间：低于下限没在跑，高于上限是重复发布](images/fig_freq_threshold.png)
 
 判据写成区间而不是下限：
 
@@ -157,7 +157,7 @@ flowchart TD
   H --> I[健康快照 hazard_level]
 ```
 
-## 参数
+## 判据
 
 | 判据 | 阈值 | 依据 |
 |---|---|---|

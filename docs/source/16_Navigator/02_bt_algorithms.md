@@ -121,7 +121,7 @@ $$
 | `RecoveryNode.number_of_retries` | int，1（树里写 3） | 最多恢复几轮 | 过大时反复后退、原地转，任务迟迟不失败；过小则一次瞬时失败就放弃 |
 | `RoundRobin.wrap_around` | bool，true | 失败后是否回到第一个 | 关闭后一轮用完即失败，恢复动作只用得上第一个 |
 | `RateController.hz` | double，1.0（树里写 0.25） | 子节点完成一次后的最小间隔 | 过大则规划频繁重算、吃满 CPU；过小则路径跟不上环境变化 |
-| `GoalReached.goal_reached_tol` | double，由 `goal_reached_tolerance` 注入，0.20 | 位置容差，米 | 过大提前判到达；过小时目标被膨胀覆盖就永远到不了 |
+| `GoalReached.goal_reached_tol` | double，`navigation.cpp` 常量注入，0.10 | 位置容差，米 | 过大提前判到达；过小时目标被膨胀覆盖就永远到不了 |
 | `GoalReached.goal_reached_yaw_tol` | double，树里写 3.15 | 朝向容差，弧度 | 3.15 约等于 π，等于不判朝向——因为规划器没开末端朝向 |
 | `GoalReached.transform_tolerance` | double，1.0 | 查 TF 的容忍时间，秒 | 过小在 TF 抖动时判失败 |
 | `ComputePathToPose.path_revision` | int | 输出路径版本号 | 不连时 `FollowPath` 无法感知换路 |
@@ -133,14 +133,14 @@ $$
 
 ### 调度参数
 
-参数在 `task/conf/navigator.pb.txt`：
+调度参数来自 `BtDefaults` 与 task 选项；`task/conf/navigator.pb.txt` 里的同名字段当前不读：
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `bt_loop_duration` | int，10 | 树 tick 周期，毫秒 | 调大降低 CPU，但条件响应变慢 |
-| `default_server_timeout` | int，20000 | 单个 action 的超时，毫秒 | 过小则规划稍慢就被判失败 |
-| `local_survival_timeout` | int，120 | 任务本地存活时间，秒 | 过短长距离任务被中途终止 |
-| `goal_reached_tolerance` | double，0.20 | 注入 `GoalReached` 的默认容差 | 见上表 |
+| `bt_loop_duration` | int，导航树 10（`BtDefaults`） | 树 tick 周期，毫秒 | 改 `navigator.pb.txt` 无效；要改得动 `bt_defaults.cpp` |
+| `default_server_timeout` | int，20000（固定） | 单个 action 的超时，毫秒 | `BtDefaults` 写死，配置改不动 |
+| `local_survival_timeout` | int，120（黑板常量） | 任务本地存活时间，秒 | `navigator.pb.txt` 不读，改常量才生效 |
+| `goal_reached_tolerance` | double，0.10（常量） | 注入 `GoalReached` 的默认容差 | `navigator.pb.txt` 的 0.20 不生效 |
 
 ## 使用指南
 
@@ -193,7 +193,7 @@ $$
 | 换目标后仍走旧路径 | `goal_epoch` 未注入或 `path_revision` 未连 | 检查黑板键 |
 | 恢复动作反复后退 | 用 `Sequence` 做恢复而非 `RoundRobin` | 换轮转节点 |
 | 恢复一次就整体失败 | 恢复子树自身返回 `FAILURE` | 恢复节点应当「尽力而为」，内部用 `ForceSuccess` 包裹 |
-| 树 tick 占用过高 | `bt_loop_duration` 过小或节点 tick 太重 | 调大到 20 ms，或把重活移进 action |
+| 树 tick 占用过高 | 周期由 `BtDefaults` 固定，节点 tick 太重 | 改 `bt_defaults.cpp` 的周期，或把重活移进 action |
 
 ## 小结
 

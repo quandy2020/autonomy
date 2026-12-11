@@ -1,38 +1,49 @@
 # 快速运行
 
 目标：在已经编译好的源码树里，用最少的步骤把栈拉起来并确认它在工作。本页补上两个常被漏掉的前提：
-**命令名取决于用哪套构建体系**，以及**停止必须走 launch 而不是 kill**。
+**启动器只有一个入口 autolink launch**，以及**停止必须走 launch 而不是 kill**。
+
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| 源码树已编译，产物在 `build/<preset>/bin` | 本页只讲怎么跑，不讲怎么编 |
+| 已 `source scripts/setup_environment.bash` | 缺它时库路径不对，进程起不来且报错含糊 |
+| 没有残留进程占着同名通道 | 两个栈同时写同一通道时表现为数据错乱而不是启动失败 |
 
 ## 问题与适用场景
 
-仓库同时支持 CMake（`scripts/build_autonomy_autocmake.sh`）与 Bazel（`autolink/setup.bash`）两种构建。
-两者产出的命令行工具不同：CMake 只产一个 `autolink`，用子命令区分功能；Bazel 产出 `autolink_launch`、
-`autolink_channel`、`autolink_node` 等若干独立可执行文件。照抄别的文档里的命令，最容易在这里失败。
+仓库支持 CMake（`scripts/build_autonomy_autocmake.sh`）与 Bazel（`autolink/setup.bash`）两种构建，
+但命令行工具只有一套：两者都把 CLI 编成名为 `autolink` 的单一可执行文件，功能靠子命令区分。
 
-| 场景 | 用哪套 | 命令形态 |
-|---|---|---|
-| 日常开发、交付镜像 | CMake | `autolink launch start <file>` |
-| 调试 autolink 自身 | Bazel | `autolink_launch <file>` |
-| 不确定当前环境 | — | `which autolink_launch` 判断 |
+| 层 | CMake 目标 | Bazel 目标 | 产物名 |
+|---|---|---|---|
+| 命令行工具 | `autolink_cli` | `autolink_cli` | `autolink` |
+| 进程管理器 | `autolink_mainboard` | `mainboard` | `mainboard` |
+| 桥接 | `autolink_bridge` | `autolink_bridge` | `autolink_bridge` |
 
-## 两套命令的对照
+## 同一套命令
 
-![两套构建体系的命令](images/fig_launch_cmd.png)
+![启动器只有一个入口](images/fig_launch_cmd.png)
 
-| 用途 | Bazel 布局 | CMake 布局 |
-|---|---|---|
-| 启动 | `autolink_launch a.launch` | `autolink launch start a.launch` |
-| 停止 | `autolink_launch --stop` | `autolink launch stop` |
-| 列进程 | `autolink_node list` | `autolink node list` |
-| 看通道 | `autolink_channel list` | `autolink channel list` |
-| 录制 | `autolink_recorder …` | `autolink recorder …` |
+| 用途 | 命令 |
+|---|---|
+| 启动 | `autolink launch start autonomy.launch` |
+| 停止 | `autolink launch stop [file]` |
+| 列进程 | `autolink launch list`、`autolink node list` |
+| 看通道 | `autolink channel list` |
+| 录制 | `autolink recorder record -a -o run.record` |
 
-判据只有一条：`which autolink_launch` 有输出就是 Bazel 布局，否则用 `autolink` 子命令。后续页面统一
-按 CMake 形态写，Bazel 布局按上表替换即可。
+:::{warning}
+**`autolink_launch` 这类名字在本仓库不存在。** `autolink/setup.bash` 里仍写着 `autolink_launch`、
+`autolink_node`、`autolink_channel` 等路径，那是 Apollo 时代的旧别名；Bazel 目标表里没有对应 target，
+这些路径指向的文件不会被构建出来。旧文档里写 `autolink_launch <file>` 的地方，一律改成
+`autolink launch start <file>`。
+:::
 
 ## 三阶段
 
-![三阶段](images/fig_run_phases.png)
+![启动的三个阶段与每段的失败特征](images/fig_run_phases.png)
 
 ### 前置四件
 
@@ -49,11 +60,15 @@ ls autonomy/system/conf/autonomy.pb.txt          # 配置齐全性自查
 |---|---|
 | `PATH` | `autolink: command not found` |
 | `AUTOLINK_LAUNCH_PATH` | `launch file not found` |
-| `data/maps` | 定位进程启动即退出（它检查父目录） |
+| `data/maps` | 关闭时不生成文件，日志却打印 saved |
 | `system/conf/autonomy.pb.txt` | 各域 `conf not found` 后退出 |
 
-第三条最容易漏，且报错信息不指向目录：定位进程在启动时会确认保存路径的父目录存在，不存在
-直接失败，而不是静默跳过保存。
+第三条反而是静默的：定位进程启动时**不检查**保存路径的父目录。
+关闭时往不存在的目录写，
+`ProtoStreamWriter::Close` 会返回 `false`，但 `CartographerNode::SerializeState` 是 `void`，
+这个返回值被丢掉，上层仍然打印 `saved Cartographer state to <path>`。
+
+也就是说：日志没报错不代表存成功。判据只有一个——`ls -lh` 能不能列出文件。
 
 ### 启动
 
@@ -146,7 +161,7 @@ autolink launch stop
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `autolink: command not found` | PATH 未含产物目录 | 用预设目录 `build/release/bin` |
-| `autolink_launch: command not found` | 当前是 CMake 布局 | 改用 `autolink launch start` |
+| `autolink_launch: command not found` | 照抄了旧文档里的别名 | 改用 `autolink launch start <file>` |
 | `launch file not found` | `AUTOLINK_LAUNCH_PATH` 缺包 | 追加该包 launch 目录 |
 | 定位进程立即退出 | 缺 `data/maps` | `mkdir -p data/maps` |
 | `/cmd_vel` 两个写者 | 同时起了全栈与 `task.launch` | 只留一份 |
@@ -154,8 +169,8 @@ autolink launch stop
 
 ## 小结
 
-启动命令取决于构建体系：CMake 用 `autolink launch start`，Bazel 用 `autolink_launch`，用
-`which autolink_launch` 判断。前置四件里最易漏的是 `data/maps`。停止一定走 launch，别 kill。
+启动只有一个入口：`autolink launch start <file>`，CMake 与 Bazel 布局都一样。前置四件里最易漏
+的是 `data/maps`。停止走 `autolink launch stop`，别 kill。
 
 ## 延伸阅读
 

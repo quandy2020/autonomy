@@ -17,6 +17,10 @@
 | 车队上云 | 开 TLS、开鉴权、开限流 | `tls_*`、`auth_mode`、`rate_limit_qps` |
 | 能力协商 | 只关不需要的 | `capabilities` 显式置 false |
 
+![三块配置、能力位三态与重启范围](images/fig_bridge_options.png)
+
+上层三张卡是三块配置与各自唯一的读者：`identity` 只被 `GetInfo` 类接口读，`capabilities` 只被平台侧协商读，`grpc` 被服务端本身读。下面两块是这一页最该记住的两件事——能力位是三态而非布尔，以及哪些改动需要重启。
+
 ## 三块配置
 
 | 块 | 内容 | 消费者 |
@@ -57,31 +61,31 @@ $$
 这条约定让旧配置保持兼容——新增能力不会因为老配置没写而被误判为不支持。代价是**忘记声明
 等于宣称支持**。平台按能力下发任务，声明了却不实现会得到「任务接受但无反馈」的结果。
 
-覆盖的能力包括导航、跟随、遥操作、探索、对接、充电、地图管理、建图、定位、传感器录制、
+覆盖的能力包括导航、跟随、遥操、探索、对接、充电、地图管理、建图、定位、传感器录制、
 系统监控、远程接管（MRM）、OTA、事件包。
 
 ## gRPC 参数
 
 下表默认值取自 `bridge/conf/bridge.pb.txt`：
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `host` | `127.0.0.1` | 监听地址 | 保持默认只有本机能连；改 `0.0.0.0` 前先确认防火墙 |
-| `port` | 5005 | 服务端口 | 与客户端不一致时连接被拒 |
-| `num_grpc_threads` | 5 | 完成队列线程 | 过少时并发请求排队 |
-| `num_event_threads` | 5 | 事件线程 | 过少时状态推送滞后 |
-| `num_worker_threads` | 0 | Action 阻塞线程，0 表示按事件线程推算 | 显式设 1 会让并发 Action 串行 |
-| `enable_health_check` | true | 健康检查 | 关闭后编排系统无法探活 |
-| `enable_server_reflection` | false | 反射（`grpcurl list`） | 关闭时无法列出服务，调试不便 |
-| `enable_metadata_interceptor` | true | 元数据拦截器 | 关闭后无法按来源做校验 |
-| `require_robot_id_metadata` | false | 是否强制携带 `robot_id` | 打开后缺元数据的请求全部拒绝 |
-| `enable_rate_limit` | false | 限流 | 关闭时恶意客户端可打满线程 |
-| `rate_limit_qps` | 注释值 50 | 每秒请求上限 | 过低会拒绝正常业务 |
-| `max_receive_message_bytes` | 0 → 100 MiB | 单条消息上限 | 过小导致大请求被拒 |
-| `max_send_message_bytes` | 0 → 100 MiB | 单条响应上限 | 同上 |
-| `keepalive_time_ms` | 0 → 关闭 | 保活间隔 | 开启后过小会被中间设备判为异常 |
-| `enable_ssl_encryption` | false | TLS 开关 | 打开但证书路径错时服务起不来 |
-| `auth_mode` | `AUTH_MODE_NONE` | 鉴权模式：NONE / TLS / BEARER_TOKEN | 对外部署留 NONE 等于无鉴权 |
+| `host` | string，`127.0.0.1` | 监听地址 | 保持默认只有本机能连；改 `0.0.0.0` 前先确认防火墙 |
+| `port` | uint32，5005 | 服务端口 | 与客户端不一致时连接被拒 |
+| `num_grpc_threads` | uint32，5 | 完成队列线程 | 过少时并发请求排队 |
+| `num_event_threads` | uint32，5 | 事件线程 | 过少时状态推送滞后 |
+| `num_worker_threads` | uint32，0 | Action 阻塞线程，0 表示按事件线程推算 | 显式设 1 会让并发 Action 串行 |
+| `enable_health_check` | bool，true | 健康检查 | 关闭后编排系统无法探活 |
+| `enable_server_reflection` | bool，false | 反射（`grpcurl list`） | 关闭时无法列出服务，调试不便 |
+| `enable_metadata_interceptor` | bool，true | 元数据拦截器 | 关闭后无法按来源做校验 |
+| `require_robot_id_metadata` | bool，false | 是否强制携带 `robot_id` | 打开后缺元数据的请求全部拒绝 |
+| `enable_rate_limit` | bool，false | 限流 | 关闭时恶意客户端可打满线程 |
+| `rate_limit_qps` | double，注释值 50 | 每秒请求上限 | 过低会拒绝正常业务 |
+| `max_receive_message_bytes` | int32，0 → 100 MiB | 单条消息上限 | 过小导致大请求被拒 |
+| `max_send_message_bytes` | int32，0 → 100 MiB | 单条响应上限 | 同上 |
+| `keepalive_time_ms` | int32，0 → 关闭 | 保活间隔 | 开启后过小会被中间设备判为异常 |
+| `enable_ssl_encryption` | bool，false | TLS 开关 | 打开但证书路径错时服务起不来 |
+| `auth_mode` | AuthMode 枚举，`AUTH_MODE_NONE` | 鉴权模式：NONE / TLS / BEARER_TOKEN | 对外部署留 NONE 等于无鉴权 |
 
 `num_worker_threads` 的推算公式写在 proto 注释里：
 

@@ -112,12 +112,12 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 位置 | 默认 | 作用 | 调错的后果 |
-|---|---|---|---|---|
-| `desired_distance_m` | `FollowOptions` | 实现默认 | 期望跟随距离 | 过小时贴近目标，过大时容易丢 |
-| `target_type` | `FollowRequest` | `UNKNOWN` | 选检测头 | 传错时跟错对象 |
-| `target_id` | `FollowRequest` | 空 | 指定目标 | 多目标时跟到别人 |
-| 丢失超时 | 上层策略 | 接口不设 | 丢多久后放弃 | 不设时可能一直处于 `LOST_TARGET` |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `desired_distance_m` | optional float，`FollowOptions`，未设置取实现默认 | 期望跟随距离 | 过小时贴近目标，过大时容易丢 |
+| `target_type` | 枚举 `FollowTargetType`，`FollowRequest`，缺省 `UNKNOWN` | 选检测头 | 传错时跟错对象 |
+| `target_id` | string，`FollowRequest`，空 | 指定目标 | 多目标时跟到别人 |
+| 丢失超时 | 接口不设，由上层策略给 | 丢多久后放弃 | 不设时可能一直处于 `LOST_TARGET` |
 
 最后一行是这套接口的一个刻意留白：它不定义「丢多久算失败」，因为不同场景差别太大（室内人员跟随
 容忍几秒，厂区车辆跟随可能只容忍几百毫秒）。上层必须自己判。

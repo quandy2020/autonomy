@@ -1,6 +1,6 @@
 # MPPI 控制器
 
-采样型模型预测控制：每拍生成两千条候选轨迹，用九个代价项评分，按代价加权平均得到控制
+采样型模型预测控制：每拍生成两千条候选轨迹，用代价项评分（列表九个，缺省八个生效），按代价加权平均得到控制
 序列。它不做梯度求解，因此不存在不收敛问题；代价是固定算力开销，与采样数成正比。
 
 ## 问题与适用场景
@@ -26,10 +26,11 @@ u_t^{(i)}=\hat u_t+\varepsilon_t^{(i)},\qquad \varepsilon\sim\mathcal N(0,\Sigma
 $$
 
 其中 $\Sigma=\mathrm{diag}(\sigma_v^2,\sigma_\omega^2)$ 由 `vx_std`、`wz_std` 给出。每条序列前向
-仿真 $H$ 步（$H$ 为 `time_steps`，步长 `model_dt`），按九个代价项打分，再按 softmax 加权：
+仿真 $H$ 步（$H$ 为 `time_steps`，步长 `model_dt`），按代价项打分（缺省八个生效），再按 softmax 加权：
 
 $$
-S_i=\sum_{t=0}^{H-1}\gamma^{t}\,c\bigl(x_t^{(i)},u_t^{(i)}\bigr),\qquad
+S_i=\sum_{t=0}^{H-1}c\bigl(x_t^{(i)},u_t^{(i)}\bigr)
+\;+\;\frac{\gamma}{\sigma^{2}}\,\varepsilon^{(i)\top}u^{(i)},\qquad
 w_i=\frac{\exp\bigl(-(S_i-S_{\min})/\lambda\bigr)}{\sum_j\exp\bigl(-(S_j-S_{\min})/\lambda\bigr)}
 $$
 
@@ -38,27 +39,54 @@ u^{*}=\sum_i w_i\,u^{(i)}
 $$
 
 $\lambda$ 是 `temperature`，控制权重的集中程度：越小越接近「只取最优那条」，越大越平均。
-$\gamma$ 是 `gamma`，让靠后的时刻权重略低，抑制远端预测误差。输出只取 $u^*$ 的第一段，
-下一拍重新采样，这就是滚动时域。
+$\gamma$ 是 `gamma`，但它**不是折扣因子**。代码里的用法是控制代价项 $\gamma/\sigma^2\cdot
+\varepsilon^{\top}u$：惩罚偏离名义控制太多的样本，让输出更平滑。想压低远端时刻的权重，
+要改 `time_steps`，改 `gamma` 没有这个作用。输出只取 $u^*$ 的第一段，下一拍重新采样，
+这就是滚动时域。
+
+![每拍的五个步骤与九个 critic 的实际权重](../images/fig_mppi_loop.png)
+
+左列五次动作每拍重来一次：采样、前向仿真、打分、softmax 加权、只取第一段。右列是九个
+critic 在 `controller.pb.txt` 里的实际权重，其中 `GridObstaclesCritic` 与 `ObstaclesCritic`
+都是关闭的。前者的数据源 `/perception/follow/grid` 还没接上；后者不在 `critics` 列表里，根本不会实例化。
 
 ![候选轨迹与加权结果](../images/fig_mppi_samples.png)
 
 浅色曲线是候选轨迹，深色是加权后的控制序列。可以看到候选轨迹在障碍附近被压向右侧，
 加权结果既避开障碍又不贴着它走。
 
-九个代价项分三组，权重在 `controller.pb.txt` 里逐项给出：
+`critics` 列表里九个代价项分三组，权重在 `controller.pb.txt` 里逐项给出：
 
 | 组 | 代价项 | 默认权重 | 约束什么 |
 |---|---|---|---|
 | 安全 | `ConstraintCritic` | 4 | 速度、加速度是否越界 |
 | 安全 | `CostCritic` | 6 | 代价地图上的通行代价，碰撞代价 1000000 |
-| 安全 | `GridObstaclesCritic` | 12（关闭） | 2.5D 局部栅格，等 `/perception/follow/grid` |
+| 安全 | `GridObstaclesCritic` | `critical_weight` 12（禁用） | 2.5D 局部栅格，等 `/perception/follow/grid`；另有 `repulsion_weight` 0.6 |
 | 目标 | `GoalCritic` | 5 | 与终点距离 |
 | 目标 | `GoalAngleCritic` | 3 | 末端朝向 |
 | 路径 | `PathAlignCritic` | 2 | 与全局路径的横向对齐 |
 | 路径 | `PathFollowCritic` | 10 | 沿路径前进的进度 |
 | 路径 | `PathAngleCritic` | 1.5 | 与路径切线方向一致 |
 | 路径 | `PreferForwardCritic` | 12 | 偏好前进而非倒车 |
+
+上表的权重都来自 `control/conf/controller.pb.txt`，但配置里的 critic 块不等于加载的 critic。
+`CriticManager::loadCritics` 只遍历 `critics` 列表，列表外的块根本不会被 `CreateCriticByName` 取到。
+
+![列表里九个、实际生效八个；右侧是三个配了但从未加载的块](../images/fig_mppi_critic_stack.png)
+
+读这张图看两件事：斜纹那条在列表里但 `enabled: false`，不计入打分；右侧三个块写在配置里却不在列表中。
+
+三层数字对得上：配置里 12 个 critic 块，`critics` 列表 9 个，实际打分 8 个。
+
+| 层次 | 数量 | 含义 |
+|---|---|---|
+| 配置里的 critic 块 | 12 | 包括三个从未被引用的块 |
+| `critics` 列表 | 9 | 只有这些会被实例化，顺序就是评分顺序 |
+| 实际打分 | 8 | `GridObstaclesCritic` 被 `enabled: false` 与「无 `grid_map`」两道门挡住 |
+
+两条容易踩的坑：改 `obstacles_critic` 的权重没有任何效果（它不在列表里）；`GridObstaclesCritic` 的 12 是 `critical_weight`，还有一个 `repulsion_weight: 0.6`，两个权重各管一段。
+
+列表留空时不会什么都不加，而是回落到 `CostCritic` 与 `PathFollowCritic` 两项，并打一条告警。
 
 权重不是独立旋钮。`PathFollowCritic` 与 `PathAlignCritic` 调大都会让车更贴路径，但前者
 推着往前走、后者把车拉回中线，两者失衡时表现为「走一步、横一下」。
@@ -70,7 +98,7 @@ $\gamma$ 是 `gamma`，让靠后的时刻权重略低，抑制远端预测误差
                         │
 局部代价地图 + 定位 ──▶ 采样 2000 条 × 48 步
                         │
-                 九个 critic 打分 → softmax 加权
+                 critic 栈打分 → softmax 加权
                         │
                      /cmd_vel
 ```
@@ -78,7 +106,7 @@ $\gamma$ 是 `gamma`，让靠后的时刻权重略低，抑制远端预测误差
 | 接口 | 名称 | 说明 |
 |---|---|---|
 | action | `/follow_path` | `controller_id` 填 `mppi_controller` |
-| 输入 | `/plan` | 全局路径，经 `transform_global_plan` 转到车体坐标系 |
+| 输入 | `/plan` | 全局路径，经 `PathHandler::transformPath()` 转到车体坐标系 |
 | 输入 | 局部代价地图 | 5 m × 5 m 滚动窗口，分辨率 0.05 m |
 | 输出 | `/cmd_vel` | `TwistStamped`，20 Hz |
 | 可视化 | `/mppi_controller/candidate_trajectories` | 候选轨迹，`visualize: true` 时发布 |
@@ -94,8 +122,27 @@ $\gamma$ 是 `gamma`，让靠后的时刻权重略低，抑制远端预测误差
 
 ## 参数
 
-参数定义在 `control/proto/controller_options.proto` 的 `mppi_controller_options`，默认值取自
-`control/conf/controller.pb.txt`。
+参数定义在 `control/proto/controller_options.proto` 的 `mppi_controller_options`，默认值取自 `control/conf/controller.pb.txt`。
+
+下表第三列是另一回事：它是 `Optimizer::getParams` 里的兜底值，只在
+配置缺失或写 0 时生效。两套值差得不小，照配置估算但实际用了兜底，
+轨迹会明显不同。
+
+| 参数 | `controller.pb.txt` | 代码兜底 | 差异 |
+|---|---|---|---|
+| `ax_max` / `ax_min` | 1.2 / -1.5 | 3.0 / -3.0 | 兜底宽 150% 以上 |
+| `az_max` | 2.5 | 3.5 | 兜底更猛 |
+| `time_steps` | 48 | 56 | 预测窗口长 17% |
+| `temperature` | 0.22 | 0.3 | 兜底更平均 |
+| `vx_max` / `vx_min` | 0.8 / -0.15 | 0.5 / -0.35 | 方向相反 |
+| `wz_max` | 2.2 | 1.9 | 兜底转得更慢 |
+| `vx_std` / `wz_std` | 0.12 / 0.35 | 0.2 / 0.4 | 采样更分散 |
+| `iteration_count` | 2 | 1 | 兜底只采一轮 |
+| `retry_attempt_limit` | 3 | 1 | 兜底容错更少 |
+
+参数名和缺省写法也有隐雷：`vx_min` 用 `has_vx_min()` 判断是否存在，因为 0 是
+合法的「禁止倒车」；其余大多数用 `!= 0.0`，写 0 会被当成「未设」回到兜底。
+想禁止倒车只能改 `vx_min`；想关掉横向速度改 `vy_max: 0` 无效。
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
@@ -103,14 +150,14 @@ $\gamma$ 是 `gamma`，让靠后的时刻权重略低，抑制远端预测误差
 | `time_steps` | int，48 | 预测步数 | 时域等于 `time_steps × model_dt`，默认 2.4 s；缩短后看不到远处障碍 |
 | `model_dt` | double，0.05 | 单步时长，秒 | 必须等于控制周期；不一致时预测与实际错位，表现为系统性超调 |
 | `temperature` | double，0.22 | softmax 温度 | 调小趋近于取最优单条，轨迹更激进；调大则平均过度，转弯迟滞 |
-| `gamma` | double，0.015 | 时间折扣 | 调大后远端代价权重下降，提前规避能力减弱 |
+| `gamma` | double，0.015 | 控制代价系数（非折扣） | 调大后输出更平滑；调到很大时不敢偏离名义控制，绕障变迟钝 |
 | `vx_max` | double，0.8 | 前进速度上限 | 超过底盘能力时跟踪误差累积 |
 | `vx_min` | double，-0.15 | 倒车速度下限 | 设为 0 则完全禁止倒车，窄处脱困能力下降 |
 | `vy_max` | double，0.5 | 横向速度上限 | 差速底盘无效，全向底盘才需要 |
 | `wz_max` | double，2.2 | 角速度上限 | 过大时转向指令被底盘截断 |
 | `vx_std` | double，0.12 | 线速度采样标准差 | 过小时采样多样性不足，容易卡在局部；过大则轨迹发散 |
 | `wz_std` | double，0.35 | 角速度采样标准差 | 同上 |
-| `iteration_count` | int，2 | 每拍优化迭代次数 | 提高可改善结果，但单拍耗时成倍增加 |
+| `iteration_count` | int，2 | 采样、打分、更新三步整体重跑几轮 | 每轮重新采 `batch_size` 条，耗时与两者乘积成正比 |
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|

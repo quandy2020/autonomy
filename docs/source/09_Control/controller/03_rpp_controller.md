@@ -30,7 +30,7 @@ $$
 `controller.cpp` 的 `calculateCurvature`，当 $x^2+y^2$ 小于 $10^{-3}$ 时直接返回 0，避免
 近距离时数值爆炸。
 
-![前视点与曲率](../images/fig_pure_pursuit.png)
+![纯跟踪的前视几何：蓝点是车、粉点是前视点、虚线圆是前视半径](../images/fig_pure_pursuit.png)
 
 图上虚线是参考路径，蓝点是机器人，粉点是前视点，虚线圆是前视半径。前视距离变小，粉点靠近
 车头，曲率变化剧烈；前视距离变大，粉点远离，轨迹更平顺但更容易切角。
@@ -42,21 +42,32 @@ $$
 v\leftarrow v\left(1-\frac{|R_{\min}-R|}{R_{\min}}\right),\qquad R=\frac{1}{|\kappa|}
 $$
 
-第二道是代价约束，把代价地图的代价值反解成「离障碍多远」：
+第二道是代价约束。膨胀层写代价的方式是：$d>r$ 时 $c=252e^{-f(d-r)}$，内切半径以内写 253，
+命中障碍写 254。控制器把这个代价反解回距离：
 
 $$
-d=\frac{f\,r_{\text{inscribed}}-\ln c+\ln 253}{f}
+d=\frac{f\,r-\ln c+\ln 253}{f}
 $$
 
-$f$ 是 `inflation_cost_scaling_factor`，$r_{\text{inscribed}}$ 是内切半径，$c$ 是当前位置
-代价值。$d$ 小于 `cost_scaling_dist` 时按比例降速：
+$f$ 是 `inflation_cost_scaling_factor`，$r$ 是内切半径，$c$ 是当前位置代价值。代价值被截断成整数，
+反解出的距离因此略偏大；$c$ 接近 253 时偏差可以忽略。$c$ 为 0 或 255 时，这条约束整段跳过。
+
+距离小于 `cost_scaling_dist` 时，速度乘一个线性因子：
 
 $$
-v\leftarrow v\cdot\left(\frac{d}{d_{\text{scale}}}\right)^{g}
+v\leftarrow v\cdot g\cdot\frac{d}{d_{\text{scale}}}
 $$
 
-$g$ 是 `cost_scaling_gain`。两道约束都作用后，速度不低于
-`regulated_linear_scaling_min_speed`，再按 `v = ω/κ` 换算成角速度。
+$g$ 是 `cost_scaling_gain`，缺省 1.0，此时因子正好等于 $d/d_{\text{scale}}$。源码里没有指数项，
+写成幂律会高估减速强度。因子只在 $d<d_{\text{scale}}$ 内生效，所以 $g\ne1$ 会在边界处跳变。
+
+![三条曲线：g 等于 1 在边界处连续，小于 1 突降，大于 1 在带内超过原速](../images/fig_rpp_cost_law.png)
+
+读这张图看两点：斜线的斜率是 $g/d_{\text{scale}}$；$d=d_{\text{scale}}$ 处只有 $g=1$ 连续。
+把 $g$ 调到 1 以上，等于让机器人在障碍附近比开阔地跑得更快。
+
+两道约束都作用后，速度不低于 `regulated_linear_scaling_min_speed`，再按 $v = \omega/\kappa$
+换算成角速度。
 
 此外还有三道保护：接近终点时按 `approach_velocity_scaling_dist` 降速到
 `min_approach_linear_velocity`；航向偏差超过 `rotate_to_heading_min_angle` 时先原地转向；
@@ -94,6 +105,8 @@ $g$ 是 `cost_scaling_gain`。两道约束都作用后，速度不低于
 参数定义在 `control/proto/pure_pursuit_controller.proto`，默认值取自
 `parameter_handler.cpp` 的 `DefaultOptions()`，与 Nav2 保持对齐。
 
+第一组管「往哪走、敢不敢快拐」：前视距离与曲率上限直接决定转弯半径。
+
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
 | `desired_linear_vel` | double，0.5 | 约束前的基准线速度 | 超过底盘能力导致跟踪误差累积 |
@@ -108,9 +121,9 @@ $g$ 是 `cost_scaling_gain`。两道约束都作用后，速度不低于
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `use_cost_regulated_linear_velocity_scaling` | bool，true | 代价约束开关 | 关闭后贴障碍不减速 |
+| `use_cost_regulated_linear_velocity_scaling` | bool，true | 代价约束开关，第二组从这里开始 | 关闭后贴障碍不减速，只剩曲率约束 |
 | `cost_scaling_dist` | double，0.6 | 触发降速的障碍距离 | 过大会整片区域都降速，过小则来不及 |
-| `cost_scaling_gain` | double，1.0 | 降速曲线陡度 | 调大后靠近障碍急刹，抖动 |
+| `cost_scaling_gain` | double，1.0 | 线性增益，因子 $=g\,d/d_{\text{scale}}$ | 大于 1 时贴近障碍反而提速；小于 1 时在 $d_{\text{scale}}$ 处突降 |
 | `inflation_cost_scaling_factor` | double，3.0 | 反解距离用的膨胀系数 | 必须大于 0；关闭时该约束自动禁用 |
 | `min_approach_linear_velocity` | double，0.05 | 接近终点时的最低速度 | 过大会冲过终点 |
 | `approach_velocity_scaling_dist` | double，0.6 | 终点前开始降速的距离 | 过小会急停 |
@@ -152,7 +165,8 @@ autolink channel info /local_costmap
 | 过弯冲出路径 | 曲率约束被关闭或半径阈值过大 | 打开 `use_regulated_linear_velocity_scaling`，把阈值降到 0.6 |
 | 贴墙走不减速 | 代价约束未生效 | 检查 `inflation_cost_scaling_factor` 大于 0、`cost_scaling_dist` 为 0.6 |
 | 直线段频繁减速 | `cost_scaling_dist` 过大 | 降到 0.4 |
-| 靠近障碍急刹抖动 | `cost_scaling_gain` 过大 | 降到 0.5 到 1.0 |
+| 贴近障碍反而加速 | `cost_scaling_gain` 大于 1，因子超过 1 | 取 1.0，让因子等于 $d/d_{\text{scale}}$ |
+| 降速带边界抖动 | `cost_scaling_gain` 不等于 1，边界处速度跳变 | 取 1.0 |
 | 终点前冲过再倒回 | `min_approach_linear_velocity` 过大 | 降到 0.05 |
 | 起步画弧 | `use_rotate_to_heading` 关闭 | 打开它 |
 | 窄通道里不停原地转 | `rotate_to_heading_min_angle` 过小 | 提高到 1.0 弧度 |

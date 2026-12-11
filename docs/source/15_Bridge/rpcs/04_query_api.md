@@ -51,11 +51,20 @@
 `NavigateResponse`、回充返回 `ChargeResponse`）。这条一致性让客户端可以用同一套解析代码处理
 「流里收到的帧」与「主动查到的快照」。
 
+:::{warning}
+**类型相同，粒度不同。** 导航的 `GetStatus` 由 `NavigationGetStatusBuilder` 填成
+`OK + (RUNNING | IDLE)`，暂停、到达、失败三类在快照里区分不出来；回充的 `ActiveStatus` 同理，
+只区分 `RETURNING` 与 `IDLE`。只有探索的 `GetStatus` 走 `GetSnapshot`，返回最近一帧流的完整内容。
+
+所以「断流后用 `GetStatus` 对齐」只适用于「还在不在跑」这一个问题。要恢复精确状态，必须在流断开
+前保存最后一帧，或改用状态通道。
+:::
+
 ## 传感器：四种访问形态
 
 `SensorService` 有九个 RPC，按用途分成四组：
 
-![传感器接口分组](../images/fig_sensor_access.png)
+![传感器接口按用途分组，每组方法与其说明](../images/fig_sensor_access.png)
 
 | 组 | 方法 | 说明 |
 |---|---|---|
@@ -111,13 +120,20 @@ flowchart LR
 
 ## 参数
 
-查询接口自己几乎没有参数，请求消息多数只带 `header` 或 `sensor_id`。三个需要留意的可选字段：
+查询类请求不带调节参数，只有几个可选字段改变返回内容。它们都不是配置项，改错只影响这一次调用。
 
-| 字段 | 所在请求 | 作用 | 缺省行为 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `prefer_compressed` | `GetSampleRequest` | 相机优先返回压缩图 | false，返回原图 |
-| `names` | `GetParametersRequest` | 只取指定参数；空表示全部 | 全部 |
-| `sensor_id` | 参数与 `Record` 系请求 | 空表示全部 / 当前会话 | 全部 |
+| `sensor_id` | string，空 | 指定传感器；空串在查询里匹配不到任何传感器 | 名称拼错回 `SENSOR_NOT_FOUND: unknown sensor_id`，不是空列表 |
+| `prefer_compressed` | bool，false | 相机优先返回 `compressed_image` | 该相机没有压缩样本时自动退回原图，不报错 |
+| `names` | repeated string，空 | 只取列出的参数；空表示全部 | 名字不在表里会被静默跳过，响应仍是 `OK` 但条数变少 |
+| `sensor_ids` | repeated string，空 | `Record` 要录哪些传感器；空表示全部已启用 | 写错一个 id 时该路没有数据，会话本身照样开始 |
+| `duration_seconds` | optional float，未设 | 录制时长上限；未设或 0 用实现默认值 | 设太短只录到前几帧，回放时看不到完整过程 |
+| `maximum_bytes` | optional uint64，未设 | 录制体积上限；未设或 0 用实现默认值 | 设太小会提前截断，尾部事件缺失 |
+
+两条静默行为最容易误判。`names` 里写错参数名不会报错，只会少返回几项；`prefer_compressed` 拿不到
+压缩样本时直接退回原图，响应里的字段名因此与请求不一致。判断有没有拿到，要看响应里实际是哪个
+`oneof data` 分支。
 
 ## 使用指南
 
@@ -170,4 +186,4 @@ grpcurl -plaintext -d '{}' localhost:5005 \
 - 完整服务清单：[服务概述](02_service_overview.md)
 - 流的通用语义：[流式接口](05_stream_api.md)
 - 系统控制与健康模型：[系统控制](06_system_api.md)
-- 通道层的健康监视：[Autolink 工具](../../18_Tools/06_autolink_tools.md)
+- 通道层的健康监视：[autolink 工具](../../18_Tools/06_autolink_tools.md)

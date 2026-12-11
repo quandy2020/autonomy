@@ -19,7 +19,7 @@
 
 ## 三条注册路径
 
-![三条注册路径](images/fig_plugin_paths.png)
+![三条注册路径与各自的类名来源，决定插件能否被找到](images/fig_plugin_paths.png)
 
 | 路径 | 机制 | 类名来源 |
 |---|---|---|
@@ -111,13 +111,13 @@ flowchart LR
 
 插件本身没有统一参数，但影响它能否被加载的几项在服务器配置里：
 
-| 参数 | 位置 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `controller_plugins` | `control/conf/controller.pb.txt` | 可用控制器列表 | 漏登记时 `CreateInstance` 返回空 |
-| `planner_plugins` | `planning/conf/planner.pb.txt` | 可用规划器列表 | 同上 |
-| `smoother_plugins` | 同上 | 可用平滑器列表 | 同上 |
-| `controller_plugin_libraries` | `control_options.proto` | 外部 `.so` 描述文件 | 路径错时外部插件全部加载失败 |
-| `default_controller_id` | `navigator.pb.txt` 等 | 默认用哪个 id | 指向未登记的 id 时每次请求都失败 |
+| `controller_plugins` | repeated string，`controller.pb.txt` 已登记 5 个 | 可用控制器列表，每项形如 `id:Class` | 漏登记时 `CreateInstance` 返回空 |
+| `planner_plugins` | repeated string，见 `planner.pb.txt` | 可用规划器列表 | 同上 |
+| `smoother_plugins` | repeated string，见 `planner.pb.txt` | 可用平滑器列表 | 同上 |
+| `controller_plugin_libraries` | repeated string，空 | 外部 `.so` 描述文件 | 路径错时外部插件全部加载失败 |
+| `default_controller_id` | string，`navigator.pb.txt` 等 | 默认用哪个 id | 指向未登记的 id 时每次请求都失败 |
 
 `controller_plugin_libraries` 与 `controller_plugins` 是两个层次：前者告诉管理器「去哪加载」，
 后者告诉服务器「有哪几个可用」。只写前者不写后者，插件被加载但不会实例化。
@@ -169,3 +169,5 @@ INFO controller_server: plugins=[graceful_controller, mppi_controller, ...]
 - 配置分层与加载顺序：[配置系统](04_configuration.md)
 - 规划器的五个实现：[规划算法总览](../08_Planning/02_planner_algorithms.md)
 - 控制器的七个实现：[控制器总览](../09_Control/04_controller_algorithms.md)
+
+接下来读：[消息集成](07_commsgs_integration.md)。

@@ -2,6 +2,16 @@
 
 目标：用五条命令覆盖「构建、验证、观察、录制、回放」，形成日常最小工作流。
 
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| 源码树已用 CMake 构建过至少一次 | 第一条命令就是构建，没构建过也无从验证 |
+| `build/release/bin` 在 `PATH` 里，或直接调 `./autonomy.sh` | 五条命令里后四条都依赖这个目录 |
+| 有可写的临时目录 | 录制默认写 `/tmp/run.record` |
+
+![五条命令与各自的验收判据，按顺序执行](images/fig_tools_quickstart.png)
+
 ## 五条命令
 
 ```bash
@@ -16,11 +26,11 @@ autolink recorder play -f /tmp/run.record
 
 ## 构建
 
-| 参数 | 作用 |
-|---|---|
-| `-m` | 指定域列表 |
-| `--cmake` | 走 CMake 而非其他构建系统 |
-| `-j` | 并行度 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `-m, --module` | 逗号分隔的域名，空 | 指定要构建的域 | 写错域名时该域被跳过，构建「成功」但没有产物 |
+| `--cmake` | flag | 走 autocmake + `AUTONOMY_BUILD_*`，而不是 Bazel | 不加时走 Bazel，产物路径与文档里的 `build/<preset>/bin` 不同 |
+| `-j, --jobs` | int，取 `JOBS` 默认 | 并行度 | 过高在内存小的机器上会 OOM |
 
 域列表会自动补齐依赖，不需要手工列出上游域。
 
@@ -54,7 +64,7 @@ autolink recorder play -f /tmp/run.record
 
 第五步常被跳过：改完之后用同一段录制回放，能确认修复是否真的生效。
 
-## 失败对照
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -69,6 +79,6 @@ autolink recorder play -f /tmp/run.record
 
 ## 延伸阅读
 
-- 脚本：开发脚本
-- 命令行：Autolink 工具
-- 数据：数据集发布
+- 脚本：[开发脚本](03_dev_scripts.md)
+- 命令行：[autolink 工具](06_autolink_tools.md)
+- 数据：[数据集发布](08_datasets.md)

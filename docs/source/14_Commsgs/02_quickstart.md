@@ -1,89 +1,128 @@
 # 快速开始
 
-目标：十分钟内新增一条消息、重新生成代码、并让它出现在通道上。
+目标：新增一条消息、重新生成代码、让它在通道上跑起来。前两步只动 proto，第三步才是业务代码。
 
-## 三步
+![三步、三条发布 API、三问验证](images/fig_new_message.png)
 
-| 步骤 | 操作 |
+上半是三步，中间是三条发布 API（参数类型各不相同，混用会编译失败），下半是验证的三个问题。
+
+## 前置条件
+
+| 条件 | 为什么需要 |
 |---|---|
-| 1 | 在对应分组的 proto 目录新增文件 |
-| 2 | 在构建时重新生成代码 |
-| 3 | 在代码里引用并发布 |
-
-第一条决定归属，第二条决定能否编译，第三条决定能否使用。
+| 知道这条数据归哪个分组 | 分组决定目录与包名，选错后引用路径全要改 |
+| 构建能跑通一次 | `protoc` 由构建提供，生成步骤依赖它 |
+| 有一个能重新编译的最小目标 | 只改 proto 不重编，通道上拿到的还是旧结构 |
 
 ## 第一步：定归属
 
 | 数据 | 分组 |
 |---|---|
 | 位姿与变换 | `geometry_msgs` |
-| 相机、激光、点云 | `sensor_msgs` |
-| 路径与地图 | `nav_msgs`、`map_msgs` |
-| 控制器状态 | `control_msgs` |
+| 相机、激光、点云、IMU | `sensor_msgs` |
+| 路径与里程计 | `nav_msgs` |
+| 占据栅格、栅格地图、八叉树 | `map_msgs` |
+| 控制状态 | `control_msgs` |
+| 动作与服务定义 | `automsgs/proto/rpcs/` 或 `proto/actions/` |
 
-拿不准时先搜索同名语义是否已存在。重复定义比归属错误代价更高。
+拿不准时先搜同名语义是否已存在。重复定义比归属错误代价更高——两个同义消息会让下游各接一半。
 
 ## 第二步：写定义
 
-```text
+```protobuf
+syntax = "proto3";
+package automsgs.msgs.example_msgs;
+
+import "automsgs/msgs/std_msgs/header.proto";
+
 message ExampleStatus {
-  // 时间戳，纳秒
-  uint64 stamp_ns = 1;
-  // 坐标系名
-  string frame_id = 2;
+  // 时间与坐标系：凡是要对齐的数据都该带
+  automsgs.msgs.std_msgs.Header header = 1;
   // 状态码
-  uint32 code = 3;
+  uint32 code = 2;
 }
 ```
 
-三条约定：时间戳用纳秒整数、坐标系用字符串、字段编号从 1 开始且不复用。
+三条约定：
+
+| 约定 | 原因 |
+|---|---|
+| 需要时间/坐标系就用 `Header` | 自己造 `uint64 stamp_ns` + `string frame_id` 下游不认 |
+| 编号从 1 开始且不复用 | 删字段要 `reserved`，复用会让老数据被解成新含义 |
+| 单位写进注释 | `float` 没有单位，读代码的人只能猜 |
 
 ## 第三步：生成与引用
 
-重新构建会生成对应语言的代码。C++ 侧的命名空间来自 proto 的 package 声明：
+重新构建会生成 C++ 头文件，命名空间来自 `package`：
 
 ```text
 package automsgs.msgs.example_msgs;
+        ↓
+automsgs::msgs::example_msgs
 ```
 
-对应 C++ 命名空间为 `automsgs::msgs::example_msgs`。命名空间与目录必须一致，否则编译期
-能找到文件但链接不到符号。
+`package` 与目录不一致时，编译期能找到文件但链接不到符号。
 
-## 发布与订阅
+## 发布
+
+`Writer` 提供三条 API，参数类型不同：
+
+| API | 参数 | 语义 |
+|---|---|---|
+| `Write(const MessageT&)` | 消息引用 | 拷贝一次，最省事 |
+| `Write(const std::shared_ptr<MessageT>&)` | 共享指针 | 不复制对象 |
+| `Publish(transport::LoanedMessage<MessageT>&&)` | 借出的缓冲 | 零拷贝，需先 `AcquireMessage()` |
+
+最常用的是第一条：
 
 ```cpp
-auto writer = node->CreateWriter<automsgs::msgs::example_msgs::ExampleStatus>("/example/status");
-auto msg = writer->AcquireMessage();
-msg->set_stamp_ns(now_ns());
-writer->Publish(std::move(msg));
+auto writer = node->CreateWriter<automsgs::msgs::example_msgs::ExampleStatus>(
+    "/example/status");
+
+automsgs::msgs::example_msgs::ExampleStatus msg;
+msg.mutable_header()->mutable_stamp()->set_sec(now_sec);
+msg.mutable_header()->set_frame_id("map");
+msg.set_code(0);
+writer->Write(msg);
 ```
 
-与普通消息完全一致：新增消息不需要改通信层。
+:::{warning}
+`AcquireMessage()` 返回的是 `shared_ptr<MessageT>`，而 `Publish()` 要的是
+`transport::LoanedMessage<MessageT>&&`。把 `shared_ptr` 直接传给 `Publish` **编译不过**——这不是
+运行期问题，是类型不匹配。
 
-## 验证
+要零拷贝，走借出路径：先 `AcquireMessage()` 拿缓冲，填好后 `Publish(std::move(loan))`。两套指针
+不能混用，具体类型跟着 `transmitter_->AcquireMessage` 填的那个 loaned 对象走。
+:::
 
-| 检查 | 命令 | 判据 |
+## 验证三问
+
+| 顺序 | 命令 | 问什么 |
 |---|---|---|
-| 类型注册 | `autolink channel list` | 出现新通道与类型 |
-| 有数据 | `autolink channel hz <通道>` | 频率正常 |
-| 内容 | `autolink channel echo <通道>` | 字段与预期一致 |
+| 1 | `autolink channel list -v` | 名字与类型是否都在 |
+| 2 | `autolink channel hz /example/status` | 有没有人在写 |
+| 3 | `autolink channel echo /example/status --once` | 字段值对不对 |
 
-## 失败对照
+顺序不能反：没有名字就不用查频率，没有频率就不用看内容。
 
-| 现象 | 原因 | 处理 |
+## 失败模式
+
+| 现象 | 原因 | 判据 |
 |---|---|---|
-| 编译找不到头文件 | 未重新生成 | 清理并重建 |
-| 链接报未定义符号 | 命名空间与目录不一致 | 对齐 package |
-| 通道类型显示为空 | 消息未注册 | 检查生成物是否包含 |
-| 字段值全为默认 | 未调用 setter | 检查填充逻辑 |
+| 编译找不到头文件 | 没重建 | 生成目录里有没有 `*.pb.h` |
+| 链接报未定义符号 | `package` 与目录不一致 | 生成的命名空间对不对 |
+| `channel list` 里没有 | 写端没建成功 | 看 `CreateWriter` 的返回值 |
+| 有通道但 `hz` 为 0 | `Write` 没被调用 | 打断点或看日志 |
+| 字段全为默认 | 忘了 setter | `echo` 一看便知 |
+| `Publish` 编译报错 | 传了 `shared_ptr` | 改用 `Write` 或先 `AcquireMessage` |
 
 ## 小结
 
-新增消息只需三步：定归属、写定义、生成并引用。约定是纳秒时间戳、字符串坐标系、编号不
-复用。
+新增消息分三步：定归属、写定义（带 `Header`、编号不复用）、重建并引用。发布有三条 API，参数
+类型不同，最常用 `Write(const MessageT&)`。验证按「名字 → 频率 → 内容」三问。
 
 ## 延伸阅读
 
-- 演进规则：使用指南
-- 架构：架构设计
-- 已有类型：核心消息
+- 四类定义怎么选：[使用指南](04_usage.md)
+- 字段与编号规则： [消息模型](03_schema.md)
+- 通道排查：[通信问题](../19_FAQs/06_autolink.md)

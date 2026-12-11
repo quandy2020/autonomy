@@ -1,56 +1,123 @@
 # 配置说明
 
-Autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通道、用什么颜色与尺寸。本页说明
+autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通道、用什么颜色与尺寸。本页说明
 预设的结构与修改方式。
 
 ## 预设文件
 
-预设位于 `autoviz/config/*.autoviz`，仓库提供多份：
+默认行为：不带 `--config` 启动时读 `default.autoviz`，仓库另有 7 份按场景准备的预设。一份预设由
+三层组成，别把三层混成一层。
 
-| 文件 | 面向 |
-|---|---|
-| `default.autoviz` | 通用 |
-| `navigation.autoviz` | 导航调车 |
-| `cartographer.autoviz` | 建图 |
-| `atlas.autoviz` | 视觉 SLAM |
-| `argus.autoviz` | 激光惯性 |
-| `far_planner.autoviz` | 探索 |
-| `radar.autoviz` | 雷达 |
+![三层结构：面板段、相机与 Displays 列表；右表是八份预设各自的显示项数量](images/fig_autoviz_config.png)
 
-文件名即场景，启动时用 `--config` 指定。
+| 层 | 顶层键 | 作用 |
+|---|---|---|
+| 面板 | `ChannelGraphPanels`、`ChannelsBrowser`、`ImagePanels`、`PlotPanels` | 停靠面板的默认状态 |
+| 面板 | `PublishPanels`、`RawMessages`、`TeleopPanels`、`TfTreePanels` | 发布、原始消息、遥控与 TF 树 |
+| 场景 | `Displays`、`CurrentView`、`Views` | 3D 显示项列表、相机与命名视图 |
+| 外壳 | `Global`、`Window`、`Toolbar`、`Tools` | 全局设置、窗口布局与工具栏 |
+
+八份预设的 3D 显示项数量差别很大，这是选预设时最直观的指标：
+
+| 文件 | 面向 | 3D 显示项 |
+|---|---|---|
+| `default.autoviz` | 通用 | 14 |
+| `navigation.autoviz` | 导航调车 | 22 |
+| `atlas.autoviz` | 视觉 SLAM | 11 |
+| `argus.autoviz` | 激光惯性 | 10 |
+| `cartographer.autoviz` | 建图 | 6 |
+| `argus_traj.autoviz` | Argus 轨迹对照 | 3 |
+| `far_planner.autoviz` | 探索 | 7 |
+| `radar.autoviz` | 雷达 | 6 |
+
+最后两份也不空：`far_planner` 带可见性图与全局代价地图，`radar` 用俯视正交相机加雷达视野框。
 
 ## 预设包含什么
 
-| 内容 | 说明 |
-|---|---|
-| 显示项列表 | 类型、名称、通道 |
-| 视图 | 相机位姿、网格、背景 |
-| 面板布局 | 停靠位置与尺寸 |
-| 坐标系 | 全局与固定帧 |
+`Displays` 是一个列表，每个条目描述一个显示项：
 
-四项中前三项是「看到什么」，第四项决定「在哪个坐标系里看」。
+| 字段 | 含义 | 缺失或写错的后果 |
+|---|---|---|
+| `Name` | 显示项名，可重复 | 面板里显示为空白名，难区分 |
+| `Type` | 显示类型，如 `PointCloud2`、`Path`、`Map` | 写成未知类型时该条目不加载 |
+| `Channel` | 订阅的通道，空串表示不订阅 | 为空时只画静态元素，如 `Grid` |
+| `Enabled` | 是否启用 | 关掉后保留配置但不绘制 |
+| `Properties` | 颜色、线宽、`reference_frame` 等 | 少写时用该类型的缺省值 |
+
+`default.autoviz` 里的机器人模型条目就是这样写的：
+
+```yaml
+Displays:
+  - Name: RobotModel
+    Type: RobotModel
+    Channel: /joint_states
+    Enabled: true
+    Properties:
+      description_channel: /robot_description
+      description_source: Topic
+      alpha: 1.0
+CurrentView:
+  Type: Orbit
+  Distance: 25.8
+  Pitch: 1.37
+  Yaw: -3.095
+```
+
+`CurrentView` 存相机：`Type` 选 `Orbit` 或 `FPS`，`Distance`、`Pitch`、`Yaw`、`Target` 决定视角。
+`FocalShapeSize` 是固定尺寸（0.05 m 一类），不随距离缩放。
+
+## 参数
+
+启动参数决定「加载哪份预设、开哪些服务」。默认值直接取自 `autoviz/main.cpp` 的
+`QCommandLineOption`，不是本页约定。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `-c, --config FILE` | 路径，缺省空 | 加载 `.autoviz` 预设 | 文件不存在时静默跳过，得到空布局 |
+| `-s, --splash-screen PATH` | 路径，缺省内置启动图 | 替换启动画面 | 传空字符串即禁用启动图 |
+| `--no-ws` | 开关，缺省关 | 关闭内嵌 WebSocket 服务 | 远端面板与浏览器端连不上 |
+| `--ws-host HOST` | 地址，`127.0.0.1` | WebSocket 绑定地址 | 设 `0.0.0.0` 等于把面板暴露到局域网 |
+| `--ws-port PORT` | 端口，`8765`；`0` 表示关闭 | WebSocket 端口 | 越界或非数字被忽略，仍用默认端口 |
+| `--bridge-url URL` | `ws://` 或 `wss://`，路径必须是 `/` | 连远端 autolink Bridge | 带查询串或子路径时以退出码 2 结束 |
+| `--bridge-token-file FILE` | 文件路径 | 从文件读 Bearer token | 非 WSS 且非回环地址时退出码 2 |
+| `--bridge-latest-topic TOPIC` | 话题名，可重复 | 远端话题只保留最新样本 | 未同时给 `--bridge-url` 时退出码 2 |
+
+位置参数按后缀分流，这条规则没有开关可关：
+
+| 后缀 | 处理 |
+|---|---|
+| `.autoviz`、`.yaml`、`.rviz` | 当作预设，等价于 `--config` |
+| `.record`、`.bag`、`.mcap` | 当作录制文件，打开并回放 |
+| 其他 | 报错退出 |
+
+不带 `--config` 时，程序按**可执行文件所在目录**依次找 `default.autoviz` 与
+`config/default.autoviz`，候选根包括 `app_dir`、上一级、上两级、`../share/autonomy/autoviz`、
+`../share/autoviz`、`../../share/autonomy/autoviz`、`../../../src/autonomy/autoviz`，全找不到才回退
+相对路径 `config/default.autoviz`。所以「换目录启动就丢了默认布局」不是配置写错，而是搜索根不覆盖
+当前布局；显式传 `--config` 可以绕开这套推断。
 
 ## 修改预设
 
-| 步骤 | 操作 |
-|---|---|
-| 1 | 复制一份预设 |
-| 2 | 增删显示项 |
-| 3 | 调整视图与布局 |
-| 4 | 保存并在启动时引用 |
+| 步骤 | 操作 | 判据 |
+|---|---|---|
+| 1 | 复制一份预设并改名 | 共享文件不被改动 |
+| 2 | 在 `Displays` 下追加或修改条目 | 每项都有 `Name`、`Type` |
+| 3 | 调 `CurrentView` 与面板段 | 打开后视角与面板符合预期 |
+| 4 | 启动时用 `--config` 指向副本 | 面板里出现新显示项 |
 
-第一条是纪律：直接改共享预设会在拉取更新时冲突，也会影响他人。
+第二步是唯一会改变「画什么」的动作；第一、三步只改「从哪看、面板怎么摆」。直接改
+`default.autoviz` 会在下次拉取时冲突，也会把仓库默认布局改掉。
 
 ## 通道绑定
 
 | 字段 | 作用 | 常见错误 |
 |---|---|---|
-| 通道名 | 订阅哪条数据 | 拼写与分层不符 |
-| 消息类型 | 解析方式 | 与实际类型不一致 |
-| 坐标系 | 在哪个帧里绘制 | 用了不存在的帧 |
+| `Channel` | 订阅哪条通道 | 分层名少写一层，如 `detections` 与 `base/detections` |
+| `Type` | 决定解析方式与画法 | 用 `Path` 去画点云，帧率骤降且看不出结构 |
+| `Properties.reference_frame` | 在哪个帧里绘制 | 引用不存在的帧时整项不动 |
+| `Enabled` | 临时关掉一项 | 关掉后仍占面板一项，容易误判「没数据」 |
 
-第一项最常错：通道名是分层的（如 `/perception/base/detections`），少写一层就订阅不到。
-
+消息类型不在预设里单独声明：它由 `Type` 隐含，`Type` 与通道实际类型不符时该项不显示。
 ## 视图与坐标系
 
 | 项 | 影响 |
@@ -71,7 +138,7 @@ Autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通
 
 三者是调优的主要入口，其余配置对性能影响很小。
 
-## 常见问题
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -87,6 +154,8 @@ Autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通
 
 ## 延伸阅读
 
-- 数据类型：显示数据类型
-- 工具对照：概览
-- Autoviz 实现：Autoviz
+- 数据类型：[显示数据类型](03_data_types.md)
+- 工具对照：[概览](01_overview.md)
+- autoviz 实现： [autoviz](08_autoviz.md)
+
+接下来读：[架构设计](05_architecture.md)。

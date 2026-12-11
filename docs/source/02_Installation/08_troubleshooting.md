@@ -116,13 +116,13 @@ flowchart TD
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--resume-from <脚本>` | 无 | 从某脚本续装 | 脚本名写错直接失败 |
-| `--skip-installed` | 关 | 跳过已有产物 | 仍强制重跑 5 个 ABI 关键库 |
-| `--force-thirdparty` | 关 | 全部重建 | 构建时间显著拉长 |
-| `--no-purge-conflicts` | 关 | 不清理 apt 冲突包 | 极易出现双 glog |
-| `CMAKE_BUILD_TYPE` | 未设时强制 Release | 优化级别 | 空类型时优化为 0 |
+| `--resume-from <脚本>` | str，无 | 从某脚本续装 | 脚本名写错直接失败 |
+| `--skip-installed` | flag，关 | 跳过已有产物 | 仍强制重跑 5 个 ABI 关键库 |
+| `--force-thirdparty` | flag，关 | 全部重建 | 构建时间显著拉长 |
+| `--no-purge-conflicts` | flag，关 | 不清理 apt 冲突包 | 极易出现双 glog |
+| `CMAKE_BUILD_TYPE` | CMake STRING，未设时强制 Release | 优化级别 | 空类型时优化为 0 |
 
 ## 使用指南
 

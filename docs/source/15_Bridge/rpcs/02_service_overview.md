@@ -9,7 +9,7 @@
 后怎么恢复。把接口按调用类型（一元 / 服务端流 / 双向流）与语义（命令 / 查询）两个维度归类，
 就能在不读实现的情况下判断该用哪种写法。
 
-![接口面拆分](../images/fig_rpc_surface.png)
+![接口面按调用形态拆分：一元、服务端流、双向流](../images/fig_rpc_surface.png)
 
 | 需求 | 用什么 | 理由 |
 |---|---|---|
@@ -17,27 +17,50 @@
 | 查当前在跑什么 | `SystemService/GetActiveGoal` | 一元快照 |
 | 键盘遥控 | `TeleopService/Velocity`（双向流） | 指令本身就是连续流 |
 | 管理地图库 | `MapService` 全一元 | 增删改查无过程 |
-| 断流后对齐状态 | 任意 `GetStatus` | 快照不依赖流历史 |
+| 断流后看还在不在跑 | 导航 / 回充的 `GetStatus` | 只分「在跑 / 空闲」两态 |
 
 ## 服务清单
 
 `automsgs/proto/rpcs/` 下十个服务文件加一个公共类型文件（`common.proto` 不定义服务）：
 
-| 服务 | 定义 | RPC 数 | 一元 / 服务端流 / 双向流 |
-|---|---|---|---|
-| `SystemService` | `system.proto` | 17 | 17 / 0 / 0 |
-| `MapService` | `mapping.proto` | 10 | 10 / 0 / 0 |
-| `SensorService` | `sensor.proto` | 9 | 8 / 1 / 0 |
-| `TeleopService` | `teleop.proto` | 8 | 4 / 3 / 1 |
-| `ExplorationService` | `exploration.proto` | 7 | 6 / 1 / 0 |
-| `NavigationService` | `navigation.proto` | 6 | 5 / 1 / 0 |
-| `ChargeService` | `charge.proto` | 6 | 4 / 2 / 0 |
-| `FollowService` | `follow.proto` | 5 | 4 / 1 / 0 |
-| `LocalizationService` | `localization.proto` | 3 | 3 / 0 / 0 |
-| `VoiceService` | `voice.proto` | 3 | 2 / 1 / 0 |
+| 服务 | 定义 | RPC 数 | 已注册 | 一元 / 服务端流 / 双向流 |
+|---|---|---|---|---|
+| `SystemService` | `system.proto` | 17 | 17 | 17 / 0 / 0 |
+| `MapService` | `mapping.proto` | 10 | 10 | 10 / 0 / 0 |
+| `SensorService` | `sensor.proto` | 9 | 9 | 8 / 1 / 0 |
+| `TeleopService` | `teleop.proto` | 8 | 8 | 4 / 3 / 1 |
+| `ExplorationService` | `exploration.proto` | 7 | 7 | 6 / 1 / 0 |
+| `NavigationService` | `navigation.proto` | 6 | 5 | 5 / 1 / 0 |
+| `ChargeService` | `charge.proto` | 6 | 6 | 4 / 2 / 0 |
+| `FollowService` | `follow.proto` | 5 | 5 | 4 / 1 / 0 |
+| `LocalizationService` | `localization.proto` | 3 | 3 | 3 / 0 / 0 |
+| `VoiceService` | `voice.proto` | 3 | 1 | 2 / 1 / 0 |
 
-合计 74 个 RPC。三个服务（System、Map、Localization）完全没有流式方法，它们是纯查询与
-管理面；其余七个都有一个「Start 型」的流式入口。
+合计 74 个 RPC，按形态分：**63 个一元 + 10 个服务端流 + 1 个双向流**，没有客户端流。三个服务
+（System、Map、Localization）完全没有流式方法，是纯查询与管理面；其余七个各有一个「Start 型」
+的流式入口，其中 `TeleopService` 同时是唯一带双向流的服务。
+
+:::{note}
+**表里的形态列按 `automsgs/proto/rpcs/*.proto` 逐条统计。** System 17 条全为一元，Map 10 条全为一元，
+Sensor 9 条里 1 条服务端流，Teleop 8 条里 3 条服务端流加 1 条双向流（因此 4 条一元）。
+
+**IDL 声明数与可调用方法数不同。** `grpc/server.cpp` 的 `RegisterHandlers<…>` 只展开 71 个处理器，
+proto 里的 74 条 `rpc` 有 3 条没有实现：`NavigationService.Replan`、`VoiceService.Cancel`、
+`VoiceService.GetStatus`。调用它们得到 `UNIMPLEMENTED`，清单见
+[异步 gRPC 框架](../grpc/01_overview.md)的「声明了但没有处理器」一节；本页表格按 IDL 统计，
+不代表这三条可用。
+
+**「已注册」列的由来。** `RegisterHandlers<…>` 收到 71 个处理器类型：59 条是 handler 头文件里
+显式写出的 `MethodPath` 字符串，另外 12 条由 `BRIDGE_LIFECYCLE` 宏展开——回充、探索、跟随、导航
+四处各一次，每次生成 Cancel / Pause / Resume 三条：
+
+$$
+\text{registered}=59+4\times3=71
+$$
+
+这四个服务的生命周期路径在源码里没有字面量，按字符串扫描 handler 目录会把这 12 条误判成
+「未注册」，实际宏在编译期就把路径拼进了签名。核对时应以 `grpc/server.cpp` 的模板实参为准。
+:::
 
 ## 命令类服务的统一形状
 
@@ -99,7 +122,7 @@ flowchart LR
 过滤反馈、在终止帧时清会话并释放槽位。Pause / Resume / Cancel 走另一条支路
 `GoalChannelCommandStub::WriteCommand`，直接把命令写到域通道上。
 
-## 参数
+## 影响调用的设置
 
 接口面本身没有参数，但三类设置影响调用能否成功：
 

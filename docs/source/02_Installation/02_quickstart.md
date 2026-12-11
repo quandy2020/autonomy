@@ -83,9 +83,13 @@ cmake --build --preset autonomy-minimal -j"$(nproc)"
 期望末尾出现类似输出，且没有 `error:`：
 
 ```text
-[100%] Built target autonomy.transform
-[100%] Built target autonomy.vehicle
+[100%] Built target autonomy_transform
+[100%] Built target autonomy_vehicle
 ```
+
+日志里是库目标名（下划线），与二进制 `autonomy.<domain>`、别名 `autonomy::transform` 是三种
+不同的写法。对不上时以 `autonomy/<domain>/CMakeLists.txt` 里 `autocmake_library` 的第一个
+参数为准。
 
 最小预设的产物在 `build/autonomy-minimal/` 下，不是 `build/` 根目录，这一点会影响下一步。
 
@@ -125,7 +129,7 @@ source scripts/setup_environment.bash
 
 两个构建目录互不覆盖，可以同时存在，切换时只需改 `AUTONOMY_BUILD_DIR` 再 source。
 
-## 失败对照
+## 失败模式
 
 | 现象 | 阶段 | 原因 | 处理 |
 |---|---|---|---|
@@ -157,6 +161,8 @@ echo "install ok"
 
 ## 延伸阅读
 
-- 依赖脚本的参数全表：依赖安装
-- 预设与域开关：编译与模块化
-- 环境变量含义：环境配置
+- 依赖脚本的参数全表：[依赖安装](04_dependencies.md)
+- 预设与域开关：[编译与模块化](06_build.md)
+- 环境变量含义：[环境配置](07_environment.md)
+
+接下来读：[系统要求](03_system_requirements.md)。

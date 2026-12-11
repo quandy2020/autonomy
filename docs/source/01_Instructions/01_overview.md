@@ -1,6 +1,6 @@
 # 系统概览
 
-Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个消息集、一个 IPC 运行时、
+autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个消息集、一个 IPC 运行时、
 一组按职责切分的业务域，以及围绕它们的可视化、仿真、操作与运维工具。
 
 一句话概括它的设计取向：**把 ROS 2 生态里「能用的东西」按量产需要重新实现一遍，
@@ -25,10 +25,13 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 需要独立运行的域再加一个可执行文件 `autonomy.<domain>`，只出库的域（`map`、`sensor`、
 `prediction`）由别的进程加载。
 
-![十五个域与三种产物形态](images/fig_domains.png)
+![十五个目录与三种产物形态](images/fig_domains.png)
 
 看图的方法：三种底色分别对应底座与坐标、行走与理解、业务与对外；每张卡片的第三行
 写的是产物形态，只有标了「库 + 进程」的域才会出现在 `build/<preset>/bin` 里。
+
+`tools` 是里面唯一没有 `CMakeLists.txt` 的目录，所以它没有 `AUTONOMY_BUILD_TOOLS` 开关——
+14 个域各有一个开关，全部缺省 ON。
 
 | 域 | 目录 | 职责 | 关键接口 |
 |---|---|---|---|
@@ -38,13 +41,13 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 | 控制 | `control` | 路径跟随、速度指令 | `cmd_vel`、控制器插件 |
 | 感知 | `perception` | 检测、分割、点云处理 | `Detection`、`Segmentation` |
 | 传感器 | `sensor` | IMU、激光、里程计、点云的数据契约与拼装 | `ImuData`、`CollatorInterface` |
-| 预测 | `prediction` | 动态障碍物轨迹预测 | `PredictedTrajectory` |
+| 预测 | `prediction` | 动态障碍物轨迹预测 | `PredictionInterface`、`common/motion_model/` |
 | 任务 | `task` | 导航、回充、巡检、探索等业务目标 | 任务状态机 |
 | 系统 | `system` | 进程编排、日志、健康检查、OTA | 启动文件、监控 |
 | 桥接 | `bridge` | gRPC 对外接口 | `*_service.proto` |
 | 音频 | `audio` | 语音唤醒与播报 | 音频事件 |
 | 公共 | `common` | 数学、日志、配置、时间 | 全仓库基础库 |
-| 变换 | `transform` | TF 树与坐标查询 | `TransformBuffer` |
+| 变换 | `transform` | TF 树与坐标查询 | `transform::Buffer`，见[坐标变换](../05_Framework/09_transform.md) |
 | 载具 | `vehicle` | 底盘抽象与运动学模型 | 差速/阿克曼接口 |
 | 工具 | `tools` | 数据集、评估、回放（Python 包） | 不进 CMake 构建图 |
 
@@ -65,7 +68,7 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 **域（domain）是编译与部署的最小单位。** 一个域内部可以再分子目录，但对外只暴露
 一组头文件与一个可执行文件。裁剪时按域开关，不按文件。
 
-**通道（channel）是数据流的唯一入口。** 写端声明名字与类型，读端按同样声明接入。
+**通道（channel）是数据流的唯一入口。** 写端与读端按同一个名字接入，名字决定身份；类型只是声明，写错不会阻止绑定，只会让读端解析失败。
 同一进程内走 INTRA（传递对象句柄，不拷贝），跨进程走共享内存（一次拷贝），跨主机
 才启用 RTPS。三种模式对上层透明。
 
@@ -96,10 +99,10 @@ Autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 
 概念对齐，实现不同。对齐是为了让熟悉 Nav2 的人能迁移，不同是为了量产。
 
-| 维度 | Nav2 | Autonomy | 差异原因 |
+| 维度 | Nav2 | autonomy | 差异原因 |
 |---|---|---|---|
 | 进程模型 | 每个节点一个进程，可组合 | 每个域一个进程，域内多线程 | 减少进程数，降低调度开销 |
-| 通信 | DDS（Fast DDS / Cyclone） | autolink（INTRA / SHM / RTPS） | 去掉发现广播，小消息延迟降低一个量级 |
+| 通信 | DDS（Fast DDS / Cyclone） | autolink（INTRA / SHM / RTPS） | 跨机发现默认关闭（同机走事件文件），小消息延迟降低一个量级 |
 | 消息 | ROS IDL，`.msg` | protobuf，`.proto` | 跨语言、向前兼容、gRPC 复用 |
 | 行为树 | BehaviorTree.CPP | Navigator 行为树 + 插件 | 行为树可配置，节点可插拔 |
 | 可视化 | RViz2 | autoviz | 纯 C++，无 Qt/ROS 依赖冲突 |

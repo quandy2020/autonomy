@@ -1,6 +1,6 @@
 # 工具概览
 
-本页给出工具清单与各自解决的问题，便于「遇到任务时知道该用哪个」。
+工具清单按「解决什么问题」排列；遇到任务先查这一页，再进对应章节。
 
 ## 仓库级命令行
 
@@ -43,6 +43,17 @@
 
 七组命令对应七类调试需求。
 
+## Python 工具的实际状态
+
+`autonomy/tools/` 下十二个目录里，只有 `rosbag`、`bag_convert`、`datasets` 三个有代码，其余
+八个只有一个 README。按「已具备」排期之前，先看这张图。
+
+![十二个目录的状态与 rosbag 的八个子命令](images/fig_tools_map.png)
+
+左边是 `rosbag` 的八个子命令，都可用 `python3 -m autonomy.tools.rosbag <cmd>` 调用；右边按
+`.py` 文件数列出各目录状态，底部那条是实测的失败信息——`datasets` 依赖 `automsgs` 生成的
+Python 绑定，没构建过就会在 import 处报 `No module named automsgs.msgs`。
+
 ## 容器与数据
 
 | 工具 | 作用 |
@@ -80,6 +91,6 @@
 
 ## 延伸阅读
 
-- 快速开始：快速开始
-- 脚本细节：开发脚本
-- 命令行：Autolink 工具
+- 快速开始：[快速开始](02_quickstart.md)
+- 脚本细节：[开发脚本](03_dev_scripts.md)
+- 命令行：[autolink 工具](06_autolink_tools.md)

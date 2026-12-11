@@ -1,9 +1,58 @@
 # 探索原生构建与验证
 
-本页记录源码同步与实际原生消费者验证的方法。远端源码位于
+验证按版本累积：每节写做了什么、数值多少、证明了什么、没证明什么。远端源码位于
 `/home/quandy/workspace/github/autonomy/src/autonomy`；SpaceHero 内源码为
-`/workspace/autonomy/src/autonomy`，构建目录为
-`/workspace/autonomy/build/autonomy`。
+`/workspace/autonomy/src/autonomy`，构建目录为 `/workspace/autonomy/build/autonomy`。
+
+![怎么读这份验证流水](images/fig_validation_log.png)
+
+本页按版本累积，共 25 节记录。每节的写法固定：做了什么、数值多少、证明了什么、没证明什么；每条结论
+都配一个 `docs/validation/<日期>-<版本>-<主题>/` 证据目录，正文数字都能从里面的文件重算。读的时候
+只看结论句与证据目录，不必逐行读日志。
+
+:::{note}
+**不是每一条的证据都随仓库提交。** `docs/validation/` 现有 361 个文件，覆盖 v2.8–v2.15、
+v2.35–v2.50 与 v2.124；正文里 v2.52–v2.63 那几节引用的证据目录与 JSON 在当前检出里找不到。
+遇到这类引用，把数值当历史记录读，并在验证归档里找回文件后再复核。
+:::
+
+:::{note}
+**两种命名不要混。** CTest 用例名用点号，如 `autonomy.planning.far_incremental_graph`；对应的可执行文件用
+下划线，如 `autonomy_far_incremental_graph_test`。本页正文写 `ctest -R` 时用点号名，写直接运行命令时用
+下划线名。看到点号名先按用例理解，不要当成 `bin/` 下的进程。
+:::
+
+## 版本索引
+
+各节的版本号与主题。点主题跳到那一节；顺序就是时间顺序。
+
+| 版本 | 主题 |
+|---|---|
+| v2.38 | {ref}`增量图版本连续性与数值边界 <v2-38>` |
+| v2.39 | {ref}`共享样条求导缓存 <v2-39>` |
+| v2.40 | {ref}`协作导航许可 <v2-40>` |
+| v2.41 | {ref}`共享样条起始状态求解 <v2-41>` |
+| v2.42 | {ref}`探索父子导航所有权 <v2-42>` |
+| v2.43 | {ref}`任务 owner 管理原生观测订阅 <v2-43>` |
+| v2.44 | {ref}`共享 Vista 图的原生路线服务 <v2-44>` |
+| v2.45 | {ref}`原生 Session 工厂 <v2-45>` |
+| v2.47 | {ref}`真实 DeFM 与原生 RAW 特征接口 <v2-47>` |
+| v2.48 | {ref}`原生控制器消费准入参考 <v2-48>` |
+| v2.49–v2.50 | {ref}`真实 autosim 启动与生产应用验证 <v2-49-2-50>` |
+| — | {ref}`离线真值与算法覆盖地图比较工具 <tool-offline-gt>` |
+| v2.51–v2.57 | {ref}`定位应用与真实 RGB-D 建图 <v2-51-2-57>` |
+| — | {ref}`显式离线投影 <tool-explicit-projection>` |
+| v2.61–v2.64 | {ref}`原生延迟定位、精确采集时间和定位缓存 <v2-61-2-64>` |
+| v2.65–v2.69 | {ref}`实际 mapper 和 task_main 平台接入 <v2-65-2-69>` |
+| v2.70–v2.76 | {ref}`原有控制服务接入与误完成修复 <v2-70-2-76>` |
+| v2.77–v2.78 | {ref}`导航域记录与渲染/TF 外参冲突 <v2-77-2-78>` |
+| v2.79–v2.80 | {ref}`实测目标账本与 GT 离线对比 <v2-79-2-80>` |
+| v2.81 | {ref}`离线 DeFM 条件头训练入口 <v2-81>` |
+| v2.84–v2.88 | {ref}`连接恢复、真实 checkpoint 与同图条件输入 <v2-84-2-88>` |
+| v2.89–v2.95 | {ref}`真实专家先导训练与 token 去噪图 <v2-89-2-95>` |
+| v2.97–v2.103 | {ref}`四帧原生消费与独立推理验证 <v2-97-2-103>` |
+| v2.105–v2.106 | {ref}`原有 PolicyPipeline 的共享历史注入 <v2-105-2-106>` |
+| v2.124 | {ref}`autosim RGB-D 自主探索验证 <v2-124>` |
 
 ## 同步边界
 
@@ -32,7 +81,7 @@ cmake --build /workspace/autonomy/build/autonomy \
 
 `scripts/validate_native_exploration.py` 进一步构建相关测试目标，
 在真实构建树中运行 CTest，并保存每一步日志及源码摘要。它使用实际
-Autonomy 库、Autolink、automsgs 生成类型和原生 BT，没有编译暂存替身。
+autonomy 库、autolink、automsgs 生成类型和原生 BT，没有编译暂存替身。
 启用探索检查选项；DeFM 检查同时显式启用现有 ONNX 后端，不把可选域全部开启。
 
 测试覆盖包括：原生观测 Reader 生命周期、消息布局、观测入口退役与丢失；
@@ -108,6 +157,7 @@ Opt 的共享样条回归记录为 **22/22 通过，耗时 10.32 秒**，包括
 障碍场景的闭环安全、训练模型性能或实际硬件停稳已经验收。
 
 
+(v2-38)=
 ## v2.38 增量图版本连续性与数值边界
 
 2026 年 11 月 18 日，实际 SpaceHero configure、三个原生库及 29 个测试目标
@@ -122,7 +172,7 @@ build 均返回 0，CTest **29/29 通过，耗时 4.72 秒**。验证前后核�
 通过独立几何检查逐边复核，包括正反两个方向；移除障碍后被阻塞边仍可重连。
 无向边双向准入同时规避栅格边界插值顺序造成的校验差异。
 
-新增 `autonomy.planning.far_incremental_graph` 包含七个生产算法场景：
+新增测试 `autonomy.planning.far_incremental_graph`（可执行文件 `autonomy_far_incremental_graph_test`）包含七个生产算法场景：
 版本缺口、差分缺失、索引替换拒绝、数值边界、契约预检、连续局部失效/恢复、
 地图范围收缩。Opt **23/23 通过，耗时 13.51 秒**；上述七场景另通过
 AddressSanitizer、UBSan 和 float-cast-overflow 检查。macOS 不支持
@@ -144,6 +194,7 @@ NMPC/MPPI → TwistStamped 的接入，不证明真实模型、SLAM 融合保存
 仅检查名称，不能当作已经加载地图的权威证据。
 
 
+(v2-39)=
 ## 共享样条求导缓存：v2.39
 
 2026-11-18，SanD 采样和物理时间参考继续复用
@@ -178,10 +229,11 @@ NMPC/MPPI、探索及增量图回归。原有 map 的 471 文件、TaskServer �
 系统、实机执行 jerk 或硬件停止的验收。
 
 相关设计分散在现有章节中：[任务](08_multisensor_exploration.md)、
-[规划](../08_Planning/07_far_planner.md)、
+[规划](../08_Planning/06_far_planner.md)、
 [感知](../10_Perception/13_multisensor_observation.md)、
 [控制](../09_Control/controller/08_sand_execution_safety.md)。
 
+(v2-40)=
 ## 协作导航许可：v2.40
 
 原生 NavigationTask 的 `SubmitGoalWithMotionPermit` 复用现有 typed
@@ -212,7 +264,7 @@ tick 前撤销和已进入动作节点后撤销分别可能产生 canceled/faile
 AddressSanitizer/UBSan 检查通过。SpaceHero 首轮 configure/build/CTest
 全部返回 0，**30/30 通过，4.94 秒**。随后补充恢复时生命周期锁检查，
 并修正动作已进入执行时的终态断言；该次源码编译成功，但链接时构建
-目录缺少多项 Autonomy 库产物，build 返回 2，未运行 CTest。
+目录缺少多项 autonomy 库产物，build 返回 2，未运行 CTest。
 保留 `reviewed-validation.json` 及配置/构建日志作为失败证据。
 
 使用现有 CMake 重新生成缺失库后，最终代码的 configure、build、CTest
@@ -228,6 +280,7 @@ TaskServer 和用户的 Task CMake 修改保持原样。完整探索生产组装
 三模式实际定位、融合/持久化、训练权重和底盘停稳仍不在这些结果的
 证明范围内，具体缺口见 [实际组装说明](08_multisensor_exploration.md)。
 
+(v2-41)=
 ## 共享样条起始状态求解：v2.41
 
 2026-11-18，将控制层剩余的起始控制点反算移入
@@ -253,6 +306,7 @@ float-cast-overflow 检查。SpaceHero 的 configure/build/CTest 全部返回 0�
 `evidence-sync.json` 与 `final-verified.json` 记录文档/证据同步和最终核对。
 该结果不改变上述探索生产组装与实机验收的剩余范围。
 
+(v2-42)=
 ## 探索父子导航所有权：v2.42
 
 2026-11-18，新增真实 `autonomy.task.scheduler_motion`，直接链接
@@ -321,6 +375,7 @@ NMPC/MPPI 接入。SanD 的样条数学仍统一到 `common/math/bspline.hpp`，
 底盘停止或实测 Twist jerk 的证据。完整探索生产组装仍按
 [任务说明](08_multisensor_exploration.md) 中的缺口推进。
 
+(v2-43)=
 ## v2.43：任务 owner 管理原生观测订阅
 
 2026 年 11 月 18 日，输入生命周期改动的真实原生 configure、三个生产库和
@@ -359,6 +414,7 @@ TaskServer 在同步和验证中再次核验未变。
 求导及求解起始控制点，`TimedBSpline` 仅处理物理时间、身份及约束换算。
 参考曲线 C2 与真实底盘输出 Twist 的 jerk 是不同的验收项。
 
+(v2-44)=
 ## v2.44：共享 Vista 图的原生路线服务
 
 探索客户端使用已有 automsgs `GetPlan` 服务访问 PlannerServer 的实际
@@ -442,6 +498,7 @@ tests 日志。验证前后完整源码清单匹配，全部 471 个 map 文件�
 `2026-11-18-v2.44-route-cleanup-validation.json` 及三份原始日志，
 生产修复与上述三次路线服务连续验证一致。
 
+(v2-45)=
 ## 原生 Session 工厂：v2.45
 
 新增 `native_session_factory.hpp/.cpp` 将真实 task Node、原生观测源、共享
@@ -450,7 +507,7 @@ tests 日志。验证前后完整源码清单匹配，全部 471 个 map 文件�
 定位证明与安装外参不一致时拒绝输入。
 
 新增 `autonomy.exploration.native_session_factory` 使用真实 Task owner、
-Autolink Reader/Writer、generated automsgs 和 PlannerServer，检查非法配置
+autolink Reader/Writer、generated automsgs 和 PlannerServer，检查非法配置
 不部分安装、标定不一致、缺少融合/保存操作时的失败清理，以及三种传感器
 模式的 owner 工厂与共享图。定位和建图回调为受控测试依赖，刻意不给融合
 和落盘完成回执，不能据此声明真实 SLAM 或整机探索成功。
@@ -491,6 +548,7 @@ tests 原始日志。CTest 注册和选择已逐项核验，包含新增工厂�
 真实定位、地图融合/保存供应者、DeFM 权重推理、SanD 模型三模式训练
 和实机平滑性验收仍需分别完成，34 项通过不代表整机探索任务完成。
 
+(v2-47)=
 ## v2.47：真实 DeFM 与原生 RAW 特征接口
 
 新增 `autonomy.perception.defm_encoder` 使用官方 ViT-S/14 权重导出的真实
@@ -541,6 +599,7 @@ DeFM 原生入口不改 map / TaskServer，不改用户 Task / Planning CMake。
 公共样条、既有 NMPC/MPPI 和 automsgs 继续复用。实际编码器及接口通过
 仍不等于 SanD 适配训练、四帧时序对齐、真实 SLAM 或实机探索完成。
 
+(v2-48)=
 ## v2.48：原生控制器消费准入参考
 
 `TrajectoryTracker::TickWithController` 复用原轨迹准入、底盘授权、停稳回执
@@ -596,14 +655,15 @@ CMake 保留。
 融合/保存仍需由部署应用接通。准入测试中的指令扫掠和底盘回执为受控
 依赖；原生求解夹具明确采用宽轮动态界，不代表实机标定或执行验收。
 
-## v2.49–v2.50：真实 AutoSim 启动与生产应用验证
+(v2-49-2-50)=
+## v2.49–v2.50：真实 autosim 启动与生产应用验证
 
 2026-11-18，在 SpaceHero 内用真实 Habitat、17DRP5 场景 GLB 和现有
 `autosim.runtime.runner.Runner` 运行了独立 350-step RGB-D 启动验证。
 GPU 为 RTX 4090 D；RGB-D 配置 320×240、10 Hz，关闭 LiDAR、IMU 和
 语义相机。所有输入、真值及 cmd_vel 话题都位于
 `/validation/exploration/v2_49_rgbd/`，使用独立实例锁，验证程序没有发送
-运动指令，保留原有用户 AutoSim 实例。
+运动指令，保留原有用户 autosim 实例。
 
 收到 RGB、depth、CameraInfo 各 70 帧，真值 OccupancyGrid 7 帧，
 真值 PoseStamped、odom、clock 各 350 条，所有必需流至少重复发布两次。
@@ -633,6 +693,7 @@ SanD 模型文件实际存在，但其条件是四帧原始深度；当前 DeFM 
 输入尺寸。完整运行需采用实际匹配的采集/标定与模型配置，并取得经过
 验证的 DeFM 条件 SanD 模型；本次没有用重命名或 reshape 替代适配。
 
+(tool-offline-gt)=
 ## 离线真值与算法覆盖地图比较工具
 
 新增 `scripts/compare_exploration_maps.py` 直接读取已有 automsgs
@@ -677,13 +738,14 @@ PYTHONPATH=/workspace/autonomy/build/autonomy/automsgs/proto/gen/python \
 `scripts/tests/test_compare_exploration_maps.py` 使用真实生成的 automsgs
 类型构造小型合成回归地图，覆盖未知、错误占用、中间概率、不同地图
 范围、封闭区域、禁止切角、footprint 与非法输入。它们只验证离线指标
-语义，不能作为 AutoSim 探索或 SLAM 融合的替代证据。
+语义，不能作为 autosim 探索或 SLAM 融合的替代证据。
 
 本次在 SpaceHero 内使用实际生成的 automsgs Python 模块执行上述回归，
 **11/11 通过**，日志为
 `docs/validation/2026-11-18-v2.50-offline-map-comparison-tests.log`，
 记录为同名前缀 `.json`。这个结果不改变完整探索尚未启动的验收状态。
 
+(v2-51-2-57)=
 ## v2.51–v2.57：定位应用与真实 RGB-D 建图
 
 定位依赖配置的实际失败来自 Argus ORB 私有依赖名称与消费者不一致。
@@ -716,11 +778,9 @@ v2.57 随后使用真实 Habitat、17DRP5 场景和真实 `autonomy.localization
 498 条、轨迹 249 条、算法占用栅格 50 条，最终算法图含 3073 个已知
 格子；程序退出码为 0，运行约 54 秒。
 
-源清单和受保护文件在运行前后均通过摘要检查。原始记录已导出到
-`docs/validation/2026-11-18-v2.57-rgbd-localization-recording/`，其中
-20 份首末消息、模拟器配置、相机配置与程序日志共 **23 个文件**逐一按
-报告摘要验证。启动与退出记录为 `-attempt.json`；标定测试记录为
-`-rgbd-calibration-tests.json`。这些是实际运行证据，不再仅由源码推测
+源清单和受保护文件在运行前后均通过摘要检查。原始记录未随仓库提交，正文保留的只有结论与计数。
+启动与退出记录原为 `-attempt.json`，标定测试记录原为
+`-rgbd-calibration-tests.json`，两者同样不可点。这些是实际运行证据，不再仅由源码推测
 Atlas 是否能够产生算法地图。
 
 这次没有创建速度发布者，起止真值位姿都为 (-4, 1, 0)。因此它验证的是
@@ -728,6 +788,7 @@ Atlas 是否能够产生算法地图。
 `frame_id=atlas_optical_map`，原点四元数为绕 X 轴旋转 90 度，对应 XZ
 投影；真值图为 `map` 中的 XY 投影。二者不能改 frame_id 后直接比较。
 
+(tool-explicit-projection)=
 ## 显式离线投影
 
 `scripts/project_exploration_grid.py` 使用已有 automsgs
@@ -768,9 +829,8 @@ v2.60 补充投影输出写入失败的 CLI 回归：目标目录不可写时仍
 为自由。地图判断差异也需结合二维投影约定与后续移动观测分析，不能由
 这份分数推导控制安全已经通过。
 
-原始变换、投影图、投影报告、比较报告和变换来源记录位于
-`docs/validation/2026-11-18-v2.59-initial-map-evaluation-recording/`；
-执行程序及前后源码摘要校验保存在同版本的 `-attempt.json`。
+原始变换、投影图、投影报告、比较报告与变换来源记录均未随仓库提交，
+执行程序与源码摘要校验同理；下文保留的只有结论与计数。
 报告保留 `exploration_task_started=false`、`exploration_accepted=false`
 及 `algorithm_map_is_measured_coverage_ledger=false`：当前比较的是 Atlas
 占用图，尚未获得探索任务的实测覆盖账本。
@@ -786,6 +846,7 @@ Scheduler 已安装版本化导航结果、取消和 movement admission 回调�
 TaskServer 的兼容 `SetNavigationProbe` 是空操作，不会覆盖这些回调；
 无需再次安装或修改受保护 TaskServer。
 
+(v2-61-2-64)=
 ## v2.61–v2.64：原生延迟定位、精确采集时间和定位缓存
 
 v2.61 给 NativeObservationSource 增加了显式启用的有界关联等待。
@@ -799,7 +860,7 @@ RGB-D 和 LiDAR 独立保留原始消息、时间和标定；超时、消息/字
 v2.62 添加实际 Atlas `DiagnosticArray` 状态输出。四个实际应用
 `autonomy.task`、`autonomy.planning`、`autonomy.control`、
 `autonomy.localization` 完成编译和 CLI 检查。第一次运行误导入旧安装
-目录的空 Autolink Python 包，在创建真实传输前失败；记录保留该失败。
+目录的空 autolink Python 包，在创建真实传输前失败；记录保留该失败。
 修正为当前 build/python 下的实际 `_core` 后，真实 Habitat + Atlas 运行
 通过，但只有 279 组健康状态与位姿关联。检查原始 Protobuf Header 发现
 ImageFrame 的 double epoch 时间重编码产生数百纳秒差异，不能用该差异
@@ -837,6 +898,7 @@ v2.64 的 `NativeAtlasLocalization` 为平台提供原生定位 lookup：两个
 GT 对实测覆盖账本比较仍需继续完成；DeFM token 条件 SanD 权重也未
 建立真实验证。不能以定位状态、原生回归或静止占用图替代这些验收项。
 
+(v2-65-2-69)=
 ## v2.65–v2.69：实际 mapper 和 task_main 平台接入
 
 NativeObservationMapper 已复用现有 GroundClassifier、OccupancyGridMap、
@@ -888,7 +950,7 @@ v2.69 给原生源补充实际拒绝类别，并让先到的有效深度在显�
 后续必需验收仍包括移动、真实执行许可/停止状态、SanD 的 DeFM 条件
 权重、实测覆盖地图、GT 比较以及完整探索/返回/保存结果。
 
-v2.69 随后重跑真实 AutoSim + Atlas + autonomy.task 接入检查，通过了
+v2.69 随后重跑真实 autosim + Atlas + autonomy.task 接入检查，通过了
 实际平台和 Session 启动：335 条底盘位姿、309 条融合地图，Atlas
 位姿/健康状态各 499 条。原生 START 已接受，独立 task 日志直接包含
 真实 Session 启动记录。`native_platform_verified=true` 和启动检查通过
@@ -901,6 +963,7 @@ v2.69 随后重跑真实 AutoSim + Atlas + autonomy.task 接入检查，通过�
 最终保存的验收结果。接下来的主要工作是实际局部控制/安全状态接入，
 并让观察与导航行为真正解决这些区域，然后再评估实测覆盖账本。
 
+(v2-70-2-76)=
 ## v2.70–v2.76：原有控制服务接入与误完成修复
 
 ControllerServer 增加 NativeControllerIO，使用实际校准 Odometry 和
@@ -912,14 +975,14 @@ PolicyController、SanD 和 MPPI/NMPC。命令仍为 automsgs TwistStamped，
 高度、状态年龄和停止余量校验；它不替代严格三维参考与基座停止回执。
 代码/配置与实际边界见 Control/controller 的原生探索 IO 文档。
 
-真实运行先后发现并记录了三项接入问题：评估器与 AutoSim 同 Node 的
+真实运行先后发现并记录了三项接入问题：评估器与 autosim 同 Node 的
 cmd_vel Reader 注册冲突；MPPI model_dt 与 10 Hz 控制周期不匹配；
 共享 Costmap 在构造时选择半径模式，而 critic 配置要求 footprint。
 已分别使用独立评估 Node、0.1 秒 rollout 步长，以及构造时写入原生
 Point2D footprint 修复。实际机器人包络通过已有 footprint API 生成；
 没有修改任何受保护 map 源码。
 
-v2.75 的实际 AutoSim、Atlas、PlannerServer、ControllerServer 和
+v2.75 的实际 autosim、Atlas、PlannerServer、ControllerServer 和
 ExplorationSession 已一起启动，控制器为原有 PolicyController +
 MPPI，加载现有 SanD ONNX（仍以原始深度为条件）。原生 START 已接受。
 原始 41 个记录文件导出并按摘要验证，见同版本 `-export.json` 和
@@ -949,6 +1012,7 @@ Session、未知/占用地图、持续新观测及已同步输入前缀，确认
 现有 SanD 权重不满足 DeFM token 条件接口，这一模型义务仍需真实权重
 和验证，不能用接入测试或原始深度模型代替。
 
+(v2-77-2-78)=
 ## v2.77–v2.78：导航域记录与渲染/TF 外参冲突
 
 v2.77 在实际 GridMap 中记录 navigation_state，并用已有 converter
@@ -960,7 +1024,7 @@ v2.77 在实际 GridMap 中记录 navigation_state，并用已有 converter
 
 检查实际 GridMap 发现在 272 个候选地面柱中，ceiling-floor 都为零。
 实测地面为导航 Z≈-0.409～-0.362 m，低于 mapper 的 -0.2 m 下界。
-继续核对实际 AutoSim 代码确认了外参冲突：Habitat camera_local_offset
+继续核对实际 autosim 代码确认了外参冲突：Habitat camera_local_offset
 在配置 sensor_height 存在时用它覆盖 URDF 的 Z；Runner 的静态 TF
 仍发布 URDF 安装。此前独立验证配置的 sensor_height 为 0.6 m，而
 实际发布安装 TF 为 0.21 m，造成约 -0.39 m 地面偏差。
@@ -970,9 +1034,9 @@ v2.77 在实际 GridMap 中记录 navigation_state，并用已有 converter
 实测几何调查发现的问题，不能由既有 SLAM 消息计数推导外参正确。
 
 v2.78 只调整新的独立验证配置，删除相机 sensor_height 覆盖，让
-渲染器与 TF 同时使用实际 URDF；没有修改用户原始 AutoSim 或 map
+渲染器与 TF 同时使用实际 URDF；没有修改用户原始 autosim 或 map
 源码。验证脚本新增渲染原点高度与实际 TF 的一致性检查及拒绝不一致
-配置的回归。5 项配置检查通过，随后实际 AutoSim、Atlas、规划/控制
+配置的回归。5 项配置检查通过，随后实际 autosim、Atlas、规划/控制
 服务和探索 Session 再次运行。
 
 实际渲染偏移为 Habitat (-0.0, 0.21, -0.03)，TF 高度为 0.21 m，
@@ -987,6 +1051,7 @@ GridMap；完整运行正常退出。43 个原始文件已导出校验，见
 未输出非零速度。接下来必须解决起始主动观测与实际安全执行许可，
 再取得移动、实测覆盖账本和 GT 对比证据。
 
+(v2-79-2-80)=
 ## v2.79–v2.80：实测目标账本与 GT 离线对比
 
 v2.79 为 ExplorationSession 增加不可变的实际目标账本投影，原生平台
@@ -995,7 +1060,7 @@ v2.79 为 ExplorationSession 增加不可变的实际目标账本投影，原生
 面积目标不能被平均取整隐藏。实际源失效和地图版本变化会更新投影。
 新回归及全部 39 项原生测试在 SpaceHero 通过。
 
-随后运行真实 AutoSim、Atlas、原有规划/控制服务和 Session。收到
+随后运行真实 autosim、Atlas、原有规划/控制服务和 Session。收到
 303 个 measured_coverage 消息及 303 个同时间的原生元数据，实际
 Session 仍报告 FAILED，原因是 frontier/observation/revisit 尚待解决；
 没有非零速度命令。该输出是实际目标账本，不是 obstacle OccupancyGrid
@@ -1025,6 +1090,7 @@ maximum 取值乐观扩大。occupancy 默认最大值规则保持不变，unkno
 安全初始化域，或接入真正提供当前包络/支撑证明的底盘/观测方式；
 必须明确这一启动条件，且初始化先验不得计入上述实测覆盖账本。
 
+(v2-81)=
 ## v2.81：离线 DeFM 条件头训练入口
 
 本轮重新检查实际来源和可推进项。主 SSH 地址 192.168.66.124 与用户
@@ -1050,6 +1116,7 @@ DeFM checkpoint、训练依赖和统计文件。该阶段没有显式上一规�
 后校验远端摘要并同步。初始化安全条件、真实移动探索和完整覆盖验收
 保持未解决，不能通过未训练头或接口测试宣称已经完成。
 
+(v2-84-2-88)=
 ## v2.84–v2.88：连接恢复、真实 checkpoint 与同图条件输入
 
 用户恢复目标后，主地址重新可达，SpaceHero 为 running。已重新核对
@@ -1082,6 +1149,7 @@ DeFM checkpoint、训练依赖和统计文件。该阶段没有显式上一规�
 上一规划条件、原生新头导出、安全初始化及真实移动探索继续保留为
 未完成项。网络恢复和这些接口验证不代表完整探索目标达成。
 
+(v2-89-2-95)=
 ## v2.89–v2.95：真实专家先导训练与 token 去噪图
 
 远端有并行新增的 complete-coverage CMake、Scheduler 与 task_main
@@ -1132,6 +1200,7 @@ v2.92–v2.95 导出真实训练权重的 token 去噪头。先后发现自适�
 完整专家集与上一规划条件、原生新头消费、返回/保存和整域覆盖。
 上述先导训练和导出不改变这些验收要求，也不放行 unknown 起点。
 
+(v2-97-2-103)=
 ## v2.97–v2.103：四帧原生消费与独立推理验证
 
 原有 MakeDefmTensorFrame 为单帧 `[1,N,D]`，新去噪头需要四帧
@@ -1182,6 +1251,7 @@ v2.103 以 1 MB 区块及 8 个并发请求继续实际 HTTPS 下载，使用
 消费、起始安全观测、实际移动探索、整域覆盖/GT 对比、返回与
 保存仍需实际验证。此阶段没有产生任何新的运动许可。
 
+(v2-105-2-106)=
 ## v2.105–v2.106：原有 PolicyPipeline 的共享历史注入
 
 原有 Pipeline 的 SetDepthFeatures 只面向单帧。新增
@@ -1205,7 +1275,8 @@ CMake 构建和原生检查通过，真实链接库与模型/源码前后摘要�
 全量专家下载继续由本次已确认的有限小块传输进程处理，部分块和
 模型试验不替代完整训练、安全起始观测或探索终态验证。
 
-## v2.124：AutoSim RGB-D 自主探索验证
+(v2-124)=
+## v2.124：autosim RGB-D 自主探索验证
 
 本轮在 `SpaceHeroValidation` 中重新构建 `autonomy_control`、
 `autonomy_planning`、`autonomy_task` 与 `autonomy.task`，构建返回 0。
@@ -1215,7 +1286,7 @@ CMake 构建和原生检查通过，真实链接库与模型/源码前后摘要�
 DeFM encoder 专项使用宿主机已有的冻结模型及 `parity.json`，复制到隔离
 容器后校验摘要为 `334320ee...99c4` 和 `b8b5d4ea...50bf`，测试通过。
 
-AutoSim 使用 Habitat `17DRP5sb8fy`、Atlas RGB-D SLAM、实际
+autosim 使用 Habitat `17DRP5sb8fy`、Atlas RGB-D SLAM、实际
 `autonomy.task`、Vista、SanD 和 MPPI。启动观测先完成一次累计 2π 的
 原地旋转，回到原航向；每个观测目标先按行进方向到达位置，再通过既有
 `/spin` action 原地旋转到相机要求的观察航向。验证记录包含 1800 帧 RGB、
@@ -1236,3 +1307,21 @@ AutoSim 使用 Habitat `17DRP5sb8fy`、Atlas RGB-D SLAM、实际
 `validation-summary.json` 和 `ctest-43.log`。`validation-summary.json` 的 `passed=true`
 只表示本轮可行性阈值全部满足；`complete_scene_exploration_verified`
 仍为 `false`。
+
+## 小结
+
+这一页是按版本累积的验证流水，读法只有一条：先看每条的结论句，再看它的证据目录。各条共同
+的结构是「做了什么、数值多少、这轮证明了什么、没证明什么」。
+
+最新一轮（v2.124）的关键数字：净位移 `2.105 m`、算法已知占据格 `453` 增至 `1799`、覆盖账本
+`131` 增至 `1223` 格（其中 `1162` 格质量确认，确认率 `96.66%`）、0.05 m GT 栅格上已知覆盖率
+`43.35%`、错误占用率 `0.33%`。这些证明移动、建图、覆盖账本与安全执行链路都已工作。
+
+没证明的是完整房间探索：任务状态为未完成，按预算终止后保存地图，
+`complete_scene_exploration_verified` 仍为 `false`。`passed=true` 只表示本轮阈值全过。
+
+## 延伸阅读
+
+- 平台的输入与装配：[RGB-D 探索平台的原生装配](10_native_rgbd_platform.md)
+- 覆盖怎么量：[多传感器室内探索任务](08_multisensor_exploration.md)
+- 执行安全侧：[SanD 的物理时间轨迹与执行安全](../09_Control/controller/08_sand_execution_safety.md)

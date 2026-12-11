@@ -1,7 +1,7 @@
 # 感知概览
 
-感知域由若干独立组件构成，每个组件是一个推理或几何管线，通过通道输出观测。本页说明这些
-组件的边界、输出类型，以及它们与导航栈的关系。
+感知域由若干独立组件构成，每个组件是一条推理或几何管线，通过通道输出观测。组件之间不共享
+状态，边界、输出类型与同导航栈的关系是选型时唯一要看的三件事。
 
 ## 组件清单
 
@@ -9,15 +9,15 @@
 |---|---|---|---|
 | 视觉检测 | `yolo_detector` | 框、掩码、关键点、分类 | 头按需开启 |
 | 深度估计 | `depth_estimation` | 深度图、掩码、预览 | 需模型文件 |
-| 中心点检测 | `center_point_detector` | 目标中心 | 按需 |
-| 房间分割 | `room_segmentation` | 房间划分 | 按需 |
-| 跟踪 | `minicpm_tracker`、`uast_tracker` | 跨帧目标身份 | 按需 |
+| 中心点检测 | `center_point_detector` | 三维旋转框（5 类），见[激光 3D 检测](16_lidar_centerpoint.md) | 按需 |
+| 房间分割 | `room_segmentation` | 房间划分，见[房间分割](15_room_segmentation.md) | 按需 |
+| 跟踪 | `minicpm_tracker`、`uast_tracker` | 身份，或直接的控制量，见[目标跟踪](17_tracking.md) | 按需 |
 
 前两项是主力，后三项面向特定任务。
 
 ## 视觉组件内部的八个任务头
 
-`yolo_detector` 不是「一个检测器」，而是一个组件里挂八个任务头：Detect、Segment、Classify、
+`yolo_detector` 不是「一个检测器」，而是一个组件里挂 8 个任务头：Detect、Segment、Classify、
 Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑完，Detect 与 Track 共用
 同一个模型时复用本帧检测结果。
 
@@ -33,7 +33,7 @@ Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑
 |---|---|---|
 | 检测框 | 像素坐标加类别与置信度 | 任务、可视化 |
 | 掩码 | 与输入同尺寸的二值图 | 语义地图、避障 |
-| 深度图 | 每像素距离 | 点云生成、成本地图 |
+| 深度图 | 每像素距离 | 点云生成、代价地图 |
 | 障碍点 | 世界坐标点集 | 代价地图 |
 
 四类输出里只有「障碍点」直接进入导航。其余用于语义与可视化，需要转换才能被规划使用。
@@ -76,6 +76,8 @@ Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑
 
 ## 延伸阅读
 
-- 数据流与线程：架构
-- 传感器接入：传感器管线
-- 视觉推理：视觉检测
+- 数据流与线程：[架构](05_architecture.md)
+- 传感器接入：[传感器管线](06_sensor_pipeline.md)
+- 视觉推理：[视觉检测](07_vision_detection.md)
+
+接下来读：[快速开始](02_quickstart.md)。

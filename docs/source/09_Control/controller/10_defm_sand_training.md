@@ -6,7 +6,64 @@ DeFM tokens。新增训练入口在 `scripts/training/train_defm_sand.py`，
 头。当前已在三个完整真实专家 run 上完成先导训练，并导出去噪 ONNX
 图；完整专家集训练、原生控制循环消费和移动探索验收仍未完成。
 
+## 数学原理
+
+条件头训练的是扩散模型的 v-预测目标。给定加噪时刻 $t$ 与噪声 $\varepsilon$，真值速度项为
+
+$$
+v_t=\alpha_t\,\varepsilon-\sigma_t\,x_0
+$$
+
+模型以 DeFM tokens、四帧历史与目标条件为输入预测 $\hat v_\theta$，损失是逐元素均方误差：
+
+$$
+\mathcal{L}(\theta)=\mathbb{E}_{t,\varepsilon,x_0}\bigl\lVert \hat v_\theta(x_t,t,c)-v_t\bigr\rVert_2^2
+$$
+
+$c$ 由两部分拼成：投影后的 token 序列与时间/空间条件。只有 $\theta$（投影、条件融合、扩散头）参与
+优化；DeFM backbone 的输出由冻结 ONNX 图给出，梯度不回流到它。
+
+训练对梯度做范数裁剪，阈值取 1.0：
+
+$$
+g\leftarrow g\cdot\min\!\left(1,\ \frac{1}{\lVert g\rVert_2}\right)
+$$
+
+非有限损失直接中止本轮，而不是写成 NaN 继续训练。裁剪与中止都是为了让一次失败停在原地，
+不污染后续 checkpoint。
+
+## 数据流与接口
+
+```text
+专家数据集 + manifest → 归一化深度 B×4×1×480×640
+  → 冻结 DeFM ONNX → tokens B×4×256×384
+  → 投影 + 时序/空间条件 → B×384×256
+  → 条件 Transformer + UNet/DDPM → 去噪 ONNX
+```
+
+| 输入 | 形状或内容 | 校验 |
+|---|---|---|
+| 原始深度 | `B×4×1×480×640`，单位由 `--depth-scale` 给出 | 字节数、SHA256、真实路径 |
+| DeFM 特征 | `B×4×256×384` | 导出 manifest 与 checkpoint 摘要 |
+| 专家标签 | 8 个控制点，首点锚定 | 归一化统计摘要 |
+| 目标条件 | 终点相对位姿等 | 与训练配置一致 |
+
+| 输出 | 内容 | 说明 |
+|---|---|---|
+| checkpoint | 仅可训练参数，不含冻结 backbone | 重建时需重新严格加载 DeFM |
+| 训练记录 | 每轮 train / validation loss | 本地 JSON，不上传外部服务 |
+| 去噪 ONNX | 共享四帧 tokens 的条件头 | 输入不含第二个深度 backbone |
+
+形状是硬契约：token 数 256、通道 384、四帧历史都在导出时固定，改一帧或改分辨率都要重新导出并重测
+张量一致性。
+
 ## 代码与数据流
+
+![从专家数据到 C++ 侧的六段](../images/fig_defm_training.png)
+
+左边六段里只有「投影 + 时序条件」与「条件 Transformer + UNet/DDPM」两层进优化器；DeFM backbone
+全程冻结，特征由已验证的 ONNX 图给出，避免在另一套数值实现上训练后再混用端侧特征。右边三个数
+是先导结果，下面三个 false 是发布门——不该被张量一致性检查顶上。
 
 训练入口校验指定 Git 源码版本、DeFM checkpoint 和专家归一化统计
 摘要，再严格加载官方 DeFM ViT-S/14。Backbone 全程冻结，训练模式也
@@ -44,6 +101,8 @@ SHA256 的独立子目录，并按完整度量输入字节命名；它只缓存�
 路径，同时要求真实 run 身份、成功拟合、完整原始深度历史和实际归一化
 目标。归一化失败不能回退到原始坐标训练，源深度单位由 `--depth-scale`
 明确提供。训练/验证按上游 run 划分，记录实际损失与代码/权重来源。
+
+
 入口现在要求 `--dataset-manifest`，逐文件检查字节数、SHA256、真实路径
 以及数据集文件集合，并在保存 checkpoint 前重新校验。正式训练要求
 完整 archive 摘要通过。明确启用 `--allow-pilot-dataset` 时，可以用已
@@ -55,7 +114,47 @@ SHA256 的独立子目录，并按完整度量输入字节命名；它只缓存�
 相同语义。下一阶段要提供因果的上一规划标签并训练/导出对应输入，
 不能用当前专家未来控制点冒充上一规划。它是完整方案的剩余义务。
 
-## 执行
+## 参数
+
+训练入口的参数分两类：**来源凭证**与**训练策略**。前者全部必填且会被逐项核对，后者有上界，
+越界直接 `parser.error` 退出。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--sand-source` / `--defm-source` | 路径，必填 | 两个上游源码 checkout | 路径不对则导入失败 |
+| `--sand-revision` / `--defm-revision` | 字符串，40 位小写十六进制，必填 | 固定提交 | 长度或字符不对直接拒跑 |
+| `--defm-weights` + `--defm-weights-sha256` | 路径 + 摘要，必填 | DeFM 权重与其摘要 | 摘要不符报 `actual pretrained backbone … digest differs` |
+| `--defm-onnx` + `--defm-export-manifest` | 路径，必填 | 冻结特征图与其导出清单 | 清单里 schema、来源版本、图摘要任一不符即拒跑 |
+| `--dataset` / `--dataset-manifest` | 路径，必填 | 专家数据与其清单 | 缺清单无法校验帧数与标签 |
+| `--stats` + `--stats-sha256` | 路径 + 摘要，必填 | 专家归一化统计与摘要 | 摘要不符即拒跑，防止换数据集却用旧统计 |
+| `--depth-scale` | float，必填，取值 $(0,10^6]$ | 深度原始值到米的换算系数 | 毫米深度填 1 会让输入缩一千倍 |
+| `--output` | 路径，必填且**必须不存在** | 本次训练目录 | 目录已存在即拒跑，防止覆盖旧 run |
+| `--token-cache` | 路径，可选 | token 缓存目录 | 缓存按冻结图摘要分子目录，换图不会误用旧缓存 |
+| `--allow-pilot-dataset` | flag，关 | 放开先导数据集检查 | 正式训练时不要开 |
+
+| 训练参数 | 类型与默认值 | 合法范围 | 作用 |
+|---|---|---|---|
+| `--device` | string，`cuda` | — | 计算设备；CPU 跑得动的只有先导规模 |
+| `--epochs` | int，100 | 1–10000 | 轮数 |
+| `--samples-per-epoch` | int，19200 | 1–1000000 | 每轮样本数 |
+| `--batch-size` | int，8 | 1–256 | 批大小 |
+| `--learning-rate` | float，2e-4 | $(0,\ 0.1]$ | 学习率；上界 0.1 挡住明显写错的量级 |
+| `--seed` | int，42 | — | 同时设 `random`、`numpy`、`torch` 三处种子 |
+
+上限不是建议值，是硬校验：`epochs` 写成 100000 会被 `bounded training policy` 这条错误挡下，
+而不是跑到一半才发现。
+
+导出入口 `export_defm_sand_head.py` 另有一组参数，核心几项如下：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--checkpoint` + `--checkpoint-sha256` | 路径 + 摘要，必填 | 训练产物与其摘要 | 摘要不符即拒跑 |
+| `--defm-onnx`、`--dataset`、`--dataset-manifest`、`--stats` | 路径，必填 | 必须与训练时同一套 | 换了一套数据或图，导出结果与训练不再对应 |
+| `--validation-samples` | int，4 | 导出后做数值比对的样本数 | 设 0 等于跳过数值比对 |
+| `--emit-native-fixture` | flag，关 | 顺带产出 C++ 侧回归用的固定输入输出 | 不开则 C++ 侧没有可比对的基准 |
+| `--allow-pilot-checkpoint` | flag，关 | 允许导出先导 checkpoint | 正式产物不要用 |
+
+## 使用指南
 
 先准备真正的专家数据、官方 DeFM 权重、它们的摘要，以及兼容上游的
 Torch/diffusers/timm 等依赖。SanD 此次读取版本为
@@ -108,6 +207,24 @@ ONNX checker 和独立验证样本数值一致性通过后才发布新输出目�
 `native_runtime_consumption_verified`、`closed_loop_verified` 和
 `deployment_ready` 仍为 false，避免把张量检查当成在线导航通过。
 
+## 失败模式
+
+三个阶段各有自己的失败点，报错文本基本都是完整一句话，可以直接对着查。
+
+| 阶段 | 报错或现象 | 原因 | 处理 |
+|---|---|---|---|
+| 训练 | `real dataset, new output directory and bounded training policy are required` | 输出目录已存在、数据集不存在、或某项超界 | 换新目录，核数据集与超参 |
+| 训练 | `full pinned official source revisions are required` | revision 不是 40 位小写十六进制 | 用 `git rev-parse HEAD` 的原值 |
+| 训练 | `actual pretrained backbone or expert-normalization digest differs` | 权重或统计文件被换过 | 重算 sha256 并确认用的是同一份文件 |
+| 训练 | `frozen native DeFM graph provenance does not match …` | ONNX 图与清单、checkpoint、源码版本对不上 | 重新导出冻结图并重生成清单 |
+| 训练 | `imported implementation is outside its pinned source` | 环境里装了同名的其它包，导入落到了别处 | 清理 `PYTHONPATH` 与 site-packages |
+| 导出 | ONNX checker 不通过 | 图里有动态形状或未展开的自适应池化 | 查导出日志里的具体节点 |
+| 导出 | 数值比对超差 | 训练与导出的源码/统计不是同一套 | 核 `--stats` 与 revision |
+| 发布 | 三个 `verified` 字段仍为 false | 属预期：只做了张量一致性 | 不能据此宣布在线可用 |
+
+最后一行是这份流程的设计意图：`native_runtime_consumption_verified`、`closed_loop_verified`、
+`deployment_ready` 三个门由后续的原生联调与闭环验收打开，导出脚本不会替你改。
+
 ## 四帧原生输入与 C++ 推理
 
 `MakeDefmHistoryTensorFrame` 将实际、不可变的 DeFM patch features 按
@@ -122,7 +239,7 @@ Torch 参照输出。Image 的像素来自真实专家，时间和相机元数�
 设为离线测试值；它们不证明真实定位健康或支持运动。夹具各文件和
 实际头部/DeFM 权重都由摘要记录绑定，不能用合成图像或空权重替代。
 
-v2.101 在 SpaceHero 中用当前真实 Autonomy 的 DeFM、TensorFrame/RAW
+v2.101 在 SpaceHero 中用当前真实 autonomy 的 DeFM、TensorFrame/RAW
 和 Engine 完成四组 C++ 推理校验，最大绝对误差约 `8.34465e-7`。
 当另有原生服务运行且传输源仍在并行更新时，该检查在独立临时目录
 采用现有生产目标的编译/链接参数，链接其真实已编译库。没有替代
@@ -173,3 +290,18 @@ Pipeline 加载配置、完整历史注入、已有 RAW 编码器与 PolicyModel
 数值检查、部署实时性，以及真实移动探索、返回、保存和
 GT 覆盖对比。起点仍缺少安全初始化条件，不能由新增训练入口放行 unknown
 包络。完整状态见 Tasks 下原生探索验证文档。
+
+## 小结
+
+训练链路已经跑通：冻结 DeFM 出 token 条件，SanD 条件头在控制点上扩散，最终导出 ONNX。三组
+数据（两个训练 run、一个独立验证 run，176 个文件约 102.87 MB）上三轮验证损失从 0.3934 降到
+0.2496，四组样本的 ONNX 与 Torch 输出误差小于 1e-6。
+
+这说明训练与导出可用，不说明泛化、安全或任务成功。剩余四件事写在同一段里：完整专家集训练、
+因果上一规划条件、原生控制输入的消费与数值检查、部署实时性。
+
+## 延伸阅读
+
+- 执行侧准入：[SanD 的物理时间轨迹与执行安全](08_sand_execution_safety.md)
+- 推理怎么接：[Policy 控制器](07_policy_controller.md)
+- 端到端验证记录：[探索原生构建与验证](../../17_Tasks/09_native_exploration_validation.md)

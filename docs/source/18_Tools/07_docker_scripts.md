@@ -9,7 +9,7 @@ ARM 板端。本页说明每个变体的 base 镜像、标签如何拼出、以�
 驱动）、板端（aarch64、无桌面）。差异集中在 base 镜像与依赖安装方式上，业务代码不需要改。
 容器化把「依赖」与「代码」分开，代价是镜像体积与 GPU 直通的配置成本。
 
-![三个镜像变体](images/fig_docker_variants.png)
+![三个镜像变体与各自适用的场景](images/fig_docker_variants.png)
 
 | 场景 | 变体 | 说明 |
 |---|---|---|
@@ -32,11 +32,11 @@ ARM 板端。本页说明每个变体的 base 镜像、标签如何拼出、以�
 aarch64 变体反过来用 `ros:humble-ros-base`，因为官方 `ros:*` 系列发布了 arm64 标签。它把镜像源
 做成构建参数：
 
-| 参数 | 默认值 | 作用 |
-|---|---|---|
-| `BASE_IMAGE` | `ros:humble-ros-base` | 换 base 不用改 Dockerfile |
-| `UBUNTU_PORTS_MIRROR` | 清华 `ubuntu-ports` | arm 端软件源 |
-| `ROS2_MIRROR` | 清华 `ros2/ubuntu` | ROS 2 软件源 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `BASE_IMAGE` | docker build-arg，`ros:humble-ros-base` | 换 base 不用改 Dockerfile | 写成私有仓库地址但没登录时拉取失败；环境变量 `AUTONOMY_DOCKER_BASE` 可覆盖 |
+| `UBUNTU_PORTS_MIRROR` | docker build-arg，清华 `ubuntu-ports` | arm 端软件源 | 换到不可达源时 apt 卡住 |
+| `ROS2_MIRROR` | docker build-arg，清华 `ros2/ubuntu` | ROS 2 软件源 | 同上 |
 
 Dockerfile 的注释说明为什么默认用国内源：容器内 DNS 劫持（`198.18.x` 段）会让
 `ports.ubuntu.com` 与部分 HTTP 源不可达。apt 侧还有 `Acquire::Retries "8"` 与 60 秒超时，
@@ -171,3 +171,5 @@ docker run --rm autonomy.platform.x86_64 ls /opt 2>/dev/null | head
 - 安装步骤与依赖：[安装概览](../02_Installation/01_overview.md)
 - 交叉编译与板端：[嵌入式板端](../02_Installation/09_embedded_board.md)
 - 桥接端口与监听地址：[桥接参数](../15_Bridge/01_options.md)
+
+接下来读：[数据集发布](08_datasets.md)。

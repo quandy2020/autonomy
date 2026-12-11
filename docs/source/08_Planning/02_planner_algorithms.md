@@ -18,23 +18,78 @@
 |---|---|---|---|
 | 栅格搜索 | NavFn、Dijkstra | 八连通栅格 | 最优（在栅格意义上） |
 | 任意角度 | Theta* | 栅格加视线连接 | 次优，但路径更短更直 |
-| 专用任务 | FAR、Fields2Cover | 可视性或区域几何 | 依任务定义 |
+| 专用任务 | FAR、TARE | 可见性图 | 依任务定义 |
 
 「栅格意义上的最优」不等于真实最短：八连通路径只能走 45 度倍数方向，实际长度比连续最
 短路长。
+
+## 数学原理
+
+五个插件解的是同一个问题：在加权栅格上找一条从起点 $s$ 到目标 $t$ 的路径。差别只在两处——
+谁有资格当父节点，以及估计函数准不准。
+
+通用松弛式对每个被扩展的单元 $v$ 取
+
+$$
+g(v)=\min_{u\in N(v)}\left[g(u)+c(u,v)\right],\qquad g(s)=0
+$$
+
+$N(v)$ 是邻域，$c(u,v)$ 是边代价。Dijkstra 按 $g$ 出队，$h\equiv 0$，因此结果在栅格意义上最优。NavFn 的 `use_astar` 打开后换成 best-first 键 $k=C+\mathrm{h}$，$\mathrm{h}$ 取**到起点**的欧氏距离乘 50（即 `COST_NEUTRAL`）：
+
+$$
+\mathrm{h}(n)=\left\lVert n-n_{\text{start}}\right\rVert\cdot 50
+$$
+
+量的是到起点的距离，不是到目标的 octile 估计；扩展预算仍是完整的 $n_xn_y$ 周期，压缩到 5% 只
+发生在遗留的 C 风格辅助函数里。`use_astar` 缺省为 false，配置在 `planning/conf/planner.pb.txt`。
+
+Theta* 的差别在父节点：允许 $v$ 直接继承 $u$ 的父节点 $p(u)$，只要两点之间视线可通：
+
+$$
+\mathrm{parent}(v)=\arg\min_{p(u),\,u\in N(v)}\bigl[g(p(u))+\lVert p(u)-v\rVert\bigr],
+\quad \text{s.t.}\ \mathrm{LOS}\bigl(p(u),v\bigr)
+$$
+
+视线检测替代逐格折线，路径因此更直；代价是每次候选都要沿直线采样判障，单次扩展比 Dijkstra 贵。
+FAR 与 TARE 改用可见性图，代价取到已探索边界的测地距离，它们不承诺最短，承诺的是「还有地方可去」。
 
 ## 复杂度
 
 | 规划器 | 时间复杂度 | 内存 | 说明 |
 |---|---|---|---|
 | Dijkstra | $O(N \log N)$ | 与格数成正比 | $N$ 为可通行格数 |
-| NavFn | 同上，可选启发式加速 | 同上 | 加 A* 后平均更快 |
+| NavFn | 同上 | 同上 | A* 键改变扩展顺序，量级不变 |
 | Theta* | 高于 Dijkstra | 同上 | 每次扩展需视线检测 |
 | FAR | 与可见性图规模相关 | 增量维护 | 适合大范围 |
 
 视线检测是 Theta* 的主要开销：每次候选连接都要沿直线采样判障。
 
-## 参数对照
+## 数据流与接口
+
+```text
+起点 + 目标（map 系） + 代价地图
+  → PlannerServer::createPlan → 插件（navfn / dijkstra / theta* / far / tare）
+  → Path{header.frame_id="map", poses[]}
+  → 可选平滑（auto_smooth_after_plan）
+  → 控制器或行为树
+```
+
+| 输入 | 内容 | 出错的表现 |
+|---|---|---|
+| 起点 | 当前位姿，map 系 | 用旧位姿会得到一条无法执行的路径 |
+| 目标 | map 系的位姿 | 落在障碍或未知格时直接失败 |
+| 代价地图 | 已膨胀的 `Costmap2D` | 未膨胀时路径贴墙 |
+| 插件参数 | `tolerance`、`allow_unknown` 等 | 参数与插件不匹配时静默按默认值跑 |
+
+| 输出 | 内容 | 说明 |
+|---|---|---|
+| `Path` | `header` 加重复的 `PoseStamped` | 定义在 `automsgs/proto/msgs/nav_msgs/path.proto` |
+| 失败 | 无路径，日志给出原因 | 起点或目标不可达时不会返回空路径冒充成功 |
+
+路径只保证几何连通，不保证可执行：曲率连续要靠平滑，速度与加速度要靠控制器。把这三段混在一起
+调，会把「规划绕远」和「控制跟不上」当成同一个问题。
+
+## 插件参数
 
 三个插件的配置字段并不对称，下表按 `proto/*_planner.proto` 的原文列：
 
@@ -43,7 +98,7 @@
 | `tolerance` | 有 | 有 | 无 | 离目标多近算到达（米） |
 | `allow_unknown` | 有 | 有 | 有 | 是否允许穿过未知栅格 |
 | `use_final_approach_orientation` | 有 | 有 | 无 | 末段是否对齐终点朝向 |
-| `use_astar` | 有 | 无 | 无 | 是否加启发式（缺省 false，即纯 Dijkstra 扩张） |
+| `use_astar` | 有 | 无 | 无 | 切换优先级键 $C$ 或 $C+\mathrm{h}$（缺省 false，即纯 Dijkstra 扩张） |
 | `how_many_corners` | 无 | 无 | 有 | 邻域取 4 或 8，缺省 8 |
 | `w_euc_cost` / `w_traversal_cost` / `w_heuristic_cost` | 无 | 无 | 有 | 欧氏、通行代价、启发式三者的权重 |
 | `terminal_checking_interval` | 无 | 无 | 有 | 每隔多少次扩展检查一次取消，缺省 5000 |
@@ -70,7 +125,7 @@
 | 通道宽敞、希望少拐点 | Theta* | 视线连接减少折线 |
 | 未知区域探索 | FAR | 增量维护可见性 |
 | 未知区域探索（带路径优化） | TARE | 点对点与 GetPlan 复用 FAR 的可见性图 |
-| 农田或清扫覆盖 | Fields2Cover | 覆盖而非点到点 |
+| 农田或清扫覆盖 | 不走规划插件 | 覆盖任务 `task/navigation/coverage` 直接调 Fields2Cover，见[覆盖作业规划](08_coverage_fields2cover.md) |
 
 ## 共同约束
 
@@ -116,6 +171,45 @@ TARE 在这套栈里不是一个独立自足的规划器，理解它要分清三
 `path_simplify_epsilon` 保持 0 是有意的：控制器要连续前视点，简化会把这些点删掉。只有在
 带宽或下游接口对点数敏感时才调大它。
 
+## 使用指南
+
+单起规划服务时用模块自带的可执行文件，配置里写清 `default_planner_id` 与各插件块：
+
+```bash
+export AUTONOMY_CONF_PATH=$PWD/src/autonomy/autonomy/planning/conf
+autonomy.planning --conf=autonomy.pb.txt
+```
+
+三个入口的默认值不同，改之前先确认改的是哪一份：
+
+| 入口 | 默认规划器 | 配置文件 |
+|---|---|---|
+| 单起规划服务 | `navfn_planner` | `planning/conf/planner.pb.txt` |
+| 导航任务 | `far_planner` | `task/conf/navigator.pb.txt` |
+| 自动探索 | `far_planner` | `system/conf/exploration.pb.txt` |
+
+换插件只改 id，不改调用方。先确认插件已在 `planner_plugins` 里挂载，再改 `default_planner_id`；
+只改后者会得到「请求的规划器不存在」。
+
+验证一次规划，看的是路径点数与首尾位姿，不是「有没有返回」：
+
+```bash
+autolink channel echo /plan | head -c 400
+```
+
+首点应等于当前位姿、末点应落在目标容差内；点数接近单点则说明规划器退化成了直连。
+
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 启动即 AFATAL 找不到规划器 | `default_planner_id` 不在 `planner_plugins` | 先挂载插件，再改默认值 |
+| 请求返回「未知 planner」 | id 拼错或用了别名却未归一 | 核对 `PlannerClassAliases()` 与配置 |
+| 路径贴墙 | 代价地图未膨胀 | 查膨胀层半径，而不是换规划器 |
+| 路径绕远 | `allow_unknown` 为假，未知区按禁行处理 | 按场景决定是否放行未知格 |
+| 有路径但车走不动 | 曲率为折线、控制器跟不动 | 打开 `auto_smooth_after_plan` |
+| 规划超时 | 大图上可通行格太多 | 降分辨率、开 `use_astar`，或换 Theta* |
+
 ## 小结
 
 五个插件的差别集中在搜索空间与保证强度。选型看两点：需不需要最短保证、路径形态是否
@@ -123,9 +217,9 @@ TARE 在这套栈里不是一个独立自足的规划器，理解它要分清三
 
 ## 延伸阅读
 
-- NavFn 细节：NavFn
-- Dijkstra 细节：Dijkstra
-- Theta* 细节：Theta*
+- NavFn 细节： [NavFn](03_navfn.md)
+- Dijkstra 细节： [Dijkstra](04_dijkstra.md)
+- Theta* 细节： [Theta*](05_theta_star.md)
 
 上表的三处默认值分别写在 `planning/conf/planner.pb.txt`、`task/conf/navigator.pb.txt`、
 `system/conf/exploration.pb.txt`，改之前先确认改的是哪一份。

@@ -1,6 +1,10 @@
 # SanD 的物理时间轨迹与执行安全
 
-## 2026-11-18：统一样条实现与真实模型接口
+SanD 规划出来的是带物理时间的样条，控制侧要回答的是：这条曲线凭什么能变成轮速指令，又在什么条件下必须停下。
+本页按分层、数学、兼容接口、参考与时间、几何与地面、准入、反馈、原生接入、参数、模型接口、执行边界的顺序展开，
+每一节只回答一个问题。
+
+## 本期实现
 
 样条数学入口统一为 `autonomy/common/math/bspline.hpp`。控制模块通过
 `ClampedCubicBSpline` 构造和采样曲线、计算参数导数与起始控制点；
@@ -9,29 +13,57 @@
 NMPC/MPPI，最终输出既有 `TwistStamped`。这些适配层不另写基函数、
 De Boor 求值、导数曲线或控制器求解器。
 
-本次对实际 SpaceHero 内模型使用 ONNX Runtime 检查接口，发现已有
-`autonomy/control/conf/models/sand_planner_nomax_denoiser_step.onnx`，
-大小 56,276,091 字节，SHA-256 为
-`20988ab3b6d2f079f1f079fb4c6e8e5832ab604bbcff5dbb4317dc3098e2429d`。
-输入为 `observation_depth [1,4,168,224]`、`observation_goal [1,3]`、
-`observation_previous_velocity [1,3]`、`sample [1,24]`、
-`timestep [1]`；输出为 `action [1,24]`，全部为 float。
-模型自定义 metadata 为空；本次只确认文件及接口，没有确认其训练来源。
-
-已有冻结 DeFM 图接收 `depth_metric [1,1,480,640]`，输出
-`normalized_depth [1,3,224,224]`、`patch_tokens [1,256,384]` 和
-`global_feature [1,384]`。当前 SanD 图的原始深度条件不能直接当作
-DeFM token 条件。DeFM 图和 SanD 图分别可加载，不表示二者组合已通过
-适配训练或端到端运行验证。接口及真实模型摘要保存在
-`docs/validation/2026-11-18-v2.50-autosim-model-interfaces.json`。
-
-后续组合仍通过已有 RAW 特征入口接入经过验证的条件模型，并复用公共
-样条与原生跟踪器。不得通过改 tensor 名称或 reshape，把未适配的 token
-送入原始深度输入来宣称组合成立。
-
 新增实现位于 `autonomy/control/controller/policy_controller/sand_planner/`。
 它检查具有物理时间和明确执行身份的 B 样条，分别处理参考连续性、底盘
 运动学、机器人全身占据体积和实测地面支撑。
+
+这套实现随 v2.50 的验证记录入库，日期为 2026-11-18。它覆盖参考拼接、几何准入与接口义务；
+实机 jerk、轮地打滑、障碍场景避碰性能都不在其中。
+
+## 职责分层
+
+| 层 | 组件 | 负责 | 不负责 |
+|---|---|---|---|
+| 曲线数学 | `common/math/bspline.hpp` 的 `ClampedCubicBSpline` | 基函数、采样、参数导数、起始控制点反算 | 物理时间语义与执行身份 |
+| 时间与身份 | `TimedBSpline` | 坐标帧、对齐世代、参考 lease、版本、起止时刻、物理时间缩放 | 曲线求值本身 |
+| 执行几何 | `execution_esdf.hpp`、`local_ground.hpp` | 不可变 ESDF 快照与实测地面支撑片 | 旧 critic 的评分 |
+| 准入 | `ValidateLocalTrajectory` | 六道校验、工作量预算、截止时刻 | 实际轮速执行 |
+| 执行 | `AdmitTrackingReference`、`TrajectoryTracker` | 反馈、租约、停止门控、指令校验 | 抢占阻塞的原生求解器 |
+| 适配 | `NativeSplineTracker`、`BuildSandPlannerPath` | 采样成 `automsgs` 的 `Path`，交 NMPC/MPPI | 求解器实现 |
+| 兼容 | `local_esdf.hpp/.cpp` | 旧 critic 的深度图 ESDF 接口 | 执行准入 |
+
+## 数学原理
+
+准入把整条曲线切成弦段逐一检查，切多细由加速度上界决定。对加速度上界为 $A$ 的 C2 参考，
+时长 $h$ 的弦段内，曲线与直线的偏差有界：
+
+$$
+\lVert p(t) - \ell_h(t) \rVert \le \frac{A h^2}{8}
+$$
+
+系数 $1/8$ 来自弦中点。设 $q(t)$ 为曲线、$\ell_h$ 为两端连线，在 $[0,h]$ 上用带余项的二阶展开：
+
+$$
+\left\lVert q\!\left(\tfrac{h}{2}\right)-\frac{q(0)+q(h)}{2}\right\rVert
+=\frac{h^{2}}{8}\left\lVert \ddot q(\xi)\right\rVert\le\frac{A h^{2}}{8}
+$$
+
+代码里就是这一行：`linear = bounds.linear_acceleration * h * h / 8.0`，角度同式，只是换成
+`yaw_acceleration` 与弧度。反解给出切分上限：
+
+$$
+h\le\min\left(\texttt{maximum\_segment\_duration},\
+\sqrt{\frac{8\,d_{\max}}{A}}\right)
+$$
+
+$d_{\max}$ 是 `maximum_linear_deviation`（缺省 0.005 m）；朝向用 `maximum_yaw_deviation`
+（缺省 0.005 rad）单独算一遍，角度不是米，两者必须分开设。段长超过任一项即拒绝准入，
+而不是把曲线改短。
+
+求导按物理时间缩放，归一化样条参数不会被当成秒。起始 C2 接续由 `StartControlPoints` 反算前三个
+控制点：控制层把速度、加速度换算成归一化参数的一、二阶导数，共享数学库用原始结点求解。
+换结点或改控制点之后要重跑 `CheckReferenceHandoff`，它验证的是参考拼接，不是轮速连续。
+
 
 ## 保留原生接口
 
@@ -55,6 +87,12 @@ critic 或原有测试改用新的类型。
 运动已经连续。
 
 ## 几何与地面
+
+![六道校验与它们不证明的事](../images/fig_sand_admission.png)
+
+左边六道是 `ValidateLocalTrajectory` 内部的实际顺序，共用一次工作量预算与截止时刻；任何一道
+不过都不产出可执行指令。右边三块写的是这六道**没有**覆盖的范围——验收报告里最容易越界的三句
+话都在这里被否掉。
 
 真实观测包和定位者提供的 `ExecutionAlignment` 一起输入
 `BuildLocalEsdf`。所有射线保留实际采集时间，输入必须属于相同执行帧及
@@ -186,15 +224,19 @@ SanD 扩散按单调时钟的周期缓存；观测编码、新鲜度检查、反
 时间使用 system clock 秒，执行耗时和扩散周期使用 steady clock，避免
 将两个 epoch 混用于 age 检查。采集设备和进程需使用一致的消息时钟。
 
-真实速度反馈必须存在 `twist` 字段，并具有有效采集时间及 body frame。
-ControllerServer 缺少里程计时生成的仅含 Header 的默认消息被拒绝。
-位姿必须使用已有 costmap 的坐标系。优化失败、未写入 Twist、非平面输出、参考过期、
-反馈过期或超预算均丢弃原生输出并强制零速度，不沿用上一周期指令。
-求解完成后重新检查反馈年龄。实测 Twist 的全部轴需有限；微小的实测
-残差由原生运动模型处理，不伪造为零值。必需观测被零填充时不授权运动。
-安全过滤后再次保证命令 Header 使用 body frame。原生求解失败和安全层
-否决都清除参考复用标志与上一规划先验，下一周期重新生成并校验参考。
-最后仍由现有 ControllerServer 发布 `TwistStamped`，没有新增消息协议。
+| 条件 | 处理 |
+|---|---|
+| 缺 `twist` 字段、无采集时间或帧不是 body | 拒绝该反馈 |
+| 只有 Header 的默认里程计消息 | 拒绝 |
+| 位姿不在已有 costmap 坐标系 | 拒绝 |
+| 优化失败、未写入 Twist、非平面输出 | 丢弃原生输出 |
+| 参考过期、反馈过期或超预算 | 丢弃并强制零速度 |
+| 实测 Twist 含非有限值 | 拒绝 |
+| 必需观测被零填充 | 不授权运动 |
+
+三条补充：求解完成后重查反馈年龄；微小实测残差交给运动模型，不截断成零；原生失败或安全
+否决会清掉参考复用标志与上一周期先验。`TwistStamped` 仍由既有 ControllerServer 发布，
+没有新增协议。
 
 ## 严格准入后的原生求解入口
 
@@ -218,12 +260,14 @@ native.TrackingCallback())` 将既有 NMPC/MPPI 接入原来的轨迹准入、�
 测量时间变成未来时间；原有反馈新鲜度检查不放宽。原生参考复用保持
 原准入实例与证据期限，`Compute` 不续期轨迹、租约或地图证据。
 
-默认原生求解预算为 20 ms，独立指令校验预算为 5 ms；路径采样、设置
-与求解均计入原求解截止时间。未使用的求解时间不延长校验预算。指令
-最早生效时刻预留两段预算，绝对失效时刻仍受原 40 ms 指令窗口、
-轨迹/几何/租约期限、看门狗和待切换参考共同限制。求解后及独立校验后
-重新检查时钟、参考所有权和反馈年龄。这里检测预算超时，不能抢占
-阻塞的原生求解器；外部看门狗仍不可缺少。
+| 预算 | 值 | 计入什么 |
+|---|---|---|
+| 原生求解 | 20 ms | 路径采样、设置与求解 |
+| 指令校验 | 5 ms | 独立预算，不被未用完的求解时间延长 |
+
+最早生效时刻预留两段预算；绝对失效仍受 40 ms 指令窗口、轨迹/几何/租约期限、看门狗与待切换
+参考共同限制。超时只能检测，不能抢占阻塞的求解器；外部看门狗仍必需。求解后与独立校验后都要
+重查时钟、参考所有权与反馈年龄。
 
 原生返回的 `TwistStamped` 是候选。回调只把 body-forward 速度和 yaw rate
 写入现有内部 `TrackingCommand`，不能修改参考、执行身份、反馈序号、
@@ -231,6 +275,106 @@ native.TrackingCallback())` 将既有 NMPC/MPPI 接入原来的轨迹准入、�
 jerk 的必要过渡界，并把实际候选交给 `TrackingCommandVerifier` 验证
 全身、地面和停车扫掠。只有这些门控全部通过才返回可执行结果。
 本次没有增加 automsgs 消息；内部期限契约仍需底盘执行者完整落实。
+
+## 数据流与接口
+
+这一层把「几何参考」升级成「带身份与期限的执行参考」，每一步都有可拒绝的接口：
+
+```text
+深度图 / 代价地图 / 轮速反馈
+  → 执行几何快照（ESDF + 地面 + 标定版本）
+  → TimedBSpline（帧、世代、lease、版本、生效时刻）
+  → AdmitTrackingReference → AdmittedReference（私有副本）
+  → 原生跟踪（NMPC / MPPI）→ TrackingCommand（带身份与失效时刻）
+  → TrackingCommandVerifier → 底盘过渡 → 指令
+```
+
+| 输入 | 内容 | 不匹配时 |
+|---|---|---|
+| 执行几何 | ESDF、地面、对齐证明 | 帧或世代不符即拒绝准入 |
+| 参考样条 | `TimedBSpline`，含 lease 与版本 | lease 撤销、版本过期即锁存停止 |
+| 反馈 | 位姿、轮速、轮加速度、反馈序号 | 过期或重放即锁存停止 |
+| 停稳回执 | 底盘权威给出的 `kStopped` | 缺回执时启动一直等待 |
+
+| 输出 | 内容 | 说明 |
+|---|---|---|
+| `AdmittedReference` | 已校验的样条副本 | 调用者改原 proposal 不影响它 |
+| `TrackingCommand` | 参考身份、反馈序号、生效与失效时刻 | 不是立即生效的普通 Twist |
+| 停止请求 | 锁存状态 | 健康输入重试不会自行清除 |
+
+处理器与跟踪器都不直接写 `/cmd_vel`：最终指令由底盘按过渡曲线执行，协议层只给时间窗内的终点目标。
+
+## 参数
+
+配置分两处：`policy_controller_options` 里两个字段，跟踪与校验的数值界在 `TrajectoryTrackerOptions`
+与 `TrajectoryValidationOptions` 两个结构里。缺省值来自 `policy_controller.proto` 与对应头文件。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `sand_tracker` | string，空串 | 选原生后端：空串用 `NMPCController`，也可写 `MPPIController` | 写别的值直接抛 `invalid_argument` |
+| `sand_replan_period` | double，0.1 s，上限 1.0 | 样条生成周期；反馈与安全仍按 `controller_frequency` 跑 | 调大后参考更新变慢，急弯处跟踪误差上升 |
+| `maximum_segment_duration` | double，0.1 s | 单条弦段的最大时长 | 调大则弦段更长，$A h^2/8$ 的偏差界变松 |
+| `maximum_linear_deviation` | double，0.005 m | 弦段允许的 XYZ 偏差 | 调大则更大的直线化误差也放行 |
+| `maximum_yaw_deviation` | double，0.005 rad | 弦段允许的朝向偏差 | 同上，作用在 yaw 上 |
+| `maximum_segments` | unsigned，4096，上限 65536 | 一次准入的切分与校验工作量 | 耗尽即拒绝准入，长路径要么缩短要么放宽 |
+| `maximum_feedback_age` | double，0.05 s | 反馈的最大年龄 | 调大后过期测量仍被采纳 |
+| `command_duration` | double，0.04 s | 单条指令的最大有效期 | 调长等于让底盘更久地执行旧指令 |
+| `controller_budget` | double，0.02 s | 原生求解预算 | 与校验预算相加，超时锁存停止 |
+| `validation_budget` | double，0.005 s | 指令校验的独立预算 | 调小则复杂几何下频繁拒绝 |
+| `maximum_position_error`、`maximum_yaw_error` | double，0.02 m、0.05 rad | 跟踪误差上限 | 调大后偏差更大的跟踪仍算健康 |
+| `stopped_velocity`、`minimum_stopped_duration` | double，0.002 m/s、0.1 s | 停稳判据 | 调小则更难确认停稳，启动一直等 |
+
+配置文件 `autonomy/control/conf/controller.pb.txt` 里 `sand_replan_period` 取 0.2，比缺省更保守。
+
+## 使用指南
+
+启用路径只有一条：控制器仍挂 `policy_controller`，把 `sand_tracker` 指向原生后端。
+
+```text
+policy_controller_options {
+  config_path: "autonomy/control/testdata/sand_planner/policy_config_sand_planner_toy.pb.txt"
+  sand_tracker: "NMPCController"
+  sand_replan_period: 0.2
+  image_topic: "/camera/depth/image_raw"
+  scan_topic: "/scan"
+}
+```
+
+`sand_tracker` 只接受空串、`NMPCController`、`MPPIController`；写别的值在初始化时抛 `invalid_argument`。
+`sand_replan_period` 在仓库配置里取 0.2，比缺省 0.1 更保守。
+
+验证分三层，越往下越接近实机：
+
+```bash
+# 一、编译期与接口义务
+ctest -R 'control.policy_(trajectory_tracker|native_spline_tracker)_test' --output-on-failure
+
+# 二、运行期指令
+ctest -R 'control.policy_local_trajectory_safety_test' --output-on-failure
+autolink channel hz /cmd_vel
+```
+
+`ctest` 全绿只说明接口义务成立；`/cmd_vel` 有输出只说明链路通。停稳回执、看门狗与 jerk 仍需底盘侧
+验收，见本页「当前执行边界」。
+
+## 模型接口
+
+2026-11-18 在 SpaceHero 容器内用 ONNX Runtime 直接读取两个实际制品，接口如下。两个文件都只确认了
+输入输出，训练来源与组合效果都没有确认。
+
+| 制品 | 输入 | 输出 | 文件事实 |
+|---|---|---|---|
+| `autonomy/control/conf/models/sand_planner_nomax_denoiser_step.onnx` | `observation_depth [1,4,168,224]`、`observation_goal [1,3]`、`observation_previous_velocity [1,3]`、`sample [1,24]`、`timestep [1]` | `action [1,24]` | 56,276,091 字节；SHA-256 `20988ab3…`；自定义 metadata 为空 |
+| DeFM 冻结图 `depth_features.onnx` | `depth_metric [1,1,480,640]` | `normalized_depth [1,3,224,224]`、`patch_tokens [1,256,384]`、`global_feature [1,384]` | 87,268,944 字节；SHA-256 `334320ee…`；位于 `/tmp/autonomy-defm-v2.47/`，不在仓库内 |
+
+当前 SanD 图的原始深度条件不能直接当作 DeFM 的 token 条件；两张图分别可加载，也不等于组合可用，
+验证记录里 `defm_conditioned_sand_verified` 为 `false`。
+
+后续组合仍通过已有 RAW 特征入口接入经过验证的条件模型，并复用公共
+样条与原生跟踪器。不得通过改 tensor 名称或 reshape，把未适配的 token
+送入原始深度输入来宣称组合成立。
+
+模型摘要与录制报告都在 `docs/validation/2026-11-18-v2.50-autosim-model-interfaces.json`。
 
 ## 当前执行边界
 
@@ -251,20 +395,49 @@ NMPC/MPPI 根据自己的既有模型、速度约束、优化代价和实时反�
 源码与模型约束测试也不验证轮地打滑、负载或材料承载，不能据此宣布
 机器人执行安全或平滑性已经通过实机验收。
 
-检查入口包括 `differential_drive_test.cpp`、`timed_trajectory_test.cpp`、
-`local_ground_test.cpp`、`local_trajectory_safety_test.cpp` 和
-`trajectory_tracker_test.cpp`。原生适配检查位于
-`native_spline_tracker_test.cpp`，涵盖 automsgs 消息、固定参考、默认反馈
-拒绝、生命周期、晚到命令拒绝、空输出拒绝，以及实际 NMPC/MPPI 求解。
-新增检查让真实 NMPC/MPPI 消费准入参考并经过严格门控，将实际原生工作
-耗时计入截止时间，覆盖参考采样、停稳等待、版本保留与授权撤销。
-独立跟踪器另测原生失败/异常/超时、指令元数据篡改、反馈计算中到期及
-独立校验预算超时拒绝。原生准入夹具显式采用宽轮动态界，只验证求解与
-接口义务，不代表物理底盘标定或实机 jerk 通过。
-原生求解夹具通过现有 costmap API 显式填充自由空间，MPPI 的 CostCritic
-保持启用，圆形机器人使用 `consider_footprint=false`，与夹具的机器人
-几何配置一致；该夹具只验证接入与求解，不验证障碍场景的避碰性能。
-跟踪器测试使用真实点云解码、ESDF、
-地面构建和准入；指令扫掠、底盘授权/停稳权威及定位回执为受控依赖，
-不能用这些测试替代实机验收。
+检查入口是五个场景程序，源文件与可执行文件同名：`differential_drive_test`、
+`timed_trajectory_test`、`local_ground_test`、`local_trajectory_safety_test`、
+`trajectory_tracker_test`。
+
+原生适配另在 `native_spline_tracker_test.cpp`，覆盖：
+
+- automsgs 消息与固定参考；
+- 默认反馈拒绝、生命周期、晚到命令拒绝、空输出拒绝；
+- 实际 NMPC/MPPI 求解，且工作时长计入截止时间。
+
+几条边界要记住：
+
+- 准入夹具用宽轮动态界，只验证求解与接口义务，不代表实机标定或 jerk 通过。
+- 求解夹具显式填充自由空间、保留 `CostCritic`、`consider_footprint=false`，只验证接入与求解。
+- 跟踪器测试用真实点云解码、ESDF、地面与准入；扫掠、底盘授权与定位回执是受控依赖，
+  不能替代实机验收。
+
 部署与原生检查见 [验证记录](../../17_Tasks/09_native_exploration_validation.md)。
+
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 初始化抛 `invalid_argument` | `sand_tracker` 写了未支持的名字 | 改成空串、`NMPCController` 或 `MPPIController` |
+| 准入一直拒绝 | 几何帧、对齐世代或标定版本不匹配 | 查快照来源，不要先放宽偏差界 |
+| 启动长时间等待 | 缺底盘停稳回执 | 接底盘授权与回执，零速写出不算回执 |
+| 指令不输出 | 回执缺失、几何未知或校验超时 | 看 `validation_budget` 与回调耗时 |
+| 跟踪中途锁存停止 | 反馈过期、lease 撤销或误差越界 | 恢复健康输入后重新申请授权 |
+| 急弯跟踪偏差大 | `sand_replan_period` 过大 | 降到 0.1 附近，或提高控制频率 |
+
+停止是锁存语义：输入恢复不会自动解除，必须走新的底盘授权。把「零速」当「已停稳」是最常见的误判。
+
+## 小结
+
+SanD 在控制侧分两件事：旧的 `local_esdf` 继续给 critic 打分，新的 `ExecutionAlignment` 加
+`BuildLocalEsdf` 与 `BuildLocalGround` 构成不可变的执行快照，负责准入。样条数学统一走
+`common/math/bspline.hpp`，`TimedBSpline` 保存帧、对齐世代、版本与有效期，求导按物理时间缩放。
+
+这些检查验证的是参考拼接、几何与接口义务；轮速指令连续、实机 jerk 达标、障碍场景避碰性能
+都不在覆盖范围内，需要单独验收。
+
+## 延伸阅读
+
+- 执行侧的原生输入：[探索局部控制的原生输入与命令校验](09_native_exploration_io.md)
+- 条件头怎么训：[冻结 DeFM 的 SanD 条件头训练](10_defm_sand_training.md)
+- 控制器本体：[Policy 控制器](07_policy_controller.md)

@@ -1,6 +1,6 @@
-# Autolink 工具
+# autolink 工具
 
-命令行工具是与运行系统对话的最短路径。一个二进制 `autolink` 带十一个子命令，覆盖观测、触发
+命令行工具是与运行系统对话的最短路径。一个二进制 `autolink` 带 11 个子命令，覆盖观测、触发
 与状态改变三类动作。本页按「先看、再调、最后发」的顺序给出真实命令与参数。
 
 ## 问题与适用场景
@@ -9,7 +9,7 @@
 改。前四个是只读操作，可以随意重复；第五个会改变系统状态，需要先确认对象。命令行的分组正
 对应这个顺序，从左到右风险递增。
 
-![子命令分组](images/fig_cli_tree.png)
+![子命令分组与各自的风险等级](images/fig_cli_tree.png)
 
 | 类别 | 命令 | 风险 |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 ## 观测
 
-`channel` 是使用频率最高的一组，七个子命令各回答一个问题：
+`channel` 是使用频率最高的一组，7 个子命令各回答一个问题：
 
 | 子命令 | 参数 | 回答什么 |
 |---|---|---|
@@ -27,9 +27,9 @@
 | `type` | `channel`（必填） | 这个消息是什么类型 |
 | `info` | `channel`，或 `-a/--all` | 谁在读、谁在写、队列深度 |
 | `echo` | `channel`，`--once`，`-n/--times` | 内容长什么样 |
-| `hz` | `channel` | 每秒多少条 |
-| `bw` | `channel` | 每秒多少字节 |
-| `pub` | `channel`、`json`（必填），`--type`、`--rate`、`--times` | 手工注入一条/一串消息 |
+| `hz` | `channel`，`-w/--window` 窗口长度 | 每秒多少条 |
+| `bw` | `channel`，`-w/--window` 窗口长度 | 每秒多少字节 |
+| `pub` | `channel`、`json`（必填），`--type`、`--descriptor-set`、`--rate`、`--times` | 手工注入一条/一串消息 |
 
 `hz` 与 `bw` 要一起看。频率正常但带宽异常，说明消息尺寸不对（例如点云点数配置错了）；
 带宽正常但频率低，说明上游在丢帧。
@@ -39,7 +39,7 @@
 
 ## 触发
 
-参数是运行期可改的状态，三个子命令都需要显式给出节点名：
+参数是运行期可改的状态，3 个子命令都需要显式给出节点名：
 
 ```bash
 autolink param list /controller_server
@@ -86,6 +86,24 @@ eval "$(autolink completion bash)"        # 当前 shell 生效
 
 装上之后 `autolink channel <TAB>` 会列出所有正在发布的通道名，比手敲快得多。
 
+## 常用参数速查
+
+下表是实际 `--help` 输出里的参数，按使用频率排序。位置参数必填的已标注。
+
+| 命令 | 常用参数 | 默认值 | 说明 |
+|---|---|---|---|
+| `recorder record` | `-o/--output`、`-a/--all` | 无、关 | 输出文件；`-a` 录全部通道 |
+| `recorder record` | `-c/--white-channel`、`-k/--black-channel` | 空 | 白名单与黑名单，均可重复 |
+| `recorder record` | `-i/--segment-interval` | 由实现定 | 分段间隔，秒 |
+| `recorder play` | `-f/--files`（必填）、`-r/--rate` | 无、1.0 | 输入文件与回放倍率 |
+| `recorder play` | `-l/--loop`、`-s/--start`、`-b/--begin`、`-e/--end` | 关、0 | 循环、起点偏移与时间窗 |
+| `service call` | `--type`、`--timeout` | 空、由实现定 | 请求类型与超时秒数 |
+| `action send_goal` | `--type`、`--descriptor-set` | 空 | 目标类型与外部描述符集 |
+| `launch start` | 位置参数 `file` | 可省略 | 省略时按默认 launch 文件启动 |
+
+`json` 在 `service call` 与 `action send_goal` 里都可以省略，省略即空对象。`--descriptor-set` 只在
+类型不在已加载描述符集里时才需要，常规使用不必带。
+
 ## 数据流与接口
 
 命令与运行时之间没有中间层：每个子命令都直接创建 autolink 节点、订阅或发布，做完即退出。
@@ -100,8 +118,22 @@ flowchart LR
   D --> E[打印或退出]
 ```
 
-这条路径也就解释了为什么 `channel list` 有时为空：不是命令坏了，是当前环境里没有任何进程
-在发布。用 `doctor` 可以区分「环境没起来」与「通道名写错」。
+实测：在没有任何业务进程时，`channel list` 仍会打印 `channels=1` 与 `/autolink/rosout`——那是 CLI
+自己创建的节点。所以「看不到业务通道」说明没有别的进程在发布；连 `rosout` 都没有，才是发现层没起来。
+
+`doctor` 的输出分三段：环境变量、拓扑计数、结论。没有设置 `AUTOLINK_IP` 时它会给出
+`Tips: AUTOLINK_IP should be a real NIC when using SHM`，提示共享内存发现可能不完整。
+
+```text
+=== Environment ===
+AUTOLINK_DOMAIN_ID=<unset>
+AUTOLINK_IP=<unset>
+=== Topology (after --wait) ===
+channels=1
+nodes=1
+=== Summary ===
+OK: Autolink initialized (local INTRA/SHM transport)
+```
 
 ## 使用指南
 
@@ -129,7 +161,7 @@ autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `channel list` 为空 | 运行时未起或环境未初始化 | 先跑 `doctor` 与 `node list` |
+| `channel list` 只有 `/autolink/rosout` | 没有其它进程在发布 | 用 `node list` 看进程 |
 | `echo` 无输出 | 通道名错，或类型与声明不符 | 用 `channel type` 核对 |
 | `hz` 显示 0 | 有发布者但没数据 | 看上游节点状态 |
 | `param set` 后重启失效 | 只改内存不改配置文件 | 同步修改 `*.pb.txt` |
@@ -139,7 +171,7 @@ autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
 
 ## 小结
 
-十一个子命令按风险分成三组：观测、触发、改变。日常排查的主力是 `channel` 这一组，七个
+11 个子命令按风险分成三组：观测、触发、改变。日常排查的主力是 `channel` 这一组，七个
 子命令分别回答「有没有、是什么、谁在用、什么内容、多快、多大、能不能塞一条」。`param set`
 只改内存、`launch` 才是起停进程，这两条边界要分清。
 
@@ -149,3 +181,5 @@ autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
 - 动作的下发与取消：[动作](../03_Communication/05_action.md)
 - 录制文件的格式：[录制与回放](04_rosbag.md)
 - 节点与执行器：[节点](../03_Communication/02_node.md)
+
+接下来读：[Docker 脚本](07_docker_scripts.md)。

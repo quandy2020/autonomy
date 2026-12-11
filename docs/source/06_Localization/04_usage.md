@@ -1,9 +1,14 @@
 # 使用指南
 
-本页按「配置文件在哪、常改哪几个键、改错会怎样」组织。定位的配置分布在 Lua 与 YAML 两类
-文件里，Lua 管算法，YAML 管外参与融合。
+定位的配置分两类文件：Lua 管算法参数，YAML 管外参与融合。下面按「文件在哪、常改哪几个键、
+改错会怎样」展开。
 
 ## 配置文件地图
+
+![十四份配置分成入口、调参、标定三层](images/fig_loc_configs.png)
+
+三层各自回答一个问题：入口层决定跑哪种模式，调参层决定算法偏好，标定层记录量出来的数。底下三组
+把常改的六项按问题归类——调参前先确定属于哪一类，否则会同时改动互相影响的量。
 
 | 文件 | 作用 | 何时改 |
 |---|---|---|
@@ -23,14 +28,18 @@
 
 ## 常改的六个键
 
-| 键 | 作用 | 调大的效果 |
-|---|---|---|
-| 每子图帧数 | 子图规模 | 一致性更好，回环更粗 |
-| 匹配平移权重 | 平移约束强度 | 平移更稳，旋转可能漂 |
-| 匹配旋转权重 | 旋转约束强度 | 旋转更稳，长走廊更易漂 |
-| 运动滤波阈值 | 是否跳帧匹配 | 省算力，快速运动易丢 |
-| 回环搜索半径 | 回环范围 | 回环更多，误匹配风险上升 |
-| 优化迭代次数 | 全局优化强度 | 更准，耗时上升 |
+| 键 | 缺省 | 作用 | 调大后 |
+|---|---|---|---|
+| `TRAJECTORY_BUILDER_2D.submaps.num_range_data` | 90 帧 | 一个子图包含多少帧 | 一致性更好，回环更粗 |
+| `TRAJECTORY_BUILDER_2D.ceres_scan_matcher.translation_weight` | 10 | 平移约束强度 | 平移更稳，旋转可能漂 |
+| `TRAJECTORY_BUILDER_2D.ceres_scan_matcher.rotation_weight` | 40 | 旋转约束强度 | 旋转更稳，长走廊更易漂 |
+| `TRAJECTORY_BUILDER_2D.motion_filter.max_distance_meters` | 0.2 m | 位移超过它才做匹配 | 省算力，快速运动易丢帧 |
+| `POSE_GRAPH.constraint_builder.max_constraint_distance` | 15 m | 回环搜索半径 | 回环更多，误匹配风险上升 |
+| `POSE_GRAPH.optimize_every_n_nodes` | 90（纯定位 35） | 每多少个节点做一次全局优化 | 省算力，漂移累积 |
+
+前五个键在 `conf/cartographer/trajectory_builder_2d.lua`、`pose_graph.lua` 与 `autosim_2d.lua` 里；
+`optimize_every_n_nodes` 在建图预设取 90、纯定位预设取 35。角度阈值 `max_angle_radians` 与位移并列，
+缺省 `math.rad(1.)`，改它同样会改变跳帧频率。
 
 六个键对应三类问题：局部匹配、回环、算力。调参前先确定属于哪一类，否则会同时改动互相
 影响的量。
@@ -88,7 +97,7 @@
 
 顺序不能颠倒：外参错时，任何算法调参都是在拟合错误模型。
 
-## 常见故障
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -97,6 +106,8 @@
 | 长走廊漂移 | 几何退化 | 加惯性或换后端 |
 | 位姿抖动 | 时间戳不一致 | 统一时钟 |
 | 回环误匹配 | 搜索半径过大 | 收紧半径，提高一致性门限 |
+| 启动即中止，提示 `State file must be a .pbstream file.` | `--load_state_filename` 的后缀不对 | 改成 `.pbstream` |
+| 启动即中止，提示 `Failed to open proto stream` | 路径不存在或不可读 | 先 `ls` 确认文件在哪 |
 
 ## 小结
 
@@ -105,6 +116,8 @@
 
 ## 延伸阅读
 
-- 原理：数学原理
-- 后端选择：概览
-- Cartographer 专题：Cartographer
+- 原理：[数学原理](03_math.md)
+- 后端选择：[概览](01_overview.md)
+- Cartographer 专题： [Cartographer](07_cartographer/guide.md)
+
+接下来读：[定位架构](05_architecture.md)。

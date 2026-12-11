@@ -49,9 +49,13 @@ cmake --build --preset autonomy-minimal -j"$(nproc)"
 期望末尾出现类似输出，且没有 `error:`：
 
 ```text
-[100%] Built target autonomy.transform
-[100%] Built target autonomy.vehicle
+[100%] Built target autonomy_transform
+[100%] Built target autonomy_vehicle
 ```
+
+构建日志里打印的是**库目标名**（下划线），不是二进制名。二进制与别名用的是另一种写法：
+`autonomy.transform` 是别名 `autonomy::transform`，可执行文件才叫 `autonomy.<domain>`。三者
+对不上时先去 `autonomy/<domain>/CMakeLists.txt` 看 `autocmake_library` 的第一个参数。
 
 需要按域自由组合时，用 `autonomy.sh` 的 CMake 通道：
 
@@ -85,17 +89,20 @@ mkdir -p data/maps
 export PATH="$PWD/build/bin:$PATH"
 ```
 
-`data/maps` 存放 `*.pbstream` 地图；缺少它时定位进程会以「地图不存在」退出，
-而不是静默降级。
+`data/maps` 存放 `*.pbstream` 地图。读不到时不会静默降级，而是在启动阶段就停下：
+
+| 情形 | 原文 |
+|---|---|
+| 文件后缀不是 `.pbstream` | `State file must be a .pbstream file.` |
+| 文件不存在或不可读 | `Failed to open proto stream '<path>'.` |
+
+两条都是 `CHECK` 失败，进程直接中止而不是返回错误码；
+看到这两句就去查路径，不要查 SLAM 算法。
 
 ### 启动最小栈
 
 ```bash
-# CMake 布局（本仓库默认）
 autolink launch start autonomy/system/launch/autonomy.launch
-
-# Bazel 布局
-autolink_launch autonomy/system/launch/autonomy.launch
 ```
 
 该文件按层拉起九个模块：`monitor`、`recorder`、`localization`、`audio`、`perception`、
@@ -119,7 +126,7 @@ autolink channel list
 期望看到至少四类名字：定位位姿、地图或代价地图、控制指令、任务状态。位姿通道用
 `autolink channel echo <name>` 观察，静止时数值应稳定在厘米与零点几度以内。
 
-## 失败对照表
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -153,3 +160,5 @@ echo "stack alive"
 - 依赖安装细节：[02 安装](../02_Installation/00_guide.md)
 - 多进程拓扑与端口：[04 运行部署](../04_Running/00_guide.md)
 - 通道命令行完整参数：[03 通信层](../03_Communication/00_guide.md)
+
+接下来读：[架构与能力](03_system_architecture.md)。

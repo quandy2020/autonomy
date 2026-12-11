@@ -19,6 +19,11 @@
 
 ## 启动与两种自检
 
+![四级台阶各证明一件事](images/fig_bridge_ladder.png)
+
+左边四级是推荐的验证顺序，右边是跳级的代价：跳过 `-n` 会在建服务时报配置错，跳过 `-t` 要等
+第一次真实调用才发现证书或令牌路径有问题。底栏那条提醒同样重要——`call` 只覆盖一元请求。
+
 ```bash
 autonomy.bridge                        # 起服务，默认读 bridge.pb.txt
 autonomy.bridge -c /etc/autonomy/bridge.pb.txt
@@ -137,10 +142,10 @@ flowchart LR
 | 选项 | 默认 | 作用 | 调错的后果 |
 |---|---|---|---|
 | `-c, --conf` | `bridge.pb.txt` | 配置文件 | 路径错时五级查找可能命中别的文件 |
-| `-n, --dry-run` | — | 加载配置后退出 | 不校验平台层 |
-| `-t, --self-test` | — | 加载 + 平台自检后退出 | 证书/令牌错时在这里暴露 |
+| `-n, --dry-run` | 开关，缺省关 | 加载配置后退出 | 不校验平台层 |
+| `-t, --self-test` | 开关，缺省关 | 加载 + 平台自检后退出 | 证书/令牌错时在这里暴露 |
 | `--host` / `--port` | 取自配置 | 覆盖监听地址 | 只影响服务端 |
-| `--print-config` | — | 打印生效配置 | 用于确认覆盖是否生效 |
+| `--print-config` | 开关，缺省关 | 打印生效配置 | 用于确认覆盖是否生效 |
 | `--target` | `127.0.0.1:5005` | 客户端目标 | 与服务端端口不一致时连接被拒 |
 | `-H, --header` | 空 | 附加 metadata，可重复 | 键名写错时服务端视为缺失 |
 | `--bearer` | 空 | `authorization: Bearer <token>` | 服务端 `AUTH_MODE_BEARER_TOKEN` 时必须给 |
@@ -174,12 +179,14 @@ autonomy.bridge call NavigationService/Navigate -d @goal.json -v
 |---|---|---|
 | 连接被拒 | 端口/地址不一致 | 核对 `--target` 与服务端 `grpc.port` |
 | `require_robot_id_metadata` 下全拒 | 用了 `robot_id` 而非 `x-robot-id` | 改用 `--robot-id` 或 `-H 'x-robot-id:…'` |
-| TLS 握手失败 | 只有一端开了 TLS | 两端一致 |
+| TLS 握手失败 | 只有一端开了 TLS；服务端启了但证书不可读也会回落明文 | 两端一致；服务端日志搜 `falling back to insecure` |
 | `list` 看不到服务 | 服务未注册或进程未起 | 先跑 `-t` 自检 |
 | `describe` 找不到类型 | 类型未被编译进描述符集 | 用服务名而非消息名 |
 | 慢调用被判超时 | `--timeout` 小于实际耗时 | 提高或改用流 |
 | 双向流调不通 | 自带 CLI 不支持客户端流 | 用 `rpc-cli.py` 或 grpcurl |
 | `-t` 通过但服务起不来 | 端口被占用 | 查端口 |
+
+第三行容易误判：服务端 `enable_ssl_encryption: true` 不代表它真在跑 TLS。证书或私钥读不到时 `CredentialsFactory` 会打一条 AERROR 后回落明文，客户端带 `--tls` 就握手失败。
 
 ## 小结
 

@@ -1,0 +1,3346 @@
+{
+ "automsgs.actions.AssistedTeleopAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "current_teleop_duration": "本次遥操已持续时长"
+ },
+ "automsgs.actions.AssistedTeleopAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "time_allowance": "允许时长"
+ },
+ "automsgs.actions.AssistedTeleopAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.BackUpAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "distance_traveled": "已后退距离，米"
+ },
+ "automsgs.actions.BackUpAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "disable_collision_checks": "关闭碰撞检查；只用于调试",
+  "speed": "后退速度，米每秒",
+  "target": "后退目标点（相对起点）",
+  "time_allowance": "允许时长"
+ },
+ "automsgs.actions.BackUpAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.ComputePathThroughPosesAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "goals": "依次经过的目标",
+  "planner_id": "规划器插件 id",
+  "start": "起始位姿",
+  "use_start": "是否使用给定的起点"
+ },
+ "automsgs.actions.ComputePathThroughPosesAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "path": "规划出的路径",
+  "planning_time": "规划耗时",
+  "request_id": "请求标识"
+ },
+ "automsgs.actions.ComputePathToPoseAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "goal": "目标位姿",
+  "planner_id": "规划器插件 id",
+  "start": "起始位姿",
+  "use_start": "是否使用给定的起点"
+ },
+ "automsgs.actions.ComputePathToPoseAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "path": "规划出的路径",
+  "planning_time": "规划耗时",
+  "request_id": "请求标识"
+ },
+ "automsgs.actions.CorrelatedPlan": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "path": "与请求对应的路径",
+  "request_id": "请求标识"
+ },
+ "automsgs.actions.DriveOnHeadingAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "distance_traveled": "已行驶距离，米"
+ },
+ "automsgs.actions.DriveOnHeadingAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "disable_collision_checks": "关闭碰撞检查；只用于调试",
+  "speed": "前进速度，米每秒",
+  "target": "前进目标点（相对起点）",
+  "time_allowance": "允许时长"
+ },
+ "automsgs.actions.DriveOnHeadingAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.DummyBehaviorAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "command": "透传的命令字符串"
+ },
+ "automsgs.actions.DummyBehaviorAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.FollowPathAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "distance_to_goal": "距终点距离，米",
+  "speed": "当前速度，米每秒"
+ },
+ "automsgs.actions.FollowPathAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "controller_id": "控制器插件 id",
+  "goal_checker_id": "到点检查器 id",
+  "path": "要跟踪的路径",
+  "progress_checker_id": "进度检查器 id"
+ },
+ "automsgs.actions.FollowPathAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明"
+ },
+ "automsgs.actions.FollowWaypointsAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "current_waypoint": "当前航点序号"
+ },
+ "automsgs.actions.FollowWaypointsAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "goal_index": "起始航点序号",
+  "number_of_loops": "整体循环次数",
+  "poses": "航点列表"
+ },
+ "automsgs.actions.FollowWaypointsAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "missed_waypoints": "未到达的航点及原因"
+ },
+ "automsgs.actions.NavigateThroughPosesAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "current_pose": "当前位姿",
+  "distance_remaining": "剩余距离，米",
+  "estimated_time_remaining": "预计剩余时间",
+  "navigation_time": "已用时间",
+  "number_of_poses_remaining": "剩余目标数",
+  "number_of_recoveries": "已执行的恢复次数"
+ },
+ "automsgs.actions.NavigateThroughPosesAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "behavior_tree": "本次使用的行为树文件",
+  "poses": "依次经过的目标位姿"
+ },
+ "automsgs.actions.NavigateThroughPosesAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明"
+ },
+ "automsgs.actions.NavigateToPoseAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "current_pose": "当前位姿",
+  "distance_remaining": "剩余距离，米",
+  "estimated_time_remaining": "预计剩余时间",
+  "navigation_time": "已用时间",
+  "number_of_recoveries": "已执行的恢复次数"
+ },
+ "automsgs.actions.NavigateToPoseAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "behavior_tree": "本次使用的行为树文件",
+  "pose": "目标位姿"
+ },
+ "automsgs.actions.NavigateToPoseAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明"
+ },
+ "automsgs.actions.SmoothPathAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "check_for_collisions": "是否检查碰撞",
+  "max_smoothing_duration": "平滑时间上限",
+  "path": "待平滑路径",
+  "smoother_id": "平滑器插件 id"
+ },
+ "automsgs.actions.SmoothPathAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "path": "平滑后的路径",
+  "request_id": "请求标识",
+  "smoothing_duration": "平滑耗时",
+  "was_completed": "是否在时限内完成"
+ },
+ "automsgs.actions.SpinAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "angular_distance_traveled": "已转过的角度，弧度"
+ },
+ "automsgs.actions.SpinAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "disable_collision_checks": "关闭碰撞检查；只用于调试",
+  "target_yaw": "目标偏航角，弧度（相对当前）",
+  "time_allowance": "允许时长"
+ },
+ "automsgs.actions.SpinAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.WaitAction.Feedback": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "time_left": "剩余等待时长"
+ },
+ "automsgs.actions.WaitAction.Goal": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "time": "等待时长"
+ },
+ "automsgs.actions.WaitAction.Result": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "total_elapsed_time": "总耗时"
+ },
+ "automsgs.actions.WaypointStatus": {
+  "_source": "ROS 2 Nav2 动作定义",
+  "error_code": "错误码",
+  "error_msg": "错误说明",
+  "waypoint_index": "航点序号",
+  "waypoint_pose": "航点位姿",
+  "waypoint_status": "该航点状态码"
+ },
+ "automsgs.msgs.action_msgs.GoalStatusArray": {
+  "_source": "ROS 2 同名消息定义",
+  "status_list": "目标状态列表"
+ },
+ "automsgs.msgs.audio_msgs.AudioDataStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "采集时间",
+  "info": "音频格式信息，如采样率与通道数"
+ },
+ "automsgs.msgs.control_msgs.AdmittanceControllerState": {
+  "_source": "ROS 2 同名消息定义",
+  "admittance_acceleration": "导纳项加速度",
+  "admittance_position": "导纳控制修正后的位姿",
+  "admittance_velocity": "导纳项速度",
+  "joint_state": "关节状态",
+  "wrench_base": "机座受力"
+ },
+ "automsgs.msgs.control_msgs.BatteryStateArray": {
+  "_source": "ROS 2 同名消息定义",
+  "battery_states": "电池遥测列表"
+ },
+ "automsgs.msgs.control_msgs.DynamicInterfaceGroupValues": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间"
+ },
+ "automsgs.msgs.control_msgs.DynamicInterfaceValues": {
+  "_source": "ROS 2 同名消息定义",
+  "commands": "各接口目标值",
+  "header": "时间",
+  "states": "各接口当前值"
+ },
+ "automsgs.msgs.control_msgs.DynamicJointState": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间"
+ },
+ "automsgs.msgs.control_msgs.Float64Values": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "values": "数值数组"
+ },
+ "automsgs.msgs.control_msgs.GripperCommand": {
+  "_source": "ROS 2 同名消息定义",
+  "max_effort": "最大夹持力",
+  "position": "目标开口"
+ },
+ "automsgs.msgs.control_msgs.InterfaceValue": {
+  "_source": "ROS 2 同名消息定义",
+  "interface_names": "接口名列表",
+  "values": "与接口名对齐的值"
+ },
+ "automsgs.msgs.control_msgs.JointCommand": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "joint_names": "关节名列表"
+ },
+ "automsgs.msgs.control_msgs.JointComponentTolerance": {
+  "_source": "ROS 2 同名消息定义",
+  "acceleration": "加速度容差",
+  "component": "分量枚举",
+  "joint_name": "关节名",
+  "position": "位置容差",
+  "velocity": "速度容差"
+ },
+ "automsgs.msgs.control_msgs.JointControllerState": {
+  "_source": "ROS 2 同名消息定义",
+  "antiwindup": "是否启用抗积分饱和",
+  "command": "控制输出",
+  "d": "微分增益",
+  "error": "误差",
+  "header": "时间",
+  "i": "积分增益",
+  "i_clamp": "积分限幅",
+  "p": "比例增益",
+  "process_value": "实测值",
+  "process_value_dot": "实测变化率",
+  "set_point": "设定值",
+  "time_step": "控制周期，秒"
+ },
+ "automsgs.msgs.control_msgs.JointJog": {
+  "_source": "ROS 2 同名消息定义",
+  "displacements": "位移增量",
+  "duration": "持续时间，秒",
+  "header": "时间",
+  "joint_names": "关节名列表",
+  "velocities": "速度"
+ },
+ "automsgs.msgs.control_msgs.JointTolerance": {
+  "_source": "ROS 2 同名消息定义",
+  "name": "关节名"
+ },
+ "automsgs.msgs.control_msgs.JointTrajectoryControllerState": {
+  "_source": "ROS 2 同名消息定义",
+  "error": "误差轨迹点",
+  "feedback": "实测轨迹点",
+  "header": "时间",
+  "joint_names": "关节名列表",
+  "multi_dof_error": "多自由度误差",
+  "multi_dof_feedback": "多自由度实测",
+  "multi_dof_joint_names": "多自由度关节名",
+  "multi_dof_output": "多自由度输出",
+  "multi_dof_reference": "多自由度参考",
+  "output": "控制输出轨迹点",
+  "reference": "参考轨迹点"
+ },
+ "automsgs.msgs.control_msgs.Keys": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "keys": "按键列表"
+ },
+ "automsgs.msgs.control_msgs.MecanumDriveControllerState": {
+  "_source": "ROS 2 同名消息定义",
+  "back_left_wheel_velocity": "左后轮速",
+  "back_right_wheel_velocity": "右后轮速",
+  "front_left_wheel_velocity": "左前轮速",
+  "front_right_wheel_velocity": "右前轮速",
+  "header": "时间",
+  "reference_velocity": "参考速度"
+ },
+ "automsgs.msgs.control_msgs.MotionArgument": {
+  "_source": "ROS 2 同名消息定义",
+  "name": "参数名",
+  "value": "参数值"
+ },
+ "automsgs.msgs.control_msgs.MotionPrimitive": {
+  "_source": "ROS 2 同名消息定义",
+  "blend_radius": "与下一段的过渡半径，米",
+  "joint_positions": "目标关节角，弧度",
+  "type": "运动类型枚举"
+ },
+ "automsgs.msgs.control_msgs.MotionPrimitiveSequence": {
+  "_source": "ROS 2 同名消息定义",
+  "motions": "运动段列表"
+ },
+ "automsgs.msgs.control_msgs.MultiDOFCommand": {
+  "_source": "ROS 2 同名消息定义",
+  "dof_names": "自由度名列表",
+  "values": "与名字对齐的目标值"
+ },
+ "automsgs.msgs.control_msgs.MultiDOFStateStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "dof_states": "各自由度状态",
+  "header": "时间"
+ },
+ "automsgs.msgs.control_msgs.PidState": {
+  "_source": "ROS 2 同名消息定义",
+  "d_error": "微分项误差",
+  "d_term": "微分输出",
+  "error_dot": "误差变化率",
+  "header": "时间",
+  "i_error": "积分项误差",
+  "i_max": "积分上限",
+  "i_min": "积分下限",
+  "i_term": "积分输出",
+  "output": "总输出",
+  "p_error": "比例项误差",
+  "p_term": "比例输出",
+  "timestep": "采样周期"
+ },
+ "automsgs.msgs.control_msgs.SingleDOFState": {
+  "_source": "ROS 2 同名消息定义",
+  "error": "误差",
+  "error_dot": "误差变化率",
+  "feedback": "实测值",
+  "feedback_dot": "实测变化率",
+  "output": "控制输出",
+  "reference": "参考值",
+  "time_step": "控制周期，秒"
+ },
+ "automsgs.msgs.control_msgs.SingleDOFStateStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "dof_state": "单自由度状态",
+  "header": "时间"
+ },
+ "automsgs.msgs.control_msgs.SpeedScalingFactor": {
+  "_source": "ROS 2 同名消息定义",
+  "factor": "速度缩放系数，0 到 1"
+ },
+ "automsgs.msgs.control_msgs.SteeringControllerStatus": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "linear_velocity_command": "线速度指令",
+  "steer_positions": "各转向轮位置",
+  "steering_angle_command": "转向角指令"
+ },
+ "automsgs.msgs.diagnostic_msgs.DiagnosticArray": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "一组组件诊断结果。",
+  "header": "时间戳",
+  "status": "各组件状态"
+ },
+ "automsgs.msgs.diagnostic_msgs.DiagnosticStatus": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "单个组件的诊断状态。",
+  "hardware_id": "硬件唯一标识",
+  "level": "级别：0 OK、1 WARN、2 ERROR、3 STALE",
+  "message": "状态说明",
+  "name": "组件或测试名",
+  "values": "附加键值对"
+ },
+ "automsgs.msgs.diagnostic_msgs.KeyValue": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "诊断用的键值对；值统一是字符串。",
+  "key": "键名",
+  "value": "字符串值"
+ },
+ "automsgs.msgs.geometry_msgs.Accel": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "加速度：线加速度与角加速度各一个三分量向量。",
+  "angular": "角加速度，弧度每二次方秒",
+  "linear": "线加速度，米每二次方秒"
+ },
+ "automsgs.msgs.geometry_msgs.AccelStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "accel": "加速度",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.geometry_msgs.AccelWithCovariance": {
+  "_source": "ROS 2 同名消息定义",
+  "_summary": "加速度及其协方差；本定义只有 accel 一个字段，协方差需由使用方另行携带。",
+  "accel": "加速度"
+ },
+ "automsgs.msgs.geometry_msgs.AccelWithCovarianceStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "accel": "加速度及协方差",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.geometry_msgs.Inertia": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "刚体惯性参数：质量、质心与 3x3 惯性张量（对称，给六个独立分量）。",
+  "com": "质心位置，米",
+  "ixx": "惯性张量 xx 分量，千克二次方米",
+  "ixy": "惯性张量 xy 分量",
+  "ixz": "惯性张量 xz 分量",
+  "iyy": "惯性张量 yy 分量",
+  "iyz": "惯性张量 yz 分量",
+  "izz": "惯性张量 zz 分量",
+  "m": "质量，千克"
+ },
+ "automsgs.msgs.geometry_msgs.InertiaStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的惯性参数。",
+  "header": "时间戳与参考坐标系",
+  "inertia": "惯性参数"
+ },
+ "automsgs.msgs.geometry_msgs.Point": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "三维点，三个分量均为 double。",
+  "x": "x 坐标，单位由使用方约定；本仓库几何消息按米",
+  "y": "y 坐标",
+  "z": "z 坐标"
+ },
+ "automsgs.msgs.geometry_msgs.Point2D": {
+  "_source": "ROS 2 同名消息定义",
+  "x": "x 坐标，单精度",
+  "y": "y 坐标，单精度"
+ },
+ "automsgs.msgs.geometry_msgs.Point32": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "单精度三维点，用于点云与多边形等体积敏感的数据。",
+  "x": "x 坐标，单精度",
+  "y": "y 坐标",
+  "z": "z 坐标"
+ },
+ "automsgs.msgs.geometry_msgs.PointENU": {
+  "_source": "ROS 2 同名消息定义",
+  "_summary": "ENU 局部坐标点。",
+  "x": "东向坐标，米",
+  "y": "北向坐标，米",
+  "z": "天向坐标，米"
+ },
+ "automsgs.msgs.geometry_msgs.PointLLH": {
+  "_source": "ROS 2 同名消息定义",
+  "height": "高程，米",
+  "lat": "纬度，度",
+  "lon": "经度，度"
+ },
+ "automsgs.msgs.geometry_msgs.PointStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的点。",
+  "header": "时间戳与参考坐标系",
+  "point": "三维点"
+ },
+ "automsgs.msgs.geometry_msgs.PointXYZIT": {
+  "_source": "ROS 2 同名消息定义",
+  "intensity": "反射强度",
+  "timestamp": "该点的采集时间",
+  "x": "x 坐标，米",
+  "y": "y 坐标，米",
+  "z": "z 坐标，米"
+ },
+ "automsgs.msgs.geometry_msgs.Polygon": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "多边形，顶点按顺序给出；闭合边由消费方补。",
+  "points": "顶点列表，首尾不重复"
+ },
+ "automsgs.msgs.geometry_msgs.PolygonInstance": {
+  "_source": "ROS 2 同名消息定义",
+  "id": "实例标识",
+  "polygon": "多边形顶点"
+ },
+ "automsgs.msgs.geometry_msgs.PolygonInstanceStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "polygon": "带实例标识的多边形"
+ },
+ "automsgs.msgs.geometry_msgs.PolygonStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的多边形，常用于足迹、区域与障碍轮廓。",
+  "header": "时间戳与参考坐标系",
+  "polygon": "多边形"
+ },
+ "automsgs.msgs.geometry_msgs.Pose": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "三维位姿：位置加朝向，不含时间与坐标系。",
+  "orientation": "朝向",
+  "position": "位置"
+ },
+ "automsgs.msgs.geometry_msgs.Pose2D": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "平面位姿，三个 double。",
+  "theta": "航向角，弧度",
+  "x": "x 坐标，米",
+  "y": "y 坐标，米"
+ },
+ "automsgs.msgs.geometry_msgs.Pose2DStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "pose": "平面位姿"
+ },
+ "automsgs.msgs.geometry_msgs.PoseArray": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "poses": "位姿列表"
+ },
+ "automsgs.msgs.geometry_msgs.PoseStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的位姿，是通道上最常用的位姿类型。",
+  "header": "时间戳与参考坐标系",
+  "pose": "位姿"
+ },
+ "automsgs.msgs.geometry_msgs.PoseStampedArray": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "poses": "位姿列表；每条不再单独带 header"
+ },
+ "automsgs.msgs.geometry_msgs.PoseWithCovariance": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "位姿及其不确定度。注意 pose 字段的类型与 ROS 2 不同。",
+  "covariance": "6x6 协方差的行优先展开，36 个元素，顺序 x,y,z,rx,ry,rz",
+  "pose": "位姿；本仓库此字段类型是 PoseStamped，比 ROS 的 Pose 多一层 header"
+ },
+ "automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的协方差位姿。",
+  "header": "时间戳与参考坐标系",
+  "pose": "位姿及其 6x6 协方差"
+ },
+ "automsgs.msgs.geometry_msgs.Quaternion": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "旋转四元数，约定模长为 1；w 为实部。未归一化的四元数会让旋转计算失真。",
+  "w": "实部",
+  "x": "旋转轴 x 分量",
+  "y": "旋转轴 y 分量",
+  "z": "旋转轴 z 分量"
+ },
+ "automsgs.msgs.geometry_msgs.QuaternionStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "quaternion": "四元数"
+ },
+ "automsgs.msgs.geometry_msgs.Transform": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "刚体变换：先旋转再平移，不含时间与坐标系名。",
+  "rotation": "旋转四元数",
+  "translation": "平移，米"
+ },
+ "automsgs.msgs.geometry_msgs.TransformStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "TF 树的一条边：父坐标系、子坐标系与两者之间的变换。",
+  "child_frame_id": "子坐标系名",
+  "header": "父坐标系与时间戳",
+  "transform": "父坐标系到子坐标系的变换"
+ },
+ "automsgs.msgs.geometry_msgs.TransformStampeds": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "transforms": "变换列表"
+ },
+ "automsgs.msgs.geometry_msgs.Twist": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "速度：线速度与角速度各一个三分量向量。",
+  "angular": "角速度，弧度每秒",
+  "linear": "线速度，米每秒"
+ },
+ "automsgs.msgs.geometry_msgs.Twist2D": {
+  "_source": "ROS 2 同名消息定义",
+  "theta": "角速度",
+  "x": "x 方向线速度",
+  "y": "y 方向线速度"
+ },
+ "automsgs.msgs.geometry_msgs.TwistStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的速度，控制器输出与底盘指令都用它。",
+  "header": "时间戳与参考坐标系",
+  "twist": "速度"
+ },
+ "automsgs.msgs.geometry_msgs.TwistWithCovariance": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "速度及其不确定度。",
+  "covariance": "6x6 协方差的行优先展开，36 个元素，顺序 vx,vy,vz,wx,wy,wz",
+  "twist": "速度"
+ },
+ "automsgs.msgs.geometry_msgs.TwistWithCovarianceStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "twist": "速度及协方差"
+ },
+ "automsgs.msgs.geometry_msgs.Vector3": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "三分量向量；语义随所在消息而定（速度、力、尺度等），本消息本身不带单位。",
+  "x": "x 分量",
+  "y": "y 分量",
+  "z": "z 分量"
+ },
+ "automsgs.msgs.geometry_msgs.Vector3Stamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的向量。",
+  "header": "时间戳与参考坐标系",
+  "vector": "三分量向量"
+ },
+ "automsgs.msgs.geometry_msgs.VelocityStamped": {
+  "_source": "ROS 2 同名消息定义",
+  "body_frame_id": "速度所在机体坐标系",
+  "header": "时间",
+  "reference_frame_id": "参考坐标系",
+  "velocity": "速度"
+ },
+ "automsgs.msgs.geometry_msgs.Wrench": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "力与力矩。",
+  "force": "力，牛顿",
+  "torque": "力矩，牛米"
+ },
+ "automsgs.msgs.geometry_msgs.WrenchStamped": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "带时间与坐标系的力/力矩读数。",
+  "header": "时间戳与参考坐标系",
+  "wrench": "力与力矩"
+ },
+ "automsgs.msgs.hunav_msgs.Agent": {
+  "_source": "本仓库消费方代码",
+  "angular_vel": "角速度",
+  "behavior": "行为描述",
+  "cyclic_goals": "目标是否循环",
+  "desired_velocity": "期望速度",
+  "goal_radius": "到达半径，米",
+  "goals": "目标点列表",
+  "group_id": "分组编号",
+  "id": "智能体编号",
+  "linear_vel": "线速度",
+  "name": "名称",
+  "position": "位置",
+  "radius": "半径，米",
+  "type": "类型枚举",
+  "velocity": "当前速度",
+  "yaw": "朝向，弧度"
+ },
+ "automsgs.msgs.hunav_msgs.AgentBehavior": {
+  "_source": "本仓库消费方代码",
+  "configuration": "配置编号",
+  "dist": "距离参数",
+  "duration": "持续时长，秒",
+  "goal_force_factor": "目标力权重",
+  "obstacle_force_factor": "障碍力权重",
+  "once": "是否只触发一次",
+  "other_force_factor": "其他力权重",
+  "social_force_factor": "社会力权重",
+  "state": "行为状态",
+  "type": "行为类型枚举",
+  "vel": "速度参数"
+ },
+ "automsgs.msgs.hunav_msgs.Agents": {
+  "_source": "本仓库消费方代码",
+  "agents": "智能体列表",
+  "header": "时间"
+ },
+ "automsgs.msgs.map_msgs.GridCells": {
+  "_source": "ROS 2 同名消息定义",
+  "cell_height": "单元高，米",
+  "cell_width": "单元宽，米",
+  "cells": "单元中心点",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.map_msgs.GridMap": {
+  "_source": "本仓库消费方代码",
+  "_summary": "多层栅格：同一 XY 网格上叠放多张浮点层，用于高程、法向、坡度等 2.5D 数据。",
+  "basic_layers": "决定单元有效性的基础层",
+  "data": "每层一个 Float32MultiArray，顺序与 layers 对齐",
+  "info": "网格几何",
+  "inner_start_index": "子图在整图中的起始列索引",
+  "layers": "层名列表",
+  "outer_start_index": "子图在整图中的起始行索引"
+ },
+ "automsgs.msgs.map_msgs.GridMapInfo": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "length_x": "x 方向长度，米",
+  "length_y": "y 方向长度，米",
+  "pose": "地图位姿",
+  "resolution": "每格边长，米"
+ },
+ "automsgs.msgs.map_msgs.MapMetaData": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "栅格几何：分辨率、尺寸与原点位姿。",
+  "height": "行数",
+  "map_load_time": "地图载入时间",
+  "origin": "栅格 (0,0) 单元左下角在地图坐标系中的位姿",
+  "resolution": "每格边长，米",
+  "width": "列数"
+ },
+ "automsgs.msgs.map_msgs.OccupancyGrid": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "占据栅格：几何在 info 里，数据在 data 里。类型与 ROS 2 不同，跨栈转换时要逐元素拷贝。",
+  "data": "行优先一维栅格，-1 未知，0 到 100 为占据概率；类型是 repeated sint32（ROS 为 int8[]）",
+  "header": "地图坐标系与时间戳",
+  "info": "分辨率、尺寸与原点"
+ },
+ "automsgs.msgs.map_msgs.OccupancyGridUpdate": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "height": "更新区行数",
+  "width": "更新区列数",
+  "x": "更新区左上角列号",
+  "y": "更新区左上角行号"
+ },
+ "automsgs.msgs.map_msgs.Octomap": {
+  "_source": "ROS 2 同名消息定义",
+  "binary": "是否为二值八叉树",
+  "data": "压缩后的八叉树数据",
+  "header": "时间与坐标系",
+  "id": "地图标识",
+  "resolution": "体素边长，米"
+ },
+ "automsgs.msgs.map_msgs.OctomapWithPose": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "octomap": "八叉树数据",
+  "origin": "八叉树原点位姿"
+ },
+ "automsgs.msgs.map_msgs.PointCloud2Update": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "points": "点云",
+  "type": "更新类型：添加或删除"
+ },
+ "automsgs.msgs.map_msgs.ProjectedMap": {
+  "_source": "ROS 2 同名消息定义",
+  "map": "投影得到的占据栅格",
+  "max_z": "投影高度上限，米",
+  "min_z": "投影高度下限，米"
+ },
+ "automsgs.msgs.map_msgs.ProjectedMapInfo": {
+  "_source": "ROS 2 同名消息定义",
+  "frame_id": "投影所在坐标系",
+  "height": "高，米",
+  "max_z": "高度上限，米",
+  "min_z": "高度下限，米",
+  "width": "宽，米",
+  "x": "原点 x 坐标",
+  "y": "原点 y 坐标"
+ },
+ "automsgs.msgs.moveit_msgs.AllowedCollisionEntry": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "enabled": "与 entry_names 对齐的布尔数组，true 表示允许碰撞"
+ },
+ "automsgs.msgs.moveit_msgs.AllowedCollisionMatrix": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "default_entry_names": "未显式登记的对象名",
+  "default_entry_values": "对应默认是否允许碰撞",
+  "entry_names": "参与判定的对象名",
+  "entry_values": "每行一份布尔数组"
+ },
+ "automsgs.msgs.moveit_msgs.AttachedCollisionObject": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "detach_posture": "脱离时的姿态",
+  "link_name": "附着到哪个连杆",
+  "object": "被附着的碰撞对象",
+  "touch_links": "允许接触的连杆",
+  "weight": "重量，千克"
+ },
+ "automsgs.msgs.moveit_msgs.BoundingVolume": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "mesh_poses": "网格位姿，与 meshes 对齐",
+  "meshes": "网格列表",
+  "primitive_poses": "基本体位姿，与 primitives 对齐",
+  "primitives": "基本体列表"
+ },
+ "automsgs.msgs.moveit_msgs.CartesianPoint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "acceleration": "加速度",
+  "pose": "笛卡尔位姿",
+  "velocity": "速度"
+ },
+ "automsgs.msgs.moveit_msgs.CartesianTrajectory": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "header": "时间与坐标系",
+  "points": "笛卡尔轨迹点",
+  "tracked_frame": "被跟踪的坐标系"
+ },
+ "automsgs.msgs.moveit_msgs.CartesianTrajectoryPoint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "point": "轨迹点",
+  "time_from_start": "相对起点的时刻"
+ },
+ "automsgs.msgs.moveit_msgs.CollisionObject": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "header": "时间与坐标系",
+  "id": "对象标识",
+  "mesh_poses": "网格位姿",
+  "meshes": "网格",
+  "operation": "操作枚举：添加、删除、追加、移动",
+  "plane_poses": "平面位姿",
+  "planes": "平面",
+  "pose": "整体位姿",
+  "primitive_poses": "基本体位姿",
+  "primitives": "基本体",
+  "subframe_names": "子框架名",
+  "subframe_poses": "子框架位姿",
+  "type": "物体类型"
+ },
+ "automsgs.msgs.moveit_msgs.ConstraintEvalResult": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "distance": "违约距离",
+  "result": "约束是否满足"
+ },
+ "automsgs.msgs.moveit_msgs.Constraints": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "joint_constraints": "关节约束",
+  "name": "约束集名",
+  "orientation_constraints": "朝向约束",
+  "position_constraints": "位置约束",
+  "visibility_constraints": "可见性约束"
+ },
+ "automsgs.msgs.moveit_msgs.ContactInformation": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "body_type_1": "接触体一类型码",
+  "body_type_2": "接触体二类型码",
+  "contact_body_1": "接触体一",
+  "contact_body_2": "接触体二",
+  "depth": "穿透深度，米",
+  "header": "时间与坐标系",
+  "normal": "接触法向",
+  "position": "接触点"
+ },
+ "automsgs.msgs.moveit_msgs.CostSource": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "aabb_max": "代价区域最大角",
+  "aabb_min": "代价区域最小角",
+  "cost_density": "代价密度"
+ },
+ "automsgs.msgs.moveit_msgs.DisplayRobotState": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "hide": "是否隐藏其余部分",
+  "highlight_links": "高亮连杆及颜色",
+  "state": "要显示的机器人状态"
+ },
+ "automsgs.msgs.moveit_msgs.DisplayTrajectory": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "model_id": "机器人模型标识",
+  "trajectory": "要显示的轨迹",
+  "trajectory_start": "轨迹起点状态"
+ },
+ "automsgs.msgs.moveit_msgs.GenericTrajectory": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "cartesian_trajectory": "笛卡尔空间轨迹",
+  "header": "时间",
+  "joint_trajectory": "关节空间轨迹"
+ },
+ "automsgs.msgs.moveit_msgs.Grasp": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "allowed_touch_objects": "允许接触的物体",
+  "grasp_pose": "抓取位姿",
+  "grasp_posture": "抓取时手爪姿态",
+  "grasp_quality": "抓取质量评分",
+  "id": "抓取标识",
+  "max_contact_force": "最大接触力",
+  "post_grasp_retreat": "抓取后退避运动",
+  "post_place_retreat": "放置后退避运动",
+  "pre_grasp_approach": "抓取前接近运动",
+  "pre_grasp_posture": "抓取前手爪姿态"
+ },
+ "automsgs.msgs.moveit_msgs.GripperTranslation": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "desired_distance": "期望移动距离，米",
+  "direction": "接近方向",
+  "min_distance": "最小移动距离，米"
+ },
+ "automsgs.msgs.moveit_msgs.JointConstraint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "joint_name": "关节名",
+  "position": "目标位置，弧度或米",
+  "tolerance_above": "上容差",
+  "tolerance_below": "下容差",
+  "weight": "权重"
+ },
+ "automsgs.msgs.moveit_msgs.JointLimits": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "has_acceleration_limits": "是否有限加速度",
+  "has_jerk_limits": "是否有限加加速度",
+  "has_position_limits": "是否有限位",
+  "has_velocity_limits": "是否有限速",
+  "joint_name": "关节名",
+  "max_acceleration": "最大加速度",
+  "max_jerk": "最大加加速度",
+  "max_position": "最大位置",
+  "max_velocity": "最大速度",
+  "min_position": "最小位置"
+ },
+ "automsgs.msgs.moveit_msgs.JointModel": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "axis": "转轴方向",
+  "child_link": "子连杆",
+  "limits": "关节限位",
+  "mimic_factor": "模仿比例",
+  "mimic_joint": "被模仿的关节",
+  "mimic_offset": "模仿偏移",
+  "name": "关节名",
+  "origin": "关节原点位姿",
+  "parent_link": "父连杆"
+ },
+ "automsgs.msgs.moveit_msgs.JointModelGroup": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "base_frame": "基座坐标系",
+  "is_chain": "是否为串联链",
+  "joint_names": "组内关节",
+  "link_names": "组内连杆",
+  "name": "规划组名",
+  "tip_frame": "末端坐标系"
+ },
+ "automsgs.msgs.moveit_msgs.KinematicSolverInfo": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "joint_names": "求解器支持的关节",
+  "limits": "对应限位",
+  "link_names": "求解器支持的连杆"
+ },
+ "automsgs.msgs.moveit_msgs.LinkModel": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "name": "连杆名",
+  "parent_joint": "父关节名"
+ },
+ "automsgs.msgs.moveit_msgs.LinkPadding": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "link_name": "连杆名",
+  "padding": "碰撞外扩距离，米"
+ },
+ "automsgs.msgs.moveit_msgs.LinkScale": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "link_name": "连杆名",
+  "scale": "碰撞体缩放系数"
+ },
+ "automsgs.msgs.moveit_msgs.MotionPlanDetailedResponse": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "description": "各候选说明",
+  "error_code": "错误码",
+  "group_name": "规划组",
+  "processing_time": "各阶段耗时",
+  "trajectory": "候选轨迹列表",
+  "trajectory_start": "规划起点状态"
+ },
+ "automsgs.msgs.moveit_msgs.MotionPlanRequest": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "allowed_planning_time": "允许规划时间，秒",
+  "cartesian_speed_limited_link": "笛卡尔限速参考连杆",
+  "cartesian_waypoints": "笛卡尔路径点",
+  "goal_constraints": "目标约束集",
+  "goal_pose": "目标末端位姿",
+  "goal_state": "目标关节状态",
+  "group_name": "规划组",
+  "max_acceleration_scaling_factor": "加速度缩放上限，0 到 1",
+  "max_cartesian_speed": "最大笛卡尔速度",
+  "max_velocity_scaling_factor": "速度缩放上限，0 到 1",
+  "num_planning_attempts": "规划尝试次数",
+  "path_constraints": "路径约束",
+  "pipeline_id": "规划流水线 id",
+  "planner_id": "规划器 id",
+  "reference_trajectories": "参考轨迹",
+  "smoothness_level": "平滑等级",
+  "start_robot_state": "起点完整状态",
+  "start_state": "起点关节状态",
+  "trajectory_constraints": "轨迹约束",
+  "workspace_parameters": "工作空间范围"
+ },
+ "automsgs.msgs.moveit_msgs.MotionPlanResponse": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "error": "错误说明",
+  "error_code": "错误码",
+  "group_name": "规划组",
+  "planning_time": "规划耗时",
+  "success": "是否成功",
+  "trajectory": "规划结果轨迹",
+  "trajectory_start": "规划起点状态"
+ },
+ "automsgs.msgs.moveit_msgs.MotionSequenceItem": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "blend_radius": "与下一段的过渡半径，米",
+  "req": "单段规划请求"
+ },
+ "automsgs.msgs.moveit_msgs.MotionSequenceRequest": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "items": "按顺序执行的规划段"
+ },
+ "automsgs.msgs.moveit_msgs.MotionSequenceResponse": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "error_code": "错误码",
+  "planned_trajectories": "各段规划结果",
+  "planning_time": "总规划耗时",
+  "sequence_start": "序列起点状态"
+ },
+ "automsgs.msgs.moveit_msgs.MoveItErrorCodes": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "message": "错误说明",
+  "source": "错误来源",
+  "val": "错误码枚举值"
+ },
+ "automsgs.msgs.moveit_msgs.ObjectColor": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "color": "颜色",
+  "id": "对象标识"
+ },
+ "automsgs.msgs.moveit_msgs.OrientationConstraint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "absolute_x_axis_tolerance": "x 轴角容差，弧度",
+  "absolute_y_axis_tolerance": "y 轴角容差，弧度",
+  "absolute_z_axis_tolerance": "z 轴角容差，弧度",
+  "header": "时间与坐标系",
+  "link_name": "受约束连杆",
+  "orientation": "目标朝向",
+  "parameterization": "姿态参数化方式",
+  "target": "参考位姿",
+  "tolerance": "默认容差",
+  "weight": "权重"
+ },
+ "automsgs.msgs.moveit_msgs.OrientedBoundingBox": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "extents": "三轴半径",
+  "pose": "包围盒位姿"
+ },
+ "automsgs.msgs.moveit_msgs.PipelineState": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "pipeline_stage": "所处流水线阶段",
+  "request": "规划请求",
+  "response": "规划响应"
+ },
+ "automsgs.msgs.moveit_msgs.PlaceLocation": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "allowed_touch_objects": "允许接触的物体",
+  "id": "放置标识",
+  "place_pose": "放置位姿",
+  "post_place_posture": "放置后手爪姿态",
+  "post_place_retreat": "放置后退避运动",
+  "pre_place_approach": "放置前接近运动",
+  "quality": "质量评分"
+ },
+ "automsgs.msgs.moveit_msgs.PlannerInterfaceDescription": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "name": "规划器名",
+  "pipeline_id": "所属流水线",
+  "planner_ids": "该流水线下的规划器 id"
+ },
+ "automsgs.msgs.moveit_msgs.PlannerParams": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "descriptions": "参数说明",
+  "keys": "参数名",
+  "values": "参数值，统一字符串"
+ },
+ "automsgs.msgs.moveit_msgs.PlanningOptions": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "look_around": "失败后是否环视",
+  "look_around_attempts": "环视次数",
+  "max_safe_execution_cost": "允许执行的最大代价",
+  "plan_only": "只规划不执行",
+  "planning_scene_diff": "规划场景增量",
+  "replan": "失败后是否重规划",
+  "replan_attempts": "重规划次数",
+  "replan_delay": "重规划间隔，秒"
+ },
+ "automsgs.msgs.moveit_msgs.PlanningScene": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "allowed_collision_matrix": "允许碰撞矩阵",
+  "attached_collision_objects": "附着的碰撞对象",
+  "fixed_frame_transforms": "固定坐标系变换",
+  "full_robot_state": "完整机器人状态",
+  "is_diff": "是否为增量",
+  "link_padding": "连杆外扩",
+  "link_scale": "连杆缩放",
+  "name": "场景名",
+  "object_colors": "对象颜色",
+  "robot_model_name": "机器人模型名",
+  "robot_state": "机器人关节状态",
+  "world": "世界中的碰撞对象"
+ },
+ "automsgs.msgs.moveit_msgs.PlanningSceneComponents": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "components": "组件位掩码，按位取需要的部分"
+ },
+ "automsgs.msgs.moveit_msgs.PlanningSceneWorld": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "collision_objects": "碰撞对象列表",
+  "octomap": "八叉树地图及其位姿"
+ },
+ "automsgs.msgs.moveit_msgs.PositionConstraint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "constraint_region": "允许区域",
+  "header": "时间与坐标系",
+  "link_name": "受约束连杆",
+  "target": "参考位姿",
+  "target_point_offset": "目标点偏移",
+  "tolerance": "默认容差",
+  "weight": "权重"
+ },
+ "automsgs.msgs.moveit_msgs.PositionIKRequest": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "avoid_collisions": "是否避碰",
+  "constraints": "约束集",
+  "group_name": "规划组",
+  "ik_link_name": "求解逆解的连杆",
+  "ik_link_names": "多末端连杆名",
+  "pose_stamped": "目标位姿",
+  "pose_stamped_vector": "多末端目标位姿",
+  "robot_state": "机器人状态",
+  "timeout": "求解超时"
+ },
+ "automsgs.msgs.moveit_msgs.RobotState": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "attached_collision_objects": "附着的碰撞对象",
+  "is_diff": "是否为增量",
+  "joint_state": "关节状态",
+  "multi_dof_joint_state": "多自由度关节状态"
+ },
+ "automsgs.msgs.moveit_msgs.RobotTrajectory": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "joint_trajectory": "关节空间轨迹"
+ },
+ "automsgs.msgs.moveit_msgs.ServoStatus": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "code": "状态码枚举",
+  "message": "说明"
+ },
+ "automsgs.msgs.moveit_msgs.SrdfEndEffector": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "group": "所属规划组",
+  "name": "末端执行器名",
+  "parent_group": "父规划组",
+  "parent_link": "父连杆"
+ },
+ "automsgs.msgs.moveit_msgs.TrajectoryConstraints": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "constraints": "约束集列表，逐点生效"
+ },
+ "automsgs.msgs.moveit_msgs.VisibilityConstraint": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "cone_sides": "视锥边数",
+  "max_range_angle": "最大视距角，弧度",
+  "max_view_angle": "最大视角，弧度",
+  "sensor_pose": "传感器位姿",
+  "sensor_view_direction": "传感器朝向枚举",
+  "target_pose": "目标位姿",
+  "target_radius": "目标半径，米",
+  "weight": "权重"
+ },
+ "automsgs.msgs.moveit_msgs.WorkspaceParameters": {
+  "_source": "ROS MoveIt 同名消息定义",
+  "header": "时间与坐标系",
+  "max_corner": "工作空间最大角",
+  "min_corner": "工作空间最小角"
+ },
+ "automsgs.msgs.nav_msgs.BehaviorTreeLog": {
+  "_source": "ROS 2 同名消息定义",
+  "event_log": "状态变化事件列表"
+ },
+ "automsgs.msgs.nav_msgs.BehaviorTreeStatusChange": {
+  "_source": "ROS 2 同名消息定义",
+  "current_status": "当前状态",
+  "node_name": "行为树节点名"
+ },
+ "automsgs.msgs.nav_msgs.CollisionMonitorState": {
+  "_source": "ROS 2 同名消息定义",
+  "action_type": "当前动作类型",
+  "polygon_name": "触发动作的多边形名"
+ },
+ "automsgs.msgs.nav_msgs.Costmap": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "代价数组",
+  "header": "时间与坐标系",
+  "metadata": "栅格元数据"
+ },
+ "automsgs.msgs.nav_msgs.CostmapFilterInfo": {
+  "_source": "ROS 2 同名消息定义",
+  "base": "基准值",
+  "filter_mask_topic": "过滤掩码通道",
+  "header": "时间与坐标系",
+  "multiplier": "乘数",
+  "type": "过滤器类型"
+ },
+ "automsgs.msgs.nav_msgs.CostmapMetaData": {
+  "_source": "ROS 2 同名消息定义",
+  "layer": "层名",
+  "map_load_time": "地图载入时间",
+  "origin": "栅格原点位姿",
+  "resolution": "每格边长，米",
+  "size_x": "x 方向格数",
+  "size_y": "y 方向格数",
+  "update_time": "最近更新时间"
+ },
+ "automsgs.msgs.nav_msgs.CostmapUpdate": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "更新后的代价",
+  "header": "时间与坐标系",
+  "size_x": "更新区列数",
+  "size_y": "更新区行数",
+  "x": "更新区左上角列号",
+  "y": "更新区左上角行号"
+ },
+ "automsgs.msgs.nav_msgs.EdgeCost": {
+  "_source": "ROS 2 同名消息定义",
+  "cost": "边代价",
+  "edgeid": "边标识"
+ },
+ "automsgs.msgs.nav_msgs.Odometry": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "里程计：世界系位姿加机体系速度，两处都带协方差。",
+  "child_frame_id": "机体坐标系名",
+  "header": "世界坐标系与时间戳",
+  "pose": "位姿及其协方差，在世界坐标系",
+  "twist": "速度及其协方差，在机体坐标系"
+ },
+ "automsgs.msgs.nav_msgs.Particle": {
+  "_source": "ROS 2 同名消息定义",
+  "pose": "粒子位姿",
+  "weight": "粒子权重"
+ },
+ "automsgs.msgs.nav_msgs.ParticleCloud": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "particles": "粒子列表"
+ },
+ "automsgs.msgs.nav_msgs.Path": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "路径是位姿序列，不含时间参数化；速度由控制器决定。",
+  "header": "路径所在坐标系与时间戳",
+  "poses": "位姿序列，按行进顺序"
+ },
+ "automsgs.msgs.nav_msgs.Route": {
+  "_source": "ROS 2 同名消息定义",
+  "edges": "边列表",
+  "header": "时间与坐标系",
+  "nodes": "节点列表",
+  "route_cost": "整条路线代价"
+ },
+ "automsgs.msgs.nav_msgs.RouteEdge": {
+  "_source": "ROS 2 同名消息定义",
+  "edgeid": "边标识",
+  "end": "终点节点",
+  "start": "起点节点"
+ },
+ "automsgs.msgs.nav_msgs.RouteNode": {
+  "_source": "ROS 2 同名消息定义",
+  "nodeid": "节点标识",
+  "position": "节点位置"
+ },
+ "automsgs.msgs.nav_msgs.SpeedLimit": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.nav_msgs.VoxelGrid": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "体素数据",
+  "header": "时间与坐标系",
+  "origin": "网格原点",
+  "resolutions": "三轴分辨率",
+  "size_x": "x 方向体素数",
+  "size_y": "y 方向体素数",
+  "size_z": "z 方向体素数"
+ },
+ "automsgs.msgs.pcl_msgs.ModelCoefficients": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "values": "模型系数"
+ },
+ "automsgs.msgs.pcl_msgs.PointIndices": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "indices": "点索引"
+ },
+ "automsgs.msgs.people_msgs.PositionMeasurement": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "测量时间与坐标系",
+  "initialization": "初始化标志，含义由生产者约定，仓库内没有读取方",
+  "name": "人名或标签",
+  "object_id": "目标标识",
+  "pos": "位置，米",
+  "reliability": "可靠度，0 到 1"
+ },
+ "automsgs.msgs.people_msgs.PositionMeasurementArray": {
+  "_source": "ROS 2 同名消息定义",
+  "cooccurrence": "共现矩阵，按行展开",
+  "header": "测量时间与坐标系",
+  "people": "人员位置列表"
+ },
+ "automsgs.msgs.sensor_msgs.BatteryState": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "电池遥测；回充判据用的就是 percentage 与 power_supply_status。",
+  "capacity": "当前容量，安时",
+  "cell_temperature": "各节温度，摄氏度",
+  "cell_voltage": "各节电压，伏",
+  "charge": "当前电量，安时",
+  "current": "电流，安；正负方向由驱动约定",
+  "design_capacity": "设计容量，安时",
+  "header": "采集时间",
+  "location": "安装位置描述",
+  "percentage": "剩余电量比例，0 到 1",
+  "power_supply_health": "健康状态枚举",
+  "power_supply_status": "充放电状态枚举",
+  "power_supply_technology": "电池化学类型枚举",
+  "present": "电池是否在位",
+  "serial_number": "电池序列号",
+  "temperature": "温度，摄氏度",
+  "voltage": "电压，伏"
+ },
+ "automsgs.msgs.sensor_msgs.CameraInfo": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "相机标定：内参、畸变、校正与投影矩阵。反投影与去畸变都依赖它。",
+  "binning_x": "水平像素合并数，0 表示未合并",
+  "binning_y": "垂直像素合并数",
+  "d": "畸变系数，个数由模型决定",
+  "distortion_model": "畸变模型名，如 plumb_bob",
+  "header": "采集时间与光学坐标系",
+  "height": "标定时的图像行数",
+  "k": "3x3 内参矩阵，行优先 9 个",
+  "p": "3x4 投影矩阵，行优先 12 个",
+  "r": "3x3 校正矩阵，行优先 9 个",
+  "roi": "有效成像区域",
+  "width": "标定时的图像列数"
+ },
+ "automsgs.msgs.sensor_msgs.ChannelFloat32": {
+  "_source": "ROS 2 同名消息定义",
+  "name": "通道名"
+ },
+ "automsgs.msgs.sensor_msgs.CompressedImage": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "压缩图像；解码后才能拿到像素。",
+  "data": "压缩后的字节流",
+  "format": "压缩格式，如 jpeg、png",
+  "header": "采集时间与光学坐标系"
+ },
+ "automsgs.msgs.sensor_msgs.Image": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "未压缩图像。编码字符串决定 data 的解释方式，读之前必须先看 encoding。",
+  "data": "原始像素字节，长度应等于 step 乘 height",
+  "encoding": "像素编码，如 rgb8、bgr8、16UC1、32FC1",
+  "header": "采集时间与光学坐标系",
+  "height": "图像行数",
+  "is_bigendian": "多字节像素是否大端",
+  "step": "每行字节数，含行尾填充",
+  "width": "图像列数"
+ },
+ "automsgs.msgs.sensor_msgs.Imu": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "惯性测量：姿态、角速度与线加速度，各带 3x3 协方差。",
+  "angular_velocity": "角速度，弧度每秒",
+  "angular_velocity_covariance": "3x3 协方差，行优先 9 个",
+  "header": "采集时间与 IMU 坐标系",
+  "linear_acceleration": "线加速度，米每二次方秒",
+  "linear_acceleration_covariance": "3x3 协方差，行优先 9 个",
+  "orientation": "姿态四元数",
+  "orientation_covariance": "3x3 协方差，行优先 9 个"
+ },
+ "automsgs.msgs.sensor_msgs.JointState": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "关节状态；position、velocity、effort 三个数组都按 name 的下标对齐。",
+  "effort": "关节力矩或力",
+  "header": "采集时间",
+  "name": "关节名列表",
+  "position": "关节位置，弧度或米",
+  "velocity": "关节速度"
+ },
+ "automsgs.msgs.sensor_msgs.JoyFeedback": {
+  "_source": "ROS 2 同名消息定义",
+  "type": "反馈类型枚举"
+ },
+ "automsgs.msgs.sensor_msgs.JoyFeedbackArray": {
+  "_source": "ROS 2 同名消息定义",
+  "array": "反馈列表"
+ },
+ "automsgs.msgs.sensor_msgs.LaserScan": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "单线激光的一帧：角度范围与步长确定每束方向，ranges 给距离。",
+  "angle_increment": "相邻束的角步长，弧度",
+  "angle_max": "结束角，弧度",
+  "angle_min": "起始角，弧度",
+  "header": "采集时间与激光坐标系",
+  "intensities": "每束强度，可为空",
+  "range_max": "有效量程上限，米",
+  "range_min": "有效量程下限，米",
+  "ranges": "每束距离，米；无回波用 inf 表示",
+  "scan_time": "扫完一帧的时间，秒",
+  "time_increment": "相邻束的时间差，秒"
+ },
+ "automsgs.msgs.sensor_msgs.MultiDOFJointState": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "joint_names": "关节名",
+  "transforms": "各关节变换",
+  "twist": "各关节速度",
+  "wrench": "各关节力"
+ },
+ "automsgs.msgs.sensor_msgs.MultiEchoLaserScan": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "多回波激光：每个方向可能返回多个距离（玻璃、雨雾、植被）。",
+  "angle_increment": "相邻束的角步长，弧度",
+  "angle_max": "结束角，弧度",
+  "angle_min": "起始角，弧度",
+  "header": "采集时间与激光坐标系",
+  "intensities": "每束的多回波强度列表",
+  "range_max": "有效量程上限，米",
+  "range_min": "有效量程下限，米",
+  "ranges": "每束的多回波距离列表",
+  "scan_time": "扫完一帧的时间，秒",
+  "time_increment": "相邻束的时间差，秒"
+ },
+ "automsgs.msgs.sensor_msgs.NavSatFix": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "position_covariance_type": "协方差类型枚举"
+ },
+ "automsgs.msgs.sensor_msgs.NavSatStatus": {
+  "_source": "ROS 2 同名消息定义",
+  "service": "定位服务类型枚举",
+  "status": "定位状态枚举"
+ },
+ "automsgs.msgs.sensor_msgs.PointCloud": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "非结构化点云；本仓库主链路用 PointCloud2，本类型只在少量旧接口出现。",
+  "channels": "与 points 一一对应的可选通道",
+  "header": "采集时间与坐标系",
+  "points": "三维点列表"
+ },
+ "automsgs.msgs.sensor_msgs.PointCloud2": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "二进制点云。data 本身不带结构，必须结合 fields 与 step 解析。",
+  "data": "原始点数据，按 fields 解释",
+  "fields": "字段描述列表",
+  "header": "采集时间与坐标系",
+  "height": "行数，无序点云为 1",
+  "is_bigendian": "字段字节序是否大端",
+  "is_dense": "是否保证没有 NaN/Inf 点",
+  "point_step": "单个点占用的字节数",
+  "row_step": "单行占用的字节数",
+  "width": "每行点数"
+ },
+ "automsgs.msgs.sensor_msgs.PointField": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "点云中一个字段的描述；点云按 fields 列表解释 data。",
+  "count": "该字段的元素个数",
+  "datatype": "元素类型枚举",
+  "name": "字段名，如 x、y、z、intensity",
+  "offset": "字段在单个点内的字节偏移"
+ },
+ "automsgs.msgs.sensor_msgs.RadarScan": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "returns": "回波列表"
+ },
+ "automsgs.msgs.sensor_msgs.RadarTrack": {
+  "_source": "ROS 2 同名消息定义",
+  "acceleration": "目标加速度",
+  "acceleration_covariance": "加速度协方差",
+  "size_covariance": "尺寸协方差",
+  "velocity": "目标速度",
+  "velocity_covariance": "速度协方差"
+ },
+ "automsgs.msgs.sensor_msgs.RadarTracks": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "tracks": "目标列表"
+ },
+ "automsgs.msgs.sensor_msgs.Range": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "单点测距传感器（超声、红外）的一帧。",
+  "field_of_view": "读数有效的圆锥角，弧度",
+  "header": "采集时间与坐标系",
+  "max_range": "量程上限，米",
+  "min_range": "量程下限，米",
+  "radiation_type": "测距介质枚举，超声或红外",
+  "range": "当前读数，米"
+ },
+ "automsgs.msgs.sensor_msgs.RegionOfInterest": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "图像中的矩形有效区域。",
+  "do_rectify": "是否对该区域单独做校正",
+  "height": "区域行数",
+  "width": "区域列数",
+  "x_offset": "区域左上角列号",
+  "y_offset": "区域左上角行号"
+ },
+ "automsgs.msgs.sensor_msgs.Temperature": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "temperature": "温度，摄氏度",
+  "variance": "测量方差"
+ },
+ "automsgs.msgs.sensor_msgs.TimeReference": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间",
+  "source": "时间源说明",
+  "time_ref": "外部参考时间"
+ },
+ "automsgs.msgs.shape_msgs.SolidPrimitive": {
+  "_source": "ROS 2 同名消息定义",
+  "type": "基本体类型枚举"
+ },
+ "automsgs.msgs.status_msgs.StatusPb": {
+  "_source": "ROS 2 同名消息定义",
+  "error_code": "错误码",
+  "msg": "状态说明"
+ },
+ "automsgs.msgs.std_msgs.Bool": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 bool 值"
+ },
+ "automsgs.msgs.std_msgs.ColorRGBA": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "RGBA 颜色，四个分量都归一化到 0 到 1。",
+  "a": "透明度，0 到 1",
+  "b": "蓝色分量，0 到 1",
+  "g": "绿色分量，0 到 1",
+  "r": "红色分量，0 到 1"
+ },
+ "automsgs.msgs.std_msgs.Float32": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 float 值"
+ },
+ "automsgs.msgs.std_msgs.Float64": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 double 值"
+ },
+ "automsgs.msgs.std_msgs.Int16MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.Int32": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 int32 值"
+ },
+ "automsgs.msgs.std_msgs.Int32MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "int32 数组",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.Int64": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 int64 值"
+ },
+ "automsgs.msgs.std_msgs.Int64MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "int64 数组",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.String": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 string 值"
+ },
+ "automsgs.msgs.std_msgs.UInt16MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.UInt32": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 uint32 值"
+ },
+ "automsgs.msgs.std_msgs.UInt32MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "uint32 数组",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.UInt64": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "包装的 uint64 值"
+ },
+ "automsgs.msgs.std_msgs.UInt64MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "data": "uint64 数组",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.std_msgs.UInt8MultiArray": {
+  "_source": "ROS 2 同名消息定义",
+  "layout": "数组布局：维度与步长"
+ },
+ "automsgs.msgs.stereo_msgs.DisparityImage": {
+  "_source": "ROS 2 同名消息定义",
+  "max_disparity": "最大视差，像素"
+ },
+ "automsgs.msgs.strata_msgs.CanvasLabel": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "id": "标签标识",
+  "label": "文本",
+  "position": "锚点位置",
+  "visible": "是否显示"
+ },
+ "automsgs.msgs.strata_msgs.CanvasLabelArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "labels": "标签列表",
+  "style": "统一文本样式"
+ },
+ "automsgs.msgs.strata_msgs.CanvasLabelStyle": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "font": "字体",
+  "halo_blur": "描边模糊半径，像素",
+  "halo_color": "描边颜色",
+  "padding": "内边距，像素",
+  "text_color": "文字颜色"
+ },
+ "automsgs.msgs.strata_msgs.FloorInfo": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "id": "楼层标识",
+  "level": "楼层序号",
+  "name": "楼层名",
+  "resolution": "每格边长，米",
+  "slam_image_path": "该层 SLAM 底图路径",
+  "start_x": "底图原点的 x 坐标",
+  "start_y": "底图原点的 y 坐标",
+  "x_grid_count": "x 方向格数",
+  "y_grid_count": "y 方向格数"
+ },
+ "automsgs.msgs.strata_msgs.FloorInfoArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "active_floor_id": "当前楼层标识",
+  "floors": "楼层列表",
+  "header": "时间"
+ },
+ "automsgs.msgs.strata_msgs.GraphEdge": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "from": "起点节点标识",
+  "id": "边标识",
+  "to": "终点节点标识",
+  "weight": "边权，通常是距离或代价"
+ },
+ "automsgs.msgs.strata_msgs.GraphNode": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "coordinates": "节点坐标",
+  "id": "节点标识",
+  "type": "节点类型"
+ },
+ "automsgs.msgs.strata_msgs.IotBubble": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "event_type": "事件类型",
+  "expire_at_ms": "过期时间，Unix 毫秒",
+  "header": "时间与坐标系",
+  "id": "气泡标识",
+  "message": "气泡文本",
+  "position": "气泡锚点位置",
+  "visible": "是否显示"
+ },
+ "automsgs.msgs.strata_msgs.IotBubbleArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "bubbles": "气泡列表",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.strata_msgs.LabelBubble": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "html": "气泡的 HTML 内容",
+  "lng_lat": "经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义）",
+  "offset_x": "相对锚点的横向偏移，像素",
+  "offset_y": "纵向偏移，像素",
+  "visible": "是否显示"
+ },
+ "automsgs.msgs.strata_msgs.LabelBubbleArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "bubbles": "标签气泡列表",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.strata_msgs.PoiMarker": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "id": "兴趣点标识",
+  "lng_lat": "经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义）",
+  "name": "兴趣点名",
+  "rotation_deg": "图标旋转角，度",
+  "selected": "是否选中"
+ },
+ "automsgs.msgs.strata_msgs.PoiMarkerArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "markers": "兴趣点列表"
+ },
+ "automsgs.msgs.strata_msgs.RoadGraph": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "edges": "边列表",
+  "header": "时间与坐标系",
+  "nodes": "节点列表"
+ },
+ "automsgs.msgs.strata_msgs.Robot3DLayer": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "default_animation": "默认动画名",
+  "header": "时间与坐标系",
+  "heading_deg": "机器人朝向，度",
+  "id": "图层标识",
+  "meters_scale": "模型单位到米的换算系数",
+  "model_url": "三维模型地址",
+  "offset": "相对锚点的偏移",
+  "position": "机器人位置",
+  "robot_id": "机器人标识",
+  "rotate_x": "模型 x 轴旋转，度",
+  "rotate_y": "模型 y 轴旋转，度",
+  "rotate_z": "模型 z 轴旋转，度",
+  "rotation_deg": "整体旋转角，度",
+  "scale": "模型缩放",
+  "status": "状态文本",
+  "visible": "是否显示"
+ },
+ "automsgs.msgs.strata_msgs.Robot3DLayerArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "layers": "三维机器人图层列表"
+ },
+ "automsgs.msgs.strata_msgs.RobotMarker": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "battery": "电量百分比",
+  "header": "时间与坐标系",
+  "id": "机器人标识",
+  "lng_lat": "经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义）",
+  "name": "显示名",
+  "rotation_deg": "朝向，度",
+  "status": "状态文本"
+ },
+ "automsgs.msgs.strata_msgs.RobotMarkerArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "robots": "机器人标记列表"
+ },
+ "automsgs.msgs.strata_msgs.SemanticZone": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "fill_color": "填充颜色",
+  "fill_opacity": "填充透明度，0 到 1",
+  "header": "时间与坐标系",
+  "id": "区域标识",
+  "label": "区域文本",
+  "outline_color": "描边颜色",
+  "outline_width": "描边宽度，像素",
+  "polygon": "区域多边形顶点",
+  "zone_type": "区域类型"
+ },
+ "automsgs.msgs.strata_msgs.SemanticZoneArray": {
+  "_source": "本仓库 strata 场景转换与 viz 代码",
+  "header": "时间与坐标系",
+  "zones": "区域列表"
+ },
+ "automsgs.msgs.tf2_msgs.TF2Error": {
+  "_source": "ROS 2 同名消息定义",
+  "error": "错误码枚举",
+  "error_string": "错误说明"
+ },
+ "automsgs.msgs.tf2_msgs.TFMessage": {
+  "_source": "ROS 2 同名消息定义",
+  "transforms": "变换列表"
+ },
+ "automsgs.msgs.trajectory_msgs.JointTrajectoryPoint": {
+  "_source": "ROS 2 同名消息定义",
+  "accelerations": "各关节加速度",
+  "effort": "各关节力矩或力",
+  "positions": "各关节位置",
+  "time_from_start": "相对轨迹起点的时刻",
+  "velocities": "各关节速度"
+ },
+ "automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectory": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint": {
+  "_source": "ROS 2 同名消息定义",
+  "accelerations": "各自由度加速度",
+  "time_from_start": "相对轨迹起点的时刻",
+  "transforms": "各自由度变换",
+  "velocities": "各自由度速度"
+ },
+ "automsgs.msgs.vehicle_msgs.RobotEvent": {
+  "_source": "本仓库消费方代码",
+  "cmd_id": "相关指令标识",
+  "error_code": "错误码",
+  "message": "事件说明",
+  "severity": "严重级别",
+  "task_type": "相关任务类型",
+  "timestamp": "事件时间",
+  "type": "事件类型枚举"
+ },
+ "automsgs.msgs.vehicle_msgs.RobotState": {
+  "_source": "本仓库消费方代码",
+  "active_cmd_id": "当前指令标识",
+  "active_task_status": "当前任务状态",
+  "active_task_type": "当前任务类型",
+  "battery_percent": "电量百分比",
+  "global_frame": "全局坐标系",
+  "is_charging": "是否正在充电",
+  "is_docked": "是否已对接充电桩",
+  "map_name": "当前地图名",
+  "motion_enabled": "运动是否使能",
+  "pose": "当前位姿",
+  "timestamp": "状态时间",
+  "twist": "当前速度"
+ },
+ "automsgs.msgs.vision_msgs.BoundingBox2D": {
+  "_source": "ROS 2 同名消息定义",
+  "size_y": "框高度，像素"
+ },
+ "automsgs.msgs.vision_msgs.BoundingBox2DArray": {
+  "_source": "ROS 2 同名消息定义",
+  "boxes": "二维框列表",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.vision_msgs.BoundingBox3D": {
+  "_source": "ROS 2 同名消息定义",
+  "center": "框中心的位姿（含朝向）",
+  "size": "长宽高，米"
+ },
+ "automsgs.msgs.vision_msgs.BoundingBox3DArray": {
+  "_source": "ROS 2 同名消息定义",
+  "boxes": "三维框列表",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.vision_msgs.Classification": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "results": "分类假设列表"
+ },
+ "automsgs.msgs.vision_msgs.Detection2D": {
+  "_source": "ROS 2 同名消息定义",
+  "bbox": "二维包围框",
+  "header": "采集时间与图像坐标系",
+  "id": "目标标识",
+  "results": "类别假设及各自位姿"
+ },
+ "automsgs.msgs.vision_msgs.Detection2DArray": {
+  "_source": "ROS 2 同名消息定义",
+  "detections": "检测结果列表",
+  "header": "采集时间与图像坐标系"
+ },
+ "automsgs.msgs.vision_msgs.Detection3D": {
+  "_source": "ROS 2 同名消息定义",
+  "bbox": "三维包围框",
+  "header": "采集时间与坐标系",
+  "id": "目标标识",
+  "results": "类别假设及各自位姿"
+ },
+ "automsgs.msgs.vision_msgs.Detection3DArray": {
+  "_source": "ROS 2 同名消息定义",
+  "detections": "检测结果列表",
+  "header": "采集时间与坐标系"
+ },
+ "automsgs.msgs.vision_msgs.LabelInfo": {
+  "_source": "ROS 2 同名消息定义",
+  "class_map": "类别编号到名称的映射",
+  "header": "时间",
+  "threshold": "低于该置信度的结果丢弃"
+ },
+ "automsgs.msgs.vision_msgs.ObjectHypothesis": {
+  "_source": "ROS 2 同名消息定义",
+  "class_id": "类别标识"
+ },
+ "automsgs.msgs.vision_msgs.ObjectHypothesisWithPose": {
+  "_source": "ROS 2 同名消息定义",
+  "hypothesis": "类别假设",
+  "pose": "该假设对应的位姿及协方差"
+ },
+ "automsgs.msgs.vision_msgs.ObjectInformation": {
+  "_source": "ROS 2 同名消息定义",
+  "ground_truth_mesh": "真值网格",
+  "ground_truth_point_cloud": "真值点云",
+  "name": "物体名"
+ },
+ "automsgs.msgs.vision_msgs.Point2D": {
+  "_source": "ROS 2 同名消息定义",
+  "x": "x 像素坐标",
+  "y": "y 像素坐标"
+ },
+ "automsgs.msgs.vision_msgs.Pose2D": {
+  "_source": "ROS 2 同名消息定义",
+  "position": "平面位置",
+  "theta": "朝向，弧度"
+ },
+ "automsgs.msgs.vision_msgs.RecognizedObject": {
+  "_source": "ROS 2 同名消息定义",
+  "bounding_contours": "包围轮廓点",
+  "bounding_mesh": "包围网格",
+  "confidence": "置信度，0 到 1",
+  "header": "时间与坐标系",
+  "point_clouds": "物体点云",
+  "pose": "位姿及协方差",
+  "type": "物体类型枚举"
+ },
+ "automsgs.msgs.vision_msgs.RecognizedObjectArray": {
+  "_source": "ROS 2 同名消息定义",
+  "cooccurrence": "共现矩阵，按行展开",
+  "header": "时间与坐标系",
+  "objects": "识别结果列表"
+ },
+ "automsgs.msgs.vision_msgs.Table": {
+  "_source": "ROS 2 同名消息定义",
+  "convex_hull": "桌面凸包顶点",
+  "header": "时间与坐标系",
+  "pose": "桌面位姿"
+ },
+ "automsgs.msgs.vision_msgs.TableArray": {
+  "_source": "ROS 2 同名消息定义",
+  "header": "时间与坐标系",
+  "tables": "桌面列表"
+ },
+ "automsgs.msgs.vision_msgs.VisionClass": {
+  "_source": "ROS 2 同名消息定义",
+  "class_id": "类别编号",
+  "class_name": "类别名"
+ },
+ "automsgs.msgs.vision_msgs.VisionInfo": {
+  "_source": "ROS 2 同名消息定义",
+  "database_location": "模型库位置",
+  "database_version": "模型库版本号",
+  "header": "时间",
+  "method": "检测方法名"
+ },
+ "automsgs.msgs.visualization_msgs.BoundingBoxArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.visualization_msgs.Footstep": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "leg": "左/右脚标识"
+ },
+ "automsgs.msgs.visualization_msgs.FootstepArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "footsteps": "脚步列表"
+ },
+ "automsgs.msgs.visualization_msgs.HarkPower": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间"
+ },
+ "automsgs.msgs.visualization_msgs.HumanSkeletonArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系",
+  "skeletons": "人体骨架列表"
+ },
+ "automsgs.msgs.visualization_msgs.ImageMarker": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "action": "添加或删除",
+  "fill_color": "填充颜色",
+  "filled": "是否填充",
+  "header": "时间与图像坐标系",
+  "id": "标识；ns 与 id 共同确定一个标记",
+  "lifetime": "存活时长，0 为永久",
+  "ns": "命名空间",
+  "outline_color": "描边颜色",
+  "outline_colors": "逐点描边颜色",
+  "points": "点列表",
+  "position": "位置",
+  "scale": "线宽，像素",
+  "type": "标记类型枚举"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarker": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "controls": "交互控件列表",
+  "description": "说明",
+  "header": "时间与坐标系",
+  "menu_entries": "右键菜单项",
+  "name": "标记名",
+  "pose": "交互标记位姿",
+  "scale": "整体缩放"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarkerControl": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "always_visible": "是否始终可见",
+  "description": "说明",
+  "independent_marker_orientation": "标记是否独立定向",
+  "interaction_mode": "交互模式枚举",
+  "markers": "控件内的可视化标记",
+  "name": "控件名",
+  "orientation": "控件朝向",
+  "orientation_mode": "朝向模式枚举"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarkerFeedback": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "client_id": "客户端标识",
+  "control_name": "控件名",
+  "event_type": "事件类型枚举",
+  "header": "时间与坐标系",
+  "marker_name": "标记名",
+  "menu_entry_id": "被点击的菜单项",
+  "mouse_point": "鼠标在标记坐标系中的位置",
+  "mouse_point_valid": "鼠标位置是否有效",
+  "pose": "事件发生时的位姿"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarkerInit": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "markers": "全量标记",
+  "seq_num": "序号",
+  "server_id": "服务端标识"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarkerPose": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系",
+  "name": "标记名",
+  "pose": "标记位姿"
+ },
+ "automsgs.msgs.visualization_msgs.InteractiveMarkerUpdate": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "erases": "要删除的标记名",
+  "markers": "新增或修改的标记",
+  "poses": "位姿更新",
+  "seq_num": "序号",
+  "server_id": "服务端标识",
+  "type": "更新类型枚举"
+ },
+ "automsgs.msgs.visualization_msgs.Marker": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "可视化标记：一条消息描述一个可增删改的几何体，autoviz 按 ns 与 id 维护生命周期。",
+  "action": "添加、修改或删除",
+  "color": "颜色，RGBA 各 0 到 1",
+  "colors": "逐点颜色",
+  "frame_locked": "是否锁定在指定帧，不随 TF 移动",
+  "header": "时间戳与参考坐标系",
+  "id": "标识；ns 与 id 共同确定一个标记",
+  "lifetime": "存活时长，0 表示永久",
+  "mesh_file": "内嵌网格",
+  "mesh_resource": "网格资源路径",
+  "mesh_use_embedded_materials": "是否使用网格自带材质",
+  "ns": "命名空间",
+  "points": "点列表，用于线、点与三角列表",
+  "pose": "标记在 header.frame_id 下的位姿",
+  "scale": "尺寸，米；线宽类标记用单分量",
+  "text": "文本内容",
+  "texture": "内嵌贴图",
+  "texture_resource": "贴图资源路径",
+  "type": "形状类型枚举",
+  "uv_coordinates": "逐点 UV 坐标"
+ },
+ "automsgs.msgs.visualization_msgs.MarkerArray": {
+  "_source": "ROS 2 同名消息定义（字段名与编号一致）",
+  "_summary": "标记数组；一次发布多个 Marker。",
+  "markers": "一组标记"
+ },
+ "automsgs.msgs.visualization_msgs.MenuEntry": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "command": "命令字符串",
+  "command_type": "命令类型枚举",
+  "id": "菜单项编号",
+  "parent_id": "父菜单项编号",
+  "title": "显示文本"
+ },
+ "automsgs.msgs.visualization_msgs.MeshFile": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "data": "文件内容",
+  "filename": "文件名"
+ },
+ "automsgs.msgs.visualization_msgs.ObjectFitCommand": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "command": "命令枚举"
+ },
+ "automsgs.msgs.visualization_msgs.OverlayMenu": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "action": "显示或关闭"
+ },
+ "automsgs.msgs.visualization_msgs.OverlayText": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "action": "添加或删除"
+ },
+ "automsgs.msgs.visualization_msgs.Pictogram": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "action": "动作枚举",
+  "mode": "显示模式枚举"
+ },
+ "automsgs.msgs.visualization_msgs.PictogramArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间"
+ },
+ "automsgs.msgs.visualization_msgs.PolygonArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.visualization_msgs.RecordCommand": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "command": "命令枚举"
+ },
+ "automsgs.msgs.visualization_msgs.SegmentArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系",
+  "segments": "线段列表"
+ },
+ "automsgs.msgs.visualization_msgs.SimpleOccupancyGridArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "grids": "栅格列表",
+  "header": "时间与坐标系"
+ },
+ "automsgs.msgs.visualization_msgs.StringStamped": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间"
+ },
+ "automsgs.msgs.visualization_msgs.TorusArray": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "header": "时间与坐标系",
+  "toruses": "圆环列表"
+ },
+ "automsgs.msgs.visualization_msgs.UVCoordinate": {
+  "_source": "ROS 2 visualization_msgs 定义与 autoviz 显示项实现",
+  "u": "u 纹理坐标，0 到 1",
+  "v": "v 纹理坐标，0 到 1"
+ },
+ "automsgs.rpcs.charge.ChargeResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "active": "是否仍在执行",
+  "goal_id": "对应任务标识",
+  "message": "状态说明",
+  "state": "回充状态枚举",
+  "station_id": "充电桩标识",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.charge.GoalRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.charge.LeaveRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "header": "请求时间"
+ },
+ "automsgs.rpcs.charge.ReturnRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "header": "请求时间"
+ },
+ "automsgs.rpcs.common.Status": {
+  "_source": "bridge 处理器与客户端实现",
+  "_summary": "所有 RPC 响应的公共状态：一个枚举码加一句说明。",
+  "code": "状态码枚举",
+  "message": "状态说明"
+ },
+ "automsgs.rpcs.exploration.ExploreOptions": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "enable_mapping": "探索时是否同时建图",
+  "maximum_angular_speed": "探索时最大角速度，弧度每秒",
+  "maximum_linear_speed": "探索时最大线速度，米每秒",
+  "timeout_seconds": "超时时间，秒；0 表示不设"
+ },
+ "automsgs.rpcs.exploration.ExploreRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "area": "探索区域多边形",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "map_name": "结果地图名",
+  "no_go_areas": "禁行区列表",
+  "options": "探索参数"
+ },
+ "automsgs.rpcs.exploration.ExploreResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "active": "是否仍在探索",
+  "current_pose": "机器人当前位姿",
+  "detail": "状态说明",
+  "explored_area_m2": "已探索面积，平方米",
+  "frontier_count": "当前前沿数量",
+  "goal_id": "对应任务标识",
+  "map_name": "地图名",
+  "state": "探索状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.exploration.GoalRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.exploration.SaveMapRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "map_name": "保存用的地图名"
+ },
+ "automsgs.rpcs.exploration.SetAreaRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "area": "新的探索区域多边形",
+  "goal_id": "任务标识",
+  "no_go_areas": "禁行区列表"
+ },
+ "automsgs.rpcs.follow.FollowRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "options": "跟随参数",
+  "target_type": "跟随目标类型枚举"
+ },
+ "automsgs.rpcs.follow.FollowResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "goal_id": "对应任务标识",
+  "message": "状态说明",
+  "state": "跟随状态枚举",
+  "status": "状态码与说明",
+  "target_id": "被跟随目标的标识",
+  "target_type": "跟随目标类型"
+ },
+ "automsgs.rpcs.follow.GoalRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.localization.GetPoseResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "confidence": "定位置信度，取自定位反馈的 localization_quality；0 表示未知",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.localization.LocalizationStatus": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "状态说明",
+  "map_id": "当前地图标识",
+  "state": "定位状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.DeleteMapRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "要删除的地图标识"
+ },
+ "automsgs.rpcs.mapping.FinishMappingResponse": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "服务端分配的地图标识",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.GetMapMetadataRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "地图标识",
+  "map_name": "地图名；标识为空时按名字查"
+ },
+ "automsgs.rpcs.mapping.GetMapMetadataResponse": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "地图标识",
+  "metadata": "分辨率、尺寸与原点",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.GetMapRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_name": "地图名"
+ },
+ "automsgs.rpcs.mapping.GetMapResponse": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map": "占据栅格",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.ListMapsRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "header": "请求时间"
+ },
+ "automsgs.rpcs.mapping.ListMapsResponse": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "maps": "地图摘要列表",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.MapSummary": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "height": "行数",
+  "is_current": "是否当前加载的地图",
+  "map_identifier": "地图标识",
+  "name": "地图名",
+  "resolution": "每格边长，米",
+  "width": "列数"
+ },
+ "automsgs.rpcs.mapping.MappingStatus": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "状态说明",
+  "goal_id": "对应任务标识",
+  "map_identifier": "地图标识",
+  "map_name": "地图名",
+  "state": "建图状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.SaveMapRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "header": "请求时间",
+  "map_identifier": "已有地图标识；空表示新建",
+  "map_name": "地图名"
+ },
+ "automsgs.rpcs.mapping.SaveMapResponse": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "地图标识",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.mapping.SetCurrentMapRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "map_identifier": "要设为当前地图的标识"
+ },
+ "automsgs.rpcs.mapping.StartMappingRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "header": "请求时间",
+  "map_name": "新地图名"
+ },
+ "automsgs.rpcs.navigation.GoalRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.navigation.NavigateOptions": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_heading_tolerance_radians": "到点朝向容差，弧度；未设置时用控制器配置",
+  "goal_position_tolerance_meters": "到点位置容差，米；未设置时用控制器配置"
+ },
+ "automsgs.rpcs.navigation.NavigateRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识；用于幂等去重与取消、查询",
+  "header": "请求时间；waypoints 各自带时间与坐标系",
+  "options": "本次目标的可选覆盖参数"
+ },
+ "automsgs.rpcs.navigation.NavigateResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "current_pose": "机器人当前位姿",
+  "estimated_time_remaining_seconds": "预计剩余时间，秒；桥接当前没有填，读到的是未设置",
+  "goal_id": "对应任务标识",
+  "number_of_waypoints": "本次目标的航点总数",
+  "remaining_distance_meters": "剩余路径长度，米",
+  "state": "导航状态枚举",
+  "status": "状态码与说明",
+  "waypoint_index": "当前航点序号"
+ },
+ "automsgs.rpcs.sensor.CancelRecordResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.GetParametersRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "sensor_id": "传感器标识"
+ },
+ "automsgs.rpcs.sensor.GetParametersResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "parameters": "参数列表",
+  "sensor_id": "传感器标识",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.GetSampleRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "sensor_id": "传感器标识"
+ },
+ "automsgs.rpcs.sensor.GetSampleResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "_summary": "一次取一帧样本；五个数据字段按 type 只填其中一个。",
+  "compressed_image": "压缩图像样本",
+  "image": "图像样本",
+  "imu": "IMU 样本",
+  "laser_scan": "激光样本",
+  "point_cloud": "点云样本",
+  "sensor_id": "传感器标识",
+  "status": "状态码与说明",
+  "type": "传感器类型"
+ },
+ "automsgs.rpcs.sensor.ListSensorsRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "header": "请求时间"
+ },
+ "automsgs.rpcs.sensor.ListSensorsResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "sensors": "传感器列表",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.LoadParametersResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.Parameter": {
+  "_source": "bridge 处理器与客户端实现",
+  "name": "参数名",
+  "value": "参数值，统一用字符串传输"
+ },
+ "automsgs.rpcs.sensor.RecordRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "header": "请求时间",
+  "maximum_bytes": "录制文件上限，字节"
+ },
+ "automsgs.rpcs.sensor.RecordResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "active": "是否仍在录制",
+  "final": "是否为终态帧",
+  "record_id": "录制标识",
+  "state": "录制状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.SaveParametersResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.sensor.SensorInfo": {
+  "_source": "bridge 处理器与客户端实现",
+  "frame_id": "数据所在坐标系",
+  "sensor_id": "传感器标识",
+  "topic": "数据通道名",
+  "type": "传感器类型枚举"
+ },
+ "automsgs.rpcs.sensor.SetParametersRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "parameters": "要写入的参数",
+  "sensor_id": "传感器标识"
+ },
+ "automsgs.rpcs.sensor.SetParametersResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.AbortOtaRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "reason": "中止原因"
+ },
+ "automsgs.rpcs.system.AbortOtaResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "state": "OTA 状态",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.ActiveGoal": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "任务说明",
+  "goal_id": "任务标识",
+  "kind": "任务类别枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.ApplyConfigPackageRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "dry_run": "只校验不落盘",
+  "package_uri": "配置包位置"
+ },
+ "automsgs.rpcs.system.ApplyConfigPackageResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "执行结果说明",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.CancelAllGoalsRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "reason": "批量取消的原因"
+ },
+ "automsgs.rpcs.system.Capabilities": {
+  "_source": "bridge 处理器与客户端实现",
+  "_summary": "能力声明。字段是 optional bool，不设置等于启用，显式 false 才表示不支持。",
+  "autonomy_version": "autonomy 版本",
+  "bridge_version": "bridge 版本",
+  "status": "状态码与说明",
+  "supports_charge": "是否支持回充",
+  "supports_event_bundle": "是否支持事件包导出",
+  "supports_exploration": "是否支持探索",
+  "supports_follow": "是否支持跟随",
+  "supports_localization": "是否支持定位",
+  "supports_mapping": "是否支持建图",
+  "supports_mrm": "是否支持最小风险机动",
+  "supports_navigation": "是否支持导航",
+  "supports_ota": "是否支持 OTA",
+  "supports_sensor_record": "是否支持传感器录制",
+  "supports_system_monitor": "是否支持系统监控",
+  "supports_teleop": "是否支持遥操"
+ },
+ "automsgs.rpcs.system.ChannelHealth": {
+  "_source": "bridge 处理器与客户端实现",
+  "age_seconds": "最近一帧距今秒数",
+  "channel": "通道名",
+  "ever_received": "启动以来是否收到过数据",
+  "healthy": "当前是否健康",
+  "rate_hz": "最近统计的帧率"
+ },
+ "automsgs.rpcs.system.ClearEmergencyStopRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "confirmation_token": "清除急停所需的确认令牌",
+  "reason": "清除急停的原因"
+ },
+ "automsgs.rpcs.system.EmergencyStopRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "reason": "触发急停的原因"
+ },
+ "automsgs.rpcs.system.GetEventBundleResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "说明",
+  "event_id": "事件标识",
+  "path": "事件包落盘路径",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.GetHealthResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "health": "健康快照",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.GetInfoResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "firmware_version": "固件版本",
+  "hostname": "主机名",
+  "model": "机型",
+  "serial_number": "整机序列号",
+  "software_version": "软件版本",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.GetOtaStatusResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "current_version": "当前版本",
+  "detail": "说明",
+  "state": "OTA 状态",
+  "status": "状态码与说明",
+  "target_version": "目标版本"
+ },
+ "automsgs.rpcs.system.GetProcessStatusResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "processes": "各进程状态",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.GetStatusResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "battery": "电池遥测",
+  "detail": "状态说明",
+  "state": "系统状态",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.HeartbeatRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "sequence": "心跳序号；响应原样带回，用于配对"
+ },
+ "automsgs.rpcs.system.HeartbeatResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "robot_time_ns": "机器人当前时间，纳秒",
+  "sequence": "原样带回请求序号",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.HostResourceSnapshot": {
+  "_source": "bridge 处理器与客户端实现",
+  "disk_usage_percent": "磁盘占用百分比",
+  "load_average_1m": "1 分钟平均负载",
+  "memory_usage_percent": "内存占用百分比",
+  "ntp_offset_seconds": "与 NTP 的时间偏差，秒"
+ },
+ "automsgs.rpcs.system.LatencyHealth": {
+  "_source": "bridge 处理器与客户端实现",
+  "channel": "通道名",
+  "ever_received": "启动以来是否收到过数据",
+  "healthy": "当前是否健康",
+  "message_age_seconds": "最近一帧的消息年龄，秒"
+ },
+ "automsgs.rpcs.system.ProcessHealth": {
+  "_source": "bridge 处理器与客户端实现",
+  "alive": "是否存活",
+  "match": "匹配模式",
+  "name": "进程名",
+  "pid": "进程号",
+  "restart_hint": "重启建议"
+ },
+ "automsgs.rpcs.system.RestartModuleRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "reason": "重启原因"
+ },
+ "automsgs.rpcs.system.RestartModuleResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "执行结果说明",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.RobotAlert": {
+  "_source": "bridge 处理器与客户端实现",
+  "code": "告警码",
+  "message": "告警说明",
+  "severity": "严重级别",
+  "source": "告警来源"
+ },
+ "automsgs.rpcs.system.RobotFullInfo": {
+  "_source": "bridge 处理器与客户端实现",
+  "active_goal": "当前任务",
+  "alerts": "未清除的告警",
+  "capabilities": "能力声明",
+  "identity": "身份信息",
+  "robot_time_ns": "机器人当前时间，纳秒",
+  "state": "载具状态",
+  "status": "状态码与说明",
+  "system_state": "系统状态"
+ },
+ "automsgs.rpcs.system.RobotIdentity": {
+  "_source": "bridge 处理器与客户端实现",
+  "autonomy_version": "autonomy 版本",
+  "bridge_version": "bridge 版本",
+  "firmware_version": "固件版本",
+  "fleet_id": "车队标识",
+  "hostname": "主机名",
+  "model": "机型",
+  "robot_id": "机器人标识",
+  "serial_number": "整机序列号",
+  "site_id": "场地标识",
+  "software_version": "软件版本"
+ },
+ "automsgs.rpcs.system.StartOtaRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "prefer_delta": "优先使用增量包"
+ },
+ "automsgs.rpcs.system.StartOtaResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "detail": "说明",
+  "state": "OTA 状态",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.system.SystemHealth": {
+  "_source": "bridge 处理器与客户端实现",
+  "channels": "各通道健康",
+  "detail": "聚合说明",
+  "hazard_level": "总体风险级别",
+  "host": "主机资源快照",
+  "latencies": "各通道延迟健康",
+  "processes": "各进程状态"
+ },
+ "automsgs.rpcs.teleop.BackUpRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "distance_meters": "后退距离，米",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "options": "本次指令的覆盖参数"
+ },
+ "automsgs.rpcs.teleop.DriveOnHeadingRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "options": "本次指令的覆盖参数"
+ },
+ "automsgs.rpcs.teleop.GoalRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.teleop.RelativeOptions": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "disable_collision_checks": "关闭碰撞检查，速度原样下发；只用于调试"
+ },
+ "automsgs.rpcs.teleop.SpinRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "options": "本次指令的覆盖参数"
+ },
+ "automsgs.rpcs.teleop.TeleopResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "actual_twist": "底盘反馈的实际速度",
+  "commanded_twist": "最近一次下发的速度",
+  "current_pose": "机器人当前位姿",
+  "detail": "状态说明",
+  "goal_id": "对应任务标识",
+  "remaining_distance_meters": "剩余距离，米",
+  "remaining_yaw_radians": "剩余转角，弧度",
+  "state": "遥操状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.rpcs.teleop.VelocityOptions": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "disable_collision_checks": "关闭碰撞检查，速度原样下发；只用于调试"
+ },
+ "automsgs.rpcs.teleop.VelocityRequest": {
+  "_source": "proto 注释与 bridge 处理器实现",
+  "command": "速度指令",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "options": "本次指令的覆盖参数"
+ },
+ "automsgs.rpcs.voice.GoalRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "goal_id": "要操作的目标标识；空表示当前目标"
+ },
+ "automsgs.rpcs.voice.VoiceCommandRequest": {
+  "_source": "bridge 处理器与客户端实现",
+  "_summary": "按 intent 只填对应的一个参数块。",
+  "dock": "回充参数",
+  "explore": "探索参数",
+  "follow": "跟随参数",
+  "goal_id": "任务标识",
+  "header": "请求时间",
+  "intent": "语音意图枚举",
+  "navigate": "导航参数",
+  "undock": "离桩参数"
+ },
+ "automsgs.rpcs.voice.VoiceCommandResponse": {
+  "_source": "bridge 处理器与客户端实现",
+  "active": "是否仍在执行",
+  "detail": "识别或执行说明",
+  "goal_id": "任务标识",
+  "intent": "语音意图",
+  "state": "语音状态枚举",
+  "status": "状态码与说明"
+ },
+ "automsgs.srvs.AddDiagnostics": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ClearCostmapAroundRobot": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ClearCostmapAroundRobot.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "reset_distance": "以机器人为中心清除的半径，米"
+ },
+ "automsgs.srvs.ClearCostmapExceptRegion": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ClearCostmapExceptRegion.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "reset_distance": "保留区域之外清除的半径，米"
+ },
+ "automsgs.srvs.ClearEntireCostmap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ComputeAgent": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ComputeAgent.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "agent_id": "要计算的智能体编号",
+  "current_agents": "当前所有智能体",
+  "dt": "时间步，秒",
+  "robot": "机器人本体"
+ },
+ "automsgs.srvs.ComputeAgent.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "message": "说明",
+  "success": "是否成功",
+  "updated_agent": "更新后的智能体"
+ },
+ "automsgs.srvs.ComputeAgents": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.ComputeAgents.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "current_agents": "当前所有智能体",
+  "robot": "机器人本体"
+ },
+ "automsgs.srvs.ComputeAgents.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "message": "说明",
+  "success": "是否成功",
+  "updated_agents": "更新后的智能体集合"
+ },
+ "automsgs.srvs.Empty": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.Empty.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "empty": "空消息，没有字段"
+ },
+ "automsgs.srvs.Empty.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "empty": "空消息，没有字段"
+ },
+ "automsgs.srvs.GetCostmap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.GetCostmap.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "specs": "请求的代价地图元数据"
+ },
+ "automsgs.srvs.GetCostmap.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "map": "代价地图"
+ },
+ "automsgs.srvs.GetMap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.GetMap.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "map": "占据栅格"
+ },
+ "automsgs.srvs.GetPlan": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.GetPlan.GraphEvidence": {
+  "_source": "ROS 2 同名服务定义",
+  "frame_id": "证据所在坐标系",
+  "map_epoch": "地图世代",
+  "observation_baseline": "观测基线序号",
+  "observation_cut": "观测截断序号",
+  "observation_recovery_generation": "恢复世代号"
+ },
+ "automsgs.srvs.GetPlan.ObservationPrefix": {
+  "_source": "ROS 2 同名服务定义",
+  "lidar_sequence": "激光观测序号",
+  "rgbd_sequence": "RGB-D 观测序号"
+ },
+ "automsgs.srvs.GetPlan.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "goal": "终点",
+  "planner_id": "规划器插件 id",
+  "start": "起点",
+  "tolerance": "目标容差，米"
+ },
+ "automsgs.srvs.GetPlan.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "error_msg": "错误说明",
+  "graph_evidence": "图证据",
+  "plan": "规划路径",
+  "planner_id": "实际使用的规划器",
+  "request_id": "请求标识",
+  "status": "状态码与说明",
+  "used_grid_fallback": "是否退回栅格规划"
+ },
+ "automsgs.srvs.IsPathValid": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.IsPathValid.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "consider_unknown_as_obstacle": "未知格是否按障碍处理",
+  "max_cost": "允许的最大代价",
+  "path": "待检查路径"
+ },
+ "automsgs.srvs.IsPathValid.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "invalid_pose_indices": "越界位姿的下标",
+  "is_valid": "路径是否有效"
+ },
+ "automsgs.srvs.LoadMap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.LoadMap.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "map": "载入的占据栅格"
+ },
+ "automsgs.srvs.MoveAgent": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.MoveAgent.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "agent_id": "要移动的智能体编号",
+  "current_agents": "当前所有智能体",
+  "dt": "时间步，秒",
+  "robot": "机器人本体"
+ },
+ "automsgs.srvs.MoveAgent.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "message": "说明",
+  "success": "是否成功",
+  "updated_agent": "更新后的智能体"
+ },
+ "automsgs.srvs.SaveMap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.SaveMap.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "map_url": "保存位置"
+ },
+ "automsgs.srvs.SaveMap.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "result": "结果码"
+ },
+ "automsgs.srvs.SelfTest": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.SelfTest.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "id": "测试标识",
+  "passed": "通过的用例数",
+  "status": "各用例诊断状态"
+ },
+ "automsgs.srvs.SetBool": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.SetBool.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "data": "要写入的布尔值"
+ },
+ "automsgs.srvs.SetBool.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "message": "说明",
+  "success": "是否成功"
+ },
+ "automsgs.srvs.SetMap": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.SetMap.Request": {
+  "_source": "ROS 2 同名服务定义",
+  "initial_pose": "设置后的初始位姿及协方差",
+  "map": "要设置的占据栅格"
+ },
+ "automsgs.srvs.SetMap.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "success": "是否成功"
+ },
+ "automsgs.srvs.Trigger": {
+  "_source": "ROS 2 同名服务定义",
+  "request": "服务请求",
+  "response": "服务响应"
+ },
+ "automsgs.srvs.Trigger.Response": {
+  "_source": "ROS 2 同名服务定义",
+  "message": "说明",
+  "success": "是否成功"
+ },
+ "autonomy.task.proto.ActiveTaskSnapshot": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "client_id": "发起方标识",
+  "progress": "进度，0 到 1",
+  "task_id": "任务标识",
+  "task_status": "任务状态",
+  "task_type": "任务类型"
+ },
+ "autonomy.task.proto.AutoRechargeOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "auto_undock": "充满后是否自动退桩",
+  "battery_stale_sec": "电池数据过期阈值，秒；缺省 5",
+  "battery_state_topic": "电池状态通道",
+  "cooldown_sec": "失败或取消后的冷却时间，秒；缺省 60",
+  "enable": "是否启用自动回充",
+  "max_consecutive_failures": "连续失败上限；达到后停止自动回充",
+  "max_hold_charge_sec": "满电后继续充电的最长时间，秒",
+  "preferred_dock_id": "优先使用的桩",
+  "resume_percent": "高于该电量退桩，百分数；缺省 95",
+  "return_percent": "低于该电量去充电，百分数；缺省 20",
+  "skip_if_teleop": "遥控接管时跳过自动回充"
+ },
+ "autonomy.task.proto.ChargingFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "auto_recharge_enabled": "自动回充是否开启",
+  "battery_percent": "电量百分比",
+  "dock_station_id": "当前桩标识",
+  "docking_time_sec": "本次对接已耗时，秒",
+  "error_code": "错误码",
+  "num_retries": "已重试次数",
+  "phase": "对接阶段枚举",
+  "progress": "任务进度",
+  "status": "对接状态枚举"
+ },
+ "autonomy.task.proto.ChargingGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "回充任务目标：对接或退桩，二选一由 command 决定。",
+  "command": "回充命令枚举",
+  "dock_pose": "已知桩位姿；没有标识时直接用",
+  "dock_station_id": "目标充电桩标识",
+  "dock_type": "桩类型，决定用哪个对接插件",
+  "header": "任务头",
+  "max_retry_count": "失败重试次数上限",
+  "max_search_radius": "找不到桩时的最大搜索半径，米",
+  "max_staging_time": "预备段最长耗时，秒",
+  "max_undocking_time": "退桩超时，秒",
+  "navigate_to_staging_pose": "是否先导航到预备位"
+ },
+ "autonomy.task.proto.ChargingResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "battery_percent": "结束时电量百分比",
+  "error_code": "错误码",
+  "final_status": "终态状态",
+  "num_retries": "总重试次数",
+  "result": "结果",
+  "success": "是否成功"
+ },
+ "autonomy.task.proto.DockControllerOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "beta": "曲率减速系数",
+  "costmap_topic": "代价地图通道",
+  "deceleration_max": "减速度上限，米每二次方秒",
+  "dock_collision_threshold": "碰撞判定的距离阈值，米",
+  "footprint_topic": "足迹通道",
+  "k_delta": "对接控制律的 delta 增益",
+  "k_phi": "对接控制律的 phi 增益",
+  "lambda": "曲率减速指数",
+  "projection_time": "前向投影时间，秒",
+  "robot_radius": "机器人半径，米",
+  "simulation_time_step": "碰撞投影的仿真步长，秒",
+  "slowdown_radius": "进入该半径开始线性降速，米",
+  "trajectory_topic": "对接轨迹通道",
+  "transform_tolerance": "变换查询容忍，秒",
+  "use_collision_detection": "接近段是否做碰撞检查",
+  "v_angular_max": "角速度上限，弧度每秒",
+  "v_linear_max": "线速度上限，米每秒",
+  "v_linear_min": "线速度下限，米每秒"
+ },
+ "autonomy.task.proto.DockInstance": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "frame": "桩位姿所在坐标系",
+  "id": "桩标识",
+  "name": "桩名",
+  "type": "桩类型",
+  "x": "桩 x 坐标，米",
+  "y": "桩 y 坐标，米",
+  "yaw": "桩朝向，弧度"
+ },
+ "autonomy.task.proto.DockPluginSpec": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "name": "插件实例名",
+  "simple": "简单对接插件的参数",
+  "type": "插件类型"
+ },
+ "autonomy.task.proto.DockingOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "auto_recharge": "自动回充参数",
+  "base_frame": "机体坐标系",
+  "cmd_vel_topic": "速度指令通道",
+  "controller": "对接控制参数",
+  "controller_frequency": "对接控制频率，赫兹；缺省 50",
+  "dock_approach_timeout": "接近段超时，秒；缺省 30",
+  "dock_backwards": "是否倒车对接",
+  "dock_database": "桩位数据库文件",
+  "dock_prestaging_tolerance": "预备位到点容差，米；缺省 0.5",
+  "docks": "桩位列表",
+  "fixed_frame": "固定坐标系",
+  "initial_perception_timeout": "初次识别超时，秒；缺省 5",
+  "max_retries": "失败重试次数；缺省 3",
+  "plugins": "对接插件列表",
+  "undock_angular_tolerance": "退桩朝向容差，弧度；缺省 0.05",
+  "undock_linear_tolerance": "退桩位置容差，米；缺省 0.05",
+  "wait_charge_timeout": "等待充电建立超时，秒；缺省 5"
+ },
+ "autonomy.task.proto.ExplorationFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "exploration_progress": "探索进度，0 到 1",
+  "explored_area": "已探索面积，平方米",
+  "map_name": "地图名",
+  "progress": "任务进度",
+  "status": "探索状态枚举"
+ },
+ "autonomy.task.proto.ExplorationGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "area": "探索区域多边形",
+  "command": "探索命令枚举",
+  "coverage_target": "目标覆盖率，0 到 1",
+  "enable_mapping": "是否同时建图",
+  "header": "任务头",
+  "map_name": "结果地图名",
+  "no_go_areas": "禁行区列表"
+ },
+ "autonomy.task.proto.ExplorationResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "map_name": "地图名",
+  "result": "结果"
+ },
+ "autonomy.task.proto.LocalizationFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "active_algorithm": "当前算法",
+  "localization_quality": "定位质量，0 到 1",
+  "progress": "任务进度",
+  "status": "定位状态枚举"
+ },
+ "autonomy.task.proto.LocalizationGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "定位任务目标：选算法、给配置文件与状态文件，可选给初始位姿。",
+  "algorithm": "定位算法枚举",
+  "atlas_map_path": "Atlas 地图路径",
+  "atlas_vocab_path": "Atlas 词袋路径",
+  "command": "定位命令枚举",
+  "configuration_basename": "Lua 配置文件名",
+  "configuration_directory": "Lua 配置目录",
+  "header": "任务头",
+  "initial_pose": "初始位姿及其协方差",
+  "load_frozen_state": "载入后冻结状态",
+  "load_state_filename": "要载入的状态文件，如 .pbstream",
+  "save_state_filename": "结束时保存的状态文件"
+ },
+ "autonomy.task.proto.LocalizationResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "result": "结果",
+  "saved_state_filename": "保存的状态文件"
+ },
+ "autonomy.task.proto.ManipulationAction.Feedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "progress": "进度，0 到 1",
+  "status": "执行状态"
+ },
+ "autonomy.task.proto.ManipulationAction.Goal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "capability": "能力名",
+  "cmd": "机械臂命令枚举",
+  "execute": "是否执行求解出的轨迹",
+  "group": "规划组名",
+  "header": "任务头",
+  "id": "动作标识",
+  "joint_names": "与关节角对应的关节名",
+  "joint_positions": "目标关节角，弧度",
+  "planner": "规划器名",
+  "pose": "目标末端位姿"
+ },
+ "autonomy.task.proto.ManipulationAction.Result": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "error": "错误说明",
+  "error_code": "错误码",
+  "status": "终态状态",
+  "trajectory": "求解出的机器人轨迹"
+ },
+ "autonomy.task.proto.MappingFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "current_map_name": "当前地图名",
+  "progress": "任务进度",
+  "status": "建图状态枚举"
+ },
+ "autonomy.task.proto.MappingGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "command": "建图命令枚举",
+  "header": "任务头",
+  "initial_pose": "建图起点位姿",
+  "keep_out_zone": "不参与建图的区域",
+  "map_name": "地图名",
+  "zone_id": "区域标识"
+ },
+ "autonomy.task.proto.MappingResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "current_map_name": "当前地图名",
+  "final_status": "终态状态",
+  "result": "结果"
+ },
+ "autonomy.task.proto.NavigationFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "current_pose": "当前位姿",
+  "current_waypoint_index": "当前航点序号",
+  "distance_remaining": "剩余距离，米",
+  "progress": "任务进度",
+  "status": "导航状态枚举",
+  "total_waypoints": "航点总数"
+ },
+ "autonomy.task.proto.NavigationGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "command": "导航命令枚举",
+  "goals": "目标位姿列表；单点多目标由 mode 决定",
+  "header": "任务头",
+  "mode": "导航模式枚举",
+  "plugins": "本次任务的插件覆盖",
+  "timeout_sec": "整段导航超时，秒；0 表示不设"
+ },
+ "autonomy.task.proto.NavigationPluginOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "behavior_tree": "本次任务使用的行为树文件",
+  "controller_id": "控制器插件 id",
+  "goal_checker_id": "到点检查器 id",
+  "planner_id": "全局规划器插件 id"
+ },
+ "autonomy.task.proto.NavigationResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "result": "结果"
+ },
+ "autonomy.task.proto.SchedulerOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "default_task_timeout_sec": "默认任务超时，秒；0 表示不设超时",
+  "feedback_period_ms": "反馈周期，毫秒"
+ },
+ "autonomy.task.proto.SimpleChargingDockOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "battery_state_topic": "电池状态通道",
+  "charging_threshold": "判定正在充电的电流阈值，安；缺省 0.5",
+  "detected_dock_pose_topic": "外部桩位姿通道",
+  "docking_threshold": "判定对接完成的距离阈值，米；缺省 0.05",
+  "external_detection_rotation_pitch": "外部桩位的 pitch 修正，弧度",
+  "external_detection_rotation_roll": "外部桩位的 roll 修正，弧度",
+  "external_detection_rotation_yaw": "外部桩位的 yaw 修正，弧度",
+  "external_detection_timeout": "外部检测有效期，秒",
+  "external_detection_translation_x": "外部桩位相对标定值的 x 修正，米",
+  "external_detection_translation_y": "外部桩位相对标定值的 y 修正，米",
+  "filter_coef": "桩位姿低通系数，越小越平滑；非正值回落到 0.1",
+  "joint_states_topic": "关节状态通道",
+  "staging_x_offset": "预备位相对桩的前向偏移，米",
+  "staging_yaw_offset": "预备位朝向偏移，弧度",
+  "stall_effort_threshold": "堵转判定的力矩阈值",
+  "stall_joint_names": "参与堵转检测的关节名",
+  "stall_velocity_threshold": "堵转判定的速度阈值",
+  "use_external_detection_pose": "是否使用外部检测给出的桩位姿",
+  "use_stall_detection": "是否用关节堵转判定已接触"
+ },
+ "autonomy.task.proto.TaskAppOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "各任务应用的开关；缺省值写在 TaskServer::DefaultOptions()，八个为真，manipulation 未设置即关闭。",
+  "enable_charging": "是否启用回充应用",
+  "enable_exploration_bridge": "是否启用探索桥接",
+  "enable_localization": "是否启用定位应用",
+  "enable_manipulation": "是否启用机械臂应用",
+  "enable_mapping": "是否启用建图应用",
+  "enable_navigation": "是否启用导航应用",
+  "enable_teleop": "是否启用遥操应用",
+  "enable_tracking": "是否启用跟随应用",
+  "enable_voice": "是否启用语音应用"
+ },
+ "autonomy.task.proto.TaskBehaviorTreeOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "charging": "回充任务的配置",
+  "localization": "定位任务的配置",
+  "mapping": "建图任务的配置",
+  "navigation": "导航任务的行为树配置",
+  "teleop": "遥操任务的配置",
+  "tracking": "跟随任务的配置"
+ },
+ "autonomy.task.proto.TaskBehaviorTreeProfile": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "bt_loop_duration_ms": "行为树 tick 周期，毫秒",
+  "default_server_timeout_ms": "动作服务默认超时，毫秒",
+  "plugin_lib_names": "行为树节点插件库名列表",
+  "plugin_lib_path": "插件库搜索路径"
+ },
+ "autonomy.task.proto.TaskHeader": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "所有任务目标的公共头：时间、任务标识、发起方与类型。",
+  "client_id": "发起方标识",
+  "stamp": "任务下发时间",
+  "task_id": "任务标识",
+  "task_type": "任务类型枚举"
+ },
+ "autonomy.task.proto.TaskProgress": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "任务进度：百分比之外的一句说明。",
+  "detail": "进度说明"
+ },
+ "autonomy.task.proto.TaskResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "所有任务结果的公共部分。",
+  "error_code": "错误码",
+  "message": "结果说明",
+  "status": "终态状态枚举"
+ },
+ "autonomy.task.proto.TaskServerOptions": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "apps": "应用开关",
+  "behavior_trees": "各任务的行为树配置",
+  "config_directory": "任务配置目录",
+  "scheduler": "调度器参数"
+ },
+ "autonomy.task.proto.TeleopFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "applied_velocity": "实际生效的速度",
+  "client_id": "当前占用会话的客户端",
+  "status": "遥操状态枚举"
+ },
+ "autonomy.task.proto.TeleopGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "command": "遥操命令枚举",
+  "disable_collision_checks": "关闭碰撞检查；只用于调试",
+  "header": "任务头",
+  "max_angular_speed": "角速度上限，弧度每秒",
+  "max_linear_speed": "线速度上限，米每秒",
+  "session_timeout": "会话超时，超时自动停车",
+  "velocity": "目标速度",
+  "watchdog_timeout_sec": "指令看门狗超时，秒"
+ },
+ "autonomy.task.proto.TeleopResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "result": "结果"
+ },
+ "autonomy.task.proto.TrackAction.Feedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "distance": "与目标的距离，米",
+  "pose": "目标当前位姿",
+  "status": "状态"
+ },
+ "autonomy.task.proto.TrackAction.Goal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "cmd": "命令枚举",
+  "id": "动作标识",
+  "pose": "目标位姿",
+  "track_id": "跟踪目标标识"
+ },
+ "autonomy.task.proto.TrackAction.Result": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "error": "错误说明",
+  "status": "终态状态"
+ },
+ "autonomy.task.proto.TrackerFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "distance_to_target": "与目标的当前距离，米",
+  "progress": "任务进度",
+  "status": "跟随状态枚举",
+  "target_pose": "目标当前位姿"
+ },
+ "autonomy.task.proto.TrackerGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "command": "跟随命令枚举",
+  "follow_angle": "保持的方位角，弧度",
+  "follow_distance": "保持的跟随距离，米",
+  "header": "任务头",
+  "mode": "跟随模式枚举",
+  "reacquire_on_lost": "丢失后是否重新捕获",
+  "session_timeout_sec": "会话超时，秒",
+  "target_id": "目标标识",
+  "target_pose": "目标位姿"
+ },
+ "autonomy.task.proto.TrackerResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "result": "结果"
+ },
+ "autonomy.task.proto.VoiceFeedback": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "detail": "识别或执行说明",
+  "intent": "识别出的意图",
+  "progress": "任务进度",
+  "status": "语音状态枚举"
+ },
+ "autonomy.task.proto.VoiceGoal": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "_summary": "语音任务目标：按 intent 只填对应的一个子目标。",
+  "charge": "回充子目标",
+  "command": "语音命令枚举",
+  "explore": "探索子目标",
+  "follow": "跟随子目标",
+  "header": "任务头",
+  "intent": "语音意图枚举",
+  "navigate": "导航子目标",
+  "transcript": "识别出的文本"
+ },
+ "autonomy.task.proto.VoiceResult": {
+  "_source": "任务实现（autonomy/task）与充电文档",
+  "final_status": "终态状态",
+  "intent": "识别出的意图",
+  "result": "结果"
+ }
+}

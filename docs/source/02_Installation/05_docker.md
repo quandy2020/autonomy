@@ -1,7 +1,7 @@
 # Docker 安装
 
 容器解决「环境一致」：镜像里装好依赖，宿主机只提供源码与运行时参数。`docker/` 下有一套构建脚本
-和一份 `config/platforms.yaml`——后者是唯一的配置来源，平台决定用哪个镜像，profile 决定跑什么场景。
+和一份 `docker/config/platforms.yaml`——后者是唯一的配置来源，平台决定用哪个镜像，profile 决定跑什么场景。
 
 ## 问题与适用场景
 
@@ -69,19 +69,19 @@ python3 docker/run_autonomy.py -p x86_64 -n yes --profile navrl
 SYSROOT_DIR=<rootfs> python3 docker/run_autonomy.py --platform nvidia --profile cross --build
 ```
 
-| 参数 | 作用 |
-|---|---|
-| `--profile` | 场景：`webrtc` / `navrl` / `isaac-kit` / `cross` |
-| `--list-configs` | 列出 `platforms.yaml` 里的平台与 profile 后退出 |
-| `--platform` | 覆盖平台（`x86_64` / `nvidia` / `aarch64`） |
-| `--build` | 先构建镜像再运行 |
-| `--nvidia` | 启用 GPU 直通 |
-| `--force-recreate` | 强制重建容器 |
-| `--as-host-user` | 以宿主 UID 运行 |
-| `--keep-isaac-entrypoint` | 保留 Isaac 镜像入口点 |
-| `--data-volume` / `--datasets` | 挂载数据卷与数据集 |
-| `--publish` | 端口映射 |
-| `--network` | 网络模式 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--profile` | str，`default` | 场景：`webrtc` / `navrl` / `isaac-kit` / `cross` | 写错名字时找不到对应配置 |
+| `--list-configs` | flag | 列出 `platforms.yaml` 里的平台与 profile 后退出 | 无副作用 |
+| `-p/--platform` | str，按 profile 推断 | 覆盖平台（`x86_64` / `nvidia` / `aarch64` / `rockship`） | 与宿主架构不符时镜像无法运行 |
+| `--build` | flag | 进容器后跑 `cmake --preset jdr-board` 并编译 | 只构建镜像不等于编译产物 |
+| `-n/--nvidia` | choices `auto`/`yes`/`no`，`auto` | 是否直通 GPU | 强制 `yes` 但没装驱动时启动失败 |
+| `--force-recreate` | flag | 强制重建容器 | 会丢掉容器内的临时改动 |
+| `--as-host-user` | flag | 以宿主 uid:gid 进入 | 构建步骤可能需要额外权限处理 |
+| `--keep-isaac-entrypoint` | flag | 保留 Isaac 镜像入口点 | 只对 NVIDIA 衍生镜像有效 |
+| `--data-volume` / `--datasets` | append / str，空 | 挂载数据卷与数据集 | 路径不存在时容器里是空目录 |
+| `-P/--publish` | append，默认已含 8765/8766/5173 | 端口映射 | `--network=host` 时 docker 忽略它 |
+| `--network` | str，默认 `host` | 网络模式 | 要端口映射必须改成 bridge |
 
 三条最容易漏的语义：`--as-host-user` 不加时容器内是 root，编译产物与录制文件都归 root，回到宿主
 无法直接编辑；`--nvidia` 要在构建与运行两处都开，只开一端等于没有 GPU；`--keep-isaac-entrypoint`
@@ -91,7 +91,7 @@ SYSROOT_DIR=<rootfs> python3 docker/run_autonomy.py --platform nvidia --profile 
 
 不用脚本、直接 `docker run` 时，有两个参数决定自研通道能否工作：
 
-![运行参数](images/fig_docker_flags.png)
+![docker run 的关键参数：私有 IPC、8 GB 共享内存、工作区挂载](images/fig_docker_flags.png)
 
 ```bash
 docker run --rm -it \\
@@ -100,11 +100,11 @@ docker run --rm -it \\
   autonomy.platform.x86_64 bash
 ```
 
-| 参数 | 作用 | 缺少时的后果 |
-|---|---|---|
-| `--ipc=private` | 独立 IPC 命名空间 | 与其它容器的信号量互相污染 |
-| `--shm-size=8g` | `/dev/shm` 上限 | 容器默认 64 MB，大包通道块分配失败 |
-| `-v` | 源码挂载 | 编的是镜像里的旧代码 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--ipc` | docker flag，取 `private` | 独立 IPC 命名空间 | 用 `shareable` 时与其它容器的信号量互相污染 |
+| `--shm-size` | docker flag，取 `8g` | `/dev/shm` 上限 | 默认 64 MB，大包通道块分配失败 |
+| `-v` | docker flag，宿主路径:容器路径 | 源码挂载 | 不挂载时编的是镜像里的旧代码 |
 
 共享内存的定量说明：通道按块分配，容量上限约束「块大小 × 块数」之和。8 GB 来自基准与仿真的实测
 需求；小于此值时表现为「小消息正常、点云失败」，而且错误信息不一定指向共享内存。进容器后可用
@@ -125,13 +125,13 @@ flowchart LR
 
 ## 参数
 
-| 参数 | 默认 | 作用 | 调错的后果 |
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `--platform` | 按 profile 推断 | 选镜像 | 架构不符时镜像拉不下来 |
-| `--profile` | 无 | 场景 | 缺 `webrtc` 时 49100 端口不暴露 |
-| `--shm-size` | 手写时默认 64 MB | 共享内存 | 大包通道失败 |
-| `--ipc` | 手写时共享 | IPC 命名空间 | 信号量串扰 |
-| `--as-host-user` | 关 | 属主 | 产物归 root |
+| `--platform` | str，按 profile 推断 | 选镜像 | 架构不符时镜像拉不下来 |
+| `--profile` | str，无 | 场景 | 缺 `webrtc` 时 49100 端口不暴露 |
+| `--shm-size` | docker 参数（size），手写时默认 64 MB | 共享内存 | 大包通道失败 |
+| `--ipc` | docker 参数（string），手写时共享 | IPC 命名空间 | 信号量串扰 |
+| `--as-host-user` | flag，关 | 属主 | 产物归 root |
 
 ## 使用指南
 
@@ -176,3 +176,5 @@ python3 docker/run_autonomy.py --platform x86_64 --as-host-user \\
 - 共享内存与通道：[通道](../03_Communication/03_channel.md)
 - 容器内配环境：[环境配置](07_environment.md)
 - 板端交叉发布：[嵌入式板端](09_embedded_board.md)
+
+接下来读：[编译与模块化](06_build.md)。

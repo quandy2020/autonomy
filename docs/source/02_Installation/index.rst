@@ -16,3 +16,4 @@
    环境配置 <07_environment>
    安装故障排查 <08_troubleshooting>
    嵌入式板端 <09_embedded_board>
+   批量部署与运维 <10_ansible_ops>

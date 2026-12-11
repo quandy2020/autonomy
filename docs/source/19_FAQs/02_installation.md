@@ -2,6 +2,8 @@
 
 安装阶段的失败集中在三处：前缀、版本、网络。本页按症状给出判断与处理。
 
+![三条分诊：前缀、版本、网络；底部是五条最常见报错](images/fig_install_triage.png)
+
 ## 找不到依赖
 
 | 现象 | 原因 | 处理 |
@@ -30,6 +32,21 @@
 | 校验失败 | 文件损坏 | 清理后重下 |
 
 第二条依赖脚本支持从中断处继续，不必从头。
+
+## 常见报错原文
+
+下面五条是配置阶段最常撞见的原文，可以直接按字符串搜代码定位。
+
+| 报错原文 | 触发条件 | 处理 |
+|---|---|---|
+| `automsgs missing at <src>/automsgs` | clone 时没带子模块 | `git submodule update --init --recursive` |
+| `autolink missing at <src>/autolink` | 同上 | 同上 |
+| `grpc_cpp_plugin not found` | 有 gRPC 运行时，缺代码生成插件 | 装 `protobuf-compiler-grpc`，或关 `BUILD_GRPC` |
+| `autonomy/bridge requires BUILD_GRPC=ON` | 关了 gRPC 却仍要编 bridge | 打开 `BUILD_GRPC`，或把 bridge 移出清单 |
+| `Unknown build module '<名字>'. Supported modules: ...` | `AUTONOMY_BUILD_MODULES` 写了不存在的域 | 照提示里的 supported 列表改 |
+
+前两条来自 `cmake/Functions.cmake`，第三条来自 `cmake/ProtoHelper.cmake`，后两条来自
+`cmake/SelectModules.cmake`。定位方式就是在这三个文件里搜原文，比按症状猜快。
 
 ## 验证
 
@@ -67,6 +84,6 @@ ldd /usr/local/lib/libprotobuf.so | head -3
 
 ## 延伸阅读
 
-- 依赖细节：安装章节的依赖安装
-- 构建：构建问题
-- 环境：安装章节的环境配置
+- 依赖细节： [安装章节的依赖安装](../02_Installation/04_dependencies.md)
+- 构建：[构建问题](03_build.md)
+- 环境： [安装章节的环境配置](../02_Installation/07_environment.md)

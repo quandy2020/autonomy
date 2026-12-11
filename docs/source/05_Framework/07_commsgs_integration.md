@@ -114,7 +114,7 @@ flowchart LR
 配置这条路只在启动时走一次；通道这条路每帧都走，因此每次都要付「序列化 + 时间换算」的代价——
 这也是为什么大负载通道更依赖共享内存路径。
 
-## 参数
+## 常量
 
 这一层没有可调参数，但有三处常量会影响正确性：
 
@@ -169,3 +169,5 @@ const auto ns = automsgs::msgs::builtin_interfaces::TimeToNanoseconds(t);
 - 通道的三种传输路径：[通道](../03_Communication/03_channel.md)
 - 插件如何消费配置：[插件系统](06_plugin_system.md)
 - 模块装配顺序：[模块 Server](05_module_servers.md)
+
+接下来读：[传感器、载具与语音](08_sensor_vehicle_audio.md)。

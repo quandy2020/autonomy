@@ -18,7 +18,7 @@
 
 ## 布局判定
 
-![布局与环境变量](images/fig_env_resolve.png)
+![脚本按自身路径定位仓库，不依赖任何环境变量](images/fig_env_resolve.png)
 
 判定只看脚本自己的路径，不看任何环境变量：
 
@@ -163,3 +163,5 @@ install 布局。判断「跑的是旧版本」时先看这一行。
 - 配置五道闸的细节：[配置管线](../05_Framework/04_configuration.md)
 - 产物在哪个目录：[编译与模块化](06_build.md)
 - 板端部署：[嵌入式板端](09_embedded_board.md)
+
+接下来读：[安装故障排查](08_troubleshooting.md)。

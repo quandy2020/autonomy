@@ -2,6 +2,14 @@
 
 目标：两分钟内看到第一个画面，并确认它显示的是真实数据。
 
+## 前置条件
+
+| 条件 | 为什么需要 |
+|---|---|
+| 已编译出 `autoviz` | 三步里的第一条就是把它的目录加进 `PATH` |
+| 有图形环境，或准备走 headless | 没有显示时窗口起不来，本页后面单列了这种情况 |
+| 有数据源或一份录制文件 | 没有数据时画面是空的，会误判成「装错了」 |
+
 ## 三步
 
 ```bash
@@ -20,20 +28,26 @@ autoviz --config autoviz/config/default.autoviz
 | 导航调参 | `navigation` |
 | 建图 | `cartographer` |
 | 视觉 SLAM | `atlas` |
+| 激光惯性 | `argus` |
+| 雷达 | `radar` |
 
-不确定时用 `default`，再手工添加显示项。
+不确定时用 `default`，再手工添加显示项；每份预设含哪些显示项见[配置说明](04_configuration.md)。
 
 ## 无图形环境
 
-服务器或容器里没有显示设备时，需要软件渲染或离屏模式：
+![autoviz 选哪个 GL 后端](images/fig_gl_backend.png)
 
-| 环境 | 做法 |
+autoviz 自己决定用软件还是硬件 GL，判断顺序固定：显式软件请求 > 显式硬件 opt-in >
+显式关闭软件 > 按环境给默认值。都没设时，容器内默认 Mesa llvmpipe，宿主默认系统 glvnd。
+
+| 变量 | 作用 |
 |---|---|
-| 无 GPU | 设置软件渲染环境变量 |
-| 无 X 显示 | 用离屏或虚拟显示 |
-| 容器 | 挂载显示套接字 |
+| `AUTOVIZ_SOFTWARE_GL` | 真 → 强制软件；0 或空 → 明确关掉软件 |
+| `LIBGL_ALWAYS_SOFTWARE` | 同上，Mesa 的标准变量 |
+| `AUTOVIZ_USE_HARDWARE_GL` | 真 → 用系统 glvnd，跳过容器默认 |
 
-软件渲染能保证功能可用，但帧率显著下降。判断方法是看启动日志里选择的后端。
+没有图形显示时（无 X / 无 Wayland），仍需要一个显示服务：容器要挂载显示套接字，或起 Xvfb。
+这类环境下软件渲染是唯一可行路径，帧率会明显低于宿主。
 
 ## 期望画面
 
@@ -68,7 +82,7 @@ autoviz --config autoviz/config/default.autoviz
 
 第一条最常见：十万一帧的点云叠加多个显示项会迅速吃满渲染预算。
 
-## 失败对照
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -83,6 +97,6 @@ autoviz --config autoviz/config/default.autoviz
 
 ## 延伸阅读
 
-- 显示项类型：数据类型
-- 配置结构：配置说明
-- 工具对照：概览
+- 显示项类型：[数据类型](03_data_types.md)
+- 配置结构：[配置说明](04_configuration.md)
+- 工具对照：[概览](01_overview.md)

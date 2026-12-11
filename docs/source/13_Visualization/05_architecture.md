@@ -1,97 +1,149 @@
 # 架构设计
 
-Autoviz 是一个纯 C++ 桌面程序：Qt 负责界面，OpenGL 负责渲染，插件负责显示项。本页说明
-模块划分与数据流。
+autoviz 是纯 C++ 桌面程序：Qt 管界面与事件循环，Ogre 管渲染，显示项（display）管「一种消息
+怎么画」。真正决定它稳定性的不是分层，而是两个跨线程边界——回调到界面的消息队列，以及退出时
+GLX 资源的销毁顺序。
 
-## 模块
+![回调入队、界面取最新，以及六步关闭顺序](images/fig_autoviz_runtime.png)
 
-| 模块 | 职责 |
-|---|---|
-| 平台层 | 窗口、图形上下文、事件循环 |
-| 渲染层 | 场景图、材质、相机 |
-| 界面层 | 面板、菜单、配置编辑 |
-| 插件层 | 显示项与工具 |
-| 变换层 | 坐标系查询 |
-| 桥接层 | 与通道系统对接 |
-
-六层中，插件层是扩展点，其余是实现细节。
+上半部分三条泳道就是三个线程域：autolink 回调只产字节、只入队；界面线程每帧取一次最新；
+绘制在 Ogre 的节拍上。下半部分六张卡是 `FrameSession::closeEvent` 里的真实次序，颠倒任何一步
+都会在退出时崩溃。
 
 ## 数据流
 
 ```text
-通道 ──▶ 显示项.processMessage ──▶ 几何数据 ──▶ 场景图 ──▶ 按帧绘制
-                 │
-                 └─▶ 帧不同则先 lookupTransform 到 fixed_frame
+autolink Reader 回调 ──push(原始字节)──▶ MessageQueue ──takeLatest──▶ onUpdate（界面线程）
+                                                                        │
+                                     processMessage ──▶ TF 查询 ──▶ 场景图
 ```
 
-![六层目录、五个动作与三个对外入口](images/fig_autoviz_paths.png)
+四个事实决定了它的行为：
 
-关键是第二步：显示项在回调里就把消息转成可绘制数据，不把原始字节留在队列里。以
-`LaserScan` 为例，`processMessage` 先判断 `frame_id` 与 `fixed_frame` 是否相同，不同就查 TF——
-先按 `ZeroTime` 取最新，失败再按扫描时间戳取，两次都失败就打一条 `TF missing` 并跳过本帧。
-
-## 线程
-
-| 线程 | 职责 | 注意 |
+| 事实 | 位置 | 后果 |
 |---|---|---|
-| 界面线程 | 事件、绘制 | 不能阻塞 |
-| 通道回调 | 把消息转成几何数据并入队 | 显示项里没有加锁，投递必须与绘制串行 |
-| 渲染 | 提交绘制 | 与界面线程同步 |
+| 回调里不解析 | `ChannelDisplay::subscribeChannel` | 反序列化在界面线程，回调很快返回 |
+| 队列有上限 | `MessageQueue::setMaxDepth` | 超限丢最旧的一条，不阻塞发布端 |
+| 每帧只取最新 | `messageQueueDepth()` 缺省 1 | 延迟不随积压增长，但不保证每帧都画 |
+| 显示项不加锁 | `laser_scan_display.cpp` 无 `mutex` | 处理必须始终在界面线程 |
 
-第二条要按实现读：`laser_scan_display.cpp` 全文没有 `mutex`，`processMessage` 直接改写
-成员里的点集。这意味着消息投递与绘制不能并发；改动投递点之前，先确认它仍在同一线程上。
+第四条是设计前提，不是疏漏：正因为 `processMessage` 只被 `onUpdate` 调用，显示项才能直接改写
+成员点集。往回调线程里加一次调用，就要自己补锁。
 
 ## 队列深度
 
-队列深度不是全局开关，由显示项自己声明：
+深度由显示项自己声明，不是全局开关：
 
-| 对象 | 缺省深度 | 什么时候变 |
+| 对象 | 深度 | 触发条件 |
 |---|---|---|
-| `ChannelDisplay::messageQueueDepth()` | 1 | 子类覆写 |
-| `PointCloud2Display` | 1 | `decay_time > 0` 时变 64，用于叠加历史点云 |
-| WS 桥接读端 | 50 | 环境变量 `AUTOLINK_PENDING_QUEUE_SIZE` |
+| `ChannelDisplay` 缺省 | 1 | 只保留最新样本 |
+| `PointCloud2Display` | 1 或 64 | `decay_time > 0` 时升到 64 |
+| WS 桥接读端 | 50 | `AUTOLINK_PENDING_QUEUE_SIZE` 可改 |
 
-深度 1 的含义是「只画最新」：延迟不随积压增长。把点云的 `decay_time` 调大，深度变 64，
-画面里会留下历史帧，代价是内存与绘制量随停留时间线性增长。
+深度 1 走 `takeLatest()`，一次只处理一条；深度大于 1 才 `while (pop())` 排空整个有界 FIFO。
+点云把 `decay_time` 调大后画面会保留历史帧，代价是每帧要处理最多 64 条点云，内存与绘制量都
+按停留时间线性增长。
+
+`setAcceptIncoming(false)` 能整体拒绝入队，但**当前唯一调用点恒传 true**：
+
+```cpp
+// ui/frame_session_timers.cpp: syncOffscreenPause()
+integration::MessageQueue::setAcceptIncoming(true);
+if (offscreen) { setRenderingPaused(true); return; }
+```
+
+所以窗口最小化只停渲染，不停接收。文档里若写「暂停时丢弃消息」，与当前代码不符。
 
 ## 显示项生命周期
 
-| 阶段 | 行为 |
-|---|---|
-| 创建 | 订阅通道、初始化资源 |
-| 更新 | 从队列取数据、更新几何 |
-| 销毁 | 退订、释放资源 |
+| 阶段 | 关键动作 | 失败表现 |
+|---|---|---|
+| 创建 | 按配置建显示项、订通道 | 通道名写错时每 30 帧重试一次 |
+| 更新 | `onUpdate` 取队列、`processMessage` | TF 缺失时打一条 `TF missing` 并跳帧 |
+| 禁用 | `setEnabled(false)`、退订 | 不禁用就拆场景会读到悬空指针 |
+| 销毁 | 释放几何、纹理 | 漏释放时长时间运行内存持续上涨 |
 
-第三阶段容易遗漏：显示项被移除时若未释放资源，长时间运行会累积内存。
+第二行的重试节流是 `kSubscribeRetryFrames` 控制的：早期实现每帧都对无效通道调一次
+`CreateReader`，界面会卡住。现在改成按帧计数重试。
+
+## 关闭顺序
+
+退出是本项目最容易崩的地方：Qt 会销毁 widget、Ogre 持有 GLX surface、驱动在进程结束时要卸载。
+`closeEvent` 按固定六步拆：
+
+| 步 | 动作 | 为什么必须在这一位 |
+|---|---|---|
+| 1 | `refresh_timer_.stop()` | 停掉定时器，避免拆到一半又有 onUpdate |
+| 2 | 断开 dock → frame 的信号并 block | dock 的析构回调会访问已销毁的 frame 成员 |
+| 3 | `detachDisplaysFromScene()` | 置空 `redraw_callback_`，禁用所有显示项 |
+| 4 | `destroyRenderWindowInEntry(sync=true)` | 同步销毁；`deleteLater` 会把 GLX widget 留给 QObject 析构 |
+| 5 | `RenderSystem::destroyInstance()` | 在 X11 还活着时卸 Ogre，避免驱动卸载期残留 GL |
+| 6 | `manager->shutdown()` 后 `_exit(code)` | 跳过静态析构，绕开 GL 客户端库的 `__cxa_finalize` |
+
+第 3 步两个空赋值看起来多余，作用是「断开同步重绘」：显示项被禁用时若仍触发
+`request_redraw`，就会在拆场景的过程中重入渲染。
+
+第 6 步用 `_exit` 而不是 `return`，注释里写了原因：干净清理后返回 `main` 仍会跑 GL 库的
+静态析构，在部分驱动上 abort 或 SIGSEGV。代价是不跑 glog 的正常关闭，所以 `main` 里刻意没有
+调 `ShutdownGoogleLogging`——它会和 glog 的静态析构竞争。
+
+## 冒烟退出
+
+CI 用 `AUTOVIZ_SMOKE_QUIT_MS` 定时关窗：
+
+| 变量 | 行为 |
+|---|---|
+| `AUTOVIZ_SMOKE_QUIT_MS=2000` | 2 秒后调 `QWidget::close()`，走正常 `closeEvent` |
+| 再等 1500 ms | `kSmokeTeardownGraceMs`，仍未退出就 `_exit(0)` 硬退 |
+
+不用 `QCoreApplication::quit()`：它会触发 `closeAllWindows`，与 GLX 的 `hideChildren` 竞争。
 
 ## 扩展一个显示项
 
-| 步骤 | 内容 |
-|---|---|
-| 1 | 继承显示项基类 |
-| 2 | 声明订阅的消息类型 |
-| 3 | 实现几何构建 |
-| 4 | 注册到插件表 |
+| 步骤 | 内容 | 漏掉的表现 |
+|---|---|---|
+| 1 | 继承 `Display` / `ChannelDisplay<ProtoT>` | — |
+| 2 | 实现 `processMessage` 与 `reset` | 切换通道后残留上一路几何 |
+| 3 | 在 `DisplayRegistry` 注册构造与默认配置 | 配置里写得出名字，界面上加不出来 |
+| 4 | 在 `DisplayCatalog` 补显示名与消息类型 | 「添加显示项」列表里看不到 |
 
-第三步决定画什么，第四步决定能否被加载。漏掉第四步的表现是「编译通过但界面里找不到」。
+第 3 步是硬性要求：registry 是进程级单例，内置显示项在启动时静态注册，外部库则要靠导出
+`autoviz_register_displays` 符号才能被加载。第 4 步只影响可发现性——不补也能通过配置文件手写类型
+名加进去，只是面板里找不到。
 
 ## 与其他工具的接口
 
 | 工具 | 接口 |
 |---|---|
-| 桥接 | 通道到 WebSocket |
-| 录制 | 通道到文件 |
-| 回放 | 文件到通道 |
+| 桥接 | 通道 ↔ WebSocket（远端 autoviz 或网页） |
+| 录制 | 通道 → 文件 |
+| 回放 | 文件 → 通道 |
 
-三者让可视化能脱离实时系统工作：录制一段数据，反复回放，是调显示项最有效的方法。
+三者让可视化脱离实时系统：录制一段、反复回放，是调显示项最省时间的方式，也不必担心现场
+数据不可复现。
+
+## 失效条件
+
+| 条件 | 现象 |
+|---|---|
+| 在回调线程直接调 `processMessage` | 偶发花屏或崩溃，难复现 |
+| `decay_time` 调大但没估内存 | 每帧处理 64 条点云，帧率骤降 |
+| 关闭时用 `deleteLater` 销毁渲染窗口 | 退出瞬间 SIGSEGV |
+| 通道名写错 | 界面无报错，只是永远空白 |
+| 显示项注册了但没进 catalog | 「添加显示项」里找不到 |
+
+前三条都与线程和生命周期有关，后两条与命名有关。五条都不会给出明确错误提示。
 
 ## 小结
 
-Autoviz 的架构是「六层加一个队列」：通道数据入队，界面线程按帧消费，插件负责绘制。
-扩展点是显示项。
+autoviz 的架构是「一条有界队列 + 一个界面线程 + 一套有序销毁」。队列决定延迟与吞吐，
+线程约束决定显示项能不能不加锁，销毁顺序决定退出会不会崩。扩展显示项时，注册与 catalog
+是两件不同的事。
 
 ## 延伸阅读
 
-- 显示项类型：显示数据类型
-- Autoviz 使用：Autoviz
-- 桥接细节：通信桥接章节
+- 显示项类型：[显示数据类型](03_data_types.md)
+- 面板与配置： [配置](04_configuration.md)
+- autoviz 使用： [autoviz](08_autoviz.md)
+
+接下来读：[Foxglove 远程可视化](06_foxglove.md)。

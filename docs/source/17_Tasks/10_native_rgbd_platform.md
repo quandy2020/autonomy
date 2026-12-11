@@ -10,6 +10,11 @@ BT 继续拥有任务及运动调度；平台通过它们已有的公开接口�
 CMake 保持原有内容。根 CMake 的 NativeObservationMapping 接入文件
 将任务适配层链接到已有 Atlas、ESDF 和 grid_map 实现。
 
+![七个供应者与账本规则](images/fig_native_rgbd_platform.png)
+
+左边四个是「让任务能看见并理解世界」的供应者，右边三个是「把结果交出去」的。看这张图只需要抓住两点：
+平台只往公开接口上挂东西，调度权没有转移；账本的前缀必须连续，不能靠计数构造。
+
 ## 初始化和数据流
 
 1. 读取实际发布过的 CameraInfo 和 TFMessage Protobuf 文件，验证整流相机
@@ -68,7 +73,7 @@ mapper 使用完整快照策略：净空失效变为 unknown 时必须撤销旧 
 
 ## 配置
 
-AutoSim 的渲染安装必须与发布 TF 一致。存在 URDF 相机安装时，验证
+autosim 的渲染安装必须与发布 TF 一致。存在 URDF 相机安装时，验证
 配置不应再用不一致的 `sensor_height` 覆盖渲染高度；v2.78 独立配置
 去掉该覆盖，让渲染器和安装 TF 都使用实际 URDF 的 0.21 m 高度。
 验证脚本直接检查实际 Habitat camera_local_offset 与 TF 高度，冲突
@@ -114,7 +119,7 @@ host_far_planner_server: true
 region: {min_x: -6.0, min_y: -6.0, max_x: 6.0, max_y: 6.0}
 mapping_resolution: 0.15
 robot_height: 0.25
-robot_radius: 0.105  # AutoSim Turtlebot3 Burger circumscribed collision radius
+robot_radius: 0.105  # autosim Turtlebot3 Burger circumscribed collision radius
 vertical_margin: 0.03
 horizontal_margin: 0.02
 time_budget: 30.0
@@ -166,24 +171,44 @@ native Vista 的只读证据请求与路径请求共用一个客户端。前序�
 此前两点路径会被复制成前后两簇，而不是连续路径；现在模型输入、远端
 MPPI 参考和公共 B 样条求值使用一致的几何顺序。
 
-AutoSim 的 Turtlebot3 验证配置使用：
+autosim 的 Turtlebot3 验证配置由 `scripts/validate_rgbd_localization.py` 生成，不是手写的。
+下面是 habitat 的 turtlebot3（`max_angular: 1.0`）下生成的真实值：
 
 ```yaml
 startup_observation:
-  enabled: true
+  enabled: true            # 由 --startup-observation 决定，不传就是 false
   target_yaw: 6.283185307179586
-  time_allowance: 10.0
+  time_allowance: 20.0     # max(20, 2π/ω + 8)
   deadline_margin: 3.0
   maximum_position_drift: 0.08
   completion_tolerance: 0.08
   maximum_pose_age: 1.0
   support_radius: 0.8
   support_ring_radius: 1.2
-  support_timeout: 60.0
+  support_timeout: 3600.0  # 验证脚本放宽到一小时
   minimum_support_cells: 8
 ```
 
+两个值容易被当成固定常量：`time_allowance` 按转速算出来（2π/1.0+8 ≈ 14.3，下限 20），
+换一个转得慢的底盘就会变大；`support_timeout` 在结构体里缺省 30 s，验证脚本改成 3600 是为了不让支撑提示提前到期。
+
+不传 `--startup-observation` 时 `enabled` 为 false，整段启动观测不会发生，也不会报错。
+验证输出里没有 `/spin` 日志时，先查这个开关。
 `target_yaw` 是该次 `/spin` 的相对转角。原生平台同时累计每次轮询的实测
 航向增量，要求累计转角达到目标且最终航向回到期望角；仅检查首尾差值
 无法证明整周扫描真的发生。真实部署应继续使用实测触发间隔、轮速上限
-和底盘定位漂移配置，不能把 AutoSim 的数值直接当作硬件证明。
+和底盘定位漂移配置，不能把 autosim 的数值直接当作硬件证明。
+
+## 小结
+
+RGB-D 探索平台的原生装配有三处容易漏：先建读者与出口再发布任务配置（避免初始化竞争）、
+`/spin` 要累计实测航向而不是只比首尾、autosim 的数值只能当接口验证。`support_timeout` 与
+`minimum_support_cells` 决定地面支撑片是否可用，二者偏松会让无支撑区域被判为可通行。
+
+## 延伸阅读
+
+- 深度与观测输入：[探索任务的多传感器观测入口](../10_Perception/13_multisensor_observation.md)
+- 覆盖怎么量：[多传感器室内探索任务](08_multisensor_exploration.md)
+- 平台验证记录：[探索原生构建与验证](09_native_exploration_validation.md)
+
+接下来读：[自动回充](11_charging.md)。

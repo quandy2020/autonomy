@@ -67,7 +67,12 @@ add(navigation, apps.enable_navigation());
 
 ## 租约
 
-`Lease` 是理解调度器的关键，它只有六个字段，每个都对应一种真实竞态：
+`Lease` 是理解调度器的关键，它只有七个字段，每个都对应一种真实竞态：
+
+![租约的六个状态与三条判定规则](images/fig_task_lease.png)
+
+图上那条链就是一次导航的完整所有权生命周期：预占不释放、激活才计数、退役不可逆、回收在另一个
+线程。下面逐字段说明为什么需要这么多状态。
 
 | 字段 | 类型 | 作用 |
 |---|---|---|
@@ -77,6 +82,7 @@ add(navigation, apps.enable_navigation());
 | `pending` | `size_t` | 尚未完成同步交接的准入数 |
 | `preliminary` | `bool` | 从 `RequestActivation` 到 `SubmitGoal` 之间的预占标记 |
 | `revision` | `uint64` | 让「锁外观测到的排空快照」失效 |
+| `children` | `vector<weak_ptr<Lease>>` | 委派出去的子租约，释放时要求它们也排空 |
 
 `pending` 与 `preliminary` 是两处容易被忽略的设计。前者记录「已经批准但同步交接还没完成」的
 准入次数——如果此时就释放所有权，新任务会和尚未落地的那次交接同时写底盘。后者是「预占」：

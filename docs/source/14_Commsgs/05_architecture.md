@@ -1,15 +1,15 @@
 # 消息体系架构
 
-本页说明消息包的组织方式、生成流程，以及两层类型如何协作。
+消息包按域组织，生成流程与两层类型的分工固定；这两点决定了改一个消息要动几处。
 
 ## 目录结构
 
 ```text
 automsgs/proto
- ├── msgs/       295 个文件 · 319 message · 5 enum
+ ├── msgs/       295 个文件 · 319 message · 50 enum
  ├── srvs/       18 个文件 · 0 service，只有请求与响应体
- ├── actions/    1 个文件 · 15 message
- ├── task/       13 个文件 · 42 message
+ ├── actions/    1 个文件 · 13 action · 53 message
+ ├── task/       13 个文件 · 48 message · 23 enum
  └── rpcs/       11 个文件 · 10 service · 74 rpc
 ```
 
@@ -19,7 +19,8 @@ automsgs/proto
 
 这张图先纠正一种常见误读：文件数与实体数不是一回事。`srvs/` 有 18 个文件，却没有一条
 `service` 语句——服务定义在 `rpcs/`，`srvs/` 只放请求与响应消息。`msgs/` 的 295 个文件里装着
-319 个 message 与 5 个 enum，因为部分文件定义多个类型。
+319 个 message 与 50 个 enum，因为部分文件定义多个类型。
+
 ## 生成流程
 
 ```text
@@ -85,6 +86,8 @@ proto ──▶ protoc ──▶ 生成代码 ──▶ 编译进各域
 
 ## 延伸阅读
 
-- 字段规则：消息模型与版本演进
-- 使用方式：使用指南
-- 通信层：通信层章节
+- 字段规则：[消息模型与版本演进](03_schema.md)
+- 使用方式：[使用指南](04_usage.md)
+- 通信层： [通信层章节](../03_Communication/00_guide.md)
+
+接下来读：[核心消息类型](06_core_msgs.md)。
