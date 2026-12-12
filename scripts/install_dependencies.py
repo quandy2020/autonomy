@@ -72,6 +72,7 @@ APT_DOCKERFILE_BASE: List[str] = [
     "libtool",
     "libtiff-dev",
     "libcurl4-openssl-dev",
+    "libbz2-dev",
     "libeigen3-dev",
     "liburdfdom-dev",
     "liburdfdom-headers-dev",
@@ -144,6 +145,7 @@ THIRDPARTY_SCRIPTS_DOCKERFILE: List[str] = [
     "install_opencv.sh",
     "install_ceres_solver.sh",
     "install_fbow.sh",
+    "install_g2o.sh",
     "install_behaviortree_cpp.sh",
     "install_python_modules.sh",
     "install_ipopt.sh",
@@ -170,6 +172,7 @@ FORCE_THIRDPARTY_SCRIPTS: frozenset[str] = frozenset(
         "install_grpc.sh",
         "install_ceres_solver.sh",
         "install_fbow.sh",
+        "install_g2o.sh",
         "install_behaviortree_cpp.sh",
     }
 )
@@ -190,6 +193,7 @@ SCRIPT_INSTALL_RELS: Dict[str, List[tuple[str, ...]]] = {
     "install_opencv.sh": [("lib", "libopencv_core.so")],
     "install_ceres_solver.sh": [("lib", "libceres.so")],
     "install_fbow.sh": [("lib", "libfbow.so")],
+    "install_g2o.sh": [("lib", "cmake", "g2o", "g2oConfig.cmake")],
     "install_behaviortree_cpp.sh": [("lib", "libbehaviortree_cpp.so")],
     "install_ipopt.sh": [
         ("include", "coin-or", "IpIpoptApplication.hpp"),

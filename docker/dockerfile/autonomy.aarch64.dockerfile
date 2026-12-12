@@ -50,7 +50,7 @@ RUN set -eux; \
       exit 1; \
     fi; \
     apt-get update; \
-    pkgs='sudo software-properties-common pkg-config autoconf automake cmake curl git unzip vim wget bc gdb libceres-dev libblas-dev liblapack-dev liblua5.3-dev ninja-build python3-pip python3-dev python3-sphinx uuid-dev libsuitesparse-dev lsb-release libcairo2-dev libncurses5-dev libavcodec-dev libswscale-dev libflann-dev libqhull-dev bluez rfkill libmetis-dev libtool libtiff-dev libcurl4-openssl-dev libeigen3-dev liburdfdom-dev clang-format stow'; \
+    pkgs='sudo software-properties-common pkg-config autoconf automake cmake curl git unzip vim wget bc gdb libbz2-dev libceres-dev libblas-dev liblapack-dev liblua5.3-dev ninja-build python3-pip python3-dev python3-sphinx uuid-dev libsuitesparse-dev lsb-release libcairo2-dev libncurses5-dev libavcodec-dev libswscale-dev libflann-dev libqhull-dev libpcl-dev libtbb-dev bluez rfkill libmetis-dev libtool libtiff-dev libcurl4-openssl-dev libeigen3-dev liburdfdom-dev clang-format stow'; \
     ok=0; \
     for attempt in 1 2 3 4 5; do \
       if apt-get install -y --no-install-recommends --fix-missing $pkgs; then \
@@ -92,6 +92,7 @@ RUN bash /tmp/install/install_gperftools.sh
 RUN bash /tmp/install/install_opencv.sh
 RUN bash /tmp/install/install_ceres_solver.sh
 RUN bash /tmp/install/install_fbow.sh
+RUN bash /tmp/install/install_g2o.sh
 RUN bash /tmp/install/install_behaviortree_cpp.sh
 RUN bash /tmp/install/install_python_modules.sh
 RUN bash /tmp/install/install_ipopt.sh

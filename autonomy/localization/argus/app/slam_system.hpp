@@ -33,7 +33,7 @@
 #include "frontend/lidar/initialization/initializer.hpp"
 #include "frontend/lidar/local_mapping/local_mapping.hpp"
 #include "frontend/lidar/odometry/odometry.hpp"
-#include "sensor/imu_data.hpp"
+#include "sensor/imu_types.hpp"
 #include "sensor/point_types.hpp"
 #include "slam_system_config.hpp"
 

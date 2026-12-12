@@ -5,14 +5,14 @@
   "patch": 0,
   "name": "Autodriver",
   "description": "Sensor + chassis HAL for vehicle robots",
-  "full_version": "0.5.0+gefd294f2-dirty",
-  "git_describe": "v0.5.0-11-gefd294f2-dirty",
-  "git_commit": "efd294f2",
+  "full_version": "0.5.0+g7c6826d09-dirty",
+  "git_describe": "v0.5.0-15-g7c6826d09-dirty",
+  "git_commit": "7c6826d09",
   "git_branch": "feature/library",
-  "git_commit_date": "2026-12-07 21:17:35",
+  "git_commit_date": "2026-12-11 17:55:52",
   "git_author": "quandy2020",
   "git_email": "quandy2020@126.com",
   "git_dirty": true,
-  "build_date": "2026-12-09",
-  "build_time": "2026-12-09 06:04:19.894"
+  "build_date": "2026-12-12",
+  "build_time": "2026-12-12 08:59:05.431"
 }

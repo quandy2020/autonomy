@@ -28,7 +28,6 @@
 #include <vector>
 
 #include <opencv2/core.hpp>
-#include <opencv2/geometry/2d.hpp>
 #include <opencv2/imgproc.hpp>
 
 #include "autonomy/planning/planner/far_planner/contour_polygon.hpp"
