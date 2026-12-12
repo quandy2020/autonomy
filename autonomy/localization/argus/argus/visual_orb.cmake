@@ -15,7 +15,7 @@ add_subdirectory(
   ${CMAKE_CURRENT_BINARY_DIR}/orb_slam3_third_party
 )
 
-add_library(argus_visual_orb STATIC
+add_library(argus_visual_orb SHARED
   frontend/visual/orb_slam3/src/ORBVocabulary.cc
   frontend/visual/orb_slam3/src/OrbRandom.cc
   frontend/visual/orb_slam3/src/System.cc

@@ -8,7 +8,7 @@ find_package(glog REQUIRED)
 find_package(Threads REQUIRED)
 find_package(GTSAM QUIET)
 
-add_library(argus_voxel STATIC
+add_library(argus_voxel SHARED
   # optimization / pose graph
   optimization/voxel/loop_factor.cpp
   optimization/voxel/gtsam_optimizer.cpp
@@ -80,7 +80,7 @@ target_compile_features(argus_voxel PUBLIC cxx_std_17)
 # exchange AutoMsgs messages link this boundary target; algorithms remain
 # independent of protobuf and ROS-style transport schemas.
 if(ARGUS_BUILD_MESSAGE_ADAPTERS)
-  add_library(argus_automsgs STATIC
+  add_library(argus_automsgs SHARED
     sensor/imu_data.cpp
     sensor/point_cloud_data.cpp
   )

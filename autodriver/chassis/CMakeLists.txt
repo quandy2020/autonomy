@@ -15,5 +15,5 @@ target_sources(autodriver PRIVATE
   tool_command.cpp
   stub/driver.cpp)
 
-add_subdirectory(jetauto)
-add_subdirectory(l1w)
+# add_subdirectory(jetauto)
+# add_subdirectory(l1w)

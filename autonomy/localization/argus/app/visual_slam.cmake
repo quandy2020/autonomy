@@ -1,6 +1,6 @@
 find_package(ZLIB REQUIRED)
 
-add_library(argus_visual_slam STATIC
+add_library(argus_visual_slam SHARED
   orb_vocabulary_cache.cpp
   visual_slam_system.cpp
 )

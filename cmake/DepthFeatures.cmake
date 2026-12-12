@@ -2,7 +2,7 @@
 # optional perception applications are disabled. Lightweight map/observation
 # support keeps its existing dependency graph and contains no ML implementation.
 if(TARGET autonomy_common)
-  add_library(autonomy_depth_features STATIC
+  add_library(autonomy_depth_features SHARED
     autonomy/control/controller/policy_controller/observation/defm_encoder.cpp)
   add_library(autonomy::depth_features ALIAS autonomy_depth_features)
   target_link_libraries(autonomy_depth_features PUBLIC

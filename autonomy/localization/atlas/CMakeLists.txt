@@ -125,7 +125,7 @@ list(REMOVE_ITEM ATLAS_CORE_SOURCES
   ${ATLAS_NODE_SOURCES})
 
 
-add_library(atlas_core STATIC
+add_library(atlas_core SHARED
   ${ATLAS_ALL_HEADERS}
   ${ATLAS_CORE_SOURCES})
 atlas_configure_target(atlas_core)
@@ -155,7 +155,7 @@ if(ATLAS_ENABLE_OPENMP AND OpenMP_CXX_FOUND)
   target_link_libraries(atlas_core PRIVATE OpenMP::OpenMP_CXX)
 endif()
 
-add_library(atlas_automsgs_bridge STATIC
+add_library(atlas_automsgs_bridge SHARED
   ${ATLAS_AUTOMSGS_BRIDGE_SOURCES})
 atlas_configure_target(atlas_automsgs_bridge)
 target_include_directories(atlas_automsgs_bridge PUBLIC
@@ -166,7 +166,7 @@ target_link_libraries(atlas_automsgs_bridge PUBLIC
   ${ATLAS_AUTOLINK_TARGET}
   ${ATLAS_OPENCV_TARGET})
 
-add_library(autonomy_localization_atlas STATIC
+add_library(autonomy_localization_atlas SHARED
   ${ATLAS_NODE_SOURCES})
 atlas_configure_target(autonomy_localization_atlas)
 target_include_directories(autonomy_localization_atlas PUBLIC

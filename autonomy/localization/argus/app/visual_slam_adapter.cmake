@@ -1,5 +1,5 @@
 if(ARGUS_BUILD_MESSAGE_ADAPTERS)
-  add_library(argus_visual_slam_messages STATIC
+  add_library(argus_visual_slam_messages SHARED
     visual_slam_message_adapter.cpp
   )
   target_include_directories(argus_visual_slam_messages

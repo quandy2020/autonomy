@@ -12,7 +12,7 @@ add_library(argus_orb_fbow INTERFACE)
 target_link_libraries(argus_orb_fbow INTERFACE fbow::fbow)
 target_compile_features(argus_orb_fbow INTERFACE cxx_std_17)
 
-add_library(argus_orb_g2o STATIC
+add_library(argus_orb_g2o SHARED
   g2o/g2o/types/types_sba.cpp
   g2o/g2o/types/types_six_dof_expmap.cpp
   g2o/g2o/types/types_seven_dof_expmap.cpp

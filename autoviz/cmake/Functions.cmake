@@ -445,7 +445,7 @@ function(autoviz_link_civetweb _target)
   endif()
 
   if(NOT TARGET civetweb)
-    add_library(civetweb STATIC "${_civetweb_c}")
+    add_library(civetweb SHARED "${_civetweb_c}")
     target_include_directories(civetweb PUBLIC
       "${_autolink_root}/thirdparty/civetweb/include")
     target_compile_definitions(civetweb PUBLIC
