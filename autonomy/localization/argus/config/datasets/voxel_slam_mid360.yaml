@@ -1,0 +1,63 @@
+# Livox Mid360. Numbers from Voxel-SLAM config/mid360.yaml (IROS 2025 Voxel-SLAM §4.4).
+# Record: /livox/lidar (CustomMsg → PointCloud2 + per-point t) and /livox/imu.
+# The jungle_challenge bag starts at high speed; enable gravity BA + Livox IMU g-scale.
+pipeline: voxel_slam
+trajectory_path: "trajectory.tum"
+
+initialization:
+  min_imu_samples: 30
+  gravity_magnitude: 9.81
+  max_accel_variance: 0.05
+
+local_mapping:
+  window_size: 10
+
+voxel:
+  extrinsic_rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  extrinsic_translation: [-0.011, -0.02329, 0.04412]
+  win_size: 10
+  thread_num: 5
+  degrade_bound: 10
+  max_layer: 2
+  point_filter_num: 3
+  blind: 0.5
+  down_size: 0.1
+  voxel_size: 1.0
+  plane_eigen_value_thre: [4.0, 4.0, 4.0, 4.0]
+  points_have_timestamps: true
+  livox_imu_scale: true
+  min_eigen_value: 0.0025
+  dept_err: 0.02
+  beam_err: 0.05
+  imu_coef: 0.0002
+  gyro_covariance: [0.1, 0.1, 0.1]
+  accel_covariance: [1.0, 1.0, 1.0]
+  bias_gyro_random_walk: 0.0001
+  bias_accel_random_walk: 0.0001
+  local_ba_gyro_covariance: [0.01, 0.01, 0.01]
+  local_ba_accel_covariance: [2.0, 2.0, 2.0]
+  local_ba_bias_gyro_random_walk: 0.0001
+  local_ba_bias_accel_random_walk: 0.0001
+  minimum_bundle_adjustment_points: 1
+  enable_loop: true
+  enable_gba: true
+  enable_local_ba: true
+  enable_gravity_ba: true
+  enable_triangle: true
+  icp_eigval: 9
+  jud_default: 0.45
+  ratio_drift: 0.01
+  curr_halt: 10
+  prev_halt: 30
+  gba_local_win: 10
+  gba_merge_size: 5
+  gba_voxel_size: 2.0
+  gba_minimum_eigenvalue: 0.01
+  gba_maximum_iteration_count: 6
+  save_path: ""
+  bagname: "mid360_init"
+  previous_map: ""
+
+components:
+  - name: lidar_frontend
+    type: lidar_frontend

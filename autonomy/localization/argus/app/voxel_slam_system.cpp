@@ -18,11 +18,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <utility>
 
+#include "glog/logging.h"
 #include "sensor/point_types.hpp"
 
 namespace argus {
@@ -38,18 +40,33 @@ vxslam::OdometryConfig MakeVoxelConfig(const SlamSystemConfig& config) {
     voxel.extrinsic_t[row] = config.voxel_extrinsic_translation[row];
     voxel.cov_gyr[row] = config.voxel_gyro_covariance[row];
     voxel.cov_acc[row] = config.voxel_accel_covariance[row];
+    voxel.local_ba_cov_gyr[row] = config.voxel_local_ba_gyro_covariance[row];
+    voxel.local_ba_cov_acc[row] = config.voxel_local_ba_accel_covariance[row];
   }
   voxel.win_size = config.voxel_win_size;
   voxel.min_imu_samples = config.min_imu_samples;
   voxel.worker_thread_count = config.voxel_thread_num;
   voxel.degrade_bound = config.voxel_degrade_bound;
+  voxel.max_layer = config.voxel_max_layer;
+  voxel.lidar.point_filter_num = config.voxel_point_filter_num;
+  voxel.lidar.blind = config.voxel_blind;
+  voxel.plane_eigenvalue_thresholds.assign(
+      config.voxel_plane_eigen_value_thre.begin(),
+      config.voxel_plane_eigen_value_thre.end());
   voxel.down_size = config.voxel_down_size;
   voxel.voxel_size = config.voxel_size;
   voxel.point_notime = !config.voxel_points_have_timestamps;
+  voxel.livox_imu_scale = config.voxel_livox_imu_scale;
   voxel.min_eigen_value = config.voxel_min_eigen_value;
+  voxel.dept_err = config.voxel_dept_err;
+  voxel.beam_err = config.voxel_beam_err;
   voxel.imu_coef = config.voxel_imu_coef;
   voxel.bias_gyro_random_walk = config.voxel_bias_gyro_random_walk;
   voxel.bias_accel_random_walk = config.voxel_bias_accel_random_walk;
+  voxel.local_ba_bias_gyro_random_walk =
+      config.voxel_local_ba_bias_gyro_random_walk;
+  voxel.local_ba_bias_accel_random_walk =
+      config.voxel_local_ba_bias_accel_random_walk;
   voxel.minimum_bundle_adjustment_points =
       config.voxel_minimum_bundle_adjustment_points;
   voxel.enable_loop = config.voxel_enable_loop;
@@ -113,7 +130,7 @@ void VoxelSlamSystem::AddImu(const sensor::ImuData& imu) {
 
 bool VoxelSlamSystem::AddScan(const sensor::PointCloudXYZI& cloud,
                               double time) {
-  if (!started_ || !std::isfinite(time) || cloud.empty() ||
+  if (!started_ || !std::isfinite(time) ||
       std::any_of(cloud.points.begin(), cloud.points.end(),
                   [](const sensor::PointType& point) {
                     return !std::isfinite(point.x) || !std::isfinite(point.y) ||
@@ -130,22 +147,39 @@ bool VoxelSlamSystem::AddScan(const sensor::PointCloudXYZI& cloud,
 
 void VoxelSlamSystem::DrainAvailableMeasurements() {
   ::argus::odometry::OdometryOutput output;
-  while (odometry_.Process(&output)) {
-    if (odometry_.tracking_ready() &&
-        (output.status == ::argus::odometry::ProcessStatus::kOk ||
-         output.status == ::argus::odometry::ProcessStatus::kPropagateOnly)) {
-      const vxslam::ImuState state = odometry_.x_curr();
-      if (std::isfinite(state.t) && state.t > 0.0 && state.p.allFinite() &&
-          (trajectory_.empty() || state.t > trajectory_.back().t)) {
-        trajectory_.push_back(state);
-        if (output.status == ::argus::odometry::ProcessStatus::kOk &&
-            output.timestamp == state.t && output.undistorted) {
-          deskewed_scan_ = std::move(output.undistorted);
-          deskewed_scan_time_ = state.t;
-        }
-        if (pose_observer_) pose_observer_();
+  while (true) {
+    try {
+      if (!odometry_.Process(&output)) {
+        break;
+      }
+    } catch (const std::exception& e) {
+      LOG(ERROR) << "Odometry::Process exception: " << e.what();
+      break;
+    } catch (...) {
+      LOG(ERROR) << "Odometry::Process unknown exception";
+      break;
+    }
+    if (output.status != ::argus::odometry::ProcessStatus::kOk &&
+        output.status != ::argus::odometry::ProcessStatus::kPropagateOnly) {
+      continue;
+    }
+    const vxslam::ImuState state = odometry_.x_curr();
+    if (odometry_.tracking_ready() && std::isfinite(state.t) &&
+        state.t > 0.0 && state.p.allFinite() &&
+        (trajectory_.empty() || state.t > trajectory_.back().t)) {
+      trajectory_.push_back(state);
+      if (output.status == ::argus::odometry::ProcessStatus::kOk &&
+          output.timestamp == state.t && output.undistorted) {
+        deskewed_scan_ = std::move(output.undistorted);
+        deskewed_scan_time_ = state.t;
       }
     }
+    if (pose_observer_) pose_observer_();
+  }
+  if (odometry_.ConsumeSessionReset() || odometry_.ConsumeGbaCompleted() ||
+      odometry_.ConsumeLoopUpdate()) {
+    previous_map_update_.store(true);
+    if (pose_observer_) pose_observer_();
   }
 }
 

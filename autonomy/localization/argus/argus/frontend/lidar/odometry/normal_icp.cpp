@@ -77,9 +77,6 @@ bool NormalIcp(const sensor::PointCloudXYZI& pl_src,
         mat_norm += tni * tni.transpose();
       }
     }
-    if (match_num < 10) {
-      return false;
-    }
     const Eigen::Matrix<double, 6, 1> dxi = Hess.ldlt().solve(-JacT);
     pose->second = pose->second * math::Exp(Eigen::Vector3d(dxi.head(3)));
     pose->first = pose->first + dxi.tail(3);

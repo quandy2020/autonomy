@@ -205,6 +205,18 @@ bool AssignScalar(const std::string& path, const std::string& value,
   if (path == "voxel/degrade_bound") {
     return ParseInt(value, &config->voxel_degrade_bound);
   }
+  if (path == "voxel/max_layer") {
+    return ParseInt(value, &config->voxel_max_layer);
+  }
+  if (path == "voxel/point_filter_num") {
+    return ParseInt(value, &config->voxel_point_filter_num);
+  }
+  if (path == "voxel/blind") {
+    return ParseDouble(value, &config->voxel_blind);
+  }
+  if (path == "voxel/plane_eigen_value_thre") {
+    return ParseArray(value, &config->voxel_plane_eigen_value_thre);
+  }
   if (path == "voxel/down_size") {
     return ParseDouble(value, &config->voxel_down_size);
   }
@@ -214,8 +226,17 @@ bool AssignScalar(const std::string& path, const std::string& value,
   if (path == "voxel/points_have_timestamps") {
     return ParseBool(value, &config->voxel_points_have_timestamps);
   }
+  if (path == "voxel/livox_imu_scale") {
+    return ParseBool(value, &config->voxel_livox_imu_scale);
+  }
   if (path == "voxel/min_eigen_value") {
     return ParseDouble(value, &config->voxel_min_eigen_value);
+  }
+  if (path == "voxel/dept_err") {
+    return ParseDouble(value, &config->voxel_dept_err);
+  }
+  if (path == "voxel/beam_err") {
+    return ParseDouble(value, &config->voxel_beam_err);
   }
   if (path == "voxel/imu_coef") {
     return ParseDouble(value, &config->voxel_imu_coef);
@@ -231,6 +252,18 @@ bool AssignScalar(const std::string& path, const std::string& value,
   }
   if (path == "voxel/bias_accel_random_walk") {
     return ParseDouble(value, &config->voxel_bias_accel_random_walk);
+  }
+  if (path == "voxel/local_ba_gyro_covariance") {
+    return ParseArray(value, &config->voxel_local_ba_gyro_covariance);
+  }
+  if (path == "voxel/local_ba_accel_covariance") {
+    return ParseArray(value, &config->voxel_local_ba_accel_covariance);
+  }
+  if (path == "voxel/local_ba_bias_gyro_random_walk") {
+    return ParseDouble(value, &config->voxel_local_ba_bias_gyro_random_walk);
+  }
+  if (path == "voxel/local_ba_bias_accel_random_walk") {
+    return ParseDouble(value, &config->voxel_local_ba_bias_accel_random_walk);
   }
   if (path == "voxel/minimum_bundle_adjustment_points") {
     return ParseInt(value, &config->voxel_minimum_bundle_adjustment_points);
@@ -323,8 +356,11 @@ bool ValidateSlamSystemConfig(const SlamSystemConfig& config) {
     return false;
   }
   if (config.voxel_win_size < 1 || config.voxel_thread_num < 1 ||
-      config.voxel_degrade_bound < 1 || !(config.voxel_down_size > 0.0) ||
+      config.voxel_degrade_bound < 1 || config.voxel_max_layer < 1 ||
+      config.voxel_point_filter_num < 1 || !(config.voxel_blind > 0.0) ||
+      !(config.voxel_down_size > 0.0) ||
       !(config.voxel_size > 0.0) || !(config.voxel_min_eigen_value > 0.0) ||
+      !(config.voxel_dept_err > 0.0) || !(config.voxel_beam_err > 0.0) ||
       !(config.voxel_imu_coef > 0.0) ||
       !(config.voxel_bias_gyro_random_walk >= 0.0) ||
       !(config.voxel_bias_accel_random_walk >= 0.0) ||
@@ -339,10 +375,23 @@ bool ValidateSlamSystemConfig(const SlamSystemConfig& config) {
       config.voxel_gba_maximum_iteration_count < 1) {
     return false;
   }
+  for (double v : config.voxel_plane_eigen_value_thre) {
+    if (!(v > 0.0)) {
+      return false;
+    }
+  }
   for (double value : config.voxel_gyro_covariance)
     if (!std::isfinite(value) || value <= 0) return false;
   for (double value : config.voxel_accel_covariance)
     if (!std::isfinite(value) || value <= 0) return false;
+  for (double value : config.voxel_local_ba_gyro_covariance)
+    if (!std::isfinite(value) || value <= 0) return false;
+  for (double value : config.voxel_local_ba_accel_covariance)
+    if (!std::isfinite(value) || value <= 0) return false;
+  if (!(config.voxel_local_ba_bias_gyro_random_walk >= 0.0) ||
+      !(config.voxel_local_ba_bias_accel_random_walk >= 0.0)) {
+    return false;
+  }
   const auto& r = config.voxel_extrinsic_rotation;
   for (double value : r) if (!std::isfinite(value)) return false;
   for (double value : config.voxel_extrinsic_translation)
@@ -459,20 +508,36 @@ bool SaveSlamSystemConfig(const SlamSystemConfig& config,
   write_array("extrinsic_translation", config.voxel_extrinsic_translation);
   write_array("gyro_covariance", config.voxel_gyro_covariance);
   write_array("accel_covariance", config.voxel_accel_covariance);
+  write_array("local_ba_gyro_covariance",
+              config.voxel_local_ba_gyro_covariance);
+  write_array("local_ba_accel_covariance",
+              config.voxel_local_ba_accel_covariance);
   output << "  win_size: " << config.voxel_win_size << "\n";
   output << "  thread_num: " << config.voxel_thread_num << "\n";
   output << "  degrade_bound: " << config.voxel_degrade_bound << "\n";
+  output << "  max_layer: " << config.voxel_max_layer << "\n";
+  output << "  point_filter_num: " << config.voxel_point_filter_num << "\n";
+  output << "  blind: " << config.voxel_blind << "\n";
+  write_array("plane_eigen_value_thre", config.voxel_plane_eigen_value_thre);
   output << "  down_size: " << config.voxel_down_size << "\n";
   output << "  voxel_size: " << config.voxel_size << "\n";
   output << "  points_have_timestamps: "
          << (config.voxel_points_have_timestamps ? "true" : "false")
          << "\n";
+  output << "  livox_imu_scale: "
+         << (config.voxel_livox_imu_scale ? "true" : "false") << "\n";
   output << "  min_eigen_value: " << config.voxel_min_eigen_value << "\n";
+  output << "  dept_err: " << config.voxel_dept_err << "\n";
+  output << "  beam_err: " << config.voxel_beam_err << "\n";
   output << "  imu_coef: " << config.voxel_imu_coef << "\n";
   output << "  bias_gyro_random_walk: "
          << config.voxel_bias_gyro_random_walk << "\n";
   output << "  bias_accel_random_walk: "
          << config.voxel_bias_accel_random_walk << "\n";
+  output << "  local_ba_bias_gyro_random_walk: "
+         << config.voxel_local_ba_bias_gyro_random_walk << "\n";
+  output << "  local_ba_bias_accel_random_walk: "
+         << config.voxel_local_ba_bias_accel_random_walk << "\n";
   output << "  minimum_bundle_adjustment_points: "
          << config.voxel_minimum_bundle_adjustment_points << "\n";
   output << "  enable_loop: " << (config.voxel_enable_loop ? "true" : "false")

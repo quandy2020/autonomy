@@ -22,6 +22,7 @@
 #ifndef ARGUS_APP_VOXEL_SLAM_SYSTEM_HPP_
 #define ARGUS_APP_VOXEL_SLAM_SYSTEM_HPP_
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -73,7 +74,26 @@ class VoxelSlamSystem {
 
   bool started() const { return started_; }
   bool initialized() const;
+  /** True once after a session archive or finish GBA updates `/map_pmap`. */
+  bool ConsumePreviousMapUpdate() {
+    return previous_map_update_.exchange(false);
+  }
   sensor::PointCloudXYZI GlobalMapSnapshot() const;
+  sensor::PointCloudXYZI LocalMapSnapshot() const {
+    return odometry_.LocalMapSnapshot();
+  }
+  sensor::PointCloudXYZI CurrentMapSnapshot() const {
+    return odometry_.CurrentMapSnapshot();
+  }
+  std::vector<vxslam::ImuState> PathSnapshot() const {
+    return odometry_.PathSnapshot();
+  }
+  sensor::PointCloudXYZI PreviousMapSnapshot() const {
+    return odometry_.PreviousMapSnapshot();
+  }
+  sensor::PointCloudXYZI PreviousPathCloudSnapshot() const {
+    return odometry_.PreviousPathCloudSnapshot();
+  }
 
   /**
    * @brief Latest accepted, deskewed scan when its state time equals @p time.
@@ -97,6 +117,7 @@ class VoxelSlamSystem {
   std::shared_ptr<const sensor::PointCloudXYZI> deskewed_scan_;
   double deskewed_scan_time_ = 0.0;
   std::function<void()> pose_observer_;
+  std::atomic<bool> previous_map_update_{false};
   bool started_ = false;
 };
 

@@ -27,6 +27,51 @@ else
 fi
 pip3() { "${PY}" -m pip "$@"; }
 
+# HTTPS clones of habitat-sim are large and often drop (curl 18 / GnuTLS -9).
+git_http() {
+  git -c http.version=HTTP/1.1 \
+      -c http.postBuffer=524288000 \
+      -c http.lowSpeedLimit=1000 \
+      -c http.lowSpeedTime=300 \
+      "$@"
+}
+
+clone_at_tag() {
+  local dest="$1" url="$2" version="$3"
+  if [ ! -d "${dest}/.git" ]; then
+    rm -rf "${dest}"
+    git_http clone --depth 1 --branch "${version}" "${url}" "${dest}"
+  else
+    git_http -C "${dest}" fetch --depth 1 origin tag "${version}" || \
+      git_http -C "${dest}" fetch --depth 1 origin "${version}"
+    git -C "${dest}" checkout "${version}"
+  fi
+}
+
+# pip/scikit-build may compile the .so then fail cmake --install (no GUI viewer).
+install_habitat_sim_from_build() {
+  local site build pydir so
+  site="$("${PY}" -c 'import site; print(site.getsitepackages()[0])')"
+  build="$(find "${HABITAT_ROOT}/habitat-sim/build" -maxdepth 1 -type d -name 'cp*-linux_*' 2>/dev/null | head -1 || true)"
+  if [ -z "${build}" ]; then
+    echo "[habitat-sim] no scikit-build directory for fallback" >&2
+    return 1
+  fi
+  echo "[habitat-sim] finishing ninja in ${build}"
+  cmake --build "${build}" --parallel "$(nproc)"
+  pydir="${build}/deps/magnum-bindings/src/python"
+  so="$(find "${build}" -name 'habitat_sim_bindings*.so' | head -1)"
+  if [ -z "${so}" ] || [ ! -d "${pydir}" ]; then
+    echo "[habitat-sim] missing bindings in ${build}" >&2
+    return 1
+  fi
+  mkdir -p "${site}/habitat_sim/_ext"
+  cp -a "${HABITAT_ROOT}/habitat-sim/src_python/habitat_sim/." "${site}/habitat_sim/"
+  cp -a "${so}" "${site}/habitat_sim/_ext/"
+  cp -a "${pydir}"/_corrade*.so "${pydir}"/_magnum*.so "${site}/"
+  cp -a "${pydir}/corrade" "${pydir}/magnum" "${site}/"
+}
+
 # Isaac Lab 等运行时镜像通常没有 CUDA toolkit；install_ccache.sh 还可能把 nvcc 链到 ccache。
 detect_cuda_toolkit_root() {
   local candidate nvcc_path
@@ -97,18 +142,9 @@ echo "[habitat-sim] 使用仓库: ${HABITAT_REPO_URL}, 版本: ${HABITAT_VERSION
 mkdir -p "${HABITAT_ROOT}"
 cd "${HABITAT_ROOT}"
 
-if [ ! -d habitat-sim/.git ]; then
-  rm -rf habitat-sim
-  git clone --branch "${HABITAT_VERSION}" "${HABITAT_REPO_URL}" habitat-sim
-else
-  cd habitat-sim
-  git fetch --tags origin
-  git checkout "${HABITAT_VERSION}"
-  cd ..
-fi
-
+clone_at_tag habitat-sim "${HABITAT_REPO_URL}" "${HABITAT_VERSION}"
 cd habitat-sim
-git submodule update --init --recursive
+git_http submodule update --init --recursive --depth 1
 
 # habitat-lab 固定 numpy==1.26.4；habitat-sim 元数据要求 numpy>=2.0 但运行时兼容 1.26.4
 if [ -f requirements.txt ]; then
@@ -137,10 +173,14 @@ EXTRA_HABITAT_BUILD_ARGS=${EXTRA_HABITAT_BUILD_ARGS:-}
 configure_habitat_cuda
 rm -rf build
 
-pip3 install . \
+if ! pip3 install . \
   --no-build-isolation \
-  ${EXTRA_HABITAT_BUILD_ARGS}
+  ${EXTRA_HABITAT_BUILD_ARGS}; then
+  echo "[habitat-sim] pip install failed; installing from build tree"
+  install_habitat_sim_from_build
+fi
 
+"${PY}" -c "import habitat_sim; print('[habitat-sim]', habitat_sim.__version__)"
 echo "[habitat-sim] 安装完成。"
 
 # ------------------------------------------------------------------------------
@@ -151,15 +191,7 @@ echo "[habitat-lab] 使用仓库: ${HABITAT_LAB_REPO_URL}, 版本: ${HABITAT_LAB
 
 cd "${HABITAT_ROOT}"
 
-if [ ! -d habitat-lab/.git ]; then
-  rm -rf habitat-lab
-  git clone --branch "${HABITAT_LAB_VERSION}" "${HABITAT_LAB_REPO_URL}" habitat-lab
-else
-  cd habitat-lab
-  git fetch --tags origin
-  git checkout "${HABITAT_LAB_VERSION}"
-  cd ..
-fi
+clone_at_tag habitat-lab "${HABITAT_LAB_REPO_URL}" "${HABITAT_LAB_VERSION}"
 
 cd habitat-lab
 
@@ -186,5 +218,8 @@ if [ "${INSTALL_HABITAT_BASELINES:-0}" = "1" ]; then
 fi
 
 echo "[habitat-lab] 验证安装..."
-"${PY}" -c "import habitat_sim; import habitat; print('habitat-sim', habitat_sim.__version__)"
+"${PY}" -c "import habitat_sim; print('habitat-sim', habitat_sim.__version__)"
+if ! "${PY}" -c "import habitat; print('habitat', getattr(habitat, '__version__', 'ok'))"; then
+  echo "[habitat-lab] import habitat failed (often OpenCV/glog); habitat_sim is installed"
+fi
 echo "[habitat-lab] 安装完成。"

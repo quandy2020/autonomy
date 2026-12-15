@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import struct
 from typing import Any, Tuple
 
 from google.protobuf.descriptor import FieldDescriptor
@@ -67,6 +68,9 @@ class RosConverter:
         else:
             aliases = (normalized,)
 
+        if "livox" in ros_type.lower() and "CustomMsg" in ros_type:
+            return self._livox_custom_to_pointcloud2(msg)
+
         proto_cls = None
         for candidate in aliases:
             try:
@@ -79,7 +83,78 @@ class RosConverter:
 
         proto = proto_cls()
         self._copy_fields(proto, msg)
+        self._fill_empty_sensor_frame(proto, ros_type)
         return proto, proto.DESCRIPTOR.full_name
+
+    @staticmethod
+    def _fill_empty_sensor_frame(proto: Message, ros_type: str) -> None:
+        """Livox IMU/TF often ship empty frame_id; Foxglove shows that as \"\"."""
+        header = getattr(proto, "header", None)
+        if header is not None and not getattr(header, "frame_id", ""):
+            lowered = ros_type.lower()
+            if "imu" in lowered:
+                header.frame_id = "imu_link"
+            elif "pointcloud" in lowered or "point_cloud" in lowered:
+                header.frame_id = "livox_frame"
+        if not hasattr(proto, "transforms"):
+            return
+        field = proto.transforms
+        kept = [
+            item.SerializeToString()
+            for item in field
+            if getattr(item.header, "frame_id", "")
+            and getattr(item, "child_frame_id", "")
+        ]
+        if len(kept) == len(field):
+            return
+        proto.ClearField("transforms")
+        for blob in kept:
+            proto.transforms.add().ParseFromString(blob)
+
+    def _livox_custom_to_pointcloud2(self, msg: Any) -> Tuple[Message, str]:
+        from automsgs.msgs.sensor_msgs.point_cloud2_pb2 import PointCloud2
+        from automsgs.msgs.sensor_msgs.point_field_pb2 import PointField
+
+        points = getattr(msg, "points", None) or ()
+        cloud = PointCloud2()
+        header = getattr(msg, "header", None)
+        if header is not None:
+            self._copy_fields(cloud.header, header)
+        if not cloud.header.frame_id:
+            cloud.header.frame_id = "livox_frame"
+        cloud.height = 1
+        cloud.width = len(points)
+        cloud.is_bigendian = False
+        cloud.is_dense = True
+        cloud.point_step = 20
+        cloud.row_step = cloud.point_step * cloud.width
+        for name, offset, dtype in (
+            ("x", 0, PointField.FLOAT32),
+            ("y", 4, PointField.FLOAT32),
+            ("z", 8, PointField.FLOAT32),
+            ("intensity", 12, PointField.FLOAT32),
+            ("t", 16, PointField.UINT32),
+        ):
+            field = cloud.fields.add()
+            field.name = name
+            field.offset = offset
+            field.datatype = dtype
+            field.count = 1
+        pack = struct.pack
+        step = cloud.point_step
+        buf = bytearray(cloud.row_step)
+        view = memoryview(buf)
+        for i, point in enumerate(points):
+            view[i * step : (i + 1) * step] = pack(
+                "<ffffI",
+                float(getattr(point, "x", 0.0)),
+                float(getattr(point, "y", 0.0)),
+                float(getattr(point, "z", 0.0)),
+                float(getattr(point, "reflectivity", 0)),
+                int(getattr(point, "offset_time", 0)) & 0xFFFFFFFF,
+            )
+        cloud.data = bytes(buf)
+        return cloud, cloud.DESCRIPTOR.full_name
 
     def _copy_fields(self, dst: Message, src: Any) -> None:
         for field in dst.DESCRIPTOR.fields:

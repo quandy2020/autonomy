@@ -47,8 +47,17 @@ struct OdometryConfig {
 
   double dept_err = 0.05;
   double beam_err = 0.2;
+  /** @brief EKF process noise (Voxel-SLAM `Odometry/cov_gyr|cov_acc`). */
   Eigen::Vector3d cov_gyr = Eigen::Vector3d::Ones() * 0.1;
   Eigen::Vector3d cov_acc = Eigen::Vector3d::Ones() * 0.1;
+  /**
+   * @brief IMU preintegration noise for LI-BA only (Voxel-SLAM
+   *        `LocalBA/cov_gyr|cov_acc`). Does not overwrite the EKF.
+   */
+  Eigen::Vector3d local_ba_cov_gyr = Eigen::Vector3d::Ones() * 0.1;
+  Eigen::Vector3d local_ba_cov_acc = Eigen::Vector3d::Ones() * 0.1;
+  double local_ba_bias_gyro_random_walk = 1e-4;
+  double local_ba_bias_accel_random_walk = 1e-4;
 
   bool enable_local_ba = true;
   bool enable_gravity_ba = false;

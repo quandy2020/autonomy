@@ -5,7 +5,6 @@
 #include "frontend/lidar/imu/imu_preintegration.hpp"
 
 #include "common/math/so3.hpp"
-#include "frontend/lidar/imu/imu_step.hpp"
 
 namespace argus {
 namespace vxslam {
@@ -28,52 +27,50 @@ void ImuPreintegration::PushImu(const std::deque<sensor::ImuData>& imu_batch) {
     const sensor::ImuData& imu1 = imu_batch[i - 1];
     const sensor::ImuData& imu2 = imu_batch[i];
     const double dt = imu2.time - imu1.time;
-    const Eigen::Vector3d angular_rate =
+    Eigen::Vector3d cur_gyr =
         0.5 * (imu1.angular_velocity + imu2.angular_velocity) - bg;
-    const Eigen::Vector3d first_force = imu1.linear_acceleration - ba;
-    const Eigen::Vector3d last_force = imu2.linear_acceleration - ba;
-    AddImuInterval(angular_rate, first_force, last_force, dt);
+    Eigen::Vector3d cur_acc =
+        0.5 * (imu1.linear_acceleration + imu2.linear_acceleration) *
+            scale_gravity -
+        ba;
+    AddImu(cur_gyr, cur_acc, dt);
   }
 }
 
 void ImuPreintegration::AddImu(Eigen::Vector3d cur_gyr, Eigen::Vector3d cur_acc,
                                double dt) {
-  AddImuInterval(cur_gyr, cur_acc, cur_acc, dt);
-}
-
-void ImuPreintegration::AddImuInterval(const Eigen::Vector3d& angular_rate,
-                                       const Eigen::Vector3d& first_force,
-                                       const Eigen::Vector3d& last_force,
-                                       double dt) {
-  if (!(dt > 0.0) || !std::isfinite(dt)) return;
+  if (!(dt > 0.0) || !std::isfinite(dt)) {
+    return;
+  }
   dtime += dt;
-  const auto step = imu_internal::ProjectImuEndpoints(angular_rate, first_force,
-                                                     last_force, dt);
-  const auto model = imu_internal::LinearizeImuStep(step, R_delta, last_force, dt);
-  Eigen::Matrix<double, 9, 6> prior_bias;
-  prior_bias.topLeftCorner<3, 3>() = R_bg;
-  prior_bias.topRightCorner<3, 3>().setZero();
-  prior_bias.block<3, 3>(3, 0) = p_bg;
-  prior_bias.block<3, 3>(3, 3) = p_ba;
-  prior_bias.bottomLeftCorner<3, 3>() = v_bg;
-  prior_bias.bottomRightCorner<3, 3>() = v_ba;
-  const Eigen::Matrix<double, 9, 6> bias =
-      model.motion * prior_bias - model.measurement;
-  R_bg = bias.topLeftCorner<3, 3>();
-  p_bg = bias.block<3, 3>(3, 0);
-  p_ba = bias.block<3, 3>(3, 3);
-  v_bg = bias.bottomLeftCorner<3, 3>();
-  v_ba = bias.bottomRightCorner<3, 3>();
+  const Eigen::Matrix3d R_inc = math::Exp(cur_gyr, dt);
+  const Eigen::Matrix3d R_jr = Jr(cur_gyr * dt);
+  const Eigen::Matrix3d R_dt = dt * R_delta;
+  const Eigen::Matrix3d R_dt2_2 = 0.5 * dt * dt * R_delta;
+  const Eigen::Matrix3d acc_skew = math::SkewSymmetric(cur_acc);
 
-  cov.topLeftCorner<9, 9>() =
-      (model.motion * cov.topLeftCorner<9, 9>() * model.motion.transpose() +
-       model.measurement * g_noise_meas * model.measurement.transpose()).eval();
-  cov.bottomRightCorner<6, 6>() += g_noise_walk * dt;
+  p_ba = p_ba + v_ba * dt - R_dt2_2;
+  p_bg = p_bg + v_bg * dt - R_dt2_2 * acc_skew * R_bg;
+  v_ba = v_ba - R_dt;
+  v_bg = v_bg - R_dt * acc_skew * R_bg;
+  R_bg = R_inc.transpose() * R_bg - R_jr * dt;
 
-  const Eigen::Vector3d acceleration = R_delta * step.average_body_force;
-  p_delta += v_delta * dt + 0.5 * dt * dt * acceleration;
-  v_delta += dt * acceleration;
-  R_delta = R_delta * step.rotation;
+  Eigen::Matrix<double, 9, 9> A = Eigen::Matrix<double, 9, 9>::Identity();
+  Eigen::Matrix<double, 9, 6> B = Eigen::Matrix<double, 9, 6>::Zero();
+  A.block<3, 3>(0, 0) = R_inc.transpose();
+  A.block<3, 3>(3, 0) = -R_dt2_2 * acc_skew;
+  A.block<3, 3>(3, 6) = Eigen::Matrix3d::Identity() * dt;
+  A.block<3, 3>(6, 0) = -R_dt * acc_skew;
+  B.block<3, 3>(0, 0) = R_jr * dt;
+  B.block<3, 3>(3, 3) = R_dt2_2;
+  B.block<3, 3>(6, 3) = R_dt;
+  cov.block<9, 9>(0, 0) =
+      A * cov.block<9, 9>(0, 0) * A.transpose() + B * g_noise_meas * B.transpose();
+  cov.block<6, 6>(9, 9) += g_noise_walk * dt;
+
+  p_delta += v_delta * dt + R_dt2_2 * cur_acc;
+  v_delta += R_dt * cur_acc;
+  R_delta = R_delta * R_inc;
 }
 
 double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,
@@ -89,11 +86,9 @@ double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,
   // Bias corrections must come from the factor's current starting state.
   // Cached LM deltas omit changes made by EKF/window updates and can drift
   // away from the bias at which this measurement was preintegrated.
-  const Eigen::Vector3d delta_bg = st1.bg - bg;
-  const Eigen::Vector3d delta_ba = st1.ba - ba;
-  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * delta_bg);
-  const Eigen::Vector3d t_correct = p_delta + p_bg * delta_bg + p_ba * delta_ba;
-  const Eigen::Vector3d v_correct = v_delta + v_bg * delta_bg + v_ba * delta_ba;
+  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * dbg);
+  const Eigen::Vector3d t_correct = p_delta + p_bg * dbg + p_ba * dba;
+  const Eigen::Vector3d v_correct = v_delta + v_bg * dbg + v_ba * dba;
 
   const Eigen::Matrix3d res_r =
       R_correct.transpose() * st1.R.transpose() * st2.R;
@@ -119,7 +114,7 @@ double ImuPreintegration::Evaluate(ImuState& st1, ImuState& st2,
     joca.block<3, 3>(0, 0) = -JR_inv * st2.R.transpose() * st1.R;
     jocb.block<3, 3>(0, 0) = JR_inv;
     joca.block<3, 3>(0, 9) =
-        -JR_inv * res_r.transpose() * Jr(R_bg * delta_bg) * R_bg;
+        -JR_inv * res_r.transpose() * Jr(R_bg * dbg) * R_bg;
 
     joca.block<3, 3>(3, 0) = math::SkewSymmetric(exp_t);
     joca.block<3, 3>(3, 3) = -st1.R.transpose();
@@ -164,11 +159,9 @@ double ImuPreintegration::EvaluateGravity(ImuState& st1, ImuState& st2,
   // Bias corrections must come from the factor's current starting state.
   // Cached LM deltas omit changes made by EKF/window updates and can drift
   // away from the bias at which this measurement was preintegrated.
-  const Eigen::Vector3d delta_bg = st1.bg - bg;
-  const Eigen::Vector3d delta_ba = st1.ba - ba;
-  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * delta_bg);
-  const Eigen::Vector3d t_correct = p_delta + p_bg * delta_bg + p_ba * delta_ba;
-  const Eigen::Vector3d v_correct = v_delta + v_bg * delta_bg + v_ba * delta_ba;
+  const Eigen::Matrix3d R_correct = R_delta * math::Exp(R_bg * dbg);
+  const Eigen::Vector3d t_correct = p_delta + p_bg * dbg + p_ba * dba;
+  const Eigen::Vector3d v_correct = v_delta + v_bg * dbg + v_ba * dba;
   const Eigen::Matrix3d res_r =
       R_correct.transpose() * st1.R.transpose() * st2.R;
   const Eigen::Vector3d exp_v =
@@ -189,7 +182,7 @@ double ImuPreintegration::EvaluateGravity(ImuState& st1, ImuState& st2,
     joca.block<3, 3>(0, 0) = -JR_inv * st2.R.transpose() * st1.R;
     jocb.block<3, 3>(0, 0) = JR_inv;
     joca.block<3, 3>(0, 9) =
-        -JR_inv * res_r.transpose() * Jr(R_bg * delta_bg) * R_bg;
+        -JR_inv * res_r.transpose() * Jr(R_bg * dbg) * R_bg;
     joca.block<3, 3>(3, 0) = math::SkewSymmetric(exp_t);
     joca.block<3, 3>(3, 3) = -st1.R.transpose();
     joca.block<3, 3>(3, 6) = -st1.R.transpose() * dtime;

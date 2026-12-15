@@ -83,6 +83,7 @@ struct LocalizationCli {
     std::string argus_imu_frame = "imu_link";
     std::string argus_lidar_frame = "lidar_link";
     std::string argus_base_frame = "base_link";
+    std::string argus_map_frame = "map";
     int argus_imu_queue_depth = 2048;
     int argus_cloud_queue_depth = 32;
 };
@@ -225,6 +226,9 @@ void BindLocalizationOptions(CLI::App& app, LocalizationCli& cli) {
     app.add_option("--argus_base_frame", cli.argus_base_frame,
                    "Argus: robot base TF frame.")
         ->capture_default_str();
+    app.add_option("--argus_map_frame", cli.argus_map_frame,
+                   "Argus: map-cloud frame hung off map (Voxel-SLAM: camera_init).")
+        ->capture_default_str();
     app.add_option("--argus_imu_queue_depth", cli.argus_imu_queue_depth,
                    "Argus: bounded FIFO depth for IMU messages.")
         ->check(CLI::Range(1, 4096))->capture_default_str();
@@ -295,6 +299,7 @@ LocalizationOptions BuildOptions(const LocalizationCli& cli) {
     options.argus_imu_frame = cli.argus_imu_frame;
     options.argus_lidar_frame = cli.argus_lidar_frame;
     options.argus_base_frame = cli.argus_base_frame;
+    options.argus_map_frame = cli.argus_map_frame;
     options.argus_imu_queue_depth = cli.argus_imu_queue_depth;
     options.argus_cloud_queue_depth = cli.argus_cloud_queue_depth;
     return options;

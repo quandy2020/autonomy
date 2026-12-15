@@ -38,10 +38,17 @@ void DownsampleVoxel(const sensor::PointCloudXYZI& input, double voxel_size,
   };
   std::unordered_map<VoxelKey, Aggregate> voxels;
   for (const sensor::PointType& point : input.points) {
-    const VoxelKey key(
-        static_cast<int64_t>(std::floor(point.x / voxel_size)),
-        static_cast<int64_t>(std::floor(point.y / voxel_size)),
-        static_cast<int64_t>(std::floor(point.z / voxel_size)));
+    float loc[3] = {static_cast<float>(point.x / voxel_size),
+                    static_cast<float>(point.y / voxel_size),
+                    static_cast<float>(point.z / voxel_size)};
+    for (int j = 0; j < 3; ++j) {
+      if (loc[j] < 0) {
+        loc[j] -= 1.0f;
+      }
+    }
+    const VoxelKey key(static_cast<int64_t>(loc[0]),
+                       static_cast<int64_t>(loc[1]),
+                       static_cast<int64_t>(loc[2]));
     auto& aggregate = voxels[key];
     if (aggregate.count == 0) {
       aggregate.point = point;

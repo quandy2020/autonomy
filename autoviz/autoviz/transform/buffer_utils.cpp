@@ -20,11 +20,16 @@ void ApplyTfMessageToBuffer(
   // returning from the background.
   buffer->_setTransformsChangedSuppressed(true);
   for (const auto& transform : message.transforms()) {
-    // Same policy as autonomy::transform::ApplyTfMessageToBuffer: only
-    // odom→* and map→* are dynamic on mixed /tf batches; URDF mounts static.
     const std::string& parent = transform.header().frame_id();
-    const bool edge_static =
-        is_static || (parent != "odom" && parent != "map");
+    const std::string& child = transform.child_frame_id();
+    if (!IsUsableTfFrame(parent) || !IsUsableTfFrame(child) ||
+        parent == child) {
+      continue;
+    }
+    // map / camera_init / odom carry live LIO; URDF mounts stay static.
+    const bool world_parent =
+        parent == "odom" || parent == "map" || parent == "camera_init";
+    const bool edge_static = is_static || !world_parent;
     buffer->setTransform(transform, authority, edge_static);
   }
   buffer->_setTransformsChangedSuppressed(false);

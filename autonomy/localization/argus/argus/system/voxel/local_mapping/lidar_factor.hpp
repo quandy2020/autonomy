@@ -10,6 +10,8 @@
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 
+#include "glog/logging.h"
+
 #include "argus/common/so3.hpp"
 #include "argus/system/voxel/odometry/imu_state.hpp"
 #include "argus/mapping/point_cluster.hpp"
@@ -286,7 +288,8 @@ public:
     int g_size = voxhess.plvec_voxels.size();
     if(g_size < thd_num)
     {
-      printf("Too Less Voxel\n"); thd_num = 1;
+      LOG_EVERY_N(INFO, 50) << "Too Less Voxel";
+      thd_num = 1;
     }
     std::vector<std::thread*> mthreads(thd_num, nullptr);
     double part = 1.0 * g_size / thd_num;

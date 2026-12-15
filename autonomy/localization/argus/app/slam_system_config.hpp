@@ -59,16 +59,28 @@ struct SlamSystemConfig {
   int voxel_win_size = 10;
   int voxel_thread_num = 4;
   int voxel_degrade_bound = 50;
+  int voxel_max_layer = 2;
+  int voxel_point_filter_num = 3;
+  double voxel_blind = 0.5;
   double voxel_down_size = 0.5;
   double voxel_size = 1.0;
   double voxel_min_eigen_value = 0.01;
+  std::array<double, 4> voxel_plane_eigen_value_thre{{1.0, 1.0, 1.0, 1.0}};
+  double voxel_dept_err = 0.05;
+  double voxel_beam_err = 0.2;
   double voxel_imu_coef = 1e-4;
   bool voxel_points_have_timestamps = true;
+  bool voxel_livox_imu_scale = false;
   std::array<double, 3> voxel_gyro_covariance{{.1, .1, .1}};
   std::array<double, 3> voxel_accel_covariance{{.1, .1, .1}};
-  // Bias random walk variance per second.
+  // Bias random walk variance per second (EKF).
   double voxel_bias_gyro_random_walk = 1e-4;
   double voxel_bias_accel_random_walk = 1e-4;
+  // Voxel-SLAM LocalBA overwrites only the preintegrator (`noiseMeas`).
+  std::array<double, 3> voxel_local_ba_gyro_covariance{{.1, .1, .1}};
+  std::array<double, 3> voxel_local_ba_accel_covariance{{.1, .1, .1}};
+  double voxel_local_ba_bias_gyro_random_walk = 1e-4;
+  double voxel_local_ba_bias_accel_random_walk = 1e-4;
   int voxel_minimum_bundle_adjustment_points = 20;
   bool voxel_enable_loop = true;
   bool voxel_enable_gba = true;

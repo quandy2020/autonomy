@@ -8,20 +8,20 @@
 - `localization_argus.launch` 与 `localization_argus_autosim.launch` **不要同时开**。
 - **KITTI 双目不要接 Argus**。
 
-本页覆盖 Oxford Spires、HILTI 与 AutoSim 三条链路。环境见 [02_setup.md](02_setup.md)，数据下载见 [03_datasets.md](03_datasets.md)；库与离线 replay 见 [Argus README](../argus/README.md)、[Voxel-SLAM](../argus/docs/13_voxel_slam.md)。
+本页覆盖 Oxford Spires、HILTI、Livox Mid360、Livox Avia 与 AutoSim。环境见 [02_setup.md](02_setup.md)，数据下载见 [03_datasets.md](03_datasets.md)；库与离线 replay 见 [Argus README](../argus/README.md)、[Voxel-SLAM](../argus/docs/13_voxel_slam.md)。
 
 ## 0. 速查
 
-### 0.1 三条链路
+### 0.1 五条链路
 
-| | Oxford Spires | HILTI | AutoSim |
-|--|--|--|--|
-| 数据 | record / raw 发布器 | bag 转 record | Habitat `BACKEND=habitat MODE=slam` |
-| 启动 | `autonomy.localization` 前台（§1.1） | 同左（§2.3） | `localization_argus_autosim.launch`（只起定位） |
-| 配置 | `config/datasets/voxel_slam_oxford.yaml` | `config/datasets/voxel_slam_hilti*.yaml` | `config/voxel_slam_autosim.yaml` |
-| `/points` 坐标系 | `lidar_link` | 以 bag 为准 | `laser_link` |
-| 真值 | `/gt`（50 ms 关联） | 离散检查点 | 仿真真值 |
-| 典型时长 | 数百秒到数分钟 | 数十秒到数分钟 | 视遥控而定 |
+| | Oxford Spires | HILTI | Livox Mid360 | Livox Avia | AutoSim |
+|--|--|--|--|--|--|
+| 数据 | record / raw 发布器 | bag 转 record | `jungle_challenge` bag 转 record | `compus_elevator` bag 转 record | Habitat `BACKEND=habitat MODE=slam` |
+| 启动 | `autonomy.localization` 前台（§1.1） | 同左（§2.3） | `localization_argus_mid360.launch`（§2.5） | `localization_argus_avia.launch`（§2.6） | `localization_argus_autosim.launch`（只起定位） |
+| 配置 | `config/datasets/voxel_slam_oxford.yaml` | `config/datasets/voxel_slam_hilti*.yaml` | `config/datasets/voxel_slam_mid360.yaml` | `config/datasets/voxel_slam_avia.yaml` | `config/voxel_slam_autosim.yaml` |
+| 点云 / IMU | `/points` `lidar_link` | 以 bag 为准 | `/livox/lidar` `/livox/imu` | `/livox/lidar` `/livox/imu` | `/points` `laser_link` |
+| 真值 | `/gt`（50 ms 关联） | 离散检查点 | 无 | 无 | 仿真真值 |
+| 典型时长 | 数百秒到数分钟 | 数十秒到数分钟 | ~120 s，开袋即高速 | ~694 s，电梯内反复重启 | 视遥控而定 |
 
 ### 0.2 路径约定
 
@@ -153,7 +153,7 @@ cd /workspace/autonomy
 
 | 显示 | 话题 | 含义 |
 |------|------|------|
-| ArgusCloudMap | `/argus/cloud_map` | 世界系全局点云 |
+| ArgusCloudMap | `/argus/cloud_map` | 全会话关键帧 + 当前体素（电梯重置 / 回环后仍保留） |
 | ArgusCloudRegistered | `/argus/cloud_registered` | 当前帧（已变到 map） |
 | ArgusTrajectory | `/argus/trajectory` | 估计轨迹 |
 | GroundTruthPose | `/gt` | record 真值 |
@@ -262,6 +262,146 @@ autolink recorder play -f /path/in/container/site3_handheld_1.record \
 
 HILTI 的测量真值可能仅包含离散检查点。评估使用 IMU 到 `measurement_tip` 的标定杆臂，把估计位置转换到测量点后做一次 SE3 对齐。检查点 RMSE 与连续轨迹 ATE 分开报告；没有连续真值时，不能声明全轨迹达到 5 cm。还应检查 TXT 是否实际下载成 HTML 错误页面。
 
+## 2.5 Livox Mid360
+
+对应 Voxel-SLAM README §4.4：`roslaunch voxel_slam vxlm_mid360.launch` 后 `rosbag play jungle_challenge.bag --pause`。该 bag 开袋即高速，必须开 Livox IMU g 单位缩放与重力 BA。
+
+| 模块 | 终端 | cwd | 命令 |
+|------|------|-----|------|
+| Argus | 1 | 仓库根 | `autolink launch start localization_argus_mid360.launch` |
+| 回放 | 2 | 仓库根 | `autolink recorder play -a -r 1.0 -f data/jungle_challenge.record` |
+| Autoviz | 3 | 仓库根 | `./build/bin/autoviz --config autoviz/config/argus_mid360.autoviz` |
+
+不要 `--loop`。消息头时间戳不随循环偏移，EKF 会报 `LiDAR end time did not advance` 并卡住。
+
+### 2.5.1 转 record
+
+Livox `CustomMsg` 转成带逐点 `t`（UINT32，纳秒偏移）的 `PointCloud2`：
+
+```bash
+PYTHONPATH=$PWD python3 -m autonomy.tools.rosbag convert \
+  data/jungle_challenge.bag -o data/jungle_challenge.record \
+  --leading-slash --skip-unsupported
+```
+
+### 2.5.2 启动
+
+当前布局下 Argus 二进制在 `build/bin`。Debian `libopencv_sfm` 会再链一条 `libglog.so.0`，与 `/usr/local/lib/libglog.so.1` 冲突。用去 `opencv_sfm` 的副本启动：
+
+```bash
+mkdir -p /tmp/argus-bin
+cp -f build/bin/autonomy.localization /tmp/argus-bin/
+patchelf --remove-needed libopencv_sfm.so.410 /tmp/argus-bin/autonomy.localization
+export PATH=/tmp/argus-bin:/workspace/autonomy/build/bin:$PATH
+export LD_LIBRARY_PATH="/workspace/autonomy/build/lib:/usr/local/lib:${LD_LIBRARY_PATH:-}"
+export AUTOLINK_LAUNCH_PATH=/workspace/autonomy/autonomy/localization/launch
+cd /workspace/autonomy
+autolink launch start localization_argus_mid360.launch
+```
+
+日志：`ArgusNode started (voxel_slam) ... imu=/livox/imu lidar=/livox/lidar` 后再播。看到 `vxslam scale_gravity=`（Livox 加速度模长 < 2 时应为 9.81）与 `MotionInit success`。
+
+配置对齐 `VoxelSLAM/config/mid360.yaml`：外参平移 `[-0.011, -0.02329, 0.04412]`、`down_size: 0.1`、`voxel_size: 1`、`livox_imu_scale: true`、`enable_gravity_ba: true`、`dept_err: 0.02`、`beam_err: 0.05`。
+
+### 2.5.3 回放
+
+```bash
+autolink recorder play -a -r 1.0 -f data/jungle_challenge.record
+```
+
+`-l/--loop` 禁止。对应 Voxel-SLAM 的 `--pause`：先起 Argus，确认订阅后再播。
+
+### 2.5.4 可视化
+
+对齐 `VoxelSLAM/rviz_cfg/back.rviz`。Fixed Frame `camera_init`（`map` 的单位子帧）。Autoviz 空 `PointCloud2` 会清 decay 历史，等价 VoxelSLAMPointCloud2。
+
+| 显示 | 话题 | Voxel-SLAM |
+|--|--|--|
+| current scan | `/map_scan` | 当前去畸变世界系扫描，红点 |
+| current path | `/map_path` | `nav_msgs/Path`，蓝 |
+| current map | `/map_cmap` | 当前会话关键帧 + 滑窗（`j+=3`）。Autoviz Decay 队列只有 64 条，不能叠 300 s，所以发累积快照、Decay 0 |
+| previous path | `/map_true` | 历史会话路径 |
+| previous map | `/map_pmap` | 历史会话地图 |
+| init map | `/map_init` | MotionInit 成功时锁存 |
+| Image | `/Camera_BL` | 与 `back.rviz` 相同 |
+
+`/argus/cloud_*` 仍发布，Oxford 用的 `argus.autoviz` 不受影响。`/map_test` 预留，当前不发 ICP 调试云。
+
+## 2.6 Livox Avia
+
+对应 Voxel-SLAM README：`roslaunch voxel_slam vxlm_avia.launch` 后 `rosbag play compus_elevator.bag --pause`。电梯内跟踪会反复 `system_reset`，出梯后才稳住。蓝点云 `/map_init` 是当次 MotionInit 的地图；归档会话发到 `/map_pmap`。回放结束后发 `/finish`（等价 `rosparam set finish true`）做顶层 GBA，不要立刻 `launch stop`。
+
+| 模块 | 终端 | cwd | 命令 |
+|------|------|-----|------|
+| Argus | 1 | 仓库根 | `autolink launch start localization_argus_avia.launch` |
+| 回放 | 2 | 仓库根 | `autolink recorder play -a -r 1.0 -f data/compus_elevator.record` |
+| Autoviz | 3 | 仓库根 | `./build/bin/autoviz --config autoviz/config/argus_avia.autoviz` |
+| finish | 2（回放结束后） | 仓库根 | 见 §2.6.3 |
+
+### 2.6.1 转 record
+
+```bash
+PYTHONPATH=$PWD python3 -m autonomy.tools.rosbag convert \
+  data/compus_elevator.bag -o data/compus_elevator.record \
+  --leading-slash --skip-unsupported
+```
+
+话题：`/livox/lidar` PointCloud2、`/livox/imu`、`/left_camera/image/compressed`。时长约 694 s。
+
+### 2.6.2 启动
+
+与 §2.5.2 相同的 `PATH` / `patchelf` 环境，然后：
+
+```bash
+autolink launch start localization_argus_avia.launch
+```
+
+配置对齐 `VoxelSLAM/config/avia.yaml`：外参平移 `[0.04165, 0.02326, -0.0284]`、`degrade_bound: 10`、`plane_eigen_value_thre: [4,4,4,4]`、`prev_halt: 10`、`jud_default: 0.5`、`icp_eigval: 10`、`gba_local_win/gba_merge_size: 10/5`（官方 GBA 线程写死值）、`gba_minimum_eigenvalue: 0.1`、`livox_imu_scale: true`、`G_m_s2=9.8`、EKF `cov_gyr=0.1`、LocalBA 预积分 `cov_gyr=0.01`。LIO 退化用官方 `λ_min(nnt)<14`，失败帧仍进滑窗，净失败超过 `degrade_bound` 才 `system_reset`。滑窗顺序对齐官方：insert → cut → recut → degrade → LocalBA → 把 `x_buf[0]` 入回环队列 → margi。回环在独立线程消费 LI-BA 最老帧（每 `win_size` 帧叠一关键帧）。图像话题 `/left_camera/image/compressed` 只给 Autoviz，不进估计。
+
+多会话对齐官方 `reset_flag`：LIO 线程只 `system_reset` 滑窗，并把未消费的 `buf_lba2loop` swap 到 `buf_lba2loop_tem`；loop 线程把 tem 并入旧 `scan_poses` 后开新会话。官方 `system_reset` 用当前帧 IMU 做 `IMU_init`，**保持 `init_flag`**，重力 scale 只用第一次 `imupre_scale_gravity`（日志 `imupre_scale_gravity=`）。`MotionInit failed` 同样只清滑窗 + 该 IMU 重置，不归档。电梯内：`system_reset (degrade)` → `Session archived` → 反复 `MotionInit failed` 直到出梯。`motion_init` 与官方一致：`eigvalue[0] < 15` 即失败（不再用独立平面绕过）。成功帧对齐官方：对同一 `voxhess` 再跑一次非重力 LI-BA 后 enqueue+margi。`/map_pmap` 在归档后发历史关键帧；`/map_cmap` 当前会话累积图。reset 时清空 `world_voxels_`，不把归档会话回灌进 `/argus/cloud_map`，也不发空 `cmap`（Foxglove latest-only 会被清空）。MotionInit / `kPropagateOnly` 仍发 TF（主链 `map → odom → base_link`，`camera_init` 挂在 `map`，`imu_link`/`livox_frame` 挂在 `base_link`）和 `/map_pmap`。Foxglove 占满 SHM 时丢该次写，不抢 reader。
+
+LIO/IMU 对齐：EKF 与预积分为官方中点 `0.5(a1+a2)*scale-ba`、噪声 `σ²dt²`、扫描末端外推；LocalBA 首帧 15-DoF 硬钉，只写回 `R/p`（`g_update==2` 才写 `g`）；Recut 只 `feat_map_slide_`。回环 `loop_update` 先拷 `buf_lba2loop` 再拿 `map_mutex_`（避免死锁），`mp[i]=i` 后切 buf 与最近 5 关键帧；PGO 用插入时 `odom_R/p`。BTC 地面默认；GBA 子图下采样 `voxel_size/8`；`/finish` 一次 HBA 且图无回环边。同步：IMU>4 且 `imu_last>pcl_end`，`curvature>0.11` 的点在求结束时刻前丢弃；下采样负坐标 `loc-=1`，点数 `<500` 则 `down_size/2` 重试。
+
+### 2.6.3 回放与 finish
+
+```bash
+autolink recorder play -a -r 1.0 -f data/compus_elevator.record
+```
+
+`-l/--loop` 禁止。播完后**进程保持运行**，发布 `/finish`：
+
+```bash
+PYTHONPATH=$PWD python3 - <<'PY'
+import time
+import autolink
+from automsgs.msgs.std_msgs.bool_pb2 import Bool
+autolink.init("argus_finish")
+node = autolink.Node("argus_finish")
+writer = node.create_writer("/finish", Bool)
+msg = Bool(); msg.data = True
+for _ in range(5):
+    writer.write(msg)
+    time.sleep(0.2)
+autolink.shutdown()
+PY
+```
+
+等日志 `GBA finish`。Autoviz 仍订阅 `/map_*`；此时地图应对齐。`autolink launch stop` 会截断 GBA，只在收尾完成后再停。
+
+### 2.6.4 可视化
+
+与 §2.5.4 相同的 `back.rviz` 布局，Fixed Frame `camera_init`。对齐 [官方视频 ~2:00](https://youtu.be/Cg9W01aIUzE?t=120)（`private2` / `compus_elevator`）：
+
+1. 第一段行走：`/map_cmap` 白点累积（`down_size` 0.1 m 叶），红 `/map_scan`，蓝 `/map_init` 与 `/map_path`。
+2. 进电梯：`Odometry system_reset (degrade)` + `Session archived`，第一段进 `/map_pmap`（Intensity 按会话着色），`/map_cmap` 清空一次。
+3. 出电梯：再次 `MotionInit success`，蓝 `/map_init` 是新会话局部图。
+4. 回到起点：日志 `Loop cross-session` + `Online ISAM2 dx.p.norm`，第二段图对齐到第一段（`/map_pmap` 与 `/map_cmap` 会按新位姿重发）。
+5. 播完发 `/finish`，等 `GBA finish` 做顶层 BA（视频末尾整图对齐）。
+
+不要 `-l` 回放。Autoviz：`autoviz/config/argus_avia.autoviz`。
+
+TF 主链：`map → odom → base_link`。`--argus_map_frame=camera_init` 时 `camera_init` 以单位变换挂在 `map` 下（点云仍用该帧）；`imu_link` / `livox_frame` 挂在 `base_link`。空名 `""` 与 `laser` / `camera` 不应再作为并行根。
+
 ## 3. 跑 AutoSim 仿真
 
 TurtleBot3 Habitat：`/imu`（`imu_link`）+ `/points`（`laser_link`）。`localization_argus_autosim.launch` **只起 Argus**，不拉仿真。
@@ -304,7 +444,7 @@ autolink launch stop localization_argus_autosim.launch
 
 ### 3.3 输出
 
-输入 `/imu`、`/points`（可选 `/camera/rgb/image_raw`，当前不估计）。输出 `/argus/odometry`、`/argus/trajectory`、`/argus/cloud_map`、`/argus/cloud_registered`、`/tf`（`map → odom`、`map → imu_link`、`imu_link → laser_link`）。
+输入 `/imu`、`/points`（可选 `/camera/rgb/image_raw`，当前不估计）。输出 `/argus/odometry`、`/argus/trajectory`、`/argus/cloud_map`、`/argus/cloud_registered`、`/tf`（主链 `map → odom → base_link`，传感器与 `camera_init` 挂在其上）。
 
 完整轨迹写到配置 `trajectory_path` 指定的现有输出目录，用绝对路径。`/argus/trajectory` 的显示缓冲有长度上限，订阅捕获也可能丢消息，二者都不能替代完整轨迹文件。
 
@@ -320,18 +460,19 @@ replay 驱动与 `ArgusNode` 的 voxel 后端行为一致：
 
 ### 4.2 关键参数对照
 
-| 键 | Oxford | HILTI | AutoSim | 说明 |
-|--|--:|--:|--:|--|
-| `voxel/down_size` | 0.5 | 0.25 | 0.08 | 体素下采样；室内需更细 |
-| `voxel/voxel_size` | 1.0 | 1.0 | 0.2 | 地图体素 |
-| `voxel/win_size` | 10 | 10 | 10 | 滑窗帧数 |
-| `voxel/points_have_timestamps` | true | true | false | 仿真扫描已运动补偿 |
-| `voxel/enable_loop` | true | true | false | 回环 |
-| `voxel/enable_gba` | true | true | false | 全局 BA |
-| `voxel/enable_local_ba` | true | true | false | 局部 BA |
-| `voxel/enable_gravity_ba` | true | false | false | 周期重力精化 |
-| `voxel/gba_maximum_iteration_count` | 6 | 3 | 1 | 收尾体素重建次数 |
-| `initialization/min_imu_samples` | 20 | 20（Site3-03 为 800） | 20 | 初始化所需 IMU 样本 |
+| 键 | Oxford | HILTI | Mid360 | Avia | AutoSim | 说明 |
+|--|--:|--:|--:|--:|--:|--|
+| `voxel/down_size` | 0.5 | 0.25 | 0.1 | 0.1 | 0.08 | 体素下采样；室内需更细 |
+| `voxel/voxel_size` | 1.0 | 1.0 | 1.0 | 1.0 | 0.2 | 地图体素 |
+| `voxel/win_size` | 10 | 10 | 10 | 10 | 10 | 滑窗帧数 |
+| `voxel/points_have_timestamps` | true | true | true | true | false | 仿真扫描已运动补偿 |
+| `voxel/livox_imu_scale` | false | false | true | true | false | Livox IMU 以 g 为单位 |
+| `voxel/enable_loop` | true | true | true | true | false | 回环 |
+| `voxel/enable_gba` | true | true | true | true | false | 全局 BA |
+| `voxel/enable_local_ba` | true | true | true | true | false | 局部 BA |
+| `voxel/enable_gravity_ba` | true | false | true | false | false | 周期重力精化；Mid360 开袋高速需要 |
+| `voxel/gba_maximum_iteration_count` | 6 | 3 | 6 | 6 | 1 | 收尾体素重建次数 |
+| `initialization/min_imu_samples` | 20 | 20（Site3-03 为 800） | 30 | 20 | 20 | 初始化所需 IMU 样本 |
 
 ### 4.3 收尾：顶层 GBA 与重力精化
 
@@ -362,9 +503,10 @@ Oxford 配置用 `calibration/imu.yaml` 随机游走密度的平方作为陀螺�
 | 入 | `/imu`、`/points` | 必须；`/camera/rgb/image_raw` 当前不参与估计 |
 | 出 | `/argus/odometry` | 当前位姿 |
 | 出 | `/argus/trajectory` | 估计轨迹（显示缓冲有上限） |
+| 出 | `/map_path` | 当前会话 `nav_msgs/Path` |
 | 出 | `/argus/cloud_map` | 世界系全局点云 |
 | 出 | `/argus/cloud_registered` | 当前帧（已变到 map） |
-| 出 | `/tf` | `map → odom`、`map → imu_link`、`imu_link → laser_link` |
+| 出 | `/tf` | `map → odom → base_link`；`camera_init` 挂 `map`，`imu_link`/`livox_frame` 挂 `base_link` |
 
 ### 5.2 三种轨迹口径
 
@@ -427,6 +569,14 @@ HILTI 场景仍以配置的 `voxel/down_size` 初始化。起始窗口几何可�
 | 退出码非零、无最终轨迹 | 初始化未完成、GBA 失败或写盘失败 | 查日志中的初始化、`GBA finish` 与写盘错误 |
 | 轨迹只有几十个点 | 用了 `/argus/trajectory` 的订阅缓存 | 用 `trajectory_path` 落盘的完整文件 |
 | 点云无时间戳导致去畸变异常 | 数据缺逐点时间 | 设 `voxel/points_have_timestamps: false` |
+| `flag logtostderr defined more than once` | `libopencv_sfm` 再链 `libglog.so.0` | `patchelf --remove-needed libopencv_sfm.so.410` 后用副本启动 |
+| `LiDAR end time did not advance` | record `--loop` 后消息头时间回绕 | 停 launch 再 start，回放不要 `-l` |
+| `msg_size … exceeds SHM hard cap` | `/map_pmap` 大于 `AUTOLINK_SHM_MAX_MSG_SIZE`（默认 256 MiB） | `export AUTOLINK_SHM_MAX_MSG_SIZE=512M` 后重启 launch |
+| `acquire block failed` / `all blocks busy` | Foxglove 握着 >16 MiB 地图云的 SHM 块 | 已 latest-only + 点云封顶 20 万；重启 launch 加载新 `.so`。Foxglove 只订 `/map_cmap`，不要同时订 `/argus/cloud_map` |
+| TF 树多一个 `""` 根 | 空 / 引号 frame_id 进了 `/tf` 或 Autoviz 缓冲 | 重启 Autoviz；Argus 与 TF 面板已丢弃空名 |
+| `MotionInit failed` 每秒刷屏 | 电梯内几何退化，初始化窗口不够平面 | 预期；出梯后应出现 `MotionInit success`。失败不归档；只有 `degrade_cnt > degrade_bound` 才 `system_reset (degrade)` + `Session archived` |
+| 电梯后无 `/map_pmap`、无跨会话回环 | LIO 未净失败超界，或 loop 未消费 `reset_flag` | 心跳应见 `degrade=` 上涨；成功路径：`system_reset (degrade)` → `Session archived` → `Loop cross-session` |
+| `Too Less Voxel` | 局部 BA 体素少于线程数（电梯/窄走廊） | Voxel-SLAM 同样有；已改为每 50 次打一条 INFO |
 | 仿真轨迹呈“串珠” | 体素太少、IMU 滑行 | 检查 `down_size`/`voxel_size`，室内先关 loop 与 GBA |
 | Autoviz 启动失败 | 系统 Qt 低于 6.4，未编译 | 用 `build/autonomy/bin/autoviz` 或升级 Qt |
 | HILTI 真值文件像网页 | 下载得到 HTML 错误页 | 重新下载并核对文件头与 SHA |

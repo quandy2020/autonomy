@@ -29,6 +29,9 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <vector>
+
+#include <Eigen/Geometry>
 
 #include "sensor/point_types.hpp"
 
@@ -39,6 +42,7 @@
 #include <automsgs/msgs/nav_msgs/path.pb.h>
 #include <automsgs/msgs/sensor_msgs/imu.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
+#include <automsgs/msgs/std_msgs/bool.pb.h>
 #include <automsgs/msgs/tf2_msgs/tf_message.pb.h>
 
 #include "slam_system_config.hpp"
@@ -56,6 +60,13 @@ public:
         std::string lidar_topic = "/points";
         std::string image_topic = "/image";
         std::string map_frame = "map";
+        std::string map_scan_topic = "/map_scan";
+        std::string map_cmap_topic = "/map_cmap";
+        std::string map_path_topic = "/map_path";
+        std::string map_pmap_topic = "/map_pmap";
+        std::string map_true_topic = "/map_true";
+        std::string map_init_topic = "/map_init";
+        std::string finish_topic = "/finish";
         std::string odom_frame = "odom";
         std::string base_frame = "base_link";
         std::string imu_frame = "imu_link";
@@ -67,11 +78,11 @@ public:
         std::string tf_topic = "/tf";
         std::uint32_t imu_queue_depth = 2048;
         std::uint32_t cloud_queue_depth = 32;
-        int trajectory_max_poses = 800;
-        double map_period_sec = 0.5;
-        float map_leaf_m = 0.25f;
-        int map_max_points = 400000;
-        int map_stride = 4;
+        int trajectory_max_poses = 20000;
+        double map_period_sec = 1.0;
+        float map_leaf_m = 0.2f;
+        int map_max_points = 800000;
+        int map_stride = 2;
     };
 
     explicit ArgusNode(Options options);
@@ -90,20 +101,37 @@ private:
     using OdomMsg = automsgs::msgs::nav_msgs::Odometry;
     using PathMsg = automsgs::msgs::nav_msgs::Path;
     using TfMsg = automsgs::msgs::tf2_msgs::TFMessage;
+    using BoolMsg = automsgs::msgs::std_msgs::Bool;
 
     void OnImu(const std::shared_ptr<ImuMsg>& msg);
     void OnCloud(const std::shared_ptr<CloudMsg>& msg);
+    void OnFinish(const std::shared_ptr<BoolMsg>& msg);
     class MapPublisher;
 
     void DrainOnImuReady();
     void PublishOutputs();
-    void PublishTf(double time_sec, const OdomMsg& odometry);
+    void PublishTf(double time_sec, const OdomMsg& odometry,
+                   bool reset_odom = false, bool hold_odom = false);
     argus::sensor::PointCloudXYZI TransformWorldCloud(
         const argus::sensor::PointCloudXYZI& cloud,
         const automsgs::msgs::geometry_msgs::Pose& pose) const;
-    void AccumulateWorldMap(const argus::sensor::PointCloudXYZI& world);
+    void AccumulateWorldMap(const argus::sensor::PointCloudXYZI& world,
+                            int stride);
+    void CapCloudForPublish(argus::sensor::PointCloudXYZI* cloud);
+    void OfferFullMap(double time_sec);
     void PublishWorldCloud(const argus::sensor::PointCloudXYZI& world,
                            double time_sec);
+    void WriteCloud(const std::shared_ptr<autolink::Writer<CloudMsg>>& writer,
+                    const argus::sensor::PointCloudXYZI& cloud,
+                    double time_sec) const;
+    void OfferMapCloud(MapPublisher* publisher,
+                       const argus::sensor::PointCloudXYZI& cloud,
+                       double time_sec, bool allow_empty = false);
+    void WritePath(const std::vector<argus::vxslam::ImuState>& poses,
+                   double time_sec) const;
+    void RebuildTrajectoryFromSnapshots(double time_sec);
+    void RefreshMapsAfterCorrection(double time_sec);
+    void PublishVoxelRviz(double time_sec);
 
     Options options_;
     argus::app::SlamSystemConfig slam_config_;
@@ -114,11 +142,22 @@ private:
     std::shared_ptr<autolink::Writer<PathMsg>> trajectory_writer_;
     std::shared_ptr<autolink::Writer<CloudMsg>> map_writer_;
     std::unique_ptr<MapPublisher> map_publisher_;
+    std::unique_ptr<MapPublisher> cmap_publisher_;
+    std::unique_ptr<MapPublisher> pmap_publisher_;
     std::shared_ptr<autolink::Writer<CloudMsg>> registered_writer_;
+    std::shared_ptr<autolink::Writer<CloudMsg>> map_scan_writer_;
+    std::shared_ptr<autolink::Writer<CloudMsg>> map_cmap_writer_;
+    std::shared_ptr<autolink::Writer<PathMsg>> map_path_writer_;
+    std::shared_ptr<autolink::Writer<CloudMsg>> map_pmap_writer_;
+    std::shared_ptr<autolink::Writer<CloudMsg>> map_true_writer_;
+    std::shared_ptr<autolink::Writer<CloudMsg>> map_init_writer_;
     std::shared_ptr<autolink::Writer<TfMsg>> tf_writer_;
+    std::shared_ptr<autolink::Reader<BoolMsg>> finish_reader_;
     transform::Buffer* tf_buffer_ = nullptr;
     PathMsg trajectory_;
     std::unordered_map<std::uint64_t, argus::sensor::PointType> world_voxels_;
+    float world_map_leaf_m_ = 0.2f;
+    std::size_t last_offered_map_points_ = 0;
     std::mutex lifecycle_mutex_;
     bool shutdown_succeeded_ = true;  // Protected by lifecycle_mutex_.
     std::mutex mutex_;
@@ -147,6 +186,15 @@ private:
     double last_pub_x_ = 0.0;
     double last_pub_y_ = 0.0;
     double last_pub_z_ = 0.0;
+    bool published_init_map_ = false;
+    bool published_previous_map_ = false;
+    int last_session_id_ = -1;
+    bool have_tf_split_ = false;
+    bool tf_tracking_ = false;
+    bool sessions_aligned_ = false;
+    Eigen::Isometry3d last_map_T_base_ = Eigen::Isometry3d::Identity();
+    Eigen::Isometry3d odom_T_base_ = Eigen::Isometry3d::Identity();
+    std::string cloud_frame_id_;
 };
 
 }  // namespace localization

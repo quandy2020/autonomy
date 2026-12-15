@@ -1,0 +1,37 @@
+<!--
+  Copyright 2026 The Openbot Authors
+
+  Argus LIO for Livox Mid360 (Voxel-SLAM vxlm_mid360.launch).
+  Topics match Voxel-SLAM config/mid360.yaml:
+    /livox/imu     Imu
+    /livox/lidar   PointCloud2 (from livox_ros_driver2/CustomMsg)
+
+  Jungle challenge bag starts at high speed. Convert then play:
+
+    PYTHONPATH=$PWD python3 -m autonomy.tools.rosbag convert \
+      data/jungle_challenge.bag -o data/jungle_challenge.record \
+      --leading-slash --skip-unsupported
+
+    export PATH=/tmp/argus-bin:/workspace/autonomy/build/bin:$PATH
+    export LD_LIBRARY_PATH=/workspace/autonomy/build/lib:/usr/local/lib:$LD_LIBRARY_PATH
+    export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
+    export AUTOLINK_SHM_MAX_MSG_SIZE=256M
+    autolink launch start localization_argus_mid360.launch
+    autolink recorder play -a -r 1.0 -f data/jungle_challenge.record
+    # Do not pass -l/--loop: bag timestamps rewind and stall the EKF.
+
+    # Separate terminal (Voxel-SLAM back.rviz):
+    ./build/bin/autoviz --config autoviz/config/argus_mid360.autoviz
+
+  Stop:
+    autolink launch stop localization_argus_mid360.launch
+-->
+<autolink>
+  <module>
+    <name>localization_argus</name>
+    <type>binary</type>
+    <process_name>autonomy.localization --localization_mode=argus --argus_config=autonomy/localization/argus/config/datasets/voxel_slam_mid360.yaml --argus_imu_topic=/livox/imu --argus_lidar_topic=/livox/lidar --argus_image_topic=/Camera_BL --argus_map_frame=camera_init --argus_lidar_frame=livox_frame</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

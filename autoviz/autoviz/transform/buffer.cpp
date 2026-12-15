@@ -12,6 +12,7 @@
 #include <glog/logging.h>
 
 #include "autoviz/commsgs/time_utils.hpp"
+#include "autoviz/transform/buffer_utils.hpp"
 #include "autoviz/transform/tf2/exceptions.h"
 #include <automsgs/msgs/time_utils.hpp>
 
@@ -90,7 +91,8 @@ void Buffer::recordFrameStats(
     const automsgs::msgs::geometry_msgs::TransformStamped& transform,
     const std::string& authority, bool is_static) {
   const std::string child = transform.child_frame_id();
-  if (child.empty()) {
+  if (!IsUsableTfFrame(child) ||
+      !IsUsableTfFrame(transform.header().frame_id())) {
     return;
   }
   std::lock_guard<std::mutex> lock(stats_mutex_);
@@ -121,7 +123,7 @@ std::vector<TfFrameStats> Buffer::frameStats() const {
   std::vector<TfFrameStats> out;
   out.reserve(frame_ids.size());
   for (const std::string& frame_id : frame_ids) {
-    if (frame_id == "NO_PARENT") {
+    if (frame_id == "NO_PARENT" || !IsUsableTfFrame(frame_id)) {
       continue;
     }
     TfFrameStats stats;

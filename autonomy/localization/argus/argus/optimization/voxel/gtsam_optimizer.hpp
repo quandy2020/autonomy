@@ -32,16 +32,16 @@ namespace backend {
 /**
  * @brief GTSAM ISAM2 batch solve (loop-gate friendly; not incremental across
  *        calls).
- * Built only when @c ARGUS_HAS_GTSAM=1. Without GTSAM, @ref Solve returns
- * @c ok=false.
+ * Built with ISAM2 when @c ARGUS_HAS_GTSAM=1. Without GTSAM, @ref Solve
+ * falls back to the sparse Gauss–Newton in @ref PoseGraph.
  */
 class GtsamOptimizer : public Optimizer {
  public:
   /**
    * @brief Solve one batch problem via ISAM2 (or fail if GTSAM is absent).
    * @param[in] problem Initial poses, edges, and iteration limit.
-   * @return Filled @ref OptimizationResult; @c ok is false when GTSAM is
-   *         unavailable or the graph is too small.
+   * @return Filled @ref OptimizationResult; @c ok is false when the graph is
+   *         too small or both ISAM2 and Gauss–Newton fail.
    */
   OptimizationResult Solve(const OptimizationProblem& problem) override;
 

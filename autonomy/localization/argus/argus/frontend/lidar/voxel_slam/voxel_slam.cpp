@@ -5,7 +5,10 @@
 
 #include <Eigen/Eigenvalues>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <thread>
 
 #include "backend/global_mapping/gtsam_pgo.hpp"
 #include "backend/loop_closure/lidar/loop_update.hpp"
@@ -28,35 +31,6 @@ namespace {
 // bias in the same frame. Information in the mean body Jacobian can be
 // absorbed by a constant bias. Test the centered Jacobians on the tangent
 // plane of the fixed gravity magnitude before solving for its direction.
-bool IsGravityDirectionObservable(const std::vector<ImuState>& window) {
-  if (window.size() < 2 || !window.back().g.allFinite() ||
-      window.back().g.squaredNorm() < 1.0) {
-    return false;
-  }
-  const Eigen::Vector3d direction = window.back().g.normalized();
-  Eigen::Matrix<double, 3, 2> tangent;
-  tangent.col(0) = direction.unitOrthogonal();
-  tangent.col(1) = direction.cross(tangent.col(0));
-  Eigen::Matrix<double, 3, 2> mean = Eigen::Matrix<double, 3, 2>::Zero();
-  for (const auto& state : window) {
-    if (!state.R.allFinite()) return false;
-    mean.noalias() += state.R.transpose() * tangent;
-  }
-  mean /= static_cast<double>(window.size());
-  Eigen::Matrix2d information = Eigen::Matrix2d::Zero();
-  for (const auto& state : window) {
-    const Eigen::Matrix<double, 3, 2> centered = state.R.transpose() * tangent - mean;
-    information.noalias() += centered.transpose() * centered;
-  }
-  information /= static_cast<double>(window.size());
-  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d> spectrum(
-      information, Eigen::EigenvaluesOnly);
-  constexpr double kMinimumIndependentRmsRotation = 0.017453292519943295;  // 1 deg
-  return spectrum.info() == Eigen::Success && spectrum.eigenvalues().allFinite() &&
-         spectrum.eigenvalues()[0] >=
-             kMinimumIndependentRmsRotation * kMinimumIndependentRmsRotation;
-}
-
 void ReleaseWindowPools(std::vector<std::vector<FrameWindow*>>& pools) {
   for (auto& pool : pools) {
     for (FrameWindow* window : pool) {
@@ -73,7 +47,7 @@ Odometry::Odometry() : Odometry(OdometryConfig{}) {}
 Odometry::Odometry(const OdometryConfig& config) : config_(config) {}
 
 Odometry::~Odometry() {
-  ShutdownGba();
+  ShutdownWorkers();
   ClearImuPreintegrations();
   for (auto& kv : feat_map_) {
     delete kv.second;
@@ -100,6 +74,33 @@ Odometry::~Odometry() {
   }
 }
 
+void Odometry::ShutdownWorkers() {
+  for (int n = 0; n < 2000; ++n) {
+    if (loop_detect_.exchange(0) == 1) {
+      ApplyPendingLoopUpdate();
+    }
+    bool empty = false;
+    {
+      std::lock_guard<std::mutex> lock(loop_mutex_);
+      empty = buf_lba2loop_.empty() && buf_lba2loop_tem_.empty() &&
+              reset_flag_.load() == 0;
+    }
+    if (empty) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  loop_stop_.store(true);
+  loop_cv_.notify_all();
+  if (loop_thread_.joinable()) {
+    loop_thread_.join();
+  }
+  if (loop_detect_.exchange(0) == 1) {
+    ApplyPendingLoopUpdate();
+  }
+  ShutdownGba();
+}
+
 void Odometry::ShutdownGba() {
   if (!gba_thread_.joinable()) {
     return;
@@ -122,7 +123,7 @@ void Odometry::ClearImuPreintegrations() {
 }
 
 bool Odometry::Finalize(std::string* error) {
-  ShutdownGba();
+  ShutdownWorkers();
   if (!global_optimization_succeeded_) {
     if (error != nullptr) *error = "top-down pose graph optimization failed";
     return false;
@@ -170,6 +171,157 @@ std::vector<ImuState> Odometry::KeyframePoseSnapshot() const {
   return poses;
 }
 
+namespace {
+
+void AppendPose(sensor::PointCloudXYZI* cloud, const Eigen::Vector3d& p,
+                float intensity) {
+  if (cloud == nullptr || !p.allFinite()) {
+    return;
+  }
+  sensor::PointType point;
+  point.x = static_cast<float>(p.x());
+  point.y = static_cast<float>(p.y());
+  point.z = static_cast<float>(p.z());
+  point.intensity = intensity;
+  cloud->push_back(point);
+}
+
+void AppendSessionPath(sensor::PointCloudXYZI* cloud,
+                       const std::vector<ScanPosePtr>& poses, float intensity) {
+  for (const ScanPosePtr& scan : poses) {
+    if (scan) {
+      AppendPose(cloud, scan->x.p, intensity);
+    }
+  }
+}
+
+void AppendKeyframeMap(sensor::PointCloudXYZI* cloud,
+                       const std::vector<Keyframe*>& keyframes,
+                       float intensity, int jump) {
+  if (cloud == nullptr) {
+    return;
+  }
+  const int stride = std::max(1, jump);
+  for (const Keyframe* keyframe : keyframes) {
+    if (keyframe == nullptr || !keyframe->plptr) {
+      continue;
+    }
+    const Eigen::Matrix3d& rotation = keyframe->x0.R;
+    const Eigen::Vector3d& translation = keyframe->x0.p;
+    const auto& points = keyframe->plptr->points;
+    for (std::size_t j = 0; j < points.size(); j += static_cast<std::size_t>(stride)) {
+      const sensor::PointType& point = points[j];
+      const Eigen::Vector3d world =
+          rotation * Eigen::Vector3d(point.x, point.y, point.z) + translation;
+      sensor::PointType output = point;
+      output.x = static_cast<float>(world.x());
+      output.y = static_cast<float>(world.y());
+      output.z = static_cast<float>(world.z());
+      output.intensity = intensity;
+      cloud->push_back(output);
+    }
+  }
+}
+
+sensor::PointCloudXYZI BuildWindowSnapshot(
+    const std::vector<PointVarListPtr>& pvec_buf,
+    const std::vector<ImuState>& x_buf, int win_count, float intensity) {
+  sensor::PointCloudXYZI map;
+  constexpr int kStride = 3;
+  const int n = std::min(win_count, static_cast<int>(pvec_buf.size()));
+  for (int i = 0; i < n; ++i) {
+    const PointVarListPtr& points = pvec_buf[static_cast<size_t>(i)];
+    if (!points) {
+      continue;
+    }
+    const ImuState& state = x_buf[static_cast<size_t>(i)];
+    for (std::size_t j = 0; j < points->size(); j += kStride) {
+      const Eigen::Vector3d world = state.R * (*points)[j].pnt + state.p;
+      AppendPose(&map, world, intensity);
+    }
+  }
+  return map;
+}
+
+}  // namespace
+
+sensor::PointCloudXYZI Odometry::LocalMapSnapshot() const {
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  return BuildWindowSnapshot(pvec_buf_, x_buf_, win_count_,
+                             static_cast<float>(cur_session_id_));
+}
+
+sensor::PointCloudXYZI Odometry::CurrentMapSnapshot() const {
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  sensor::PointCloudXYZI map = BuildWindowSnapshot(
+      pvec_buf_, x_buf_, win_count_, static_cast<float>(cur_session_id_));
+  AppendKeyframeMap(&map, keyframes_, static_cast<float>(cur_session_id_), 1);
+  return map;
+}
+
+std::vector<ImuState> Odometry::PathSnapshot() const {
+  std::vector<ImuState> poses;
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    if (sessions_pgo_aligned_) {
+      std::size_t n = scan_poses_.size() + 1;
+      for (const PreviousMapSession& session : prev_sessions_) {
+        n += session.scan_poses.size();
+      }
+      poses.reserve(n);
+      for (const PreviousMapSession& session : prev_sessions_) {
+        for (const ScanPosePtr& scan : session.scan_poses) {
+          if (scan) {
+            poses.push_back(scan->x);
+          }
+        }
+      }
+    } else {
+      poses.reserve(scan_poses_.size() + 1);
+    }
+    for (const ScanPosePtr& scan : scan_poses_) {
+      if (scan) {
+        poses.push_back(scan->x);
+      }
+    }
+  }
+  if (win_count_ > 0 && win_count_ <= static_cast<int>(x_buf_.size())) {
+    poses.push_back(x_buf_[static_cast<size_t>(win_count_ - 1)]);
+  } else if (x_curr_.p.allFinite()) {
+    poses.push_back(x_curr_);
+  }
+  return poses;
+}
+
+sensor::PointCloudXYZI Odometry::PreviousMapSnapshot() const {
+  sensor::PointCloudXYZI map;
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  std::size_t psize = 0;
+  for (const PreviousMapSession& session : prev_sessions_) {
+    for (const Keyframe* keyframe : session.keyframes) {
+      if (keyframe != nullptr && keyframe->plptr) {
+        psize += keyframe->plptr->size();
+      }
+    }
+  }
+  map.points.reserve(psize);
+  for (std::size_t i = 0; i < prev_sessions_.size(); ++i) {
+    AppendKeyframeMap(&map, prev_sessions_[i].keyframes,
+                      static_cast<float>(i), 1);
+  }
+  return map;
+}
+
+sensor::PointCloudXYZI Odometry::PreviousPathCloudSnapshot() const {
+  sensor::PointCloudXYZI path;
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  for (std::size_t i = 0; i < prev_sessions_.size(); ++i) {
+    AppendSessionPath(&path, prev_sessions_[i].scan_poses,
+                      static_cast<float>(i));
+  }
+  return path;
+}
+
 void Odometry::SetConfig(const OdometryConfig& config) { config_ = config; }
 
 void Odometry::ApplyConfigGlobals() {
@@ -215,16 +367,16 @@ void Odometry::Initialize() {
       Eigen::Vector3d::Constant(config_.bias_gyro_random_walk);
   imu_ekf_.cov_bias_acc =
       Eigen::Vector3d::Constant(config_.bias_accel_random_walk);
-  // The preintegrator shares the same configured noise model as the EKF.
-  // Leaving these globals at Identity gives bias walks a variance of 1,
-  // effectively removing their prior during local BA despite a configured
-  // random walk of 1e-4.
+  // Voxel-SLAM: LocalBA yaml overwrites only `noiseMeas` / `noiseWalk` used
+  // by IMU preintegration. The EKF keeps Odometry/cov_*.
   g_noise_meas.setZero();
-  g_noise_meas.block<3, 3>(0, 0).diagonal() = config_.cov_gyr;
-  g_noise_meas.block<3, 3>(3, 3).diagonal() = config_.cov_acc;
+  g_noise_meas.block<3, 3>(0, 0).diagonal() = config_.local_ba_cov_gyr;
+  g_noise_meas.block<3, 3>(3, 3).diagonal() = config_.local_ba_cov_acc;
   g_noise_walk.setZero();
-  g_noise_walk.block<3, 3>(0, 0).diagonal().setConstant(config_.bias_gyro_random_walk);
-  g_noise_walk.block<3, 3>(3, 3).diagonal().setConstant(config_.bias_accel_random_walk);
+  g_noise_walk.block<3, 3>(0, 0).diagonal().setConstant(
+      config_.local_ba_bias_gyro_random_walk);
+  g_noise_walk.block<3, 3>(3, 3).diagonal().setConstant(
+      config_.local_ba_bias_accel_random_walk);
   imu_ekf_.point_notime = config_.point_notime ? 1 : 0;
   sync_.SetLidarPointTimingEnabled(!config_.point_notime);
   imu_ekf_.livox_imu_scale = config_.livox_imu_scale;
@@ -254,13 +406,25 @@ void Odometry::Initialize() {
   init_buf_.beam_err = config_.beam_err;
   init_buf_.point_notime = config_.point_notime;
   init_buf_.gravity_magnitude = config_.gravity_magnitude;
+  init_buf_.scale_gravity = imu_pre_scale_gravity_;
   x_curr_.SetZero();
+  imu_pre_scale_gravity_ = 1.0;
+  imu_pre_scale_initialized_ = false;
 
   if (config_.enable_triangle) {
     triangle_ = std::make_unique<loop_closure::triangle::TriangleDetector>(
         config_.triangle);
   }
   global_optimization_succeeded_ = true;
+  loop_stop_.store(false);
+  reset_flag_.store(0);
+  loop_detect_.store(0);
+  {
+    std::lock_guard<std::mutex> lock(loop_mutex_);
+    buf_lba2loop_.clear();
+    buf_lba2loop_tem_.clear();
+  }
+  loop_thread_ = std::thread([this] { LoopWorker(); });
   if (config_.enable_gba) {
     gba_thread_ = std::thread([this] { GbaWorker(); });
   }
@@ -402,14 +566,10 @@ bool Odometry::LioStateEstimation(PointVarListPtr pvec) {
     (void)match_num;
   }
 
-  // Indoor / hallway scans are often coplanar (floor + parallel walls). The
-  // original Voxel-SLAM λ_min<14 gate then rejects every frame and IMU coasts.
-  if (match_num < 15) {
-    ++degrade_cnt_;
-    return false;
-  }
-  degrade_cnt_ = 0;
-  return true;
+  // Voxel-SLAM: nnt = Σ n nᵀ, reject when the weakest plane direction
+  // cannot observe translation (evalue[0] < 14).
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> saes(nnt);
+  return saes.info() == Eigen::Success && saes.eigenvalues()[0] >= 14.0;
 }
 
 void Odometry::LocalBaIfReady() {
@@ -419,73 +579,44 @@ void Odometry::LocalBaIfReady() {
   auto local_factors = std::make_unique<LidarFactor>(config_.win_size);
   {
     std::lock_guard<std::mutex> lock(map_mutex_);
-    RecutSlidingVoxelMap(&feat_map_, win_count_, &x_buf_, local_factors.get(),
-                         &sws_, local_mapping_thread_pool_.get(),
+    RecutSlidingVoxelMap(&feat_map_slide_, win_count_, &x_buf_,
+                         local_factors.get(), &sws_,
+                         local_mapping_thread_pool_.get(),
                          config_.worker_thread_count);
   }
   if (local_factors->plvec_voxels.empty()) {
     return;
   }
   Eigen::MatrixXd hess;
-  // Re-estimate the inertial direction at most once per completed scan
-  // window, and only while distinct LiDAR planes support all axes. Keep
-  // the established dense-tracking mode for sparse bootstrap geometry;
-  // estimating acceleration bias and gravity together there is ambiguous.
-  bool periodic_gravity = false;
-  if (config_.enable_gravity_ba && g_update_ != 2 &&
-      keyframe_id_ % config_.win_size == 0 &&
-      tracking_leaf_size_ >= config_.down_size) {
-    Eigen::Matrix3d normal_support = Eigen::Matrix3d::Zero();
-    for (std::size_t i = 0; i < local_factors->plvec_voxels.size(); ++i) {
-      const auto& clusters = local_factors->plvec_voxels[i];
-      const auto live_frames = std::count_if(
-          clusters.begin(), clusters.end(), [](const auto& c) { return c.N > 0; });
-      if (live_frames < 2) continue;
-      const Eigen::Vector3d normal = local_factors->eig_vectors[i].col(0);
-      if (normal.allFinite()) normal_support.noalias() += normal * normal.transpose();
-    }
-    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> support(
-        normal_support, Eigen::EigenvaluesOnly);
-    constexpr double kMinimumNormalSupport = 15.0;
-    periodic_gravity = support.info() == Eigen::Success &&
-        support.eigenvalues().allFinite() &&
-        support.eigenvalues()[0] >= kMinimumNormalSupport &&
-        IsGravityDirectionObservable(x_buf_);
-  }
-  // Voxel-SLAM: g_update==2 forces Gravity LI-BA after cross-session loop.
-  if (g_update_ == 2 || periodic_gravity) {
+  if (g_update_ == 2) {
     GravityLiBaOptimizer opt;
-    if (periodic_gravity) {
-      opt.fixed_gravity_magnitude = config_.gravity_magnitude;
-      opt.anchor_initial_motion = true;
-    }
     std::vector<double> resis;
-    opt.DampingIter(x_buf_, *local_factors, imu_pres_, resis, &hess,
-                   g_update_ == 2 ? 5 : 3);
-    if (periodic_gravity && !resis.empty()) {
-      VLOG(1) << "Periodic gravity refinement at keyframe " << keyframe_id_;
-    }
+    opt.DampingIter(x_buf_, *local_factors, imu_pres_, resis, &hess, 5);
     if (resis.empty()) {
       LiBaOptimizer fallback;
       fallback.DampingIter(x_buf_, *local_factors, imu_pres_, &hess);
     }
-    if (g_update_ == 2) {
-      g_update_ = 0;
-      LOG(INFO) << "g_update Gravity LI-BA g.norm=" << x_buf_[0].g.norm();
+    g_update_ = 0;
+    if (win_count_ > 0) {
+      x_curr_.g = x_buf_[static_cast<size_t>(win_count_ - 1)].g;
     }
+    LOG(INFO) << "g_update Gravity LI-BA g.norm=" << x_buf_[0].g.norm();
   } else {
     LiBaOptimizer opt;
     opt.DampingIter(x_buf_, *local_factors, imu_pres_, &hess);
   }
   {
     std::lock_guard<std::mutex> lock(map_mutex_);
-    for (auto& entry : feat_map_) {
+    for (auto& entry : feat_map_slide_) {
       if (entry.second != nullptr)
         entry.second->CommitOptimizedModel(*local_factors);
     }
   }
   optimized_local_factors_ = std::move(local_factors);
-  x_curr_ = x_buf_[static_cast<size_t>(config_.win_size - 1)];
+  if (win_count_ > 0) {
+    x_curr_.R = x_buf_[static_cast<size_t>(win_count_ - 1)].R;
+    x_curr_.p = x_buf_[static_cast<size_t>(win_count_ - 1)].p;
+  }
   // ScanPose odom edge noise from Hessian (Voxel-SLAM bl->v6).
   if (hess.rows() >= DIM + 6 && hess.cols() >= DIM + 6) {
     last_scan_v6_ = hess.block<6, 6>(0, DIM).diagonal();
@@ -576,9 +707,9 @@ bool Odometry::TrySessionLoops(
         }
       }
       const double span = std::max(1e-3, smp_jour - match_jour);
-      LOG(INFO) << "Loop same-session id=" << res.match_frame_id
-                << " score=" << res.score << " drift=" << drift_p
-                << " span=" << span;
+      LOG_EVERY_N(INFO, 20) << "Loop same-session id=" << res.match_frame_id
+                            << " score=" << res.score << " drift=" << drift_p
+                            << " span=" << span;
       if (drift_p / span < config_.ratio_drift) {
         is_push = true;
         if (relc_counts_[static_cast<size_t>(session_id)] > config_.curr_halt &&
@@ -595,9 +726,10 @@ bool Odometry::TrySessionLoops(
       const double jour_id = (session_id < static_cast<int>(jours_.size()))
                                  ? jours_[static_cast<size_t>(session_id)]
                                  : 1e-6;
-      LOG(INFO) << "Loop cross-session s=" << session_id
-                << " match=" << res.match_frame_id << " score=" << res.score
-                << " drift=" << drift_p << " jour=" << jour_id;
+      LOG_EVERY_N(INFO, 20) << "Loop cross-session s=" << session_id
+                            << " match=" << res.match_frame_id
+                            << " score=" << res.score << " drift=" << drift_p
+                            << " jour=" << jour_id;
       if (!already) {
         // First edge to this previous session → always ISAM2.
         is_opt = true;
@@ -606,6 +738,8 @@ bool Odometry::TrySessionLoops(
         is_push = true;
         jours_[static_cast<size_t>(session_id)] = 0.0;
         connected.push_back(session_id);
+      } else if (!online_pgo_ok_) {
+        is_opt = true;
       } else if (drift_p / std::max(jour_id, 1e-9) < 0.05) {
         jours_[static_cast<size_t>(session_id)] = 1e-6;
         is_push = true;
@@ -652,6 +786,16 @@ void Odometry::RunOnlineLoopIsam2() {
     return;
   }
   const ImuState x1 = scan_poses_.back()->x;
+  std::vector<ImuState> cur_before;
+  cur_before.reserve(scan_poses_.size());
+  for (const ScanPosePtr& scan : scan_poses_) {
+    cur_before.push_back(scan ? scan->x : ImuState());
+  }
+  std::vector<ImuState> kf_before;
+  kf_before.reserve(keyframes_.size());
+  for (const Keyframe* keyframe : keyframes_) {
+    kf_before.push_back(keyframe ? keyframe->x0 : ImuState());
+  }
 
   std::vector<std::vector<ScanPosePtr>*> multimap_scans;
   std::vector<std::vector<Keyframe*>*> multimap_kfs;
@@ -663,138 +807,202 @@ void Odometry::RunOnlineLoopIsam2() {
   multimap_kfs.push_back(&keyframes_);
 
   // Online isOpt: lp edges only (no GBA), same as build_graph(..., 1).
-  if (!OptimizeIsam2(&multimap_scans, &multimap_kfs, lp_edges_, gba_edges1_,
-                     gba_edges2_, cur_session_id_, /*inject_gba=*/false)) {
+  online_pgo_ok_ = OptimizeIsam2(&multimap_scans, &multimap_kfs, lp_edges_,
+                                 gba_edges1_, gba_edges2_, cur_session_id_,
+                                 /*inject_gba=*/false);
+  if (!online_pgo_ok_) {
+    LOG(WARNING) << "Online PGO failed; will retry on the next loop match";
     return;
   }
 
   const ImuState x3 = scan_poses_.back()->x;
-  ImuState dx;
-  dx.SetZero();
-  dx.p = x3.p - x3.R * x1.R.transpose() * x1.p;
-  dx.R = x3.R * x1.R.transpose();
+  pending_loop_dx_.SetZero();
+  pending_loop_dx_.p = x3.p - x3.R * x1.R.transpose() * x1.p;
+  pending_loop_dx_.R = x3.R * x1.R.transpose();
   x_key_ = x3;
   x_key_init_ = true;
+  // Gauss-Newton often only moves the loop node. Rigidly apply dx to every
+  // current-session scan and keyframe from the pre-PGO pose (id lookup can
+  // miss, leaving /map_cmap at the elevator origin).
+  if (!prev_sessions_.empty() && pending_loop_dx_.p.norm() > 1.0) {
+    const ImuState& dx = pending_loop_dx_;
+    for (std::size_t i = 0; i < scan_poses_.size() && i < cur_before.size();
+         ++i) {
+      if (!scan_poses_[i]) {
+        continue;
+      }
+      ImuState& x = scan_poses_[i]->x;
+      x.R = dx.R * cur_before[i].R;
+      x.p = dx.R * cur_before[i].p + dx.p;
+      x.v = dx.R * cur_before[i].v;
+    }
+    for (std::size_t i = 0; i < keyframes_.size() && i < kf_before.size();
+         ++i) {
+      if (keyframes_[i] == nullptr) {
+        continue;
+      }
+      ImuState& x0 = keyframes_[i]->x0;
+      x0.R = dx.R * kf_before[i].R;
+      x0.p = dx.R * kf_before[i].p + dx.p;
+      x0.v = dx.R * kf_before[i].v;
+    }
+  }
 
   history_kfsize_ = 0;
   constexpr int kInitNum = 5;
   const int subsize = static_cast<int>(keyframes_.size());
-
-  {
-    for (int i = 0; i < win_count_; ++i) {
-      ImuState& x = x_buf_[static_cast<size_t>(i)];
-      x.v = dx.R * x.v;
-      x.p = dx.R * x.p + dx.p;
-      x.R = dx.R * x.R;
-      if (g_update_ == 1) {
-        x.g = dx.R * x.g;
-      }
-    }
-    if (win_count_ > 0) {
-      x_curr_.R = x_buf_[static_cast<size_t>(win_count_ - 1)].R;
-      x_curr_.p = x_buf_[static_cast<size_t>(win_count_ - 1)].p;
-      x_curr_.g = x_buf_[static_cast<size_t>(win_count_ - 1)].g;
-    } else {
-      x_curr_.R = x3.R;
-      x_curr_.p = x3.p;
-    }
-    x_curr_.v = dx.R * x_curr_.v;
-
-    // Rebuild local map from corrected window (Voxel-SLAM loop_update).
-    LoopUpdateMap(&feat_map_, x_buf_, pvec_buf_, win_count_, config_.win_size,
-                  &sws_.front());
-
-    // Re-inject last keyframes into map; older stay available via loading.
-    for (int i = subsize - kInitNum; i < subsize; ++i) {
-      if (i < 0) {
-        continue;
-      }
-      Keyframe* sp = keyframes_[static_cast<size_t>(i)];
-      if (sp == nullptr || sp->plptr == nullptr) {
-        continue;
-      }
-      sp->exist = 0;
-      PointVarList pvec;
-      pvec.reserve(sp->plptr->size());
-      PointVar pv;
-      pv.var.setZero();
-      for (const PointType& ap : sp->plptr->points) {
-        pv.pnt << ap.x, ap.y, ap.z;
-        pv.pnt = sp->x0.R * pv.pnt + sp->x0.p;
-        pv.var(0, 0) = ap.normal_x;
-        pv.var(1, 1) = ap.normal_y;
-        pv.var(2, 2) = ap.normal_z;
-        pvec.push_back(pv);
-      }
-      CutVoxel(feat_map_, pvec, config_.win_size, jour_);
-    }
-    if (subsize > kInitNum) {
-      for (int i = 0; i < subsize - kInitNum; ++i) {
-        if (keyframes_[static_cast<size_t>(i)] != nullptr) {
-          keyframes_[static_cast<size_t>(i)]->exist = 1;
-        }
-      }
-      history_kfsize_ = subsize - kInitNum;
-    }
-    for (PreviousMapSession& s : prev_sessions_) {
-      for (Keyframe* kf : s.keyframes) {
-        if (kf != nullptr) {
-          kf->exist = 1;
-          ++history_kfsize_;
-        }
-      }
-    }
-    jour_ = 0.0;
-    if (g_update_ == 1) {
-      g_update_ = 2;
+  for (int i = subsize - kInitNum; i < subsize; ++i) {
+    if (i >= 0 && keyframes_[static_cast<size_t>(i)] != nullptr) {
+      keyframes_[static_cast<size_t>(i)]->exist = 0;
     }
   }
-  LOG(INFO) << "Online ISAM2 applied dx.p.norm=" << dx.p.norm()
+  if (subsize > kInitNum) {
+    for (int i = 0; i < subsize - kInitNum; ++i) {
+      if (keyframes_[static_cast<size_t>(i)] != nullptr) {
+        keyframes_[static_cast<size_t>(i)]->exist = 1;
+      }
+    }
+    history_kfsize_ = subsize - kInitNum;
+  }
+  if (!prev_sessions_.empty()) {
+    sessions_pgo_aligned_ = true;
+  }
+  LOG(INFO) << "Online ISAM2 dx.p.norm=" << pending_loop_dx_.p.norm()
             << " history_kf=" << history_kfsize_;
+  loop_detect_.store(1);
 }
 
-void Odometry::SubmitLoopKeyframe(const sensor::PointCloudXYZI& cloud) {
-  EnsureSessionCounters();
-  ++keyframe_id_;
-  // Session-local index for GTSAM stepsizes / BTC frame_number.
-  const int local_id = static_cast<int>(scan_poses_.size());
+void Odometry::EnqueueLoopScan() {
+  if (win_count_ <= 0 || pvec_buf_.empty() || x_buf_.empty()) {
+    return;
+  }
+  auto pose = std::make_shared<ScanPose>(x_buf_[0], pvec_buf_[0]);
+  pose->v6 = last_scan_v6_;
+  {
+    std::lock_guard<std::mutex> lock(loop_mutex_);
+    buf_lba2loop_.push_back(std::move(pose));
+  }
+  loop_cv_.notify_one();
+}
 
-  auto sp = std::make_shared<ScanPose>(x_curr_, nullptr);
-  sp->v6 = last_scan_v6_;
-  if (!x_key_init_) {
-    x_key_ = x_curr_;
-    x_key_init_ = true;
+void Odometry::LoopWorker() {
+  std::deque<ScanPosePtr> bl_local;
+  int buf_base = 0;
+  ImuState loop_x_key;
+  bool loop_x_key_init = false;
+  while (!loop_stop_.load()) {
+    if (loop_detect_.load() == 1) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      continue;
+    }
+    ScanPosePtr bl;
+    {
+      std::unique_lock<std::mutex> lock(loop_mutex_);
+      loop_cv_.wait_for(lock, std::chrono::milliseconds(10), [this] {
+        return loop_stop_.load() || reset_flag_.load() != 0 ||
+               !buf_lba2loop_.empty();
+      });
+      if (loop_stop_.load()) {
+        break;
+      }
+      if (reset_flag_.exchange(0) != 0) {
+        lock.unlock();
+        ArchiveSessionOnLoopThread();
+        bl_local.clear();
+        buf_base = 0;
+        loop_x_key_init = false;
+        continue;
+      }
+      if (buf_lba2loop_.empty()) {
+        continue;
+      }
+      bl = buf_lba2loop_.front();
+      buf_lba2loop_.pop_front();
+    }
+    if (bl) {
+      ProcessLoopScan(bl, &bl_local, &buf_base, &loop_x_key, &loop_x_key_init);
+    }
   }
-  const double len = (x_curr_.p - x_key_.p).norm();
-  for (double& j : jours_) {
-    j += len;
+}
+
+void Odometry::ProcessLoopScan(const ScanPosePtr& bl,
+                               std::deque<ScanPosePtr>* bl_local, int* buf_base,
+                               ImuState* loop_x_key, bool* loop_x_key_init) {
+  if (bl == nullptr || bl_local == nullptr || buf_base == nullptr ||
+      loop_x_key == nullptr || loop_x_key_init == nullptr) {
+    return;
   }
-  x_key_ = x_curr_;
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    if (!scan_poses_.empty() && scan_poses_.back()) {
+      const ImuState& from = scan_poses_.back()->x;
+      bl->odom_R = from.R.transpose() * bl->x.R;
+      bl->odom_p = from.R.transpose() * (bl->x.p - from.p);
+      bl->has_odom = true;
+    }
+    scan_poses_.push_back(bl);
+  }
+  bl_local->push_back(bl);
+  const ImuState xc = bl->x;
+  ++(*buf_base);
+  if (static_cast<int>(bl_local->size()) < config_.win_size) {
+    return;
+  }
+  if (*loop_x_key_init) {
+    const Eigen::Matrix3d delta_R = loop_x_key->R.transpose() * xc.R;
+    const double ang = argus::math::Log(delta_R).norm() * 57.3;
+    const double len = (xc.p - loop_x_key->p).norm();
+    if (ang < 5.0 && len < 0.1 && *buf_base > config_.win_size) {
+      bl_local->front()->pvec = nullptr;
+      bl_local->pop_front();
+      return;
+    }
+  }
+  EnsureSessionCounters();
+  const double len =
+      *loop_x_key_init ? (xc.p - loop_x_key->p).norm() : 0.0;
+  for (double& jour : jours_) {
+    jour += len;
+  }
+  *loop_x_key = xc;
+  *loop_x_key_init = true;
   session_jour_ = jours_[static_cast<size_t>(cur_session_id_)];
 
-  ImuState xc = x_curr_;
+  sensor::PointCloudXYZI body_cloud;
+  for (const ScanPosePtr& pose : *bl_local) {
+    if (!pose || !pose->pvec) {
+      continue;
+    }
+    const Eigen::Vector3d delta_p = xc.R.transpose() * (pose->x.p - xc.p);
+    const Eigen::Matrix3d delta_R = xc.R.transpose() * pose->x.R;
+    for (const PointVar& src : *pose->pvec) {
+      const Eigen::Vector3d pnt = delta_R * src.pnt + delta_p;
+      sensor::PointType point;
+      point.x = static_cast<float>(pnt.x());
+      point.y = static_cast<float>(pnt.y());
+      point.z = static_cast<float>(pnt.z());
+      body_cloud.push_back(point);
+    }
+    pose->pvec = nullptr;
+  }
+  bl_local->clear();
+  SubmitLoopKeyframe(body_cloud, xc, *buf_base - 1);
+}
+
+void Odometry::SubmitLoopKeyframe(const sensor::PointCloudXYZI& body_cloud,
+                                  const ImuState& xc, int local_id) {
+  EnsureSessionCounters();
+  ++keyframe_id_;
   auto* smp = new Keyframe(xc);
   smp->id = local_id;
   smp->mp = cur_session_id_;
   smp->exist = 1;
   smp->jour = static_cast<float>(session_jour_);
-  // Keyframe poses are IMU poses. Store the cloud in that same body frame
-  // before HBA, BTC, loop ICP and map assembly apply the keyframe pose.
-  sensor::PointCloudXYZI body_cloud = cloud;
-  for (auto& point : body_cloud.points) {
-    const Eigen::Vector3d body =
-        extrin_.R * Eigen::Vector3d(point.x, point.y, point.z) + extrin_.p;
-    point.x = static_cast<float>(body.x());
-    point.y = static_cast<float>(body.y());
-    point.z = static_cast<float>(body.z());
-  }
-  // Reserve only the points that survive downsampling in the archived cloud.
   smp->plptr->is_dense = body_cloud.is_dense;
   DownsampleVoxel(body_cloud, config_.voxel_size / 10.0, smp->plptr.get());
 
   {
     std::lock_guard<std::mutex> lock(map_mutex_);
-    scan_poses_.push_back(sp);
     keyframes_.push_back(smp);
     if (config_.enable_gba) {
       gba_local_ids_.push_back(static_cast<int>(keyframes_.size()) - 1);
@@ -804,31 +1012,111 @@ void Odometry::SubmitLoopKeyframe(const sensor::PointCloudXYZI& cloud) {
     gba_cv_.notify_one();
   }
 
-  if (triangle_) {
-    std::vector<loop_closure::triangle::TriangleDescriptor> stds;
-    sensor::PointCloudXYZI plane_src;
-    // Loop transforms must use the same IMU body frame as ScanPose and HBA.
-    triangle_->GenerateDescriptors(body_cloud, local_id, &stds, &plane_src);
-    const bool is_opt =
-        TrySessionLoops(plane_src, stds, local_id, x_curr_, session_jour_);
-    triangle_->AddDescriptors(stds, plane_src);
-    if (is_opt) {
-      RunOnlineLoopIsam2();
-    }
+  if (!triangle_ || !config_.enable_loop) {
+    return;
+  }
+  std::vector<loop_closure::triangle::TriangleDescriptor> stds;
+  sensor::PointCloudXYZI plane_src;
+  triangle_->GenerateDescriptors(body_cloud, local_id, &stds, &plane_src);
+  const bool is_opt =
+      TrySessionLoops(plane_src, stds, local_id, xc, session_jour_);
+  triangle_->AddDescriptors(stds, plane_src);
+  if (is_opt) {
+    RunOnlineLoopIsam2();
   }
 }
 
-void Odometry::SystemReset() {
-  LOG(WARNING) << "Odometry system_reset (degrade)";
+void Odometry::ApplyPendingLoopUpdate() {
+  std::vector<ScanPosePtr> pending_scans;
+  {
+    std::lock_guard<std::mutex> loop_lock(loop_mutex_);
+    pending_scans.assign(buf_lba2loop_.begin(), buf_lba2loop_.end());
+  }
   std::lock_guard<std::mutex> lock(map_mutex_);
+  const ImuState dx = pending_loop_dx_;
+  for (int i = 0; i < win_count_; ++i) {
+    ImuState& x = x_buf_[static_cast<size_t>(i)];
+    x.v = dx.R * x.v;
+    x.p = dx.R * x.p + dx.p;
+    x.R = dx.R * x.R;
+    if (g_update_ == 1) {
+      x.g = dx.R * x.g;
+    }
+  }
+  if (win_count_ > 0) {
+    x_curr_.R = x_buf_[static_cast<size_t>(win_count_ - 1)].R;
+    x_curr_.p = x_buf_[static_cast<size_t>(win_count_ - 1)].p;
+    x_curr_.g = x_buf_[static_cast<size_t>(win_count_ - 1)].g;
+  }
+  x_curr_.v = dx.R * x_curr_.v;
+  for (int i = 0; i < config_.win_size; ++i) {
+    mp_[i] = i;
+  }
+  for (const ScanPosePtr& pose : pending_scans) {
+    if (pose) {
+      pose->Update(dx);
+    }
+  }
+  LoopUpdateMap(&feat_map_, x_buf_, pvec_buf_, win_count_, config_.win_size,
+                &sws_.front());
+  feat_map_slide_.clear();
+  for (const auto& kv : feat_map_) {
+    feat_map_slide_.emplace(kv.first, kv.second);
+  }
+  for (const ScanPosePtr& pose : pending_scans) {
+    if (!pose || !pose->pvec) {
+      continue;
+    }
+    PointVarList pvec_tem = *pose->pvec;
+    for (PointVar& pv : pvec_tem) {
+      pv.pnt = pose->x.R * pv.pnt + pose->x.p;
+    }
+    CutVoxel(feat_map_, pvec_tem, config_.win_size, 0.0);
+  }
+  constexpr int kInitNum = 5;
+  const int subsize = static_cast<int>(keyframes_.size());
+  for (int i = subsize - kInitNum; i < subsize; ++i) {
+    if (i < 0) {
+      continue;
+    }
+    Keyframe* sp = keyframes_[static_cast<size_t>(i)];
+    if (sp == nullptr || sp->plptr == nullptr) {
+      continue;
+    }
+    PointVarList pvec;
+    pvec.reserve(sp->plptr->size());
+    PointVar pv;
+    pv.var.setZero();
+    for (const PointType& ap : sp->plptr->points) {
+      pv.pnt << ap.x, ap.y, ap.z;
+      pv.pnt = sp->x0.R * pv.pnt + sp->x0.p;
+      pv.var(0, 0) = ap.normal_x;
+      pv.var(1, 1) = ap.normal_y;
+      pv.var(2, 2) = ap.normal_z;
+      pvec.push_back(pv);
+    }
+    CutVoxel(feat_map_, pvec, config_.win_size, jour_);
+  }
+  jour_ = 0.0;
+  if (g_update_ == 1) {
+    g_update_ = 2;
+  }
+  loop_update_.store(true);
+}
+
+void Odometry::ResetLocalTrackingLocked() {
+  x_key_init_ = false;
   ClearImuPreintegrations();
   for (auto& kv : feat_map_) {
     kv.second->clear_slwd(sws_.front());
     delete kv.second;
   }
   feat_map_.clear();
+  feat_map_slide_.clear();
   optimized_local_factors_.reset();
   win_count_ = 0;
+  x_buf_.assign(static_cast<size_t>(config_.win_size), ImuState());
+  pvec_buf_.assign(static_cast<size_t>(config_.win_size), nullptr);
   for (int i = 0; i < config_.win_size; ++i) mp_[i] = i;
   degrade_cnt_ = 0;
   motion_init_flag_ = 1;
@@ -839,14 +1127,148 @@ void Odometry::SystemReset() {
   init_buf_.beam_err = config_.beam_err;
   init_buf_.point_notime = config_.point_notime;
   init_buf_.gravity_magnitude = config_.gravity_magnitude;
-  imu_ekf_.init_flag = false;
-  imu_ekf_.init_num = 0;
+  init_buf_.scale_gravity = imu_pre_scale_gravity_;
   system_ready_ = false;
   kd_odom_.Clear();
+  // First session (and the elevator split) uses Voxel-SLAM (0,0,30).
+  // Later degrade resets must not teleport back there: that looks like a
+  // 30 m pose fly-up and mixes the new cmap into the previous map.
+  const Eigen::Vector3d last_p = x_curr_.p;
+  const Eigen::Matrix3d last_R = x_curr_.R;
+  const bool keep_pose = !prev_sessions_.empty() && last_p.allFinite() &&
+                         last_R.allFinite() && last_p.norm() > 1.0;
   x_curr_.SetZero();
+  if (keep_pose) {
+    x_curr_.p = last_p;
+    x_curr_.R = last_R;
+  } else {
+    x_curr_.p = Eigen::Vector3d(0, 0, 30);
+  }
+  x_curr_.g = Eigen::Vector3d(0, 0, -kGravity);
 }
 
-bool Odometry::RunTopDownPgo() {
+void Odometry::ResetLocalTracking() {
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  ResetLocalTrackingLocked();
+}
+
+void Odometry::ResetImuWithScan(const std::deque<sensor::ImuData>& imus) {
+  imu_ekf_.mean_acc.setZero();
+  imu_ekf_.mean_gyr.setZero();
+  imu_ekf_.init_num = 0;
+  imu_ekf_.imu_poses.clear();
+  if (!imus.empty()) {
+    imu_ekf_.ImuInit(imus);
+  }
+  const double scale = imu_pre_scale_initialized_ ? imu_pre_scale_gravity_
+                                                  : imu_ekf_.scale_gravity;
+  x_curr_.g = -imu_ekf_.mean_acc * scale;
+  LOG(INFO) << "system_reset IMU mean_acc_norm=" << imu_ekf_.mean_acc.norm()
+            << " scale=" << scale << " init_flag=" << imu_ekf_.init_flag;
+}
+
+void Odometry::SystemReset(const std::deque<sensor::ImuData>& imus) {
+  LOG(WARNING) << "Odometry system_reset (degrade) cnt=" << degrade_cnt_
+               << " bound=" << config_.degrade_bound;
+  degrade_cnt_ = 0;
+  {
+    std::lock_guard<std::mutex> lock(loop_mutex_);
+    buf_lba2loop_tem_.swap(buf_lba2loop_);
+    reset_flag_.store(1);
+  }
+  loop_cv_.notify_one();
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    ResetLocalTrackingLocked();
+    history_kfsize_ = 0;
+    jour_ = 0.0;
+  }
+  ResetImuWithScan(imus);
+}
+
+void Odometry::MarginalizeOldestFrame() {
+  if (win_count_ < config_.win_size) {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    if (!optimized_local_factors_) {
+      optimized_local_factors_ = std::make_unique<LidarFactor>(config_.win_size);
+    }
+    MarginalizeSlidingVoxelMap(&feat_map_, jour_, win_count_, &x_buf_,
+                               optimized_local_factors_.get(), &sws_.front(),
+                               local_mapping_thread_pool_.get(),
+                               config_.worker_thread_count);
+    for (auto it = feat_map_slide_.begin(); it != feat_map_slide_.end();) {
+      if (feat_map_.find(it->first) == feat_map_.end()) {
+        it = feat_map_slide_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+  if (!imu_pres_.empty()) {
+    delete imu_pres_.front();
+    imu_pres_.pop_front();
+  }
+  const int recycled_slot = mp_[0];
+  for (int i = 0; i < config_.win_size - 1; ++i) {
+    x_buf_[static_cast<size_t>(i)] = x_buf_[static_cast<size_t>(i + 1)];
+    pvec_buf_[static_cast<size_t>(i)] = pvec_buf_[static_cast<size_t>(i + 1)];
+    mp_[i] = mp_[i + 1];
+  }
+  mp_[config_.win_size - 1] = recycled_slot;
+  win_count_ = config_.win_size - 1;
+}
+
+void Odometry::ArchiveSessionOnLoopThread() {
+  std::deque<ScanPosePtr> tem;
+  {
+    std::lock_guard<std::mutex> lock(loop_mutex_);
+    tem.swap(buf_lba2loop_tem_);
+  }
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  for (ScanPosePtr& bl : tem) {
+    if (bl) {
+      bl->pvec.reset();
+      scan_poses_.push_back(std::move(bl));
+    }
+  }
+  PreviousMapSession archived;
+  archived.name = config_.bagname;
+  archived.jud = config_.jud_default;
+  archived.scan_poses = std::move(scan_poses_);
+  archived.keyframes = std::move(keyframes_);
+  archived.triangle = std::move(triangle_);
+  if (archived.triangle) {
+    archived.triangle->DisableNearSkip();
+  }
+  const int archived_kf = static_cast<int>(archived.keyframes.size());
+  const int archived_scans = static_cast<int>(archived.scan_poses.size());
+  prev_sessions_.push_back(std::move(archived));
+  scan_poses_.clear();
+  keyframes_.clear();
+  gba_local_ids_.clear();
+  pose_graph_.Clear();
+  config_.bagname += std::to_string(prev_sessions_.size());
+  cur_session_id_ = static_cast<int>(prev_sessions_.size());
+  if (config_.enable_triangle) {
+    triangle_ = std::make_unique<loop_closure::triangle::TriangleDetector>(
+        config_.triangle);
+  }
+  history_kfsize_ = 0;
+  sessions_pgo_aligned_ = false;
+  EnsureSessionCounters();
+  session_jour_ = 0.0;
+  jours_[static_cast<size_t>(cur_session_id_)] = 0.0;
+  session_reset_.store(true);
+  LOG(INFO) << "Session archived id=" << (cur_session_id_ - 1)
+            << " scans=" << archived_scans << " kf=" << archived_kf
+            << " prev=" << prev_sessions_.size()
+            << " history_kf=" << history_kfsize_;
+}
+
+bool Odometry::RunTopDownPgo(bool inject_loops) {
   bool optimized = false;
   {
     // Hold the map lock while graph nodes are flattened and optimized. The
@@ -871,7 +1293,9 @@ bool Odometry::RunTopDownPgo() {
       previous_current = scan_poses_.back()->x;
     }
 
-    if (TopDownIsam2(&multimap_scans, &multimap_kfs, lp_edges_, gba_edges1_,
+    const PgoEdges no_loops;
+    if (TopDownIsam2(&multimap_scans, &multimap_kfs,
+                     inject_loops ? lp_edges_ : no_loops, gba_edges1_,
                      gba_edges2_, cur_session_id_)) {
       if (has_previous_current && !scan_poses_.empty() && scan_poses_.back()) {
         const ImuState& corrected = scan_poses_.back()->x;
@@ -891,6 +1315,9 @@ bool Odometry::RunTopDownPgo() {
         x_key_ = scan_poses_.back()->x;
       }
       optimized = true;
+      if (!prev_sessions_.empty()) {
+        sessions_pgo_aligned_ = true;
+      }
     } else {
       // The solver fallback uses flattened ids across all sessions,
       // matching GTSAM's stepsizes mapping.
@@ -933,8 +1360,10 @@ bool Odometry::RunTopDownPgo() {
           &pose_graph_, gba_edges1_, gba_edges2_, ids, stepsizes);
       // Resolve loop edges with the same session bounds as the BA edges.
       // Adding an offset to an unchecked ID can select a different session.
-      HierarchicalBundleAdjustment::TopDownApplyEdges(
-          &pose_graph_, lp_edges_, PgoEdges{}, ids, stepsizes);
+      if (inject_loops) {
+        HierarchicalBundleAdjustment::TopDownApplyEdges(
+            &pose_graph_, lp_edges_, PgoEdges{}, ids, stepsizes);
+      }
       const auto result = pose_graph_.Optimize(10);
       LOG(INFO) << "TopDown PoseGraph fallback ok=" << result.ok
                 << " root_mean_cost=" << result.root_mean_cost;
@@ -1064,7 +1493,7 @@ void Odometry::GbaWorker() {
       const auto merged_cloud =
           HierarchicalBundleAdjustment::MergeKeyframeClouds(xs, smp_local);
       gba_smp->plptr->is_dense = merged_cloud.is_dense;
-      DownsampleVoxel(merged_cloud, config_.gba_voxel_size / 4.0,
+      DownsampleVoxel(merged_cloud, config_.voxel_size / 8.0,
                       gba_smp->plptr.get());
       gba_submaps_.push_back(gba_smp);
     }
@@ -1080,8 +1509,7 @@ void Odometry::GbaWorker() {
     // Long sessions gain from extra global re-linearisation, short ones lose
     // more than they gain (Blenheim 02: 3.02 cm at two passes, 8.4 at three),
     // so the count follows the session length.
-    const int gba_passes =
-        static_cast<int>(scan_poses_.size()) >= 4500 ? 4 : 2;
+    const int gba_passes = 1;
     for (int gba_pass = 0; gba_pass < gba_passes; ++gba_pass) {
       if (gba_pass > 0) {
         std::lock_guard<std::mutex> lock(map_mutex_);
@@ -1130,18 +1558,12 @@ void Odometry::GbaWorker() {
         }
       }
 
-      if (config_.enable_loop) {
-        const auto stats = HierarchicalBundleAdjustment::AddSpatialRevisitEdges(
-            sub_smps, &level2_edges);
-        LOG(INFO) << "GBA pass" << (gba_pass + 1) << " spatial revisit candidates="
-                  << stats.candidates << " accepted=" << stats.accepted;
-      }
       {
         std::lock_guard<std::mutex> lock(map_mutex_);
         gba_edges2_ = std::move(level2_edges);
       }
 
-      global_optimization_succeeded_ = RunTopDownPgo();
+      global_optimization_succeeded_ = RunTopDownPgo(false);
       if (!global_optimization_succeeded_) break;
       LOG(INFO) << "GBA pass" << (gba_pass + 1) << " done edges2="
                 << gba_edges2_.edges.size();
@@ -1155,6 +1577,7 @@ void Odometry::GbaWorker() {
               << " submaps=" << gba_submaps_.size()
               << " largest_local_window=" << largest_local_window
               << " last_batched_id=" << last_batched_id;
+    gba_completed_.store(true);
   }
 }
 
@@ -1184,7 +1607,8 @@ void Odometry::SyncStateMirror() {
 
 const frontend::StatesGroup& Odometry::state() const { return state_mirror_; }
 
-bool Odometry::TryMotionInit(::argus::odometry::OdometryOutput* out) {
+bool Odometry::TryMotionInit(::argus::odometry::OdometryOutput* out,
+                             const std::deque<sensor::ImuData>& unscaled_imus) {
   if (static_cast<int>(init_buf_.clouds.size()) < config_.win_size) {
     out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
     out->soft_skip = true;
@@ -1218,9 +1642,26 @@ bool Odometry::TryMotionInit(::argus::odometry::OdometryOutput* out) {
     system_ready_ = true;
     win_count_ = config_.win_size;
     LOG(INFO) << "MotionInit success";
+    {
+      LiBaOptimizer opt;
+      opt.DampingIter(x_buf_, *optimized_local_factors_, imu_pres_, &hess);
+    }
+    if (win_count_ > 0) {
+      x_curr_.R = x_buf_[static_cast<size_t>(win_count_ - 1)].R;
+      x_curr_.p = x_buf_[static_cast<size_t>(win_count_ - 1)].p;
+    }
+    if (hess.rows() >= DIM + 6 && hess.cols() >= DIM + 6) {
+      last_scan_v6_ = hess.block<6, 6>(0, DIM).diagonal();
+      for (int i = 0; i < 6; ++i) {
+        last_scan_v6_[i] = 1.0 / std::max(1e-12, std::fabs(last_scan_v6_[i]));
+      }
+    }
+    EnqueueLoopScan();
+    MarginalizeOldestFrame();
   } else {
-    SystemReset();
-    LOG(WARNING) << "MotionInit failed / degrade";
+    ResetLocalTracking();
+    ResetImuWithScan(unscaled_imus);
+    LOG(WARNING) << "MotionInit failed";
   }
   out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
   out->soft_skip = true;
@@ -1231,6 +1672,20 @@ bool Odometry::TryMotionInit(::argus::odometry::OdometryOutput* out) {
 bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   if (!initialized_ || out == nullptr) {
     return false;
+  }
+  if (loop_detect_.exchange(0) == 1) {
+    ApplyPendingLoopUpdate();
+    loop_cv_.notify_one();
+  }
+  if (sync_.ConsumeLoopback()) {
+    imu_ekf_.init_flag = false;
+    imu_ekf_.init_num = 0;
+    imu_ekf_.last_pcl_end_time = 0.0;
+    imu_ekf_.imu_poses.clear();
+    imu_ekf_.mean_acc.setZero();
+    imu_ekf_.mean_gyr.setZero();
+    imu_pre_scale_initialized_ = false;
+    imu_pre_scale_gravity_ = 1.0;
   }
   sync_.SetSlamMode(frontend::kOnlyLio);
   frontend::LidarMeasureGroup meas;
@@ -1252,6 +1707,22 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   for (sensor::PointType& point : pl.points) {
     point.curvature *= 1e-3f;
   }
+  std::sort(pl.points.begin(), pl.points.end(),
+            [](const sensor::PointType& a, const sensor::PointType& b) {
+              return a.curvature < b.curvature;
+            });
+  while (!pl.points.empty() && pl.points.back().curvature > 0.11f) {
+    pl.points.pop_back();
+  }
+  pl.width = static_cast<std::uint32_t>(pl.points.size());
+  pl.height = pl.empty() ? 0 : 1;
+  if (pl.empty()) {
+    sensor::PointType pad;
+    pad.curvature = 0.0f;
+    pl.push_back(pad);
+    pad.curvature = 0.09f;
+    pl.push_back(pad);
+  }
 
   std::deque<sensor::ImuData> imus;
   for (const auto& mg : meas.measures) {
@@ -1268,7 +1739,12 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
     initialization_scan = pl;
     // Initialization re-deskews raw observations, so retain a real observed
     // point/time per voxel instead of averaging asynchronously acquired data.
+    sensor::PointCloudXYZI initialization_mid = initialization_scan;
     DownsampleClose(&initialization_scan, config_.down_size);
+    if (initialization_scan.size() < 1000) {
+      initialization_scan = std::move(initialization_mid);
+      DownsampleClose(&initialization_scan, config_.down_size / 2.0);
+    }
     std::sort(initialization_scan.points.begin(), initialization_scan.points.end(),
               [](const auto& a, const auto& b) { return a.curvature < b.curvature; });
   }
@@ -1276,7 +1752,14 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   if (!meas.measures.empty() && meas.measures.back().imu_after_end) {
     imu_after_end = &*meas.measures.back().imu_after_end;
   }
+  const std::deque<sensor::ImuData> imus_raw = imus;
   const int ekf_ret = imu_ekf_.Process(&x_curr_, &pl, &imus, imu_after_end);
+  if (imu_ekf_.init_flag && !imu_pre_scale_initialized_) {
+    imu_pre_scale_gravity_ = imu_ekf_.scale_gravity;
+    imu_pre_scale_initialized_ = true;
+    init_buf_.scale_gravity = imu_pre_scale_gravity_;
+    LOG(INFO) << "imupre_scale_gravity=" << imu_pre_scale_gravity_;
+  }
   if (ekf_ret == 0) {
     out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
     out->soft_skip = true;
@@ -1288,10 +1771,14 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   // use the same voxel averages, computed directly from that scan.
   sensor::PointCloudXYZI deskewed;
   if (motion_init_flag_) {
-    DownsampleVoxel(&pl, config_.down_size);
+    const double init_leaf = std::max(config_.down_size, 0.5);
+    DownsampleVoxel(&pl, init_leaf);
   } else {
     std::swap(deskewed, pl);
     DownsampleVoxel(deskewed, tracking_leaf_size_, &pl);
+    if (pl.size() < 500) {
+      DownsampleVoxel(deskewed, tracking_leaf_size_ / 2.0, &pl);
+    }
   }
 
   if (motion_init_flag_) {
@@ -1312,17 +1799,17 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
     }
     if (idx > 0 && idx <= imu_pres_.size() + 1) {
       auto* pre = new ImuPreintegration(x_buf_[idx - 1].bg, x_buf_[idx - 1].ba);
+      pre->scale_gravity = imu_pre_scale_gravity_;
       pre->PushImu(imus);
       imu_pres_.push_back(pre);
     }
-    return TryMotionInit(out);
+    return TryMotionInit(out, imus_raw);
   }
 
   system_ready_ = true;
   auto pvec = std::make_shared<PointVarList>();
   InitPointVars(extrin_, pl, config_.dept_err, config_.beam_err, pvec.get());
 
-  const ImuState propagated = x_curr_;
   // The EKF already advanced through this packet even if LiDAR matching
   // rejects the scan. Keep the same interval for the next window factor.
   if (win_count_ > 0) {
@@ -1330,6 +1817,7 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
       const auto& previous = x_buf_[static_cast<std::size_t>(win_count_ - 1)];
       pending_imu_preintegration_ =
           std::make_unique<ImuPreintegration>(previous.bg, previous.ba);
+      pending_imu_preintegration_->scale_gravity = imu_pre_scale_gravity_;
     }
     pending_imu_preintegration_->PushImu(imus);
   }
@@ -1342,53 +1830,27 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
   } else {
     ok = LioStateEstimation(pvec);
   }
-  if (!ok) {
-    // Matching may mutate the state before rejecting a scan. Roll back only
-    // that measurement update, not IMU propagation: IMU's integration clock
-    // has already advanced to this scan end and cannot replay the lost motion.
-    x_curr_ = propagated;
-    if (degrade_cnt_ > config_.degrade_bound) {
-      SystemReset();
-      kd_odom_.Clear();
+  // Voxel-SLAM still inserts a degenerate scan into the window, then resets
+  // after degrade_bound consecutive-net failures.
+  if (ok) {
+    if (degrade_cnt_ > 0) {
+      --degrade_cnt_;
     }
-    out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
-    out->soft_skip = true;
-    SyncStateMirror();
-    return true;
+  } else {
+    ++degrade_cnt_;
+    LOG_EVERY_N(WARNING, 5) << "LIO fail degrade_cnt=" << degrade_cnt_ << "/"
+                            << config_.degrade_bound;
   }
 
   VectorList<3> pwld;
   UpdateWorldVars(x_curr_, pvec.get(), &pwld);
 
+  // Voxel-SLAM tracking: insert → cut → recut → degrade check → LocalBA →
+  // enqueue x_buf[0] → margi. After MotionInit the same-iteration margi
+  // leaves win_count = win_size-1, so this write stays in [0, win_size).
   if (win_count_ >= config_.win_size) {
-    // Marginalize against the states that still belong to these physical
-    // point slots. Shifting states first transforms the oldest cloud with
-    // the next frame's pose and corrupts both the map and BA constraints.
-    {
-      std::lock_guard<std::mutex> lock(map_mutex_);
-      if (!optimized_local_factors_)
-        optimized_local_factors_ = std::make_unique<LidarFactor>(config_.win_size);
-      MarginalizeSlidingVoxelMap(&feat_map_, jour_, win_count_, &x_buf_,
-                                 optimized_local_factors_.get(), &sws_.front(),
-                                 local_mapping_thread_pool_.get(),
-                                 config_.worker_thread_count);
-    }
-    if (!imu_pres_.empty()) {
-      delete imu_pres_.front();
-      imu_pres_.pop_front();
-    }
-    const int recycled_slot = mp_[0];
-    for (int i = 0; i < config_.win_size - 1; ++i) {
-      x_buf_[static_cast<size_t>(i)] = x_buf_[static_cast<size_t>(i + 1)];
-      pvec_buf_[static_cast<size_t>(i)] = pvec_buf_[static_cast<size_t>(i + 1)];
-      mp_[i] = mp_[i + 1];
-    }
-    // Voxel point windows remain in their physical slots; only the logical
-    // frame-to-slot mapping rotates to reuse the just-cleared oldest slot.
-    mp_[config_.win_size - 1] = recycled_slot;
-    win_count_ = config_.win_size - 1;
+    MarginalizeOldestFrame();
   }
-
   x_buf_[static_cast<size_t>(win_count_)] = x_curr_;
   pvec_buf_[static_cast<size_t>(win_count_)] = pvec;
   if (pending_imu_preintegration_) {
@@ -1398,34 +1860,27 @@ bool Odometry::Process(::argus::odometry::OdometryOutput* out) {
 
   {
     std::lock_guard<std::mutex> lock(map_mutex_);
-    std::unordered_map<VoxelKey, SlidingOctree*> feat_tem;
-    CutVoxel(feat_map_, pvec, win_count_, feat_tem, config_.win_size, pwld,
-             sws_.front());
-    // A full local BA window recuts all voxels before collecting factors.
-    // Recut the touched voxels here only when that pass will not run.
-    if (!config_.enable_local_ba || win_count_ + 1 < config_.win_size) {
-      for (auto& kv : feat_tem) {
-        if (kv.second) {
-          kv.second->Recut(win_count_ + 1, x_buf_, sws_.front());
-        }
-      }
+    CutVoxel_multi(feat_map_, pvec, win_count_, feat_map_slide_,
+                   config_.win_size, pwld, sws_);
+    if (history_kfsize_ > 0) {
+      KeyframeLoading(&feat_map_, keyframes_, x_curr_.p, 10.0,
+                      config_.win_size, &history_kfsize_, jour_);
     }
   }
 
   ++win_count_;
-  LocalBaIfReady();
-  {
-    std::lock_guard<std::mutex> lock(map_mutex_);
-    if (history_kfsize_ > 0) {
-      for (PreviousMapSession& s : prev_sessions_) {
-        if (KeyframeLoading(&feat_map_, s.keyframes, x_curr_.p, 10.0,
-                            config_.win_size, &history_kfsize_, jour_)) {
-          break;
-        }
-      }
-    }
+  if (degrade_cnt_ > config_.degrade_bound) {
+    SystemReset(imus_raw);
+    out->status = ::argus::odometry::ProcessStatus::kPropagateOnly;
+    out->soft_skip = true;
+    SyncStateMirror();
+    return true;
   }
-  SubmitLoopKeyframe(pl);
+  if (win_count_ >= config_.win_size) {
+    LocalBaIfReady();
+    EnqueueLoopScan();
+    MarginalizeOldestFrame();
+  }
   SyncStateMirror();
 
   out->state = state_mirror_;

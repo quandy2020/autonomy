@@ -91,6 +91,7 @@ struct LocalizationOptions {
     std::string argus_imu_frame = "imu_link";
     std::string argus_lidar_frame = "lidar_link";
     std::string argus_base_frame = "base_link";
+    std::string argus_map_frame = "map";
     int argus_imu_queue_depth = 2048;
     int argus_cloud_queue_depth = 32;
 };

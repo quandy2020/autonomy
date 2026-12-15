@@ -16,6 +16,13 @@
 
 #include "optimization/voxel/gtsam_optimizer.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+
+#include "glog/logging.h"
+#include "optimization/voxel/pose_graph.hpp"
+
 namespace argus {
 namespace vxslam {
 namespace backend {
@@ -51,9 +58,37 @@ OptimizationResult GtsamOptimizer::Solve(const OptimizationProblem& problem,
       problem.poses, edges, problem.max_iterations, &result.poses,
       &result.root_mean_cost, &result.iterations, retry_indeterminate_with_qr);
 #else
-  (void)problem;
   (void)retry_indeterminate_with_qr;
-  result.ok = false;
+  if (problem.poses.size() < 2 || problem.edges.empty()) {
+    return result;
+  }
+  PoseGraph graph;
+  for (const auto& kv : problem.poses) {
+    graph.AddNode(kv.first, kv.second);
+  }
+  for (const auto& edge : problem.edges) {
+    double information = edge.information;
+    if (edge.use_variances) {
+      information = 1.0 / std::max(1e-9, edge.variances.mean());
+    }
+    if (!std::isfinite(information) || information <= 0.0) {
+      information = 1.0;
+    }
+    graph.AddOdometryEdge(edge.from_id, edge.to_id, edge.T_i_j, information);
+  }
+  const OptimizeResult solved =
+      graph.Optimize(std::max(1, problem.max_iterations));
+  if (!solved.ok) {
+    return result;
+  }
+  static std::once_flag logged;
+  std::call_once(logged, [] {
+    LOG(WARNING) << "GTSAM not linked; pose-graph uses sparse Gauss-Newton";
+  });
+  result.ok = true;
+  result.root_mean_cost = solved.root_mean_cost;
+  result.iterations = solved.iterations;
+  result.poses = graph.Snapshot().poses;
 #endif
   return result;
 }

@@ -84,7 +84,7 @@ $$
 | 出 | `/argus/trajectory` | 估计轨迹（显示缓冲有上限，验收用落盘文件） |
 | 出 | `/argus/cloud_map` | 世界系体素地图（节点默认 leaf 0.25 m） |
 | 出 | `/argus/cloud_registered` | 当前帧（已变到 map） |
-| 出 | `/tf` | `map → odom`、`map → imu_link`、`imu_link → laser_link` |
+| 出 | `/tf` | `map → odom → base_link`；`camera_init` 挂 `map`，`imu_link`/`livox_frame` 挂 `base_link` |
 
 ## 使用指南
 

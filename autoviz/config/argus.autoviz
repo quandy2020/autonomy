@@ -75,7 +75,7 @@ Displays:
       color_transform: Intensity
       decay_time: "0"
       decimate: "1"
-      max_points: "5000000"
+      max_points: "50000000"
       point_world_size: "0.04"
       style: Points
       point_size: "2"

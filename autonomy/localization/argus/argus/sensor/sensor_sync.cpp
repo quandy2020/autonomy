@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <utility>
 
@@ -27,9 +28,32 @@ namespace frontend {
 
 void SensorSync::PushLidar(const sensor::PointCloudXYZI::Ptr& cloud,
                            double header_time) {
-  if (!cloud || cloud->empty() || !std::isfinite(header_time)) {
+  if (!cloud || !std::isfinite(header_time)) {
     return;
   }
+  if (cloud->empty()) {
+    sensor::PointType pad;
+    pad.curvature = 0.0f;
+    cloud->push_back(pad);
+    pad.curvature = 90.0f;
+    cloud->push_back(pad);
+  }
+  std::sort(cloud->points.begin(), cloud->points.end(),
+            [](const sensor::PointType& a, const sensor::PointType& b) {
+              return a.curvature < b.curvature;
+            });
+  while (!cloud->points.empty() && cloud->points.back().curvature > 110.0f) {
+    cloud->points.pop_back();
+  }
+  if (cloud->empty()) {
+    sensor::PointType pad;
+    pad.curvature = 0.0f;
+    cloud->push_back(pad);
+    pad.curvature = 90.0f;
+    cloud->push_back(pad);
+  }
+  cloud->width = static_cast<std::uint32_t>(cloud->points.size());
+  cloud->height = 1;
   std::lock_guard<std::mutex> lock(mtx_);
   if (!enable_lidar_) {
     return;
@@ -85,7 +109,7 @@ bool SensorSync::HasReadyScan() const {
   if (slam_mode_ == kOnlyLo) return true;
   if (slam_mode_ != kOnlyLio) return false;
   return !enable_imu_ || (!imu_buffer_.empty() &&
-                         last_timestamp_imu_ >= lidar_buffer_.front().end);
+                         last_timestamp_imu_ > lidar_buffer_.front().end);
 }
 
 bool SensorSync::Sync(LidarMeasureGroup& meas) {
@@ -131,7 +155,7 @@ bool SensorSync::SyncOnlyLio(LidarMeasureGroup& meas) {
   meas.lidar_frame_end_time = scan.end;
   meas.cloud_proc_cur = meas.lidar;
 
-  if (enable_imu_ && last_timestamp_imu_ < meas.lidar_frame_end_time) {
+  if (enable_imu_ && last_timestamp_imu_ <= meas.lidar_frame_end_time) {
     return false;
   }
 
@@ -154,7 +178,7 @@ bool SensorSync::SyncOnlyLio(LidarMeasureGroup& meas) {
   meas.ekf_phase = kLio;
   meas.measures.clear();
   meas.measures.push_back(m);
-  return true;
+  return !enable_imu_ || m.imu.size() > 4;
 }
 
 bool SensorSync::SyncOnlyLo(LidarMeasureGroup& meas) {

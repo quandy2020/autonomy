@@ -102,7 +102,28 @@ from typing import Iterable, Optional, Sequence
 SCRIPT = Path(__file__).resolve()
 AUTOSIM = SCRIPT.parent.parent
 AUTONOMY = AUTOSIM.parent
-ROOT = AUTONOMY.parent.parent
+
+
+def _workspace_root() -> Path:
+    """Repo root that contains ``build/`` / ``autosim/``.
+
+    Current tree: ``<repo>/autosim/scripts/run.py``.
+    Legacy colcon: ``<ws>/src/autonomy/autosim/scripts/run.py``.
+    """
+    env = os.environ.get("AUTONOMY_ROOT", "").strip()
+    if env:
+        return Path(env)
+    if (AUTONOMY / "autosim").is_dir() and (
+        (AUTONOMY / "CMakeLists.txt").is_file() or (AUTONOMY / "build").is_dir()
+    ):
+        return AUTONOMY
+    legacy = AUTONOMY.parent.parent
+    if (legacy / "src" / "autonomy" / "autosim").is_dir():
+        return legacy
+    return AUTONOMY
+
+
+ROOT = _workspace_root()
 
 DEFAULT_BACKEND = "habitat"
 DEFAULT_MODE = "slam"
@@ -259,6 +280,8 @@ def find_autolink_python_dir(tag: str) -> Optional[Path]:
         ROOT / "build/autolink-python/python",
         ROOT / "build/autonomy/python",
         ROOT / "build/python",
+        AUTONOMY / "build/python",
+        AUTONOMY / "build/autonomy/python",
     ):
         if list(candidate.glob(f"autolink/_core.{tag}*.so")):
             return candidate

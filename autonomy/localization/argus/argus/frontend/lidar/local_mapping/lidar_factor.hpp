@@ -9,6 +9,8 @@
 #include <thread>
 #include <vector>
 
+#include "glog/logging.h"
+
 #include "common/math/so3.hpp"
 #include "frontend/lidar/imu/imu_state.hpp"
 #include "frontend/lidar/odometry/point_var.hpp"
@@ -215,6 +217,9 @@ class LidarFactor {
       Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> saes(
           sig.P / sig.N - vBar * vBar.transpose());
       Eigen::Vector3d lmbd = saes.eigenvalues();
+      eig_values[a] = saes.eigenvalues();
+      eig_vectors[a] = saes.eigenvectors();
+      pcr_adds[a] = sig;
 
       residual += coeffs[a] * lmbd[kk];
     }
@@ -307,7 +312,7 @@ class LidarBaOptimizer {
     std::vector<double> residuals(thd_num, 0);
     int g_size = voxhess.plvec_voxels.size();
     if (g_size < thd_num) {
-      printf("Too Less Voxel\n");
+      LOG_EVERY_N(INFO, 50) << "Too Less Voxel";
       thd_num = 1;
     }
     std::vector<std::thread*> mthreads(thd_num, nullptr);

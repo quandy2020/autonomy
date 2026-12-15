@@ -1,0 +1,53 @@
+<!--
+  Copyright 2026 The Openbot Authors
+
+  Argus LIO for Livox Avia (Voxel-SLAM vxlm_avia.launch).
+  Topics match Voxel-SLAM config/avia.yaml:
+    /livox/imu     Imu
+    /livox/lidar   PointCloud2 (from livox_ros_driver/CustomMsg)
+    /left_camera/image/compressed  visualization only
+
+  Elevator relocalization bag. Convert then play:
+
+    PYTHONPATH=$PWD python3 -m autonomy.tools.rosbag convert \
+      data/compus_elevator.bag -o data/compus_elevator.record \
+      --leading-slash --skip-unsupported
+
+    export PATH=/tmp/argus-bin:/workspace/autonomy/build/bin:$PATH
+    export LD_LIBRARY_PATH=/workspace/autonomy/build/lib:/usr/local/lib:$LD_LIBRARY_PATH
+    export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/localization/launch
+    export AUTOLINK_SHM_MAX_MSG_SIZE=256M
+    autolink launch start localization_argus_avia.launch
+    autolink recorder play -a -r 1.0 -f data/compus_elevator.record
+    # Do not pass -l/--loop.
+
+    # After play, Voxel-SLAM rosparam set finish true:
+    PYTHONPATH=$PWD python3 - <<'PY'
+import time
+import autolink
+from automsgs.msgs.std_msgs.bool_pb2 import Bool
+autolink.init("argus_finish")
+node = autolink.Node("argus_finish")
+writer = node.create_writer("/finish", Bool)
+msg = Bool(); msg.data = True
+for _ in range(5):
+    writer.write(msg)
+    time.sleep(0.2)
+autolink.shutdown()
+PY
+
+    # Separate terminal (Voxel-SLAM back.rviz):
+    ./build/bin/autoviz --config autoviz/config/argus_avia.autoviz
+
+  Stop:
+    autolink launch stop localization_argus_avia.launch
+-->
+<autolink>
+  <module>
+    <name>localization_argus</name>
+    <type>binary</type>
+    <process_name>autonomy.localization --localization_mode=argus --argus_config=autonomy/localization/argus/config/datasets/voxel_slam_avia.yaml --argus_imu_topic=/livox/imu --argus_lidar_topic=/livox/lidar --argus_image_topic=/left_camera/image/compressed --argus_map_frame=camera_init --argus_lidar_frame=livox_frame</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

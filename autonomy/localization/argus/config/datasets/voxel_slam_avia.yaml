@@ -1,0 +1,64 @@
+# Livox Avia. Numbers from Voxel-SLAM config/avia.yaml (online relocalization).
+# Record: /livox/lidar (CustomMsg → PointCloud2 + per-point t) and /livox/imu.
+# Elevator: tracking degrades until the robot steps out; archive each reset as
+# a previous session. After playback, publish Bool true on /finish for GBA.
+pipeline: voxel_slam
+trajectory_path: "trajectory.tum"
+
+initialization:
+  min_imu_samples: 20
+  gravity_magnitude: 9.8
+  max_accel_variance: 0.05
+
+local_mapping:
+  window_size: 10
+
+voxel:
+  extrinsic_rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  extrinsic_translation: [0.04165, 0.02326, -0.0284]
+  win_size: 10
+  thread_num: 5
+  degrade_bound: 10
+  max_layer: 2
+  point_filter_num: 3
+  blind: 0.5
+  down_size: 0.1
+  voxel_size: 1.0
+  plane_eigen_value_thre: [4.0, 4.0, 4.0, 4.0]
+  points_have_timestamps: true
+  livox_imu_scale: true
+  min_eigen_value: 0.0025
+  dept_err: 0.02
+  beam_err: 0.05
+  imu_coef: 0.0001
+  gyro_covariance: [0.1, 0.1, 0.1]
+  accel_covariance: [1.0, 1.0, 1.0]
+  bias_gyro_random_walk: 0.0001
+  bias_accel_random_walk: 0.0001
+  local_ba_gyro_covariance: [0.01, 0.01, 0.01]
+  local_ba_accel_covariance: [1.0, 1.0, 1.0]
+  local_ba_bias_gyro_random_walk: 0.0001
+  local_ba_bias_accel_random_walk: 0.0001
+  minimum_bundle_adjustment_points: 1
+  enable_loop: true
+  enable_gba: true
+  enable_local_ba: true
+  enable_gravity_ba: false
+  enable_triangle: true
+  icp_eigval: 10
+  jud_default: 0.5
+  ratio_drift: 0.01
+  curr_halt: 10
+  prev_halt: 10
+  gba_local_win: 10
+  gba_merge_size: 5
+  gba_voxel_size: 2.0
+  gba_minimum_eigenvalue: 0.1
+  gba_maximum_iteration_count: 6
+  save_path: ""
+  bagname: "compus_elevator"
+  previous_map: ""
+
+components:
+  - name: lidar_frontend
+    type: lidar_frontend

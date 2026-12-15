@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include <automsgs/msgs/tf2_msgs/tf_message.pb.h>
@@ -23,6 +24,24 @@
 
 namespace autoviz {
 namespace transform {
+
+/** True for a TF frame name that tf2 and the tree panel can display. */
+inline bool IsUsableTfFrame(const std::string& name) {
+  if (name.empty() || name == "NO_PARENT" || name == "/" || name == "\"\"") {
+    return false;
+  }
+  std::size_t begin = 0;
+  std::size_t end = name.size();
+  while (begin < end && (name[begin] == ' ' || name[begin] == '"' ||
+                         name[begin] == '\'' || name[begin] == '/')) {
+    ++begin;
+  }
+  while (end > begin && (name[end - 1] == ' ' || name[end - 1] == '"' ||
+                         name[end - 1] == '\'')) {
+    --end;
+  }
+  return begin < end;
+}
 
 /**
  * @brief Inserts every transform in @p message into @p buffer.

@@ -1,0 +1,193 @@
+# Voxel-SLAM back.rviz (vxlm_mid360.launch) on Autoviz.
+# TF: map → camera_init → odom → base_link → imu_link → livox_frame.
+# Fixed Frame camera_init (identity child of map).
+# Empty PointCloud2 clears decay history (VoxelSLAMPointCloud2).
+CurrentView:
+  Distance: 40
+  FocalShapeFixedSize: false
+  FocalShapeSize: 0.05000000074505806
+  FpsPitch: 0
+  FpsPosition:
+    X: 0
+    Y: 0
+    Z: 2
+  FpsYaw: 3.140000104904175
+  InvertZAxis: false
+  Name: Current
+  NearClipDistance: 0.009999999776482582
+  Pitch: 0.785398006439209
+  Target:
+    X: 0
+    Y: 0
+    Z: 0
+  Type: Orbit
+  Yaw: 0.785398006439209
+Displays:
+  - Channel: ""
+    Enabled: false
+    Name: Grid
+    Properties:
+      alpha: 0.5
+      cell_count: 45
+      cell_size: 1.0
+      color: 160;160;164
+      line_style: Lines
+      line_width: 0.03
+      normal_cell_count: 0
+      offset: 0;0;0
+      plane: XY
+      reference_frame: <Fixed Frame>
+    Type: Grid
+  - Channel: /map_scan
+    Enabled: true
+    Name: current scan
+    Properties:
+      alpha: "1"
+      color: 239;41;41
+      color_transform: FlatColor
+      decay_time: "0"
+      decimate: "1"
+      max_points: "500000"
+      point_size: "2"
+      style: Points
+    Type: PointCloud2
+  - Channel: /map_path
+    Enabled: true
+    Name: current path
+    Properties:
+      alpha: "1.0"
+      color: 0;130;255
+      line_style: Billboards
+      line_width: "0.12"
+    Type: Path
+  - Channel: /map_cmap
+    Enabled: true
+    Name: current map
+    Properties:
+      alpha: "0.1"
+      color: 255;255;255
+      color_transform: FlatColor
+      decay_time: "0"
+      decimate: "1"
+      max_points: "5000000"
+      point_size: "1"
+      style: Points
+    Type: PointCloud2
+  - Channel: /map_true
+    Enabled: true
+    Name: previous path
+    Properties:
+      alpha: "1"
+      channel_name: intensity
+      color_transform: Intensity
+      decay_time: "0"
+      decimate: "1"
+      max_points: "200000"
+      point_size: "2"
+      style: Points
+    Type: PointCloud2
+  - Channel: /map_pmap
+    Enabled: true
+    Name: previous map
+    Properties:
+      alpha: "0.05"
+      channel_name: intensity
+      color_transform: Intensity
+      decay_time: "1000000"
+      decimate: "1"
+      max_points: "5000000"
+      point_size: "1"
+      style: Points
+    Type: PointCloud2
+  - Channel: /map_init
+    Enabled: true
+    Name: init map
+    Properties:
+      alpha: "0.5"
+      color: 0;130;255
+      color_transform: FlatColor
+      decay_time: "0"
+      decimate: "1"
+      max_points: "500000"
+      point_size: "2"
+      style: Points
+    Type: PointCloud2
+  - Channel: /map_test
+    Enabled: true
+    Name: test
+    Properties:
+      alpha: "1"
+      color: 0;130;255
+      color_transform: FlatColor
+      decay_time: "0"
+      decimate: "1"
+      max_points: "200000"
+      point_size: "2"
+      style: Points
+    Type: PointCloud2
+  - Channel: ""
+    Enabled: true
+    Name: TF
+    Type: TF
+Global:
+  ActiveTool: Interact
+  BackgroundColor: 0;0;0
+  FixedFrame: camera_init
+  FrameRate: 30
+  RenderBackend: Ogre
+  Transformer: autoviz/AutolinkTf
+  ViewController: Orbit
+ImagePanels:
+  - BackgroundColor: "#000000"
+    CalibrationChannel: ""
+    ClickPublishChannel: ""
+    ColorMax: 255
+    ColorMin: 0
+    ColorMode: 0
+    EnableUndistort: false
+    FlipHorizontal: false
+    FlipVertical: false
+    HoverPublishChannel: ""
+    ImageChannel: /Camera_BL
+    LabelScale: 1
+    ObjectName: ImageDock
+    Rotation: 0
+    SettingsVisible: false
+    StrictTimeSync: false
+    Title: Image
+PlotPanels: ~
+PublishPanels: ~
+Toolbar:
+  - Interact
+  - MoveCamera
+  - Select
+  - FocusCamera
+  - Measure
+  - PoseEstimate
+  - NavGoal
+  - PublishPoint
+Tools:
+  - Id: Interact
+    Properties:
+      client_id: autoviz
+  - Id: PoseEstimate
+    Properties:
+      covariance_x: 0.25
+      covariance_y: 0.25
+      covariance_yaw: 0.0685385
+      topic: /initialpose
+  - Id: NavGoal
+    Properties:
+      topic: /move_base_simple/goal
+  - Id: PublishPoint
+    Properties:
+      topic: /clicked_point
+Views: ~
+Window:
+  HideLeftDock: false
+  HideRightDock: false
+  VisiblePanels:
+    - ViewportDock
+    - DisplaysDock
+    - ImageDock
+    - ViewsDock

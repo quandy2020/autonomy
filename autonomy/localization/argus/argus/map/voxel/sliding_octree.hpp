@@ -140,7 +140,15 @@ class SlidingOctree {
     }
     if (!isexist) isexist = true;
 
-    int mord = mp[ord];
+    if (mp == nullptr || ord < 0 || sw == nullptr) {
+      mVox.unlock();
+      return;
+    }
+    const int mord = mp[ord];
+    if (mord < 0 || mord >= wdsize) {
+      mVox.unlock();
+      return;
+    }
     if (layer < max_layer) sw->points[mord].push_back(pv);
     sw->pcrs_local[mord].push(pv.pnt);
     pcr_add.push(pw);
@@ -687,7 +695,9 @@ inline void CutVoxel_multi(
 
   int thd_num = sws.size();
   int g_size = octs.size();
-  if (g_size < thd_num) return;
+  if (g_size < thd_num) {
+    return;
+  }
   std::vector<std::thread*> mthreads(thd_num);
   double part = 1.0 * g_size / thd_num;
 

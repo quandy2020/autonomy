@@ -416,7 +416,7 @@ void GenerateStdFromBinary(const std::vector<BinaryDescriptor>& corners,
   }
   math::KdTree kd;
   kd.SetInput(pts);
-  const int K = std::min(static_cast<int>(cfg.descriptor_near_num) + 1,
+  const int K = std::min(static_cast<int>(cfg.descriptor_near_num),
                          static_cast<int>(pts.size()));
   std::unordered_map<int64_t, bool> feat_map;
   for (size_t i = 0; i < pts.size(); ++i) {
@@ -456,6 +456,10 @@ void GenerateStdFromBinary(const std::vector<BinaryDescriptor>& corners,
           std::swap(sides[0], sides[1]);
           std::swap(B, C);
         }
+        if (std::fabs(sides[2] - (sides[0] + sides[1])) < 0.2) {
+          continue;
+        }
+        const float scale = 1.0f / std::max(1e-6f, cfg.std_side_resolution);
         const int64_t ha = static_cast<int64_t>(
             std::round(sides[0] / cfg.std_side_resolution));
         const int64_t hb = static_cast<int64_t>(
@@ -468,7 +472,7 @@ void GenerateStdFromBinary(const std::vector<BinaryDescriptor>& corners,
         }
         feat_map[key] = true;
         TriangleDescriptor s;
-        s.triangle = sides;
+        s.triangle = sides * static_cast<double>(scale);
         s.center = (A + B + C) / 3.0;
         s.frame_number = frame_id;
         s.binary_a.location = A;

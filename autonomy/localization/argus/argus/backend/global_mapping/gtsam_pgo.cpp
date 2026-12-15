@@ -167,14 +167,19 @@ bool OptimizeIsam2(std::vector<std::vector<ScanPosePtr>*>* multimap_scans,
       if (i == 0 || !scans[i - 1]) {
         continue;
       }
-      const ImuState& from = scans[i - 1]->x;
-      const ImuState& to = scan->x;
       backend::PoseEdge factor;
       factor.from_id = node - 1;
       factor.to_id = node;
-      factor.T_i_j =
-          transform::Rigid3d(from.R.transpose() * (to.p - from.p),
-                             Eigen::Quaterniond(from.R.transpose() * to.R));
+      if (scan->has_odom) {
+        factor.T_i_j = transform::Rigid3d(scan->odom_p,
+                                          Eigen::Quaterniond(scan->odom_R));
+      } else {
+        const ImuState& from = scans[i - 1]->x;
+        const ImuState& to = scan->x;
+        factor.T_i_j =
+            transform::Rigid3d(from.R.transpose() * (to.p - from.p),
+                               Eigen::Quaterniond(from.R.transpose() * to.R));
+      }
       factor.variances = scans[i - 1]->v6;
       if (!factor.variances.allFinite() || factor.variances.minCoeff() <= 0.0) {
         factor.variances = Eigen::Matrix<double, 6, 1>::Constant(1e-4);
@@ -200,8 +205,8 @@ bool OptimizeIsam2(std::vector<std::vector<ScanPosePtr>*>* multimap_scans,
 #if defined(ARGUS_HAS_GTSAM) && ARGUS_HAS_GTSAM
     gtsam_available = "yes";
 #endif
-    LOG(WARNING) << "OptimizeIsam2 could not solve graph (GTSAM available="
-                 << gtsam_available << ')';
+    LOG(WARNING) << "OptimizeIsam2 could not solve graph (GTSAM="
+                 << gtsam_available << ", Gauss-Newton fallback also failed)";
     return false;
   }
 

@@ -155,10 +155,12 @@ QLabel* MakeDetailValue(QWidget* parent) {
 }
 
 QString NormalizeParent(const QString& parent) {
-  if (parent.isEmpty() || parent == QLatin1String("NO_PARENT")) {
+  const QString trimmed = parent.trimmed();
+  if (trimmed.isEmpty() || trimmed == QLatin1String("NO_PARENT") ||
+      trimmed == QLatin1String("\"\"") || trimmed == QLatin1String("/")) {
     return {};
   }
-  return parent;
+  return trimmed;
 }
 
 constexpr double kDefaultMaxAgeSec = 1.0;
@@ -625,10 +627,12 @@ void TfTreePanel::updateStatsInPlace(
   visible.reserve(frames.size());
   int root_count = 0;
   for (const transform::TfFrameStats& stats : frames) {
-    const QString frame_id = QString::fromStdString(stats.frame_id);
+    const QString frame_id =
+        NormalizeParent(QString::fromStdString(stats.frame_id));
     const QString parent =
         NormalizeParent(QString::fromStdString(stats.parent_id));
-    if (!framePassesFilters(frame_id, parent, stats, now)) {
+    if (frame_id.isEmpty() ||
+        !framePassesFilters(frame_id, parent, stats, now)) {
       continue;
     }
     visible.push_back(stats);
@@ -733,10 +737,12 @@ void TfTreePanel::rebuildTree() {
   int root_count = 0;
 
   for (const transform::TfFrameStats& stats : frames) {
-    const QString frame_id = QString::fromStdString(stats.frame_id);
+    const QString frame_id =
+        NormalizeParent(QString::fromStdString(stats.frame_id));
     const QString parent =
         NormalizeParent(QString::fromStdString(stats.parent_id));
-    if (!framePassesFilters(frame_id, parent, stats, now)) {
+    if (frame_id.isEmpty() ||
+        !framePassesFilters(frame_id, parent, stats, now)) {
       continue;
     }
     visible.push_back(stats);

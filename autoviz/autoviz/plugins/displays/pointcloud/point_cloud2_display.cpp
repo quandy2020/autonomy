@@ -30,6 +30,15 @@ namespace {
 // JT128-class clouds + Flat Squares (6 verts/point) can exhaust heap after a
 // long run; keep a hard default cap and let users raise Decimate / Max Points.
 constexpr int kDefaultMaxPoints = 200000;
+
+uint32_t ResolveMaxPoints(const std::string& value) {
+  const int parsed = common::ParseIntProperty(value, kDefaultMaxPoints);
+  // 0 = no cap (Argus /argus/cloud_map). Do not clamp 0 up to 1000.
+  if (parsed <= 0) {
+    return 0;
+  }
+  return static_cast<uint32_t>(parsed);
+}
 /** Billboard styles above this count auto-fall back to Points (RViz dense). */
 constexpr std::size_t kBillboardAutoPointsThreshold = 80000;
 
@@ -143,9 +152,8 @@ void PointCloud2Display::processMessage(
   // dense JT128-class clouds so transient CPU/GPU copies cannot OOM the UI.
   const uint32_t decimation = static_cast<uint32_t>(std::max(
       1.0f, common::ParseFloatProperty(propertyValue("decimate", "1"), 1.f)));
-  const uint32_t max_points = static_cast<uint32_t>(std::max(
-      1000, common::ParseIntProperty(propertyValue("max_points", "200000"),
-                                     kDefaultMaxPoints)));
+  const uint32_t max_points =
+      ResolveMaxPoints(propertyValue("max_points", "200000"));
 
   const std::string channel_name =
       propertyValue("channel_name", "intensity");
@@ -407,14 +415,13 @@ void PointCloud2Display::evictExpiredBatches() {
     popped += static_cast<uint32_t>(batches_.front().points.size());
     batches_.erase(batches_.begin());
   }
-  const uint32_t max_points = static_cast<uint32_t>(std::max(
-      1000, common::ParseIntProperty(propertyValue("max_points", "200000"),
-                                     kDefaultMaxPoints)));
+  const uint32_t max_points =
+      ResolveMaxPoints(propertyValue("max_points", "200000"));
   size_t total = 0;
   for (const auto& b : batches_) {
     total += b.points.size();
   }
-  while (total > max_points && !batches_.empty()) {
+  while (max_points > 0 && total > max_points && !batches_.empty()) {
     popped += static_cast<uint32_t>(batches_.front().points.size());
     total -= batches_.front().points.size();
     batches_.erase(batches_.begin());

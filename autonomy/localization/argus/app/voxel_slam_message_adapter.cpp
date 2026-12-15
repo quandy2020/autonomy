@@ -110,10 +110,14 @@ bool VoxelSlamMessageAdapter::AddScan(
 bool VoxelSlamMessageAdapter::GetOdometry(
     ::automsgs::msgs::nav_msgs::Odometry* message, const std::string& frame_id,
     const std::string& child_frame_id) const {
-  if (system_ == nullptr || message == nullptr || !system_->initialized()) {
+  if (system_ == nullptr || message == nullptr) {
     return false;
   }
   const vxslam::ImuState& state = system_->odometry().x_curr();
+  if (!std::isfinite(state.t) || state.t <= 0.0 || !state.p.allFinite() ||
+      !state.R.allFinite()) {
+    return false;
+  }
   ::automsgs::msgs::nav_msgs::Odometry output;
   if (!SetStamp(state.t, output.mutable_header()->mutable_stamp())) {
     return false;

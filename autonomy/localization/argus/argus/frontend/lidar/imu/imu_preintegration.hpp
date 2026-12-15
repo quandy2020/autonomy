@@ -54,6 +54,8 @@ class ImuPreintegration {
   Eigen::Vector3d v_delta = Eigen::Vector3d::Zero();
   Eigen::Vector3d bg = Eigen::Vector3d::Zero();
   Eigen::Vector3d ba = Eigen::Vector3d::Zero();
+  /** @brief Voxel-SLAM `imupre_scale_gravity` applied in PushImu. */
+  double scale_gravity = 1.0;
 
   Eigen::Matrix3d R_bg = Eigen::Matrix3d::Zero();
   Eigen::Matrix3d p_bg = Eigen::Matrix3d::Zero();
@@ -71,10 +73,6 @@ class ImuPreintegration {
 
   std::deque<sensor::ImuData> imus;
 
- private:
-  void AddImuInterval(const Eigen::Vector3d& angular_rate,
-                      const Eigen::Vector3d& first_force,
-                      const Eigen::Vector3d& last_force, double dt);
 };
 
 }  // namespace vxslam

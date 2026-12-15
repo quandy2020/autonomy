@@ -48,7 +48,8 @@ void AlignGravityStates(std::vector<ImuState>* xs);
 void MotionBlur(const sensor::PointCloudXYZI& pl, PointVarList* pvec,
                 ImuState xc, const ImuState& xl,
                 const std::deque<sensor::ImuData>& imus, double pcl_beg_time,
-                const ImuState& extrin, bool point_notime);
+                const ImuState& extrin, bool point_notime,
+                double scale_gravity = 1.0);
 
 struct MotionInitInput {
   std::vector<sensor::PointCloudXYZI::Ptr> clouds;
@@ -59,6 +60,7 @@ struct MotionInitInput {
   double beam_err = 0.2;
   bool point_notime = false;
   double gravity_magnitude = 9.81;
+  double scale_gravity = 1.0;
 };
 
 /**

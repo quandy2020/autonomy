@@ -331,6 +331,7 @@ public:
             return false;
         }
         node_opts.base_frame = options_.argus_base_frame;
+        node_opts.map_frame = options_.argus_map_frame;
         node_opts.imu_queue_depth = options_.argus_imu_queue_depth;
         node_opts.cloud_queue_depth = options_.argus_cloud_queue_depth;
         node_ = std::make_unique<ArgusNode>(std::move(node_opts));

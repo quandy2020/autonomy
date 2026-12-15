@@ -23,6 +23,9 @@ struct ScanPose {
   ImuState x;
   PointVarListPtr pvec;
   Eigen::Matrix<double, 6, 1> v6 = Eigen::Matrix<double, 6, 1>::Zero();
+  Eigen::Matrix3d odom_R = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d odom_p = Eigen::Vector3d::Zero();
+  bool has_odom = false;
 
   ScanPose() = default;
   ScanPose(const ImuState& xx, PointVarListPtr pv)
