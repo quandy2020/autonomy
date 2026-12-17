@@ -261,11 +261,18 @@ if(AUTOMANIP_BUILD_TEST)
     DEPENDENCIES automanip)
   if(AUTOMANIP_WITH_PLANNING)
     foreach(_t IN ITEMS
-        urdf_joints_test:automanip/model/urdf_joints_test.cpp
+        urdf_joints_test:automanip/model/urdf_joint_loader_test.cpp
+        trajectory_execution_manager_test:automanip/motion/execution/trajectory_execution_manager_test.cpp
+        cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
+        constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
         plugins_test:automanip/plugins_test.cpp
         time_parameterization_test:automanip/pipeline/time_parameterization_test.cpp
         aabb_collision_detector_test:automanip/motion/collision/aabb_collision_detector_test.cpp
         link_collision_geometry_test:automanip/motion/collision/link_collision_geometry_test.cpp
+        damped_least_squares_test:automanip/motion/servo/damped_least_squares_test.cpp
+        servo_watchdog_test:automanip/motion/servo/servo_watchdog_test.cpp
+        ruckig_smoother_test:automanip/pipeline/ruckig_smoother_test.cpp
+        cartesian_planner_test:automanip/planner/cartesian/cartesian_planner_test.cpp
         servo_test:automanip/motion/servo/cartesian_servo_test.cpp
         effort_tracking_controller_test:automanip/motion/execution/effort_tracking_controller_test.cpp)
       string(REPLACE ":" ";" _pair "${_t}")

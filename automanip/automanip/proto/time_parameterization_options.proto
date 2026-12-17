@@ -15,4 +15,6 @@ message TimeParameterizationOptions {
   double path_tolerance = 5;
   // Continuous integration step (path parameter units / step).
   double integration_time_step = 6;
+  // Optional jerk bounds in trajectory joint order (rad/s^3 or m/s^3).
+  repeated double max_jerk_vector = 7;
 }

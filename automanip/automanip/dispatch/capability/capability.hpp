@@ -33,7 +33,7 @@ class Capability {
   /**
    * @brief Define Capability::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(Capability)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(Capability)
 
   virtual ~Capability() = default;
 

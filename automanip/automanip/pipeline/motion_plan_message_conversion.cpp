@@ -95,6 +95,9 @@ automsgs::msgs::moveit_msgs::MotionPlanRequest ToMessage(
     const MotionPlanRequest& request) {
   automsgs::msgs::moveit_msgs::MotionPlanRequest msg;
   msg.set_group_name(request.pb.group());
+  if (request.pb.has_cartesian_options()) {
+    *msg.mutable_cartesian_options() = request.pb.cartesian_options();
+  }
   msg.set_planner_id(request.pb.planner_id());
   *msg.mutable_start_state() = scene::ToMessage(request.pb.start_state());
   *msg.mutable_goal_state() = scene::ToMessage(request.pb.goal_state());
@@ -124,6 +127,9 @@ MotionPlanRequest FromMessage(
     const automsgs::msgs::moveit_msgs::MotionPlanRequest& msg) {
   MotionPlanRequest request;
   request.pb.set_group(msg.group_name());
+  if (msg.has_cartesian_options()) {
+    *request.pb.mutable_cartesian_options() = msg.cartesian_options();
+  }
   request.pb.set_planner_id(msg.planner_id());
   *request.pb.mutable_start_state() = scene::FromMessage(msg.start_state());
   *request.pb.mutable_goal_state() = scene::FromMessage(msg.goal_state());
@@ -165,6 +171,7 @@ automsgs::msgs::moveit_msgs::MotionPlanResponse ToMessage(
     const ::automanip::proto::MotionPlanResponse& response) {
   automsgs::msgs::moveit_msgs::MotionPlanResponse msg;
   msg.set_success(response.success());
+  msg.set_cartesian_fraction(response.cartesian_fraction());
   msg.mutable_error_code()->set_val(ToProtoCode(response.error_code()));
   msg.set_error(response.error());
   *msg.mutable_trajectory() = scene::ToMessage(response.trajectory());
@@ -175,6 +182,7 @@ automsgs::msgs::moveit_msgs::MotionPlanResponse ToMessage(
     const automsgs::msgs::moveit_msgs::MotionPlanResponse& msg) {
   ::automanip::proto::MotionPlanResponse response;
   response.set_success(msg.success());
+  response.set_cartesian_fraction(msg.cartesian_fraction());
   response.set_error_code(FromProtoCode(
       static_cast<automsgs::msgs::moveit_msgs::MoveItErrorCodes::Code>(
           msg.error_code().val())));

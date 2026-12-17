@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -59,7 +60,12 @@ class JointStateSubscriber {
    */
   automsgs::msgs::sensor_msgs::JointState GetLatestJointState() const;
 
+  /** @brief Return an empty state if no feedback arrived since @p since. */
+  automsgs::msgs::sensor_msgs::JointState GetStateSince(
+      std::chrono::steady_clock::time_point since) const;
+
  private:
+  std::chrono::steady_clock::time_point received_{};
   std::shared_ptr<autolink::Node> node_;
   std::shared_ptr<scene::PlanningScene> scene_;
   Callback callback_;

@@ -6,6 +6,7 @@
 
 #include "autonomy/common/logging.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
+#include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/plugin_ids.hpp"
 
 namespace automanip {
@@ -34,19 +35,20 @@ bool PlanningPipeline::Init(const proto::ManipulationOptions& options) {
   const auto load = [this](const std::string& name) {
     auto adapter = CreatePlugin<PlanningRequestAdapter>(name);
     if (!adapter) {
-      AWARN << "PlanningPipeline: unknown adapter " << name;
-      return;
+      AERROR << "PlanningPipeline: unknown adapter " << name;
+      return false;
     }
     adapters_.push_back(std::move(adapter));
+    return true;
   };
 
   if (options_.adapters_size() == 0) {
     for (const char* name : kDefaultAdapters) {
-      load(name);
+      if (!load(name)) return false;
     }
   } else {
     for (const auto& name : options_.adapters()) {
-      load(name);
+      if (!load(name)) return false;
     }
   }
   AINFO << "PlanningPipeline init group=" << options_.planning_group()
@@ -109,7 +111,27 @@ void PlanningPipeline::ClearAdapters() {
       continue;
     }
     if (!adapter->Adapt(&req, &response)) {
+      if (response.success()) {
+        response.set_success(false);
+        response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+        response.set_error("Postprocessing failed: " + adapter->GetName());
+      }
+      response.clear_trajectory();
       return response;
+    }
+  }
+  if (response.cartesian_fraction() > 0.0) {
+    const auto& path = response.trajectory();
+    bool valid = response.cartesian_fraction() == 1.0 && path.points_size() > 0;
+    for (int i = 1; valid && i < path.points_size(); ++i) {
+      valid = GetTrajectoryPointTimeSeconds(path, i) >
+              GetTrajectoryPointTimeSeconds(path, i - 1);
+    }
+    if (!valid) {
+      response.set_success(false);
+      response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+      response.set_error("Incomplete or untimed Cartesian trajectory");
+      response.clear_trajectory();
     }
   }
   return response;

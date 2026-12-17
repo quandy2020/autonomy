@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -88,10 +90,12 @@ class ManipulationServer {
    * @brief Execute a trajectory via TrajectoryExecutionManager.
    * @param[in] trajectory Joint-space waypoints to follow.
    * @param[in] replace If true, preempt an in-flight goal; otherwise fail if busy.
+   * @param[in] interrupted Optional action cancel or preemption check.
    * @return Error code from the execution manager.
    */
   ErrorCode ExecuteTrajectory(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
-                              bool replace = false);
+                              bool replace = false,
+                              const std::function<bool()>& interrupted = {});
 
   /**
    * @brief Execute a trajectory; returns success as bool.
@@ -135,7 +139,10 @@ class ManipulationServer {
   dispatch::Capability* GetCapability(const std::string& name);
 
   /** @brief Effective ManipulationOptions used at Init. */
-  const ManipulationOptions& options() const { return options_; }
+  ManipulationOptions options() const {
+    std::lock_guard<std::mutex> lock(planning_mutex_);
+    return options_;
+  }
 
   /**
    * @brief Update runtime planner-related options (query_planners set params).
@@ -161,6 +168,7 @@ class ManipulationServer {
   bool ResolveUrdfPath(std::string* urdf_path) const;
   bool SetupPlugins(const std::string& urdf_path, const std::string& group);
 
+  mutable std::mutex planning_mutex_;
   ManipulationOptions options_;
   std::string urdf_path_;
   std::shared_ptr<autolink::Node> node_;

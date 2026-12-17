@@ -24,7 +24,7 @@ namespace constraints {
  */
 class ConstraintSampler {
  public:
-  AUTONOMY_SMART_PTR_DEFINITIONS(ConstraintSampler)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(ConstraintSampler)
 
   virtual ~ConstraintSampler() = default;
 

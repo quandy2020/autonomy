@@ -29,7 +29,7 @@ using SrdfEndEffector = ::automsgs::msgs::moveit_msgs::SrdfEndEffector;
  */
 class RobotModel {
  public:
-  AUTONOMY_SMART_PTR_DEFINITIONS(RobotModel)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(RobotModel)
 
   virtual ~RobotModel() = default;
 

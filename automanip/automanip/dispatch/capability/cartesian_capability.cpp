@@ -18,7 +18,7 @@ bool CartesianCapability::Init(ManipulationServer* server) {
 ::automanip::proto::MotionPlanResponse CartesianCapability::Plan(
     const planner::MotionPlanRequest& req) {
   planner::MotionPlanRequest r = req;
-  r.pb.set_planner_id("pilz_lin");
+  r.pb.set_planner_id("cartesian");
   return server_->Plan(r);
 }
 

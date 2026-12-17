@@ -10,10 +10,12 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <random>
 #include <unordered_map>
 #include <vector>
 
+#include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/planner/chomp/voxel_distance_field.hpp"
@@ -557,9 +559,45 @@ void CopyStatePositionsToPoint(const automsgs::msgs::sensor_msgs::JointState& st
 
 }  // namespace
 
+bool IsOptimizationPathValid(
+    const MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
+  if (path.points_size() < 2) return false;
+  for (const auto& point : path.points()) {
+    if (point.positions_size() != request.pb.start_state().position_size() ||
+        !std::all_of(point.positions().begin(), point.positions().end(),
+                     [](double q) { return std::isfinite(q); })) return false;
+  }
+  return constraints::SatisfiesPathConstraints(request, path) &&
+         (!request.scene || request.scene->IsPathValidDense(path, 4));
+}
+
+namespace {
+using OptimizerPath = automsgs::msgs::trajectory_msgs::JointTrajectory;
+
+// Optimizer iterates can leave a feasible region even after convergence.
+struct BestFeasiblePath {
+  OptimizerPath path;
+  double cost = std::numeric_limits<double>::infinity();
+
+  bool Consider(const MotionPlanRequest& request, const OptimizerPath& candidate,
+                double smoothness, double obstacle) {
+    if (!IsOptimizationPathValid(request, candidate)) return false;
+    const double value = smoothness * SmoothnessCost(candidate) +
+                         obstacle * CollisionCost(request, candidate);
+    if (std::isfinite(value) && value < cost) {
+      path = candidate;
+      cost = value;
+    }
+    return true;
+  }
+};
+}  // namespace
+
 automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanRequest& request,
                                     automsgs::msgs::trajectory_msgs::JointTrajectory traj,
                                     const ChompParams& params) {
+  const auto t0 = std::chrono::steady_clock::now();
   if (traj.points_size() < 3) {
     return traj;
   }
@@ -580,12 +618,17 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanR
   const double prev_eps = g_min_clearance;
   g_min_clearance = params.min_clearance > 1e-6 ? params.min_clearance : 0.05;
 
+  BestFeasiblePath feasible;
+  const auto consider = [&] {
+    return feasible.Consider(request, traj, params.smoothness_cost_weight,
+                             params.obstacle_cost_weight);
+  };
+  consider();
   const auto minv = MetricInverse(free, params.ridge_factor);
   int valid_streak = 0;
   // Previous covariant update (momentum / filter warm-start).
   std::vector<std::vector<double>> prev_update(
       static_cast<std::size_t>(free), std::vector<double>(dof, 0.0));
-  const auto t0 = std::chrono::steady_clock::now();
 
   for (int iter = 0; iter < params.max_iterations; ++iter) {
     if (params.planning_time_limit > 0.0) {
@@ -670,9 +713,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanR
     CopyStatePositionsToPoint(request.pb.start_state(), traj.mutable_points(0));
     ClampTrajectory(request, &traj);
 
-    const bool valid =
-        !request.scene || request.scene->IsPathValid(traj);
-    if (valid) {
+    if (consider()) {
       ++valid_streak;
       if (valid_streak >= params.max_iterations_after_collision_free) {
         break;
@@ -683,6 +724,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanR
   }
   g_voxel_df = prev_df;
   g_min_clearance = prev_eps;
+  if (feasible.path.points_size()) traj.Swap(&feasible.path);
   return traj;
 }
 
@@ -697,6 +739,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompPolish(const MotionPlanReq
 automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanRequest& request,
                                     automsgs::msgs::trajectory_msgs::JointTrajectory seed,
                                     const StompParams& params) {
+  const auto t0 = std::chrono::steady_clock::now();
   ClampTrajectory(request, &seed);
   if (seed.points_size() < 3) {
     return seed;
@@ -705,13 +748,15 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
   const std::size_t dof =
       static_cast<std::size_t>(seed.points(0).positions_size());
   automsgs::msgs::trajectory_msgs::JointTrajectory best = seed;
-  double best_cost =
-      SmoothnessCost(best) * params.control_cost_weight +
-      CollisionCost(request, best) * params.collision_penalty;
+  BestFeasiblePath feasible;
+  const auto consider = [&] {
+    return feasible.Consider(request, best, params.control_cost_weight,
+                             params.collision_penalty);
+  };
+  consider();
   int valid_streak = 0;
   std::mt19937 rng(42);
   std::normal_distribution<double> gauss(0.0, 1.0);
-  const auto t0 = std::chrono::steady_clock::now();
 
   auto traj_cost = [&](const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
     return params.control_cost_weight * SmoothnessCost(traj) +
@@ -733,6 +778,9 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
     costs.reserve(static_cast<std::size_t>(params.num_rollouts));
 
     for (int r = 0; r < params.num_rollouts; ++r) {
+      if (params.planning_time_limit > 0 &&
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+                  .count() >= params.planning_time_limit) break;
       std::vector<std::vector<double>> noise(
           T, std::vector<double>(dof, 0.0));
       for (std::size_t j = 0; j < dof; ++j) {
@@ -758,6 +806,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
       noises.push_back(std::move(noise));
     }
 
+    if (costs.empty()) break;
     const double cmin = *std::min_element(costs.begin(), costs.end());
     const double cmax = *std::max_element(costs.begin(), costs.end());
     const double span = std::max(1e-9, cmax - cmin);
@@ -801,12 +850,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
                               best.mutable_points(best.points_size() - 1));
     ClampTrajectory(request, &best);
 
-    const double cost = traj_cost(best);
-    if (cost < best_cost) {
-      best_cost = cost;
-    }
-    const bool valid = !request.scene || request.scene->IsPathValid(best);
-    if (valid) {
+    if (consider()) {
       ++valid_streak;
       if (valid_streak >= params.num_iterations_after_valid) {
         break;
@@ -815,6 +859,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
       valid_streak = 0;
     }
   }
+  if (feasible.path.points_size()) best.Swap(&feasible.path);
   return best;
 }
 

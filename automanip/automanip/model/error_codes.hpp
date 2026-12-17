@@ -31,6 +31,14 @@ inline const char* ErrorCodeName(ErrorCode code) {
       return "INVALID_MOTION_PLAN";
     case ErrorCode::CONTROL_FAILED:
       return "CONTROL_FAILED";
+    case ErrorCode::ROBOT_STATE_STALE:
+      return "ROBOT_STATE_STALE";
+    case ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS:
+      return "GOAL_VIOLATES_PATH_CONSTRAINTS";
+    case ErrorCode::INVALID_GOAL_CONSTRAINTS:
+      return "INVALID_GOAL_CONSTRAINTS";
+    case ErrorCode::INVALID_ROBOT_STATE:
+      return "INVALID_ROBOT_STATE";
     case ErrorCode::TIMED_OUT:
       return "TIMEOUT";
     case ErrorCode::PREEMPTED:

@@ -10,6 +10,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -20,7 +21,7 @@
 
 #include "automanip/model/error_codes.hpp"
 #include "automanip/common/controller_interface.hpp"
-#include "automanip/model/robot_model.hpp"
+
 
 namespace automanip {
 namespace execution {
@@ -85,6 +86,14 @@ class TrajectoryExecutionManager {
    */
   void SetStateProvider(StateProvider provider);
 
+  using Clock = std::chrono::steady_clock;
+  using Feedback = std::function<automsgs::msgs::sensor_msgs::JointState(
+      Clock::time_point)>;
+
+  /** @brief Require recent samples and confirm arrival with post-goal feedback. */
+  void SetFeedback(Feedback feedback, double goal_tolerance,
+                   Clock::duration maximum_age);
+
   /** @brief Optional hook when commanded waypoint includes efforts. */
   void SetEffortFeedforwardHook(EffortFeedforwardHook hook);
 
@@ -116,11 +125,13 @@ class TrajectoryExecutionManager {
    * @param[in] trajectory Joint-space path.
    * @param[in] replace If true and already executing, cancel then start new.
    *                    If false and busy, return ErrorCode::PREEMPTED.
+   * @param[in] interrupted Optional action cancellation or preemption check.
    * @return ErrorCode::SUCCESS on success; control / preempt / timeout codes
    *         otherwise.
    */
   ErrorCode Execute(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
-                    bool replace = false);
+                    bool replace = false,
+                    const std::function<bool()>& interrupted = {});
 
   /**
    * @brief Alias for Execute with replace=true (preempt current goal).
@@ -136,11 +147,11 @@ class TrajectoryExecutionManager {
   bool IsExecuting() const { return executing_.load(); }
 
  private:
-  bool ExceedsDeviation(const automsgs::msgs::sensor_msgs::JointState& desired,
-                        const automsgs::msgs::sensor_msgs::JointState& actual) const;
-
-  bool ExceedsEffortDeviation(const automsgs::msgs::sensor_msgs::JointState& desired,
-                              const automsgs::msgs::sensor_msgs::JointState& actual) const;
+  std::timed_mutex execution_mutex_;
+  common::ControllerInterface::SharedPtr running_controller_;
+  Feedback feedback_;
+  double goal_tolerance_ = 0.0;
+  Clock::duration maximum_age_{};
 
   std::unordered_map<std::string, common::ControllerInterface::SharedPtr>
       controllers_;

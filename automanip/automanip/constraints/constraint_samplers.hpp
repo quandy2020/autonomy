@@ -17,6 +17,7 @@
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/motion/scene/planning_scene.hpp"
+#include "automanip/motion/kinematics/validated_ik.hpp"
 
 namespace automanip {
 namespace constraints {
@@ -262,14 +263,11 @@ inline bool ProjectOntoCartesianConstraints(
   opts.set_timeout(0.05);
   opts.set_max_attempts(8);
   opts.set_position_only((req.pb.orientation_constraints_size() == 0));
-  automsgs::msgs::sensor_msgs::JointState sol;
-  if (req.kinematics->SearchPositionIK(target, *state, opts, &sol) !=
-      ErrorCode::SUCCESS) {
-    return false;
-  }
-  *state = std::move(sol);
-  return SatisfiesJointConstraints(req, *state) &&
-         SatisfiesCartesianConstraints(req, *state);
+  return req.kinematics->SearchPositionIK(
+             target, *state, opts, state,
+             [&](const auto* candidate) {
+               return kinematics::CheckIKState(req, *candidate);
+             }) == ErrorCode::SUCCESS;
 }
 
 /**
@@ -425,22 +423,13 @@ inline bool SampleIkConstrainedState(const planner::MotionPlanRequest& req,
     if (!SampleConstrainedTipPose(req, &tip, rng)) {
       return false;
     }
-    automsgs::msgs::sensor_msgs::JointState sol;
-    if (req.kinematics->SearchPositionIK(tip, seed, opts, &sol) !=
-        ErrorCode::SUCCESS) {
-      continue;
+    if (req.kinematics->SearchPositionIK(
+            tip, seed, opts, state,
+            [&](const auto* candidate) {
+              return kinematics::CheckIKState(req, *candidate);
+            }) == ErrorCode::SUCCESS) {
+      return true;
     }
-    if (!SatisfiesJointConstraints(req, sol)) {
-      continue;
-    }
-    if (!SatisfiesCartesianConstraints(req, sol)) {
-      continue;
-    }
-    if (req.scene && !req.scene->IsStateValid(sol)) {
-      continue;
-    }
-    *state = std::move(sol);
-    return true;
   }
   return false;
 }

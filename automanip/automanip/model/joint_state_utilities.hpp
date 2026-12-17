@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -229,6 +230,29 @@ inline automsgs::msgs::geometry_msgs::Pose MakeIdentityPose() {
   automsgs::msgs::geometry_msgs::Pose pose;
   SetPose(&pose, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
   return pose;
+}
+
+/**
+ * @brief Select measured positions in model order, ignoring other groups.
+ * @return Empty state for missing, duplicate or nonfinite group positions.
+ */
+inline automsgs::msgs::sensor_msgs::JointState GroupPositions(
+    const automsgs::msgs::sensor_msgs::JointState& sample,
+    const std::vector<std::string>& names) {
+  automsgs::msgs::sensor_msgs::JointState result;
+  if (sample.name_size() != sample.position_size()) return {};
+  for (const auto& name : names) {
+    int index = -1;
+    for (int i = 0; i < sample.name_size(); ++i) {
+      if (sample.name(i) != name) continue;
+      if (index != -1) return {};
+      index = i;
+    }
+    if (index < 0 || !std::isfinite(sample.position(index))) return {};
+    result.add_name(name);
+    result.add_position(sample.position(index));
+  }
+  return result;
 }
 
 }  // namespace automanip

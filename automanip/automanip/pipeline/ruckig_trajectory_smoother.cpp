@@ -1,17 +1,13 @@
-/*
- * Copyright 2026 The Openbot Authors
- *
- * Optional Ruckig trajectory smoother (FEATURES ruckig).
- */
-
-#include "automanip/pipeline/time_parameterization.hpp"
+// Copyright 2026 The Openbot Authors
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
-#include "autonomy/common/logging.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/pipeline/time_parameterization.hpp"
 
 #ifdef AUTOMANIP_HAS_RUCKIG
 #include <ruckig/ruckig.hpp>
@@ -19,83 +15,186 @@
 
 namespace automanip {
 namespace trajectory {
-
-bool ApplyRuckigTrajectorySmoothing(automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory, const TimeParameterizationOptions& options) {
-  if (!trajectory || trajectory->points_size() < 2) {
-    return false;
-  }
+namespace {
+using Path = automsgs::msgs::trajectory_msgs::JointTrajectory;
 
 #ifdef AUTOMANIP_HAS_RUCKIG
-  const std::size_t dof =
-      static_cast<std::size_t>(trajectory->points(0).positions_size());
-  if (dof == 0) {
+constexpr double kPeriod = 0.01;
+constexpr int kMaxSamples = 100000;
+
+bool Positive(double value) { return std::isfinite(value) && value > 0; }
+
+// Keep a common boundary velocity on monotone runs. Stop at reversals.
+double BoundaryVelocity(const Path& path, int i, int j,
+                        const ruckig::InputParameter<ruckig::DynamicDOFs>& in) {
+  const auto& point = path.points(i);
+  if (point.velocities_size()) return point.velocities(j);
+  if (i == 0 || i + 1 == path.points_size()) return 0;
+  const double before = point.positions(j) - path.points(i - 1).positions(j);
+  const double after = path.points(i + 1).positions(j) - point.positions(j);
+  if (before * after <= 0) return 0;
+  const double t = GetTrajectoryPointTimeSeconds(path, i);
+  const double left = t - GetTrajectoryPointTimeSeconds(path, i - 1);
+  const double right = GetTrajectoryPointTimeSeconds(path, i + 1) - t;
+  if (left <= 0 || right <= 0) return 0;
+  // Leave enough distance on both sides to ramp to or from a stop.
+  const double distance = std::min(std::abs(before), std::abs(after));
+  const double speed = std::min(
+      {std::abs(before) / left, std::abs(after) / right, in.max_velocity[j],
+       std::sqrt(in.max_acceleration[j] * distance),
+       std::cbrt(in.max_jerk[j] * distance * distance * 0.25)});
+  return std::copysign(speed, before);
+}
+
+bool Smooth(const Path& path, const TimeParameterizationOptions& options,
+            double stretch, Path* output, bool* retry) {
+  *retry = false;
+  const int n = path.joint_names_size();
+  if (n <= 0 || path.points_size() < 2) return false;
+  auto sized = [n](int size) { return size == 0 || size == n; };
+  if (!sized(options.max_velocity_vector_size()) ||
+      !sized(options.max_acceleration_vector_size()) ||
+      !sized(options.max_jerk_vector_size()))
     return false;
+
+  ruckig::Ruckig<ruckig::DynamicDOFs> solver(static_cast<std::size_t>(n));
+  ruckig::InputParameter<ruckig::DynamicDOFs> in(n);
+  ruckig::Trajectory<ruckig::DynamicDOFs> segment(n);
+  for (int j = 0; j < n; ++j) {
+    in.max_velocity[j] = options.max_velocity_vector_size()
+                             ? options.max_velocity_vector(j)
+                             : options.max_velocity();
+    in.max_acceleration[j] = options.max_acceleration_vector_size()
+                                 ? options.max_acceleration_vector(j)
+                                 : options.max_acceleration();
+    in.max_jerk[j] = options.max_jerk_vector_size()
+                         ? options.max_jerk_vector(j)
+                         : 10 * in.max_acceleration[j];
+    if (!Positive(in.max_velocity[j]) || !Positive(in.max_acceleration[j]) ||
+        !Positive(in.max_jerk[j]))
+      return false;
   }
-
-  // Piecewise online Ruckig between consecutive waypoints.
-  ruckig::Ruckig<ruckig::DynamicDOFs> online_trajectory_generator(static_cast<int>(dof), 0.01);
-  ruckig::InputParameter<ruckig::DynamicDOFs> input(static_cast<int>(dof));
-  ruckig::OutputParameter<ruckig::DynamicDOFs> output(static_cast<int>(dof));
-
-  const double max_velocity = std::max(1e-3, options.max_velocity());
-  const double max_acceleration = std::max(1e-3, options.max_acceleration());
-  for (std::size_t j = 0; j < dof; ++j) {
-    input.max_velocity()[j] = max_velocity;
-    input.max_acceleration()[j] = max_acceleration;
-    input.max_jerk[j] = max_acceleration * 10.0;
-  }
-
-  automsgs::msgs::trajectory_msgs::JointTrajectory smoothed;
-  AddTrajectoryPoint(&smoothed, MakeJointStateFromPoint(*trajectory, 0), 0.0);
-  double t_abs = 0.0;
-
-  std::vector<std::string> names(trajectory->joint_names().begin(),
-                                 trajectory->joint_names().end());
-
-  for (int i = 0; i + 1 < trajectory->points_size(); ++i) {
-    const auto& a = trajectory->points(i);
-    const auto& b = trajectory->points(i + 1);
-    for (std::size_t j = 0; j < dof; ++j) {
-      input.current_position[j] = a.positions(static_cast<int>(j));
-      input.current_velocity[j] = 0.0;
-      input.current_acceleration[j] = 0.0;
-      input.target_position[j] = b.positions(static_cast<int>(j));
-      input.target_velocity[j] = 0.0;
-      input.target_acceleration[j] = 0.0;
+  for (const auto& point : path.points()) {
+    if (point.time_from_start().sec() < 0 ||
+        point.time_from_start().nanosec() < 0 ||
+        point.time_from_start().nanosec() >= 1000000000 ||
+        point.positions_size() != n || !sized(point.velocities_size()) ||
+        !sized(point.accelerations_size()) ||
+        point.effort_size() != path.points(0).effort_size() ||
+        !sized(point.effort_size()))
+      return false;
+    for (int j = 0; j < n; ++j) {
+      if (!std::isfinite(point.positions(j)) ||
+          (point.velocities_size() &&
+           !(std::abs(point.velocities(j)) <= in.max_velocity[j])) ||
+          (point.accelerations_size() &&
+           !(std::abs(point.accelerations(j)) <= in.max_acceleration[j])) ||
+          (point.effort_size() && !std::isfinite(point.effort(j))))
+        return false;
     }
-
-    ruckig::Result result = online_trajectory_generator.update(input, output);
-    int guard = 0;
-    while (result == ruckig::Result::Working && guard++ < 10000) {
-      t_abs += 0.01;
-      std::vector<double> positions(dof);
-      for (std::size_t j = 0; j < dof; ++j) {
-        positions[j] = output.new_position[j];
+  }
+  *output->mutable_header() = path.header();
+  *output->mutable_joint_names() = path.joint_names();
+  std::vector<double> q(n), v(n), a(n);
+  double elapsed = GetTrajectoryPointTimeSeconds(path, 0);
+  for (int i = 0; i + 1 < path.points_size(); ++i) {
+    const auto& from = path.points(i);
+    const auto& to = path.points(i + 1);
+    for (int j = 0; j < n; ++j) {
+      in.current_position[j] = from.positions(j);
+      in.target_position[j] = to.positions(j);
+      in.current_velocity[j] = BoundaryVelocity(path, i, j, in);
+      in.target_velocity[j] =
+          BoundaryVelocity(path, i + 1, j, in);
+      // Adjacent segments must share the same boundary velocity. Only
+      // inferred derivatives may be relaxed during duration extension.
+      if (!from.velocities_size()) in.current_velocity[j] /= stretch;
+      if (!to.velocities_size()) in.target_velocity[j] /= stretch;
+      in.current_acceleration[j] =
+          from.accelerations_size() ? from.accelerations(j) : 0;
+      in.target_acceleration[j] =
+          to.accelerations_size() ? to.accelerations(j) : 0;
+    }
+    const double dt = GetTrajectoryPointTimeSeconds(path, i + 1) -
+                      GetTrajectoryPointTimeSeconds(path, i);
+    if (dt < 0) return false;
+    in.minimum_duration = dt * stretch;
+    if (solver.calculate(in, segment) != ruckig::Result::Working) {
+      *retry = true;
+      return false;
+    }
+    const double duration = segment.get_duration();
+    if (!Positive(duration) || duration / kPeriod > kMaxSamples ||
+        elapsed + duration > std::numeric_limits<int32_t>::max()) return false;
+    const int samples = static_cast<int>(std::ceil(duration / kPeriod));
+    if (output->points_size() + samples + (i == 0) > kMaxSamples) return false;
+    const auto extrema = segment.get_position_extrema();
+    for (int j = 0; j < n; ++j) {
+      if (extrema[j].min <
+              std::min(from.positions(j), to.positions(j)) - 1e-8 ||
+          extrema[j].max > std::max(from.positions(j), to.positions(j)) + 1e-8) {
+        *retry = true;
+        return false;
       }
-      automsgs::msgs::sensor_msgs::JointState wp;
-      SetJointState(&wp, names, positions);
-      AddTrajectoryPoint(&smoothed, wp, t_abs);
-      output.pass_to_input(input);
-      result = online_trajectory_generator.update(input, output);
     }
-    if (result != ruckig::Result::Finished &&
-        result != ruckig::Result::Working) {
-      AWARN << "ApplyRuckigTrajectorySmoothing: segment failed, falling back to time-optimal trajectory generation";
-      return ApplyTimeOptimalTrajectoryGeneration(trajectory, options);
+    for (int k = i == 0 ? 0 : 1; k <= samples; ++k) {
+      const double fraction = static_cast<double>(k) / samples;
+      const double t = duration * fraction;
+      segment.at_time(t, q, v, a);
+      auto* point = output->add_points();
+      for (int j = 0; j < n; ++j) {
+        if (!std::isfinite(q[j]) ||
+            !(std::abs(v[j]) <= in.max_velocity[j] + 1e-8) ||
+            !(std::abs(a[j]) <= in.max_acceleration[j] + 1e-8) ||
+            (k == samples && std::abs(q[j] - to.positions(j)) > 1e-8)) {
+          return false;
+        }
+        point->add_positions(k == samples ? to.positions(j) : q[j]);
+        point->add_velocities(v[j]);
+        point->add_accelerations(a[j]);
+        if (from.effort_size())
+          point->add_effort((1 - fraction) * from.effort(j) +
+                            fraction * to.effort(j));
+      }
+      SetDurationSeconds(elapsed + t, point->mutable_time_from_start());
+      const int index = output->points_size() - 1;
+      if (index > 0 && GetTrajectoryPointTimeSeconds(*output, index) <=
+                           GetTrajectoryPointTimeSeconds(*output, index - 1))
+        return false;
     }
+    elapsed += duration;
   }
+  return true;
+}
+#endif
+}  // namespace
 
-  *trajectory = std::move(smoothed);
-  return true;
+bool ApplyRuckigTrajectorySmoothing(
+    Path* trajectory, const TimeParameterizationOptions& options) {
+#ifdef AUTOMANIP_HAS_RUCKIG
+  if (!trajectory) return false;
+  // Recompute the full path to preserve derivatives at shared boundaries.
+  for (double stretch = 1.0; stretch <= 50.0; stretch *= 1.1) {
+    Path smoothed;
+    bool retry = false;
+    if (Smooth(*trajectory, options, stretch, &smoothed, &retry)) {
+      trajectory->Swap(&smoothed);
+      return true;
+    }
+    if (!retry) break;
+  }
+  return false;
 #else
+  (void)trajectory;
   (void)options;
-  AWARN << "ApplyRuckigTrajectorySmoothing: AUTOMANIP_HAS_RUCKIG off; no-op (use ApplyTimeOptimalTrajectoryGeneration)";
-  return true;
+  return false;
 #endif
 }
 
-bool ApplyRuckigTrajectorySmoothing(automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory) {
+bool ApplyRuckigTrajectorySmoothing(Path* trajectory) {
   TimeParameterizationOptions options;
+  options.set_max_velocity(1.0);
+  options.set_max_acceleration(2.0);
   return ApplyRuckigTrajectorySmoothing(trajectory, options);
 }
 

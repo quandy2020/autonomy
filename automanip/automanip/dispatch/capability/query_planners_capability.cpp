@@ -25,6 +25,7 @@ std::vector<PlannerInterfaceInfo> QueryPlannersCapability::ListPlanners()
       {"ompl", "OMPL via OmplInterface + ompl_planning.conf"},
       {"ompl_interface", "OmplInterfacePlanner (configs + Context)"},
       {"pilz_ptp", "Pilz PTP cosine joint motion"},
+      {"cartesian", "Multi-waypoint Cartesian path with IK jump checks"},
       {"pilz_lin", "Pilz LIN Cartesian straight line"},
       {"pilz_circ", "Pilz CIRC circular arc"},
       {"pilz_sequence", "Pilz Sequence (PTP/LIN/CIRC + blend)"},

@@ -8,23 +8,70 @@
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <unordered_set>
 
-#include "autonomy/common/logging.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 
 namespace automanip {
 namespace execution {
 namespace {
 
-double WaypointDt(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory, int index) {
-  if (index < 0 || index >= trajectory.points_size()) {
-    return 0.02;
+using JointState = automsgs::msgs::sensor_msgs::JointState;
+using Trajectory = automsgs::msgs::trajectory_msgs::JointTrajectory;
+
+bool ValidTrajectory(const Trajectory& trajectory) {
+  const int count = trajectory.joint_names_size();
+  std::unordered_set<std::string> names;
+  for (const auto& name : trajectory.joint_names()) {
+    if (name.empty() || !names.insert(name).second) return false;
   }
-  const double t = GetTrajectoryPointTimeSeconds(trajectory, index);
-  if (index == 0) {
-    return std::max(0.0, t);
+  auto valid = [count](const auto& values) {
+    return (values.empty() || values.size() == count) &&
+           std::all_of(values.begin(), values.end(),
+                       [](double value) { return std::isfinite(value); });
+  };
+  double previous = -1.0;
+  for (const auto& point : trajectory.points()) {
+    const double time = GetDurationSeconds(point.time_from_start());
+    if (point.time_from_start().nanosec() < 0 || time < 0 || time <= previous ||
+        point.time_from_start().nanosec() >= 1000000000 ||
+        point.positions_size() != count || !valid(point.positions()) ||
+        !valid(point.velocities()) || !valid(point.accelerations()) ||
+        !valid(point.effort()))
+      return false;
+    previous = time;
   }
-  return std::max(0.0, t - GetTrajectoryPointTimeSeconds(trajectory, index - 1));
+  return count > 0 && trajectory.points_size() > 0;
+}
+
+// A hardware sample may include other groups and use a different joint order.
+ErrorCode Compare(const JointState& desired, const JointState& actual,
+                  double position_limit, double effort_limit) {
+  if (actual.position_size() == 0) return ErrorCode::ROBOT_STATE_STALE;
+  if (actual.name_size() != actual.position_size())
+    return ErrorCode::INVALID_ROBOT_STATE;
+  for (int i = 0; i < desired.name_size(); ++i) {
+    int index = -1;
+    for (int j = 0; j < actual.name_size(); ++j) {
+      if (desired.name(i) == actual.name(j)) {
+        if (index >= 0) return ErrorCode::INVALID_ROBOT_STATE;
+        index = j;
+      }
+    }
+    if (index < 0 || !std::isfinite(actual.position(index)))
+      return ErrorCode::INVALID_ROBOT_STATE;
+    if (position_limit > 0 &&
+        std::abs(desired.position(i) - actual.position(index)) > position_limit)
+      return ErrorCode::CONTROL_FAILED;
+    if (effort_limit > 0 && desired.effort_size() && actual.effort_size()) {
+      if (actual.effort_size() != actual.name_size() ||
+          !std::isfinite(actual.effort(index)))
+        return ErrorCode::INVALID_ROBOT_STATE;
+      if (std::abs(desired.effort(i) - actual.effort(index)) > effort_limit)
+        return ErrorCode::CONTROL_FAILED;
+    }
+  }
+  return ErrorCode::SUCCESS;
 }
 
 }  // namespace
@@ -65,189 +112,132 @@ void TrajectoryExecutionManager::SetSceneValidityChecker(
   scene_checker_ = std::move(checker);
 }
 
-bool TrajectoryExecutionManager::ExceedsDeviation(
-    const automsgs::msgs::sensor_msgs::JointState& desired, const automsgs::msgs::sensor_msgs::JointState& actual) const {
-  if (deviation_tol_ <= 0.0 || desired.position_size() == 0) {
-    return false;
-  }
-  const int n = std::min(desired.position_size(), actual.position_size());
-  if (n == 0) {
-    return false;
-  }
-  for (int i = 0; i < n; ++i) {
-    if (std::abs(desired.position(i) - actual.position(i)) > deviation_tol_) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool TrajectoryExecutionManager::ExceedsEffortDeviation(
-    const automsgs::msgs::sensor_msgs::JointState& desired, const automsgs::msgs::sensor_msgs::JointState& actual) const {
-  if (effort_tol_ <= 0.0 || desired.effort_size() == 0 ||
-      actual.effort_size() == 0) {
-    return false;
-  }
-  const int n = std::min(desired.effort_size(), actual.effort_size());
-  for (int i = 0; i < n; ++i) {
-    if (std::abs(desired.effort(i) - actual.effort(i)) > effort_tol_) {
-      return true;
-    }
-  }
-  return false;
+void TrajectoryExecutionManager::SetFeedback(Feedback feedback,
+                                             double goal_tolerance,
+                                             Clock::duration maximum_age) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  feedback_ = std::move(feedback);
+  goal_tolerance_ = goal_tolerance;
+  maximum_age_ = maximum_age;
 }
 
 ErrorCode TrajectoryExecutionManager::Execute(
-    const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory, bool replace) {
-  if (executing_.load()) {
-    if (!replace) {
-      return ErrorCode::PREEMPTED;
-    }
-    Cancel();
-    for (int i = 0; i < 20 && executing_.load(); ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    if (executing_.load()) {
-      executing_.store(false);
-    }
-  }
-
-  common::ControllerInterface::SharedPtr controller;
-  StateProvider provider;
-  DeviationHook hook;
-  EffortFeedforwardHook effort_hook;
-  SceneValidityChecker scene_checker;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    const auto it = controllers_.find(active_id_);
-    if (it == controllers_.end() || !it->second) {
-      return ErrorCode::CONTROL_FAILED;
-    }
-    controller = it->second;
-    provider = state_provider_;
-    hook = deviation_hook_;
-    effort_hook = effort_hook_;
-    scene_checker = scene_checker_;
-  }
-
-  cancel_.store(false);
-  executing_.store(true);
-  const auto start = std::chrono::steady_clock::now();
-
-  auto apply_effort = [&](const automsgs::msgs::sensor_msgs::JointState& desired) {
-    if (effort_hook && desired.effort_size() > 0) {
-      effort_hook(desired);
-    }
-  };
-
-  auto check_scene = [&](const automsgs::msgs::sensor_msgs::JointState& desired) -> bool {
-    if (!scene_checker) {
-      return true;
-    }
-    return scene_checker(desired);
-  };
-
-  auto check_dev = [&](const automsgs::msgs::sensor_msgs::JointState& desired) -> bool {
-    if (!provider) {
-      return true;
-    }
-    const automsgs::msgs::sensor_msgs::JointState actual = provider();
-    if (ExceedsDeviation(desired, actual) ||
-        ExceedsEffortDeviation(desired, actual)) {
-      if (hook) {
-        hook(desired, actual);
-      }
-      return false;
-    }
-    return true;
-  };
-
-  bool ok = true;
-  if ((provider && (deviation_tol_ > 0.0 || effort_tol_ > 0.0)) ||
-      scene_checker || trajectory.points_size() > 1) {
-    const bool step_mode =
-        (provider && (deviation_tol_ > 0.0 || effort_tol_ > 0.0)) ||
-        static_cast<bool>(scene_checker);
-    if (step_mode && trajectory.points_size() > 1) {
-      for (int i = 0; i < trajectory.points_size(); ++i) {
-        if (cancel_.load()) {
-          executing_.store(false);
-          return ErrorCode::PREEMPTED;
-        }
-        const automsgs::msgs::sensor_msgs::JointState desired =
-            MakeJointStateFromPoint(trajectory, i);
-        if (!check_scene(desired)) {
-          AWARN << "TrajectoryExecutionManager: scene invalid at waypoint " << i;
-          Cancel();
-          executing_.store(false);
-          return ErrorCode::INVALID_MOTION_PLAN;
-        }
-        apply_effort(desired);
-        automsgs::msgs::trajectory_msgs::JointTrajectory step;
-        AddTrajectoryPoint(&step, desired, GetTrajectoryPointTimeSeconds(trajectory, i));
-        if (!controller->FollowJointTrajectory(step)) {
-          ok = false;
-          break;
-        }
-        const double dt = WaypointDt(trajectory, i);
-        if (dt > 0.0) {
-          std::this_thread::sleep_for(
-              std::chrono::duration<double>(std::min(dt, 0.2)));
-        }
-        if (!check_dev(desired)) {
-          Cancel();
-          executing_.store(false);
-          return ErrorCode::CONTROL_FAILED;
-        }
-      }
-    } else {
-      if (trajectory.points_size() > 0) {
-        const automsgs::msgs::sensor_msgs::JointState front =
-            MakeJointStateFromPoint(trajectory, 0);
-        if (!check_scene(front)) {
-          executing_.store(false);
-          return ErrorCode::INVALID_MOTION_PLAN;
-        }
-        apply_effort(front);
-        if (!check_dev(front)) {
-          executing_.store(false);
-          return ErrorCode::CONTROL_FAILED;
-        }
-      }
-      ok = controller->FollowJointTrajectory(trajectory);
-      if (ok && trajectory.points_size() > 0) {
-        const automsgs::msgs::sensor_msgs::JointState back = MakeJointStateFromPoint(
-            trajectory, trajectory.points_size() - 1);
-        if (!check_scene(back)) {
-          executing_.store(false);
-          return ErrorCode::INVALID_MOTION_PLAN;
-        }
-        if (!check_dev(back)) {
-          executing_.store(false);
-          return ErrorCode::CONTROL_FAILED;
-        }
-      }
-    }
-  } else {
-    if (trajectory.points_size() > 0) {
-      apply_effort(MakeJointStateFromPoint(trajectory, 0));
-    }
-    ok = controller->FollowJointTrajectory(trajectory);
-  }
-
-  executing_.store(false);
-
-  if (cancel_.load()) {
-    return ErrorCode::PREEMPTED;
-  }
-  const double elapsed =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
-          .count();
-  if (elapsed > timeout_s_) {
-    AWARN << "TrajectoryExecutionManager: exceeded timeout";
+    const Trajectory& trajectory, bool replace,
+    const std::function<bool()>& interrupted) {
+  if (!ValidTrajectory(trajectory)) return ErrorCode::INVALID_MOTION_PLAN;
+  const int last = trajectory.points_size() - 1;
+  if (GetTrajectoryPointTimeSeconds(trajectory, last) >= timeout_s_)
     return ErrorCode::TIMED_OUT;
+
+  std::unique_lock<std::timed_mutex> owner(execution_mutex_, std::try_to_lock);
+  if (!owner) {
+    if (!replace) return ErrorCode::PREEMPTED;
+    Cancel();
+    if (!owner.try_lock_for(std::chrono::milliseconds(100)))
+      return ErrorCode::PREEMPTED;
   }
-  return ok ? ErrorCode::SUCCESS : ErrorCode::CONTROL_FAILED;
+
+  std::unique_lock<std::mutex> lock(mutex_);
+  auto it = controllers_.find(active_id_);
+  if (it == controllers_.end() || !it->second) return ErrorCode::CONTROL_FAILED;
+  const auto controller = it->second;
+  const auto provider = state_provider_;
+  const auto feedback = feedback_;
+  const auto age = maximum_age_;
+  const auto goal_limit = goal_tolerance_;
+  const auto scene = scene_checker_;
+  const auto effort = effort_hook_;
+  const auto hook = deviation_hook_;
+  running_controller_ = controller;
+  cancel_ = false;
+  executing_ = true;
+  lock.unlock();
+
+  auto stopping = [&] { return cancel_ || (interrupted && interrupted()); };
+  bool dispatched = false;
+  auto run = [&]() -> ErrorCode {
+    if (stopping()) return ErrorCode::PREEMPTED;
+    if (!scene && !feedback && !effort && !provider) {
+      const auto start = Clock::now();
+      dispatched = true;
+      const bool success = controller->FollowJointTrajectory(trajectory);
+      if (stopping()) return ErrorCode::PREEMPTED;
+      if (Clock::now() - start >= std::chrono::duration<double>(timeout_s_))
+        return ErrorCode::TIMED_OUT;
+      return success ? ErrorCode::SUCCESS : ErrorCode::CONTROL_FAILED;
+    }
+    const auto start = Clock::now();
+    const auto deadline = start + std::chrono::duration<double>(timeout_s_);
+    if (feedback) {
+      const auto initial = MakeJointStateFromPoint(trajectory, 0);
+      const auto code = Compare(
+          initial, feedback(start - age),
+          GetTrajectoryPointTimeSeconds(trajectory, 0) == 0 ? goal_limit : 0.0,
+          0.0);
+      if (code != ErrorCode::SUCCESS) return code;
+    }
+    for (int i = 0; i <= last; ++i) {
+      const auto desired = MakeJointStateFromPoint(trajectory, i);
+      if (stopping()) return ErrorCode::PREEMPTED;
+      if (scene && !scene(desired)) return ErrorCode::INVALID_MOTION_PLAN;
+      const auto due =
+          start + std::chrono::duration_cast<Clock::duration>(
+                      std::chrono::duration<double>(
+                          GetTrajectoryPointTimeSeconds(trajectory, i)));
+      if (Clock::now() >= deadline) return ErrorCode::TIMED_OUT;
+      Trajectory step;
+      *step.mutable_joint_names() = trajectory.joint_names();
+      auto* point = step.add_points();
+      *point = trajectory.points(i);
+      SetDurationSeconds(
+          std::max(0.0,
+                   std::chrono::duration<double>(due - Clock::now()).count()),
+          point->mutable_time_from_start());
+      if (effort && desired.effort_size()) effort(desired);
+      if (stopping()) return ErrorCode::PREEMPTED;
+      dispatched = true;
+      if (!controller->FollowJointTrajectory(step))
+        return ErrorCode::CONTROL_FAILED;
+      const auto sent = Clock::now();
+      while (true) {
+        if (stopping()) return ErrorCode::PREEMPTED;
+        const auto now = Clock::now();
+        if (now >= deadline) return ErrorCode::TIMED_OUT;
+        if (feedback && !feedback(now - age).position_size())
+          return ErrorCode::ROBOT_STATE_STALE;
+        if (now >= due) {
+          if (!feedback &&
+              (!provider || (deviation_tol_ <= 0 && effort_tol_ <= 0)))
+            break;
+          const bool final = feedback && i == last;
+          const auto actual =
+              feedback ? feedback(final ? std::max(due, sent) : now - age)
+                       : provider();
+          const auto code =
+              Compare(desired, actual, final ? goal_limit : deviation_tol_,
+                      effort_tol_);
+          if (code == ErrorCode::SUCCESS) break;
+          if (!final || code == ErrorCode::INVALID_ROBOT_STATE) {
+            if (hook) hook(desired, actual);
+            return code;
+          }
+        }
+        std::this_thread::sleep_until(
+            now < due ? std::min(due, now + std::chrono::milliseconds(5))
+                      : now + std::chrono::milliseconds(5));
+      }
+    }
+    return ErrorCode::SUCCESS;
+  };
+  const auto result = run();
+  lock.lock();
+  running_controller_.reset();
+  executing_ = false;
+  const bool canceled = cancel_;
+  lock.unlock();
+  if (canceled) return ErrorCode::PREEMPTED;
+  if (dispatched && result != ErrorCode::SUCCESS) controller->Cancel();
+  return result;
 }
 
 ErrorCode TrajectoryExecutionManager::ReplaceAndExecute(
@@ -256,11 +246,9 @@ ErrorCode TrajectoryExecutionManager::ReplaceAndExecute(
 }
 
 void TrajectoryExecutionManager::Cancel() {
-  cancel_.store(true);
   std::lock_guard<std::mutex> lock(mutex_);
-  const auto it = controllers_.find(active_id_);
-  if (it != controllers_.end() && it->second) {
-    it->second->Cancel();
+  if (running_controller_ && !cancel_.exchange(true)) {
+    running_controller_->Cancel();
   }
 }
 

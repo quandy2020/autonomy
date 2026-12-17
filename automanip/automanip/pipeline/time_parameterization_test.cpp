@@ -53,6 +53,25 @@ TEST(TimeOptimalTrajectoryGenerationTest, AccelerationExtendsDuration) {
   EXPECT_GT(GetTrajectoryPointTimeSeconds(traj, traj.points_size() - 1), t_fast);
 }
 
+TEST(TimeOptimalTrajectoryGenerationTest, ReturnTripKeepsItsOwnTimeInterval) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  for (double position : {0.0, 0.25, 0.5, 0.25, 0.0}) {
+    automsgs::msgs::sensor_msgs::JointState state;
+    SetJointState(&state, {"slide"}, {position});
+    AddTrajectoryPoint(&path, state, 0.0);
+  }
+  TimeParameterizationOptions options;
+  options.set_max_velocity(0.5);
+  options.set_max_acceleration(1.0);
+  ASSERT_TRUE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  ASSERT_EQ(path.points_size(), 5);
+  for (int i = 1; i < path.points_size(); ++i) {
+    const double duration = GetTrajectoryPointTimeSeconds(path, i) -
+                            GetTrajectoryPointTimeSeconds(path, i - 1);
+    EXPECT_GE(duration, 0.5 - 1e-8) << "segment " << i;
+  }
+}
+
 TEST(TimeOptimalTrajectoryGenerationTest, PathToleranceCornerBlendRuns) {
   automsgs::msgs::trajectory_msgs::JointTrajectory traj;
   automsgs::msgs::sensor_msgs::JointState a;

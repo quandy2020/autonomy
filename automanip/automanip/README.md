@@ -1,6 +1,6 @@
 # Manipulation
 
-机械臂运动规划与执行栈。阶段：**固定工位 runtime 可用**（MoveIt 同构主路径 + Setup CLI lite）。
+机械臂运动规划与执行栈。面向固定工位，提供规划、执行监控和 Setup CLI lite。真机闭环需要驱动配合和联调。
 
 相对 [MoveIt2](https://github.com/ros-planning/moveit2)：算法与接口高度同构；**非**全量产品等价。
 
@@ -51,25 +51,31 @@ automanip/automanip/
 
 | 目标 | 状态 |
 |------|------|
-| 产线固定工位 runtime | **完成（本模块）** |
+| 固定工位 runtime | 已实现规划和反馈监控，真机验收待完成 |
 | Setup GUI / Bullet / warehouse / RViz | **明确不做** |
 | 驱动固件力矩施加 | **模块外**（订阅 `effort_command`） |
 | VHACD / TRAC-IK / Octomap | FEATURE 可选 |
 
-## 对齐进度（相对 MoveIt2）
+## 规划与执行约定
 
-| 能力 | 对齐度 | 现状 |
-|------|--------|------|
-| Pilz / time parameterization / FCL / TEM | ~94% | TEM 场景校验 + EffortTracking |
-| ompl_interface | ~92% | CSS + ParallelPlan + BiTRRT/EST |
-| constraints | ~93% | Clamp Project + near-seed + 单测 |
-| CHOMP / STOMP | ~90% | 分文件 + trajopt 优化核 |
-| kinematics | ~90% | KDL/IKFast/TRAC_IK + common::LRUCache |
-| dynamics | ~90% | Pinocchio 重力/NLE → effort_command |
-| CartesianServo | ~93% | Twist/JointJog/PoseStamped + 接近减速 |
-| Setup / Pipeline | ~90% | path_constraints 起点投影 |
+- 规划成功不会更新场景中的实测关节状态。串联多段离线规划时，调用方应显式提供下一段的 `start_state`。
+- 启用 `use_joint_trajectory_controller` 时，省略起点的规划要求最近 250 ms 内收到完整的规划组关节位置。按模型关节名重排，缺失、重复或非有限的位置会导致请求失败。离线模式可提供显式起点或设置场景状态。
+- 指定的规划器或碰撞检测器无法创建、初始化时返回失败。配置中的 `simple` 控制器仍只记录日志，不能用于真机到位判定。
+- 执行前检查整条轨迹的关节名、点维度、数值和相对时间。首点时间为零时，实测起点必须落在 `goal_joint_tolerance` 内，默认 0.01 rad 或 m。启用逐点检查时，单点指令的时间为剩余段时长。
+- 话题控制器要求驱动持续发布 `joint_states_topic`。最后一条指令发出且达到计划终点时间后，必须再收到满足目标容差的反馈才会报告成功。超过 `execution_timeout_seconds` 返回超时。反馈时效按照进程的单调时钟接收时间计算，无法识别上游重复发送的旧样本。
+- 取消或执行中断时，话题控制器向 `<trajectory_topic>/cancel` 发送 `automsgs.msgs.std_msgs.Bool`，其中 `data=true`。默认路径为 `/arm_controller/joint_trajectory/cancel`。驱动需订阅该话题、停止当前运动并清除待执行指令。此协议尚无停止确认，不能据此判定物理停机。
+- Servo 使用空间旋转误差和 SVD 阻尼最小二乘。奇异阈值作用于最小奇异值，旧的可操作度阈值需要重新标定。命令间隔达到 100 ms、反馈超过 250 ms 或轨迹正在执行时，Servo 停止发布运动指令。活动流中断时会向 `/servo_server/delta_joint_cmds/cancel` 请求停止。恢复后需发送新命令。
+- 这些默认值用于软件联调。真机使用前须验证驱动侧看门狗、取消响应和独立急停。当前实现不提供硬实时或安全认证保证。
 
-**整体（固定工位）**：~93–95%。
+## 回归验证
+
+启用 `AUTOMANIP_BUILD_TEST`、`BUILD_TESTING` 和规划依赖后，可运行以下测试。它们覆盖执行反馈、SVD 求解、Servo 指令断流和基本运动行为。
+
+```sh
+ctest --test-dir <build-dir> --output-on-failure -R 'automanip[.](trajectory_execution_manager|damped_least_squares|servo_watchdog|servo)_test'
+```
+
+与 MoveIt 2 的规划质量差异尚需在相同模型、场景、限制和时限下测量。当前没有可复现的整体对齐百分比。
 
 ## FEATURES
 

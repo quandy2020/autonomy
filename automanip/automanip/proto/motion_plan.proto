@@ -70,6 +70,8 @@ message MotionPlanRequest {
   double blend_radius = 19;
   CartesianLimits cartesian_limits = 20;
   repeated SequenceItem sequence = 21;
+  automsgs.msgs.moveit_msgs.CartesianPathOptions cartesian_options = 22;
+  double goal_orientation_tolerance = 23;  // radians
 }
 
 // Motion planning result (internal).
@@ -78,4 +80,5 @@ message MotionPlanResponse {
   ErrorCode error_code = 2;
   string error = 3;
   automsgs.msgs.trajectory_msgs.JointTrajectory trajectory = 4;
+  double cartesian_fraction = 5;
 }

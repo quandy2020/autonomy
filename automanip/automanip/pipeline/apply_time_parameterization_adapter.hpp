@@ -30,7 +30,7 @@ class ApplyTimeParameterizationAdapter : public PlanningRequestAdapter {
 
   /**
    * @brief Time-parameterize @p response trajectory when planning succeeded.
-   * @param[in,out] request Unused for this adapter (may be null).
+   * @param[in,out] request Joint limits and scaling factors.
    * @param[in,out] response Trajectory to stamp; left unchanged on failure.
    * @return false if parameterization fails (pipeline aborts).
    */

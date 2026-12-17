@@ -55,7 +55,10 @@ class CachedKinematics : public common::KinematicsInterface {
   std::size_t CacheSize() const;
 
  private:
-  static std::string BuildPoseCacheKey(const automsgs::msgs::geometry_msgs::Pose& pose, bool position_only);
+  static std::string BuildPoseCacheKey(
+      const automsgs::msgs::geometry_msgs::Pose& pose,
+      const automsgs::msgs::sensor_msgs::JointState& seed,
+      const common::InverseKinematicsOptions& options);
 
   common::KinematicsInterface::SharedPtr inner_;
   mutable std::mutex mutex_;

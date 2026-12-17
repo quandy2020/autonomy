@@ -22,7 +22,7 @@ namespace model {
  */
 class RobotState {
  public:
-  AUTONOMY_SMART_PTR_DEFINITIONS(RobotState)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(RobotState)
 
   virtual ~RobotState() = default;
 

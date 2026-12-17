@@ -14,6 +14,42 @@ namespace automanip {
 namespace kinematics {
 namespace {
 
+TEST(CachedKinematicsTest, SamePoseDoesNotPinTheFirstSeed) {
+  CachedKinematics cached(std::make_shared<NullKinematics>(), 8);
+  ASSERT_TRUE(cached.Init("arm", "base", "tip"));
+  const auto target = MakeIdentityPose();
+  automsgs::msgs::sensor_msgs::JointState seed;
+  automsgs::msgs::sensor_msgs::JointState solution;
+  for (double elbow : {0.8, -0.8}) {
+    SetJointState(&seed, {"elbow"}, {elbow});
+    ASSERT_EQ(cached.GetPositionIK(target, seed, {}, &solution), ErrorCode::SUCCESS);
+    ASSERT_EQ(solution.position_size(), 1);
+    EXPECT_DOUBLE_EQ(solution.position(0), elbow);
+  }
+  EXPECT_EQ(cached.CacheSize(), 2u);
+  ASSERT_TRUE(cached.Init("arm", "base", "other_tip"));
+  EXPECT_EQ(cached.CacheSize(), 0u);
+}
+
+TEST(CachedKinematicsTest, NearbyTargetsAndConsistencyBoundsRemainDistinct) {
+  CachedKinematics cached(std::make_shared<NullKinematics>(), 8);
+  ASSERT_TRUE(cached.Init("arm", "base", "tip"));
+  auto target = MakeIdentityPose();
+  automsgs::msgs::sensor_msgs::JointState seed;
+  SetJointState(&seed, {"elbow"}, {0.5});
+  automsgs::msgs::sensor_msgs::JointState solution;
+  common::InverseKinematicsOptions options;
+  for (double x : {1.00001, 1.00002}) {
+    target.mutable_position()->set_x(x);
+    ASSERT_EQ(cached.GetPositionIK(target, seed, options, &solution),
+              ErrorCode::SUCCESS);
+  }
+  options.add_consistency_limits(0.01);
+  ASSERT_EQ(cached.GetPositionIK(target, seed, options, &solution),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(cached.CacheSize(), 3u);
+}
+
 TEST(CachedKinematicsTest, LruEvictsOldest) {
   auto stub = std::make_shared<NullKinematics>();
   ASSERT_TRUE(stub->Init("arm", "base", "tool0"));

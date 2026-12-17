@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -47,7 +48,7 @@ public:
   /**
    * @brief Define KinematicsInterface::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(KinematicsInterface)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(KinematicsInterface)
 
   /**
    * @brief Destructor for KinematicsInterface
@@ -118,6 +119,36 @@ public:
       const automsgs::msgs::sensor_msgs::JointState& seed,
       const InverseKinematicsOptions& options,
       automsgs::msgs::sensor_msgs::JointState* solution) const;
+
+  using SolutionValidator = std::function<ErrorCode(
+      automsgs::msgs::sensor_msgs::JointState*)>;
+
+  using SolutionPreference = std::function<bool(
+      const automsgs::msgs::sensor_msgs::JointState& candidate,
+      const automsgs::msgs::sensor_msgs::JointState& incumbent)>;
+
+  /**
+   * @brief Retry IK when the solver succeeds but a candidate is unusable.
+   * @param[in] tip_pose Target in the solver base frame.
+   * @param[in] seed Original reference configuration for all attempts.
+   * @param[in] options Total deadline, attempt count and consistency bounds.
+   * @param[out] solution Best accepted solution, unchanged on failure.
+   * @param[in] validate May reorder or unwrap a candidate before accepting it.
+   * @param[in] prefer Return true to replace the incumbent. Without a
+   * preference the first valid solution ends the search.
+   * @param[out] alternate Optional distinct runner-up for ranked searches.
+   * Empty on success with no alternative, unchanged on failure.
+   * @return Success if any solution was accepted before the deadline,
+   * otherwise timeout or the most recent rejection reason.
+   */
+  ErrorCode SearchPositionIK(
+      const automsgs::msgs::geometry_msgs::Pose& tip_pose,
+      const automsgs::msgs::sensor_msgs::JointState& seed,
+      const InverseKinematicsOptions& options,
+      automsgs::msgs::sensor_msgs::JointState* solution,
+      const SolutionValidator& validate,
+      const SolutionPreference& prefer = {},
+      automsgs::msgs::sensor_msgs::JointState* alternate = nullptr) const;
 
 protected:
   /**

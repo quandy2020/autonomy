@@ -4,7 +4,6 @@
 
 #include "automanip/pipeline/apply_time_parameterization_adapter.hpp"
 
-#include <algorithm>
 #include <cmath>
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
@@ -19,35 +18,54 @@ bool ApplyTimeParameterizationAdapter::Adapt(
     return true;
   }
   trajectory::TimeParameterizationOptions options;
-  options.set_max_velocity(request->pb.max_velocity());
-  options.set_max_acceleration(request->pb.max_acceleration());
-  options.set_path_tolerance(std::max(1e-3, request->pb.blend_radius()));
-  if (request->model && response->trajectory().points_size() > 0) {
-    const int joint_count = response->trajectory().joint_names_size();
-    options.mutable_max_velocity_vector()->Clear();
-    options.mutable_max_acceleration_vector()->Clear();
-    options.mutable_max_velocity_vector()->Resize(joint_count, 0.0);
-    options.mutable_max_acceleration_vector()->Resize(joint_count, 0.0);
-    for (int i = 0; i < joint_count; ++i) {
-      const auto* lim = request->model->GetJointLimits(
-          response->trajectory().joint_names(i));
-      options.set_max_velocity_vector(
-          i, lim && lim->max_velocity() > 0
-                 ? lim->max_velocity() *
-                       std::max(1e-3, request->pb.velocity_scale())
-                 : options.max_velocity() *
-                       std::max(1e-3, request->pb.velocity_scale()));
-      options.set_max_acceleration_vector(
-          i, lim && lim->max_acceleration() > 0 ? lim->max_acceleration()
-                                                : options.max_acceleration());
+  auto path = response->trajectory();
+  auto fail = [response](const char* reason) {
+    response->set_success(false);
+    response->set_error_code(::automanip::proto::INVALID_MOTION_PLAN);
+    response->set_error(reason);
+    return false;
+  };
+  if (!trajectory::ResolveTimingOptions(*request, path, &options)) {
+    return fail("Invalid joint limits or trajectory scaling factors");
+  }
+  // Keep a single continuous representation through both TOTG and Ruckig.
+  // Only continuous joints may take the short arc across the wrap boundary.
+  if (request->model) {
+    for (const auto& joint : request->model->Joints()) {
+      if (joint.type() != "continuous") continue;
+      for (int j = 0; j < path.joint_names_size(); ++j) {
+        if (path.joint_names(j) != joint.name()) continue;
+        for (int i = 1; i < path.points_size(); ++i) {
+          auto* point = path.mutable_points(i);
+          if (point->positions_size() != path.joint_names_size()) {
+            return fail("Invalid joint count during trajectory unwinding");
+          }
+          const double prev = path.points(i - 1).positions(j);
+          const double delta = point->positions(j) - prev;
+          if (std::abs(delta) > std::acos(-1.0)) {
+            point->set_positions(j, prev + std::remainder(delta, 2 * std::acos(-1.0)));
+          }
+        }
+      }
     }
   }
-#ifdef AUTOMANIP_HAS_RUCKIG
-  if (trajectory::ApplyRuckigTrajectorySmoothing(response->mutable_trajectory(), options)) {
-    return true;
+  if (!trajectory::ApplyTimeOptimalTrajectoryGeneration(&path, options)) {
+    return fail("Time-optimal trajectory generation failed");
   }
+  if (path.points_size() > 1) {
+#ifdef AUTOMANIP_HAS_RUCKIG
+    if (!trajectory::ApplyRuckigTrajectorySmoothing(&path, options)) {
+      return fail("Ruckig could not smooth the trajectory within joint limits");
+    }
+#else
+    // TOTG alone cannot certify explicitly configured jerk limits.
+    if (options.max_jerk_vector_size() > 0) {
+      return fail("Explicit joint jerk limits require the Ruckig backend");
+    }
 #endif
-  return trajectory::ApplyTimeOptimalTrajectoryGeneration(response->mutable_trajectory(), options);
+  }
+  response->mutable_trajectory()->Swap(&path);
+  return true;
 }
 
 AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(ApplyTimeParameterizationAdapter,

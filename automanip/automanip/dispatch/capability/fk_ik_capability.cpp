@@ -29,7 +29,10 @@ ErrorCode FkIkCapability::ComputeIk(
   if (!server_ || !server_->kinematics()) {
     return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
   }
-  return server_->kinematics()->GetPositionIK(pose, seed, {}, solution);
+  common::InverseKinematicsOptions options;
+  options.set_timeout(0.05);
+  options.set_max_attempts(3);
+  return server_->kinematics()->SearchPositionIK(pose, seed, options, solution);
 }
 
 AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(FkIkCapability, Capability);

@@ -4,7 +4,9 @@
 
 #include "automanip/manipulation_server.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <filesystem>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/model/manipulation_metrics.hpp"
 #include "automanip/motion/kinematics/cached_kinematics.hpp"
+#include "automanip/motion/kinematics/validated_ik.hpp"
 #include "automanip/plugin_ids.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "automanip/dispatch/manipulation_action_server.hpp"
@@ -39,6 +42,8 @@
 #endif
 
 namespace automanip {
+
+constexpr auto kFeedbackAge = std::chrono::milliseconds(250);
 
 ManipulationServer::ManipulationServer() = default;
 
@@ -136,11 +141,11 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
       options_.collision_detector().empty() ? "aabb"
                                             : options_.collision_detector();
   auto detector = CreatePlugin<common::CollisionInterface>(col_id);
-  if (!detector) {
-    detector = CreatePlugin<common::CollisionInterface>("aabb");
+  if (!detector || !detector->Init(col_id)) {
+    AERROR << "Cannot initialize collision detector " << col_id;
+    return false;
   }
-  if (detector) {
-    detector->Init(col_id);
+  {
     if (state_) {
       detector->SetLinkTree(
           std::make_shared<model::LinkForwardKinematicsTree>(state_->GetLinkForwardKinematicsTree()));
@@ -174,7 +179,7 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
                                        : options_.trajectory_topic();
     c->SetTopic(traj_topic);
     c->SetNode(node_);
-    c->Init(ctrl_id);
+    if (!c->Init(ctrl_id)) return false;
     controller = c;
   } else {
     controller = CreatePlugin<common::ControllerInterface>("simple");
@@ -280,8 +285,18 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
   }
 
   if (execution_ && joint_states_) {
-    execution_->SetStateProvider(
-        [this]() { return joint_states_->GetLatestJointState(); });
+    if (options_.use_joint_trajectory_controller()) {
+      execution_->SetFeedback(
+          [this](std::chrono::steady_clock::time_point since) {
+            return joint_states_->GetStateSince(since);
+          },
+          options_.goal_joint_tolerance() > 0 ? options_.goal_joint_tolerance()
+                                              : 0.01,
+          kFeedbackAge);
+    } else {
+      execution_->SetStateProvider(
+          [this]() { return joint_states_->GetLatestJointState(); });
+    }
     if (options_.execution_deviation_tolerance() > 0) {
       execution_->SetDeviationTolerance(options_.execution_deviation_tolerance());
     }
@@ -353,30 +368,34 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
     SetJointState(&zero, joint_names,
                   std::vector<double>(joint_names.size(), 0.0));
     servo_->SetState(zero);
-    servo_->Init();
+    if (!servo_->Init()) return false;
     servo_node_ = std::make_unique<servo::CartesianServoNode>();
     servo_node_->SetServo(servo_);
     servo_publisher_ =
         std::make_shared<execution::JointTrajectoryController>();
     servo_publisher_->SetNode(node_);
     servo_publisher_->SetTopic(kServoJointCommandTopic);
-    servo_publisher_->Init("servo");
+    if (!servo_publisher_->Init("servo")) return false;
     servo_node_->SetCommandPublisher(
         [this](const automsgs::msgs::sensor_msgs::JointState& cmd) {
-          if (!servo_publisher_) {
+          if (!servo_publisher_ || execution_->IsExecuting()) {
             return;
           }
           automsgs::msgs::trajectory_msgs::JointTrajectory traj;
           AddTrajectoryPoint(&traj, cmd, 0.01);
           servo_publisher_->FollowJointTrajectory(traj);
         });
-    if (joint_states_) {
-      joint_states_->SetCallback([this](const automsgs::msgs::sensor_msgs::JointState& s) {
-        if (servo_) {
-          servo_->SetState(s);
-        }
-      });
-    }
+    servo_node_->SetWatchdog(
+        [this, joint_names]() {
+          if (execution_->IsExecuting()) return false;
+          const auto sample = joint_states_->GetStateSince(
+              std::chrono::steady_clock::now() - kFeedbackAge);
+          const auto positions = GroupPositions(sample, joint_names);
+          if (positions.position_size() == 0) return false;
+          servo_->SetState(positions);
+          return true;
+        },
+        [this]() { servo_publisher_->Cancel(); });
     if (node_) {
       servo_twist_reader_ =
           node_->CreateReader<automsgs::msgs::geometry_msgs::TwistStamped>(
@@ -537,10 +556,25 @@ void ManipulationServer::Stop() {
 
 ::automanip::proto::MotionPlanResponse ManipulationServer::Plan(
     const planner::MotionPlanRequest& request) {
+  std::lock_guard<std::mutex> lock(planning_mutex_);
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptStart();
+  auto fail = [](ErrorCode code, const std::string& message) {
+    ::automanip::proto::MotionPlanResponse result;
+    result.set_error_code(code);
+    result.set_error(message);
+    metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
+    return result;
+  };
+  if (!pipeline_ || !planner_) {
+    return fail(ErrorCode::PLANNING_FAILED, "No planning pipeline");
+  }
   planner::MotionPlanRequest req = request;
   if (req.pb.group().empty()) {
-    req.pb.set_group(options_.planning_group());
+    req.pb.set_group(options_.planning_group().empty() ? "arm"
+                                                       : options_.planning_group());
+  }
+  if (!model_ || !model_->HasGroup(req.pb.group())) {
+    return fail(ErrorCode::INVALID_GROUP_NAME, "Unknown planning group");
   }
   if (req.pb.planner_id().empty()) {
     req.pb.set_planner_id(options_.planner_id());
@@ -559,6 +593,9 @@ void ManipulationServer::Stop() {
   }
   if (options_.goal_joint_tolerance() > 0) {
     req.pb.set_goal_joint_tolerance(options_.goal_joint_tolerance());
+  }
+  if (options_.goal_orientation_tolerance() > 0) {
+    req.pb.set_goal_orientation_tolerance(options_.goal_orientation_tolerance());
   }
   if (options_.goal_position_tolerance() > 0) {
     req.pb.set_goal_position_tolerance(options_.goal_position_tolerance());
@@ -589,15 +626,17 @@ void ManipulationServer::Stop() {
     req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(model_->GetLinkForwardKinematicsTree());
   }
 
-  if (req.pb.start_state().position_size() == 0 && scene_) {
-    *req.pb.mutable_start_state() = scene_->GetCurrentState();
-  }
   if (req.pb.start_state().position_size() == 0) {
-    const auto names =
-        model_ ? model_->GetJointNames(req.pb.group()) : std::vector<std::string>{};
-    if (!names.empty()) {
-      SetJointState(req.pb.mutable_start_state(), names,
-                    std::vector<double>(names.size(), 0.0));
+    if (options_.use_joint_trajectory_controller() && joint_states_) {
+      const auto sample = joint_states_->GetStateSince(
+          std::chrono::steady_clock::now() - kFeedbackAge);
+      *req.pb.mutable_start_state() =
+          GroupPositions(sample, model_->GetJointNames(req.pb.group()));
+    } else if (scene_) {
+      *req.pb.mutable_start_state() = scene_->GetCurrentState();
+    }
+    if (req.pb.start_state().position_size() == 0) {
+      return fail(ErrorCode::ROBOT_STATE_STALE, "Missing current joint state");
     }
   }
 
@@ -609,54 +648,52 @@ void ManipulationServer::Stop() {
     }
   }
 
-  // Switch planner if request asks for a different id.
-  if (!req.pb.planner_id().empty() && planner_ &&
+  auto selected = planner_;
+  if (!req.pb.planner_id().empty() &&
       req.pb.planner_id() != options_.planner_id()) {
-    auto alt = CreatePlugin<common::PlannerInterface>(req.pb.planner_id());
-    if (alt && alt->Init(req.pb.planner_id())) {
-      pipeline_->SetPlanner(alt);
+    selected = CreatePlugin<common::PlannerInterface>(req.pb.planner_id());
+    if (!selected || !selected->Init(req.pb.planner_id())) {
+      return fail(ErrorCode::PLANNING_FAILED,
+                  "Unavailable planner: " + req.pb.planner_id());
     }
-  } else {
-    pipeline_->SetPlanner(planner_);
   }
 
-  if (req.pb.has_goal_pose() && kinematics_ &&
-      req.pb.planner_id() != "pilz_lin" &&
-      req.pb.planner_id() != "pilz_circ" &&
-      req.pb.planner_id() != "pilz_sequence") {
-    automsgs::msgs::sensor_msgs::JointState seed = req.pb.start_state();
+  const auto planner_class = ResolvePluginAlias(req.pb.planner_id());
+  if (req.pb.has_goal_pose() && planner_class != "CartesianPlanner" &&
+      planner_class != "PilzLinPlanner" && planner_class != "PilzCircPlanner" &&
+      planner_class != "PilzSequencePlanner") {
+    const double budget = req.pb.planning_time() > 0
+                              ? req.pb.planning_time() : 5.0;
+    const auto started = std::chrono::steady_clock::now();
     automsgs::msgs::sensor_msgs::JointState ik;
-    const auto code = kinematics_->GetPositionIK(req.pb.goal_pose(), seed, {}, &ik);
-    metrics::ManipulationMetrics::Instance().RecordInverseKinematicsAttempt(code == ErrorCode::SUCCESS);
+    const auto code = kinematics::SearchValidIK(
+        req, req.pb.goal_pose(), req.pb.start_state(),
+        std::min(budget, 0.05), &ik);
+    metrics::ManipulationMetrics::Instance().RecordInverseKinematicsAttempt(
+        code == ErrorCode::SUCCESS);
     if (code != ErrorCode::SUCCESS) {
-      ::automanip::proto::MotionPlanResponse failed;
-      failed.set_error("IK failed");
-      failed.set_error_code(code);
-      metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
-      return failed;
+      return fail(code, "Pose goal IK failed: " + std::string(ErrorCodeName(code)));
     }
-    *req.pb.mutable_goal_state() = ik;
+    const double remaining = budget - std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - started).count();
+    if (remaining <= 0) {
+      return fail(ErrorCode::TIMED_OUT, "Pose goal exhausted planning time");
+    }
+    req.pb.set_planning_time(remaining);
+    *req.pb.mutable_goal_state() = std::move(ik);
     req.pb.clear_goal_pose();
   }
 
-  if (!pipeline_) {
-    ::automanip::proto::MotionPlanResponse failed;
-    failed.set_error("no pipeline");
-    failed.set_error_code(ErrorCode::FAILURE);
-    metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
-    return failed;
-  }
-  auto response = pipeline_->Plan(req);
-  if (response.success() && scene_ && response.trajectory().points_size() > 0) {
-    scene_->SetCurrentState(MakeJointStateFromPoint(
-        response.trajectory(), response.trajectory().points_size() - 1));
-  }
+  auto pipeline = *pipeline_;
+  pipeline.SetPlanner(selected);
+  auto response = pipeline.Plan(req);
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(response.success());
   return response;
 }
 
 ErrorCode ManipulationServer::ExecuteTrajectory(
-    const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory, bool replace) {
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory, bool replace,
+    const std::function<bool()>& interrupted) {
   if (!execution_) {
     return ErrorCode::CONTROL_FAILED;
   }
@@ -687,7 +724,7 @@ ErrorCode ManipulationServer::ExecuteTrajectory(
       }
     }
   }
-  return execution_->Execute(traj, replace);
+  return execution_->Execute(traj, replace, interrupted);
 }
 
 bool ManipulationServer::Execute(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
@@ -739,16 +776,24 @@ dispatch::Capability* ManipulationServer::GetCapability(
 bool ManipulationServer::SetPlannerParams(
     const std::string& planner_id,
     const std::unordered_map<std::string, std::string>& params) {
+  std::lock_guard<std::mutex> lock(planning_mutex_);
+  const auto it = params.find("planner_id");
+  const auto& id = it != params.end() && !it->second.empty() ? it->second : planner_id;
   bool changed = false;
-  if (!planner_id.empty()) {
-    options_.set_planner_id(planner_id);
+  if (!id.empty()) {
+    auto selected = CreatePlugin<common::PlannerInterface>(id);
+    if (!selected || !selected->Init(id)) {
+      return false;
+    }
+    planner_ = selected;
+    options_.set_planner_id(id);
+    if (pipeline_) {
+      pipeline_->SetPlanner(selected);
+    }
     changed = true;
   }
   for (const auto& kv : params) {
-    if (kv.first == "planner_id" && !kv.second.empty()) {
-      options_.set_planner_id(kv.second);
-      changed = true;
-    } else if (kv.first == "planning_time_milliseconds") {
+    if (kv.first == "planning_time_milliseconds") {
       options_.set_planning_time_milliseconds(
           static_cast<uint32_t>(std::stoul(kv.second)));
       changed = true;

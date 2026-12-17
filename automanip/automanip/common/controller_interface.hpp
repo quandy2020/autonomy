@@ -40,7 +40,7 @@ public:
   /**
    * @brief Define ControllerInterface::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(ControllerInterface)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(ControllerInterface)
 
   /**
    * @brief Destructor for ControllerInterface

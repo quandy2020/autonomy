@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include <string>
 
 #include "automanip/common/controller_interface.hpp"
@@ -41,7 +43,7 @@ class LoggingTrajectoryController : public common::ControllerInterface {
 
  private:
   std::string controller_id_;
-  bool active_ = false;
+  std::atomic<bool> active_{false};
 };
 
 }  // namespace execution

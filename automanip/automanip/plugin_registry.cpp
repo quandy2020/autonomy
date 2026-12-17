@@ -21,6 +21,7 @@ namespace {
 const std::unordered_map<std::string, std::string>& AliasMap() {
   static const std::unordered_map<std::string, std::string> kAliases = {
       {"pilz_ptp", "PilzPtpPlanner"},
+      {"cartesian", "CartesianPlanner"},
       {"pilz_lin", "PilzLinPlanner"},
       {"pilz_circ", "PilzCircPlanner"},
       {"pilz_sequence", "PilzSequencePlanner"},
@@ -102,6 +103,7 @@ void RegisterManipulationPlugins() {
     auto* pm = autolink::plugin_manager::PluginManager::Instance();
 
     pm->RegisterInProcessClass<common::PlannerInterface>("PilzPtpPlanner");
+    pm->RegisterInProcessClass<common::PlannerInterface>("CartesianPlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("PilzLinPlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("PilzCircPlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("PilzSequencePlanner");

@@ -11,11 +11,27 @@
 #include "automanip/proto/time_parameterization_options.pb.h"
 
 namespace automanip {
+namespace planner {
+class MotionPlanRequest;
+}  // namespace planner
+
 namespace trajectory {
 
 /** @brief Proto options for time parameterization (alias for callers). */
 using TimeParameterizationOptions =
     ::automanip::proto::TimeParameterizationOptions;
+
+/**
+ * @brief Resolve model and request limits in trajectory joint order.
+ * @param[in] request Motion limits, scales and optional robot model.
+ * @param[in] path Joint names defining the vector order.
+ * @param[out] options Resolved limits, unchanged on failure.
+ * @return False for invalid limits, scales or missing joint names.
+ */
+bool ResolveTimingOptions(
+    const planner::MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path,
+    TimeParameterizationOptions* options);
 
 /**
  * @brief Kunz–Stilman time-optimal trajectory generation: rewrite time_from_start
@@ -26,8 +42,11 @@ bool ApplyTimeOptimalTrajectoryGeneration(
     const TimeParameterizationOptions& options);
 
 /**
- * @brief Optional Ruckig smooth; falls back to time-optimal generation if the
- *        library is missing or smoothing fails.
+ * @brief Smooth with Ruckig while retaining waypoint positions.
+ * @param[in,out] trajectory Path with optional timestamps and derivatives.
+ * @param[in] options Scalar limits or one limit per trajectory joint.
+ * @return False without modifying the path when Ruckig is unavailable, inputs
+ *         are invalid, the solver fails, or the path would overshoot.
  */
 bool ApplyRuckigTrajectorySmoothing(
     automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory,

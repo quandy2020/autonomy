@@ -7,9 +7,11 @@
 #include "automanip/pipeline/time_parameterization.hpp"
 
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/pipeline/motion_plan_request.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -94,6 +96,7 @@ bool ApplyTimeOptimalTrajectoryGenerationAlongPath(automsgs::msgs::trajectory_ms
     max_accelerations[j] = JointMaximumAcceleration(options, j);
   }
 
+  const auto& wp_s = path.WaypointPositions();
   // Prefer continuous Kunz switching-point integration.
   std::vector<kunz::Trajectory::Step> steps;
   const double dt = options.integration_time_step() > 0.0
@@ -101,29 +104,6 @@ bool ApplyTimeOptimalTrajectoryGenerationAlongPath(automsgs::msgs::trajectory_ms
                         : 0.001;
   if (kunz::Trajectory::Create(path, max_velocities, max_accelerations, dt, &steps) &&
       steps.size() >= 2) {
-    std::vector<double> wp_s(n_wp, 0.0);
-    for (std::size_t i = 0; i < n_wp; ++i) {
-      double best_s = 0.0;
-      double best_d = std::numeric_limits<double>::max();
-      for (const auto& st : steps) {
-        const kunz::JointConfiguration q = path.GetConfiguration(st.path_pos);
-        double d2 = 0.0;
-        for (std::size_t j = 0; j < dof; ++j) {
-          const double dq = q[j] - waypoints[i][j];
-          d2 += dq * dq;
-        }
-        if (d2 < best_d) {
-          best_d = d2;
-          best_s = st.path_pos;
-        }
-      }
-      wp_s[i] = best_s;
-    }
-    wp_s.front() = 0.0;
-    wp_s.back() = path.GetLength();
-    for (std::size_t i = 1; i < n_wp; ++i) {
-      wp_s[i] = std::max(wp_s[i], wp_s[i - 1]);
-    }
     std::vector<double> times(n_wp, 0.0);
     for (std::size_t i = 0; i < n_wp; ++i) {
       times[i] = kunz::Trajectory::TimeAtPathPos(steps, wp_s[i]);
@@ -212,31 +192,6 @@ bool ApplyTimeOptimalTrajectoryGenerationAlongPath(automsgs::msgs::trajectory_ms
     v[i] = std::min({v_lim[i], v_fwd[i], v_bwd[i]});
   }
 
-  // Map original waypoints onto path by nearest config, then interpolate time.
-  std::vector<double> wp_s(n_wp, 0.0);
-  for (std::size_t i = 0; i < n_wp; ++i) {
-    double best_s = 0.0;
-    double best_d = std::numeric_limits<double>::max();
-    for (std::size_t k = 0; k < n; ++k) {
-      const kunz::JointConfiguration q = path.GetConfiguration(s_samples[k]);
-      double d2 = 0.0;
-      for (std::size_t j = 0; j < dof; ++j) {
-        const double dq = q[j] - waypoints[i][j];
-        d2 += dq * dq;
-      }
-      if (d2 < best_d) {
-        best_d = d2;
-        best_s = s_samples[k];
-      }
-    }
-    wp_s[i] = best_s;
-  }
-  wp_s.front() = 0.0;
-  wp_s.back() = path.GetLength();
-  for (std::size_t i = 1; i < n_wp; ++i) {
-    wp_s[i] = std::max(wp_s[i], wp_s[i - 1]);
-  }
-
   // Build time(s) from samples.
   std::vector<double> t_s(n, 0.0);
   for (std::size_t i = 0; i + 1 < n; ++i) {
@@ -259,15 +214,11 @@ bool ApplyTimeOptimalTrajectoryGenerationAlongPath(automsgs::msgs::trajectory_ms
     if (s_query >= s_samples.back()) {
       return t_s.back();
     }
-    for (std::size_t i = 0; i + 1 < n; ++i) {
-      if (s_query <= s_samples[i + 1]) {
-        const double u =
-            (s_query - s_samples[i]) /
-            std::max(1e-12, s_samples[i + 1] - s_samples[i]);
-        return t_s[i] + u * (t_s[i + 1] - t_s[i]);
-      }
-    }
-    return t_s.back();
+    const auto next = std::lower_bound(s_samples.begin(), s_samples.end(), s_query);
+    const std::size_t i = next - s_samples.begin() - 1;
+    const double u = (s_query - s_samples[i]) /
+                     std::max(1e-12, s_samples[i + 1] - s_samples[i]);
+    return t_s[i] + u * (t_s[i + 1] - t_s[i]);
   };
 
   std::vector<double> times(n_wp, 0.0);
@@ -280,14 +231,77 @@ bool ApplyTimeOptimalTrajectoryGenerationAlongPath(automsgs::msgs::trajectory_ms
 
 }  // namespace
 
-bool ApplyTimeOptimalTrajectoryGeneration(automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory, const TimeParameterizationOptions& options) {
-  if (!trajectory || trajectory->points_size() < 2) {
-    return false;
-  }
-  if (trajectory->points(0).positions_size() == 0) {
+bool ResolveTimingOptions(
+    const planner::MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path,
+    TimeParameterizationOptions* options) {
+  const auto& pb = request.pb;
+  const auto positive = [](double x) { return std::isfinite(x) && x > 0; };
+  if (!options || path.joint_names_size() == 0 || path.points_size() == 0 ||
+      path.points(0).positions_size() != path.joint_names_size() ||
+      !positive(pb.max_velocity()) || !positive(pb.max_acceleration()) ||
+      !positive(pb.velocity_scale()) || pb.velocity_scale() > 1.0 ||
+      !positive(pb.acceleration_scale()) || pb.acceleration_scale() > 1.0) {
     return false;
   }
 
+  TimeParameterizationOptions resolved;
+  resolved.set_max_velocity(pb.max_velocity() * pb.velocity_scale());
+  resolved.set_max_acceleration(pb.max_acceleration() * pb.acceleration_scale());
+  resolved.set_path_tolerance(std::max(1e-3, pb.blend_radius()));
+  bool jerk_required = false;
+  for (const auto& name : path.joint_names()) {
+    if (name.empty()) return false;
+    const auto* limits = request.model ? request.model->GetJointLimits(name)
+                                       : nullptr;
+    double velocity = pb.max_velocity();
+    double acceleration = pb.max_acceleration();
+    if (limits) {
+      if (limits->has_velocity_limits() || limits->max_velocity() != 0) {
+        if (!positive(limits->max_velocity())) return false;
+        velocity = std::min(velocity, limits->max_velocity());
+      }
+      if (limits->has_acceleration_limits() || limits->max_acceleration() != 0) {
+        if (!positive(limits->max_acceleration())) return false;
+        acceleration = std::min(acceleration, limits->max_acceleration());
+      }
+    }
+    velocity *= pb.velocity_scale();
+    acceleration *= pb.acceleration_scale();
+    // Kunz clamps smaller values internally. Refuse to exceed a requested cap.
+    if (!positive(velocity) || !positive(acceleration) || velocity < 1e-6 ||
+        acceleration < 1e-6) return false;
+    resolved.add_max_velocity_vector(velocity);
+    resolved.add_max_acceleration_vector(acceleration);
+    const bool has_jerk = limits && (limits->has_jerk_limits() ||
+                                     limits->max_jerk() != 0);
+    const double jerk = has_jerk ? limits->max_jerk() : 10.0 * acceleration;
+    if (!positive(jerk)) return false;
+    resolved.add_max_jerk_vector(jerk);
+    jerk_required |= has_jerk;
+  }
+  if (!jerk_required) resolved.clear_max_jerk_vector();
+  options->Swap(&resolved);
+  return true;
+}
+
+bool ApplyTimeOptimalTrajectoryGeneration(automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory, const TimeParameterizationOptions& options) {
+  if (!trajectory || trajectory->points_size() == 0 ||
+      trajectory->points(0).positions_size() == 0) {
+    return false;
+  }
+
+  const int dof = trajectory->points(0).positions_size();
+  for (const auto& point : trajectory->points()) {
+    if (point.positions_size() != dof ||
+        !std::all_of(point.positions().begin(), point.positions().end(),
+                     [](double position) { return std::isfinite(position); })) {
+      return false;
+    }
+  }
+  if (trajectory->points_size() == 1) {
+    return true;
+  }
   TimeParameterizationOptions resolved_options = options;
   resolved_options.set_max_velocity(std::max(1e-6, resolved_options.max_velocity()));
   resolved_options.set_max_acceleration(std::max(1e-6, resolved_options.max_acceleration()));
@@ -309,7 +323,9 @@ bool ApplyTimeOptimalTrajectoryGeneration(automsgs::msgs::trajectory_msgs::Joint
   // Collapse near-duplicate consecutive waypoints (zero-length edges break time-optimal generation).
   {
     automsgs::msgs::trajectory_msgs::JointTrajectory compact;
-    AddTrajectoryPoint(&compact, MakeJointStateFromPoint(*trajectory, 0), 0.0);
+    *compact.mutable_header() = trajectory->header();
+    *compact.mutable_joint_names() = trajectory->joint_names();
+    *compact.add_points() = trajectory->points(0);
     for (int i = 1; i < trajectory->points_size(); ++i) {
       double d2 = 0.0;
       const auto& a = compact.points(compact.points_size() - 1);
@@ -320,12 +336,12 @@ bool ApplyTimeOptimalTrajectoryGeneration(automsgs::msgs::trajectory_msgs::Joint
         d2 += dq * dq;
       }
       if (d2 > 1e-16) {
-        AddTrajectoryPoint(&compact, MakeJointStateFromPoint(*trajectory, i), 0.0);
+        *compact.add_points() = trajectory->points(i);
       }
     }
     if (compact.points_size() < 2) {
-      WriteTimes(trajectory, std::vector<double>(
-                           static_cast<std::size_t>(trajectory->points_size()), 0.0));
+      compact.mutable_points(0)->clear_time_from_start();
+      trajectory->Swap(&compact);
       return true;
     }
     if (compact.points_size() != trajectory->points_size()) {
@@ -340,18 +356,25 @@ bool ApplyTimeOptimalTrajectoryGeneration(automsgs::msgs::trajectory_msgs::Joint
   if (!ok) {
     return false;
   }
-  // Strictly non-decreasing timestamps (controllers reject regressions).
+  // Enforce joint speed bounds even on blended corners and fallback paths.
   std::vector<double> times(static_cast<std::size_t>(trajectory->points_size()), 0.0);
   for (int i = 0; i < trajectory->points_size(); ++i) {
     times[static_cast<std::size_t>(i)] = GetTrajectoryPointTimeSeconds(*trajectory, i);
   }
+  double previous = times.front();
   times.front() = 0.0;
   for (std::size_t i = 1; i < times.size(); ++i) {
-    if (!std::isfinite(times[i]) || times[i] < times[i - 1]) {
-      times[i] = times[i - 1] + 1e-4;
-    } else if (times[i] <= times[i - 1]) {
-      times[i] = times[i - 1] + 1e-6;
+    if (!std::isfinite(times[i])) return false;
+    double duration = std::max(1e-6, times[i] - previous);
+    previous = times[i];
+    const auto& a = trajectory->points(static_cast<int>(i - 1));
+    const auto& b = trajectory->points(static_cast<int>(i));
+    for (int j = 0; j < a.positions_size(); ++j) {
+      const double distance = std::abs(b.positions(j) - a.positions(j));
+      duration = std::max(duration, distance / JointMaximumVelocity(resolved_options, j));
     }
+    times[i] = times[i - 1] + duration;
+    if (times[i] > std::numeric_limits<int32_t>::max()) return false;
   }
   WriteTimes(trajectory, times);
   return true;

@@ -55,6 +55,7 @@ void JointStateSubscriber::Update(const automsgs::msgs::sensor_msgs::JointState&
   {
     std::lock_guard<std::mutex> lock(mutex_);
     latest_ = state;
+    received_ = std::chrono::steady_clock::now();
     scene = scene_;
     cb = callback_;
   }
@@ -68,6 +69,15 @@ void JointStateSubscriber::Update(const automsgs::msgs::sensor_msgs::JointState&
 
 automsgs::msgs::sensor_msgs::JointState JointStateSubscriber::GetLatestJointState() const {
   std::lock_guard<std::mutex> lock(mutex_);
+  return latest_;
+}
+
+automsgs::msgs::sensor_msgs::JointState JointStateSubscriber::GetStateSince(
+    std::chrono::steady_clock::time_point since) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (received_ < since) {
+    return {};
+  }
   return latest_;
 }
 

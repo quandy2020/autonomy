@@ -4,10 +4,10 @@
 
 #include "automanip/motion/kinematics/kdl_kinematics.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <random>
-#include <unordered_map>
 
 #include <kdl/chainfksolverpos_recursive.hpp>
 #include <kdl/chainiksolverpos_lma.hpp>
@@ -79,41 +79,15 @@ bool KdlKinematics::MapJoints(const automsgs::msgs::sensor_msgs::JointState& joi
   if (!q || !ready_) {
     return false;
   }
-  const unsigned int n = model_.chain.getNrOfJoints();
-  q->resize(n);
-  const int n_i = static_cast<int>(n);
-  if (joints.position_size() == n_i &&
-      (joints.name_size() == 0 || joints.name_size() == n_i)) {
-    if (joints.name_size() > 0) {
-      std::unordered_map<std::string, double> by_name;
-      for (int i = 0; i < joints.name_size(); ++i) {
-        by_name[joints.name(i)] = joints.position(i);
-      }
-      for (unsigned int i = 0; i < n; ++i) {
-        const auto it = by_name.find(model_.joint_names[i]);
-        if (it == by_name.end()) {
-          return false;
-        }
-        (*q)(i) = it->second;
-      }
-      return true;
-    }
-    for (unsigned int i = 0; i < n; ++i) {
-      (*q)(i) = joints.position(static_cast<int>(i));
-    }
-    return true;
-  }
-
-  if (joints.name_size() != joints.position_size()) {
-    return false;
-  }
-  std::unordered_map<std::string, double> by_name;
-  for (int i = 0; i < joints.name_size(); ++i) {
-    by_name[joints.name(i)] = joints.position(i);
-  }
-  for (unsigned int i = 0; i < n; ++i) {
-    const auto it = by_name.find(model_.joint_names[i]);
-    (*q)(i) = (it == by_name.end()) ? 0.0 : it->second;
+  const int count = static_cast<int>(model_.joint_names.size());
+  const auto ordered = joints.name_size()
+                           ? GroupPositions(joints, model_.joint_names)
+                           : joints;
+  if (ordered.position_size() != count) return false;
+  q->resize(count);
+  for (int i = 0; i < count; ++i) {
+    if (!std::isfinite(ordered.position(i))) return false;
+    (*q)(i) = ordered.position(i);
   }
   return true;
 }
@@ -162,22 +136,32 @@ ErrorCode KdlKinematics::GetPositionIK(const automsgs::msgs::geometry_msgs::Pose
     return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
   }
 
-  const auto deadline =
-      std::chrono::steady_clock::now() +
-      std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-          std::chrono::duration<double>(options.timeout()));
+  const auto start = std::chrono::steady_clock::now();
+  if (!std::isfinite(options.timeout()) || options.timeout() < 0) {
+    return ErrorCode::INVALID_GOAL_CONSTRAINTS;
+  }
+  const auto timeout = std::chrono::duration<double>(
+      options.timeout() > 0 ? options.timeout() : 0.05);
 
   KDL::JntArray q_seed;
   if (!MapJoints(seed, &q_seed)) {
-    q_seed = KDL::JntArray(model_.chain.getNrOfJoints());
+    return ErrorCode::INVALID_ROBOT_STATE;
   }
 
+  const int count = options.consistency_limits_size();
+  if ((count && count != static_cast<int>(q_seed.rows())) ||
+      !std::all_of(options.consistency_limits().begin(),
+                   options.consistency_limits().end(),
+                   [](double x) { return std::isfinite(x) && x >= 0; })) {
+    return ErrorCode::INVALID_GOAL_CONSTRAINTS;
+  }
   KDL::JntArray q_out(model_.chain.getNrOfJoints());
-  std::mt19937 rng{std::random_device{}()};
+  std::mt19937 rng;
+  if (options.max_attempts() > 1) rng.seed(std::random_device{}());
 
   const int attempts = std::max(1, options.max_attempts());
   for (int attempt = 0; attempt < attempts; ++attempt) {
-    if (std::chrono::steady_clock::now() > deadline) {
+    if (std::chrono::steady_clock::now() - start >= timeout) {
       return ErrorCode::TIMED_OUT;
     }
     KDL::JntArray seed_try = q_seed;
@@ -195,6 +179,17 @@ ErrorCode KdlKinematics::GetPositionIK(const automsgs::msgs::geometry_msgs::Pose
       }
     }
     if (SolveOnce(tip_pose, seed_try, options.position_only(), &q_out)) {
+      if (std::chrono::steady_clock::now() - start >= timeout) {
+        return ErrorCode::TIMED_OUT;
+      }
+      bool consistent = true;
+      for (int i = 0; i < count; ++i) {
+        if (std::abs(q_out(i) - q_seed(i)) > options.consistency_limits(i)) {
+          consistent = false;
+          break;
+        }
+      }
+      if (!consistent) continue;
       std::vector<double> positions(model_.joint_names.size());
       for (std::size_t i = 0; i < model_.joint_names.size(); ++i) {
         positions[i] = q_out(static_cast<unsigned int>(i));

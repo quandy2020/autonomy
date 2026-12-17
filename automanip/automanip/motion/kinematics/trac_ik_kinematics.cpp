@@ -6,7 +6,6 @@
 
 #include <cmath>
 #include <fstream>
-#include <random>
 #include <sstream>
 #include <vector>
 
@@ -163,26 +162,7 @@ ErrorCode TracIkKinematics::GetPositionIK(const automsgs::msgs::geometry_msgs::P
   if (!inner_) {
     return ErrorCode::FAILURE;
   }
-  if (inner_->GetPositionIK(tip_pose, seed, options, solution) ==
-      ErrorCode::SUCCESS) {
-    return ErrorCode::SUCCESS;
-  }
-  std::mt19937 rng(42);
-  std::normal_distribution<double> noise(0.0, 0.35);
-  const int extra = std::max(2, options.max_attempts());
-  for (int i = 0; i < extra; ++i) {
-    automsgs::msgs::sensor_msgs::JointState alt = seed;
-    for (int j = 0; j < alt.position_size(); ++j) {
-      alt.set_position(j, alt.position(j) + noise(rng));
-    }
-    common::InverseKinematicsOptions opt = options;
-    opt.set_max_attempts(std::max(1, options.max_attempts() / 2));
-    if (inner_->GetPositionIK(tip_pose, alt, opt, solution) ==
-        ErrorCode::SUCCESS) {
-      return ErrorCode::SUCCESS;
-    }
-  }
-  return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
+  return inner_->SearchPositionIK(tip_pose, seed, options, solution);
 }
 
 AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(TracIkKinematics, common::KinematicsInterface);

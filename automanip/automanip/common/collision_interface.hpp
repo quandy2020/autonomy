@@ -44,7 +44,7 @@ public:
   /**
    * @brief Define CollisionInterface::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(CollisionInterface)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(CollisionInterface)
 
   /**
    * @brief Destructor for CollisionInterface

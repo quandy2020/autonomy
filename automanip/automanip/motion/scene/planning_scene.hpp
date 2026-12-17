@@ -59,7 +59,7 @@ class PlanningScene {
   /**
    * @brief Define PlanningScene::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(PlanningScene)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(PlanningScene)
 
   virtual ~PlanningScene() = default;
 

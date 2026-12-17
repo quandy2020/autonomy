@@ -30,7 +30,7 @@ class PlanningRequestAdapter {
   /**
    * @brief Define PlanningRequestAdapter::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(PlanningRequestAdapter)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(PlanningRequestAdapter)
 
   virtual ~PlanningRequestAdapter() = default;
 

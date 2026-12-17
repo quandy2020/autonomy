@@ -4,6 +4,8 @@
 
 #include "automanip/motion/kinematics/cached_kinematics.hpp"
 
+#include <iomanip>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -34,6 +36,7 @@ CachedKinematics::CachedKinematics(common::KinematicsInterface::SharedPtr inner,
 bool CachedKinematics::Init(const std::string& group,
                             const std::string& base_frame,
                             const std::string& tip_frame) {
+  ClearCache();
   return inner_ && inner_->Init(group, base_frame, tip_frame);
 }
 
@@ -52,17 +55,26 @@ std::size_t CachedKinematics::CacheSize() const {
   return cache_.size();
 }
 
-std::string CachedKinematics::BuildPoseCacheKey(const automsgs::msgs::geometry_msgs::Pose& pose,
-                                                bool position_only) {
-  std::ostringstream oss;
-  oss.precision(4);
-  oss << pose.position().x() << ',' << pose.position().y() << ','
-      << pose.position().z();
-  if (!position_only) {
-    oss << ',' << pose.orientation().x() << ',' << pose.orientation().y()
+std::string CachedKinematics::BuildPoseCacheKey(
+    const automsgs::msgs::geometry_msgs::Pose& pose,
+    const automsgs::msgs::sensor_msgs::JointState& seed,
+    const common::InverseKinematicsOptions& options) {
+  // Do not let a hit for one elbow configuration mask another IK branch.
+  std::ostringstream key;
+  key.precision(std::numeric_limits<double>::max_digits10);
+  key << pose.position().x() << ',' << pose.position().y() << ','
+      << pose.position().z() << ':' << options.position_only();
+  if (!options.position_only()) {
+    key << ',' << pose.orientation().x() << ',' << pose.orientation().y()
         << ',' << pose.orientation().z() << ',' << pose.orientation().w();
   }
-  return oss.str();
+  key << ':';
+  for (const auto& name : seed.name()) key << std::quoted(name);
+  key << ':';
+  for (double value : seed.position()) key << value << ',';
+  key << ':';
+  for (double value : options.consistency_limits()) key << value << ',';
+  return key.str();
 }
 
 ErrorCode CachedKinematics::GetPositionIK(const automsgs::msgs::geometry_msgs::Pose& tip_pose,
@@ -72,10 +84,10 @@ ErrorCode CachedKinematics::GetPositionIK(const automsgs::msgs::geometry_msgs::P
   if (!inner_ || !solution) {
     return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
   }
-  const std::string key = BuildPoseCacheKey(tip_pose, options.position_only());
+  const std::string key = BuildPoseCacheKey(tip_pose, seed, options);
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (automsgs::msgs::sensor_msgs::JointState* hit = cache_.GetSilently(key)) {
+    if (automsgs::msgs::sensor_msgs::JointState* hit = cache_.Get(key)) {
       *solution = *hit;
       return ErrorCode::SUCCESS;
     }

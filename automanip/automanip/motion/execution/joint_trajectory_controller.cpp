@@ -14,7 +14,11 @@ namespace execution {
 bool JointTrajectoryController::Init(const std::string& controller_id) {
   controller_id_ = controller_id;
   if (topic_.empty()) {
-    topic_ = kJointTrajectoryTopic;
+    SetTopic(kJointTrajectoryTopic);
+  }
+  if (!writer_ || !cancel_writer_) {
+    AERROR << "Missing trajectory or cancellation writer for " << topic_;
+    return false;
   }
   AINFO << "JointTrajectoryController id=" << controller_id_
         << " topic=" << topic_;
@@ -24,15 +28,16 @@ bool JointTrajectoryController::Init(const std::string& controller_id) {
 void JointTrajectoryController::SetNode(
     const std::shared_ptr<autolink::Node>& node) {
   node_ = node;
-  if (node_ && !topic_.empty()) {
-    writer_ = node_->CreateWriter<
-        automsgs::msgs::trajectory_msgs::JointTrajectory>(topic_);
-  }
+  SetTopic(topic_);
 }
 
 void JointTrajectoryController::SetTopic(const std::string& topic) {
   topic_ = topic;
+  writer_.reset();
+  cancel_writer_.reset();
   if (node_ && !topic_.empty()) {
+    cancel_writer_ = node_->CreateWriter<automsgs::msgs::std_msgs::Bool>(
+        topic_ + "/cancel");
     writer_ = node_->CreateWriter<
         automsgs::msgs::trajectory_msgs::JointTrajectory>(topic_);
   }
@@ -50,7 +55,10 @@ bool JointTrajectoryController::FollowJointTrajectory(
     active_ = false;
     return false;
   }
-  writer_->Write(joint_trajectory);
+  if (!writer_->Write(joint_trajectory)) {
+    active_ = false;
+    return false;
+  }
   int n_effort = 0;
   for (int i = 0; i < joint_trajectory.points_size(); ++i) {
     if (joint_trajectory.points(i).effort_size() > 0) {
@@ -65,6 +73,11 @@ bool JointTrajectoryController::FollowJointTrajectory(
 }
 
 void JointTrajectoryController::Cancel() {
+  automsgs::msgs::std_msgs::Bool stop;
+  stop.set_data(true);
+  if (!cancel_writer_ || !cancel_writer_->Write(stop)) {
+    AERROR << "Failed to publish trajectory cancellation on " << topic_;
+  }
   active_ = false;
 }
 

@@ -4,24 +4,21 @@
 
 #include "automanip/motion/servo/cartesian_servo.hpp"
 
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <unordered_map>
 
-#include "autonomy/common/logging.hpp"
+#include "automanip/motion/servo/damped_least_squares.hpp"
 
 namespace automanip {
 namespace servo {
 namespace {
 
-automsgs::msgs::geometry_msgs::Pose PerturbFk(common::KinematicsInterface* kin, const automsgs::msgs::sensor_msgs::JointState& q,
-               int j, double eps) {
-  automsgs::msgs::sensor_msgs::JointState qp = q;
-  qp.set_position(j, qp.position(j) + eps);
-  automsgs::msgs::geometry_msgs::Pose pose;
-  kin->GetPositionFK(qp, &pose);
-  return pose;
+Eigen::Quaterniond Rotation(const automsgs::msgs::geometry_msgs::Pose& pose) {
+  const auto& q = pose.orientation();
+  return Eigen::Quaterniond(q.w(), q.x(), q.y(), q.z());
 }
 
 automsgs::msgs::geometry_msgs::Twist PoseErrorTwist(const automsgs::msgs::geometry_msgs::Pose& cur, const automsgs::msgs::geometry_msgs::Pose& goal, double kp_linear,
@@ -34,27 +31,12 @@ automsgs::msgs::geometry_msgs::Twist PoseErrorTwist(const automsgs::msgs::geomet
   t.mutable_linear()->set_z(kp_linear *
                             (goal.position().z() - cur.position().z()));
 
-  // q_err ≈ q_goal ⊗ q_cur⁻¹; use vector part × 2 as angle-axis proxy.
-  const double cw = cur.orientation().w();
-  const double cx = -cur.orientation().x();
-  const double cy = -cur.orientation().y();
-  const double cz = -cur.orientation().z();
-  const double gw = goal.orientation().w();
-  const double gx = goal.orientation().x();
-  const double gy = goal.orientation().y();
-  const double gz = goal.orientation().z();
-  const double ew = gw * cw - gx * cx - gy * cy - gz * cz;
-  double ex = gw * cx + gx * cw + gy * cz - gz * cy;
-  double ey = gw * cy - gx * cz + gy * cw + gz * cx;
-  double ez = gw * cz + gx * cy - gy * cx + gz * cw;
-  if (ew < 0.0) {
-    ex = -ex;
-    ey = -ey;
-    ez = -ez;
-  }
-  t.mutable_angular()->set_x(kp_angular * 2.0 * ex);
-  t.mutable_angular()->set_y(kp_angular * 2.0 * ey);
-  t.mutable_angular()->set_z(kp_angular * 2.0 * ez);
+  const Eigen::AngleAxisd error(Rotation(goal).normalized() *
+                                 Rotation(cur).normalized().conjugate());
+  const Eigen::Vector3d angular = kp_angular * error.angle() * error.axis();
+  t.mutable_angular()->set_x(angular.x());
+  t.mutable_angular()->set_y(angular.y());
+  t.mutable_angular()->set_z(angular.z());
   return t;
 }
 
@@ -101,7 +83,7 @@ bool DampedLeastSquaresCartesianServo::Init() {
 }
 
 bool DampedLeastSquaresCartesianServo::NumericJacobian(
-    const automsgs::msgs::sensor_msgs::JointState& q, std::vector<std::vector<double>>* J) const {
+    const automsgs::msgs::sensor_msgs::JointState& q, Eigen::MatrixXd* J) const {
   if (!kinematics_ || !J || GetJointStateDegreesOfFreedom(q) <= 0) {
     return false;
   }
@@ -111,37 +93,19 @@ bool DampedLeastSquaresCartesianServo::NumericJacobian(
   }
   const double eps = 1e-4;
   const int n = GetJointStateDegreesOfFreedom(q);
-  J->assign(6, std::vector<double>(static_cast<std::size_t>(n), 0.0));
+  if (!(Rotation(p0).norm() > 1e-12)) return false;
+  J->resize(6, n);
   for (int j = 0; j < n; ++j) {
-    const auto p1 = PerturbFk(kinematics_.get(), q, j, eps);
-    (*J)[0][static_cast<std::size_t>(j)] =
-        (p1.position().x() - p0.position().x()) / eps;
-    (*J)[1][static_cast<std::size_t>(j)] =
-        (p1.position().y() - p0.position().y()) / eps;
-    (*J)[2][static_cast<std::size_t>(j)] =
-        (p1.position().z() - p0.position().z()) / eps;
-    (*J)[3][static_cast<std::size_t>(j)] =
-        (p1.orientation().x() - p0.orientation().x()) / eps;
-    (*J)[4][static_cast<std::size_t>(j)] =
-        (p1.orientation().y() - p0.orientation().y()) / eps;
-    (*J)[5][static_cast<std::size_t>(j)] =
-        (p1.orientation().z() - p0.orientation().z()) / eps;
+    auto perturbed = q;
+    perturbed.set_position(j, q.position(j) + eps);
+    automsgs::msgs::geometry_msgs::Pose p1;
+    if (!kinematics_->GetPositionFK(perturbed, &p1) ||
+        !(Rotation(p1).norm() > 1e-12)) return false;
+    const auto delta = PoseErrorTwist(p0, p1, 1.0 / eps, 1.0 / eps);
+    J->col(j) << delta.linear().x(), delta.linear().y(), delta.linear().z(),
+        delta.angular().x(), delta.angular().y(), delta.angular().z();
   }
-  return true;
-}
-
-double DampedLeastSquaresCartesianServo::ComputeManipulability(
-    const std::vector<std::vector<double>>& J) const {
-  // approx √det(J J^T) via product of row norms (cheap singularity proxy)
-  double prod = 1.0;
-  for (int i = 0; i < 6; ++i) {
-    double n2 = 0.0;
-    for (double v : J[static_cast<std::size_t>(i)]) {
-      n2 += v * v;
-    }
-    prod *= std::sqrt(std::max(n2, 0.0));
-  }
-  return prod;
+  return J->allFinite();
 }
 
 automsgs::msgs::geometry_msgs::Twist DampedLeastSquaresCartesianServo::FilterTwist(const automsgs::msgs::geometry_msgs::Twist& twist) {
@@ -179,6 +143,47 @@ double DampedLeastSquaresCartesianServo::CollisionApproachScale(
   }
   // Linear ramp halt → proximity (MoveIt decelerate-for-collision lite).
   return std::clamp((dinfo.distance() - halt) / (prox - halt), 0.05, 1.0);
+}
+
+bool DampedLeastSquaresCartesianServo::IntegrateVelocity(
+    const Eigen::VectorXd& velocity, double collision_scale,
+    automsgs::msgs::sensor_msgs::JointState* command) {
+  const auto reject = [&] {
+    status_ = CartesianServoStatus::kHalted;
+    *command = state_;
+    return false;
+  };
+  const int n = state_.position_size();
+  if (velocity.size() != n || !velocity.allFinite() ||
+      !(dt_ > 0) || !std::isfinite(dt_) || !(max_qdot_ > 0) ||
+      !std::isfinite(max_qdot_) || !std::isfinite(collision_scale) ||
+      (model_ && state_.name_size() != n)) return reject();
+
+  double scale = 1.0;
+  for (int j = 0; j < n; ++j) {
+    double bound = max_qdot_;
+    const auto* limits = model_ ? model_->GetJointLimits(state_.name(j)) : nullptr;
+    if (limits && (limits->has_velocity_limits() || limits->max_velocity() != 0)) {
+      if (!std::isfinite(limits->max_velocity()) || limits->max_velocity() <= 0)
+        return reject();
+      bound = std::min(bound, limits->max_velocity());
+    }
+    if (std::abs(velocity[j]) > bound)
+      scale = std::min(scale, bound / std::abs(velocity[j]));
+  }
+  auto next = state_;
+  AssignZeroVelocities(&next, n);
+  for (int j = 0; j < n; ++j) {
+    const double v = velocity[j] * scale * collision_scale;
+    const double q = state_.position(j) + v * dt_;
+    if (!std::isfinite(q)) return reject();
+    next.set_position(j, q);
+    next.set_velocity(j, v);
+  }
+  const bool ok = CommitState(next, command);
+  if (ok && collision_scale < 1 && status_ == CartesianServoStatus::kOk)
+    status_ = CartesianServoStatus::kDecelerateForCollision;
+  return ok;
 }
 
 bool DampedLeastSquaresCartesianServo::CommitState(const automsgs::msgs::sensor_msgs::JointState& next,
@@ -259,26 +264,21 @@ bool DampedLeastSquaresCartesianServo::Update(const automsgs::msgs::geometry_msg
     return !halted_;
   }
 
-  const automsgs::msgs::geometry_msgs::Twist cmd = FilterTwist(twist);
-  std::vector<std::vector<double>> J;
+  const auto& linear = twist.linear();
+  const auto& angular = twist.angular();
+  if (!std::isfinite(linear.x()) || !std::isfinite(linear.y()) ||
+      !std::isfinite(linear.z()) || !std::isfinite(angular.x()) ||
+      !std::isfinite(angular.y()) || !std::isfinite(angular.z())) {
+    status_ = CartesianServoStatus::kHalted;
+    return false;
+  }
+  const auto cmd = FilterTwist(twist);
+  Eigen::MatrixXd J;
   if (!NumericJacobian(state_, &J)) {
     status_ = CartesianServoStatus::kHalted;
     return false;
   }
 
-  const double manip = ComputeManipulability(J);
-  double scale = 1.0;
-  if (manip < singularity_threshold_) {
-    status_ = CartesianServoStatus::kSingularity;
-    *joint_command = state_;
-    AWARN << "CartesianServo singularity halt manip=" << manip;
-    return false;
-  }
-  // Soft decelerate approaching singularity (MoveIt decelerate-for-singularity).
-  const double soft = singularity_threshold_ * 10.0;
-  if (manip < soft) {
-    scale = std::clamp(manip / soft, 0.05, 1.0);
-  }
   // Soft decelerate approaching collision (clearance band).
   const double cscale = CollisionApproachScale(state_);
   if (cscale <= 0.0) {
@@ -286,40 +286,18 @@ bool DampedLeastSquaresCartesianServo::Update(const automsgs::msgs::geometry_msg
     *joint_command = state_;
     return false;
   }
-  scale *= cscale;
-
   const int n = GetJointStateDegreesOfFreedom(state_);
-  std::vector<double> twist_v = {
-      cmd.linear().x() * scale,  cmd.linear().y() * scale,
-      cmd.linear().z() * scale,  cmd.angular().x() * scale,
-      cmd.angular().y() * scale, cmd.angular().z() * scale};
-  std::vector<double> qdot(static_cast<std::size_t>(n), 0.0);
-  for (int j = 0; j < n; ++j) {
-    double num = 0.0;
-    double den = lambda_ * lambda_;
-    for (int i = 0; i < 6; ++i) {
-      num += J[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] *
-             twist_v[static_cast<std::size_t>(i)];
-      den += J[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] *
-             J[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)];
-    }
-    qdot[static_cast<std::size_t>(j)] = num / den;
-    qdot[static_cast<std::size_t>(j)] =
-        std::clamp(qdot[static_cast<std::size_t>(j)], -max_qdot_, max_qdot_);
+  Eigen::VectorXd velocity(6);
+  velocity << cmd.linear().x(), cmd.linear().y(), cmd.linear().z(),
+      cmd.angular().x(), cmd.angular().y(), cmd.angular().z();
+  Eigen::VectorXd qdot;
+  if (!SolveDampedLeastSquares(J, velocity, lambda_,
+                               singularity_threshold_, &qdot)) {
+    status_ = CartesianServoStatus::kSingularity;
+    *joint_command = state_;
+    return false;
   }
-
-  automsgs::msgs::sensor_msgs::JointState next = state_;
-  AssignZeroVelocities(&next, n);
-  for (int j = 0; j < n; ++j) {
-    next.set_position(j, next.position(j) +
-                             qdot[static_cast<std::size_t>(j)] * dt_);
-    next.set_velocity(j, qdot[static_cast<std::size_t>(j)]);
-  }
-  const bool ok = CommitState(next, joint_command);
-  if (ok && cscale < 1.0 && status_ == CartesianServoStatus::kOk) {
-    status_ = CartesianServoStatus::kDecelerateForCollision;
-  }
-  return ok;
+  return IntegrateVelocity(qdot, cscale, joint_command);
 }
 
 bool DampedLeastSquaresCartesianServo::UpdateJointJog(const automsgs::msgs::control_msgs::JointJog& jog,
@@ -335,37 +313,33 @@ bool DampedLeastSquaresCartesianServo::UpdateJointJog(const automsgs::msgs::cont
   }
 
   std::unordered_map<std::string, double> vmap;
-  const int njog = std::min(jog.joint_names_size(), jog.velocities_size());
+  const int njog = jog.joint_names_size();
+  if (njog == 0 || njog != jog.velocities_size()) {
+    status_ = CartesianServoStatus::kHalted;
+    return false;
+  }
   for (int i = 0; i < njog; ++i) {
-    vmap[jog.joint_names(i)] =
-        std::clamp(jog.velocities(i), -max_qdot_, max_qdot_);
+    if (!std::isfinite(jog.velocities(i)) || vmap.count(jog.joint_names(i)) ||
+        std::find(state_.name().begin(), state_.name().end(),
+                  jog.joint_names(i)) == state_.name().end()) {
+      status_ = CartesianServoStatus::kHalted;
+      return false;
+    }
+    vmap[jog.joint_names(i)] = jog.velocities(i);
   }
 
-  automsgs::msgs::sensor_msgs::JointState next = state_;
-  const int n = GetJointStateDegreesOfFreedom(next);
-  AssignZeroVelocities(&next, n);
   const double cscale = CollisionApproachScale(state_);
   if (cscale <= 0.0) {
     status_ = CartesianServoStatus::kCollision;
     *joint_command = state_;
     return false;
   }
-  for (int j = 0; j < n; ++j) {
-    double v = 0.0;
-    if (j < next.name_size()) {
-      const auto it = vmap.find(next.name(j));
-      if (it != vmap.end()) {
-        v = it->second * cscale;
-      }
-    }
-    next.set_position(j, next.position(j) + v * dt_);
-    next.set_velocity(j, v);
+  Eigen::VectorXd velocity = Eigen::VectorXd::Zero(state_.position_size());
+  for (int j = 0; j < state_.name_size() && j < velocity.size(); ++j) {
+    const auto it = vmap.find(state_.name(j));
+    if (it != vmap.end()) velocity[j] = it->second;
   }
-  const bool ok = CommitState(next, joint_command);
-  if (ok && cscale < 1.0 && status_ == CartesianServoStatus::kOk) {
-    status_ = CartesianServoStatus::kDecelerateForCollision;
-  }
-  return ok;
+  return IntegrateVelocity(velocity, cscale, joint_command);
 }
 
 bool DampedLeastSquaresCartesianServo::UpdatePose(const automsgs::msgs::geometry_msgs::PoseStamped& cmd,
@@ -383,7 +357,8 @@ bool DampedLeastSquaresCartesianServo::UpdatePose(const automsgs::msgs::geometry
       *joint_command = state_;
       return !halted_;
     }
-    if (!kinematics_->GetPositionFK(state_, &cur)) {
+    if (!kinematics_->GetPositionFK(state_, &cur) ||
+        !(Rotation(cur).norm() > 1e-12) || !(Rotation(cmd.pose()).norm() > 1e-12)) {
       status_ = CartesianServoStatus::kHalted;
       return false;
     }
@@ -392,6 +367,11 @@ bool DampedLeastSquaresCartesianServo::UpdatePose(const automsgs::msgs::geometry
   }
   // Re-enter Update without holding mutex (Update locks again).
   return Update(PoseErrorTwist(cur, cmd.pose(), kp_l, kp_a), joint_command);
+}
+
+void DampedLeastSquaresCartesianServo::ResetFilter() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  filtered_twist_.Clear();
 }
 
 void DampedLeastSquaresCartesianServo::Stop() {
@@ -408,23 +388,27 @@ void CartesianServoNode::SetServo(std::shared_ptr<CartesianServo> servo) {
 
 void CartesianServoNode::SetCommandType(CommandType type) {
   std::lock_guard<std::mutex> lock(mutex_);
+  if (type != command_type_) received_ = {};
   command_type_ = type;
 }
 
 void CartesianServoNode::SetCommand(const automsgs::msgs::geometry_msgs::Twist& twist) {
   std::lock_guard<std::mutex> lock(mutex_);
+  received_ = std::chrono::steady_clock::now();
   twist_ = twist;
   command_type_ = CommandType::kTwist;
 }
 
 void CartesianServoNode::SetJointJog(const automsgs::msgs::control_msgs::JointJog& jog) {
   std::lock_guard<std::mutex> lock(mutex_);
+  received_ = std::chrono::steady_clock::now();
   joint_jog_ = jog;
   command_type_ = CommandType::kJointJog;
 }
 
 void CartesianServoNode::SetPose(const automsgs::msgs::geometry_msgs::PoseStamped& pose) {
   std::lock_guard<std::mutex> lock(mutex_);
+  received_ = std::chrono::steady_clock::now();
   pose_ = pose;
   command_type_ = CommandType::kPose;
 }
@@ -437,6 +421,12 @@ void CartesianServoNode::SetCommandPublisher(CommandPublisher pub) {
 void CartesianServoNode::SetStatusPublisher(StatusPublisher pub) {
   std::lock_guard<std::mutex> lock(mutex_);
   status_publisher_ = std::move(pub);
+}
+
+void CartesianServoNode::SetWatchdog(std::function<bool()> ready,
+                                     std::function<void()> stop) {
+  ready_ = std::move(ready);
+  stop_ = std::move(stop);
 }
 
 void CartesianServoNode::Start() {
@@ -452,13 +442,18 @@ void CartesianServoNode::Stop() {
     thread_.join();
   }
   std::lock_guard<std::mutex> lock(mutex_);
+  received_ = {};
   if (servo_) {
     servo_->Stop();
   }
 }
 
 void CartesianServoNode::Loop() {
+  using Clock = std::chrono::steady_clock;
+  constexpr auto timeout = std::chrono::milliseconds(100);
+  bool publishing = false;
   while (running_.load()) {
+    Clock::time_point received;
     CommandType type = CommandType::kTwist;
     automsgs::msgs::geometry_msgs::Twist twist;
     automsgs::msgs::control_msgs::JointJog jog;
@@ -468,6 +463,7 @@ void CartesianServoNode::Loop() {
     StatusPublisher status_publisher;
     {
       std::lock_guard<std::mutex> lock(mutex_);
+      received = received_;
       type = command_type_;
       twist = twist_;
       jog = joint_jog_;
@@ -476,7 +472,11 @@ void CartesianServoNode::Loop() {
       publisher = publisher_;
       status_publisher = status_publisher_;
     }
-    if (servo) {
+    const bool fresh = received != Clock::time_point{} &&
+                       Clock::now() - received < timeout;
+    const bool ready = fresh && (!ready_ || ready_());
+    bool sent = false;
+    if (servo && ready) {
       automsgs::msgs::sensor_msgs::JointState out;
       bool ok = false;
       switch (type) {
@@ -491,15 +491,32 @@ void CartesianServoNode::Loop() {
           ok = servo->Update(twist, &out);
           break;
       }
-      if (ok && publisher && out.position_size() > 0) {
+      if (ok && publisher && out.position_size() > 0 &&
+          Clock::now() - received < timeout && running_.load()) {
         publisher(out);
+        sent = true;
       }
       if (status_publisher) {
         status_publisher(servo->GetStatus());
       }
+    } else if (received != Clock::time_point{}) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (received_ == received) received_ = {};
+      }
+      if (status_publisher) {
+        status_publisher(fresh ? CartesianServoStatus::kStateStale
+                               : CartesianServoStatus::kCommandTimeout);
+      }
     }
+    if (!sent && publishing) {
+      if (servo) servo->ResetFilter();
+      if (stop_) stop_();
+    }
+    publishing = sent;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
+  if (publishing && stop_) stop_();
 }
 
 }  // namespace servo

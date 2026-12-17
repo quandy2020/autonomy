@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <automsgs/msgs/std_msgs/bool.pb.h>
+
 #include <memory>
 #include <string>
 
@@ -40,7 +43,7 @@ class JointTrajectoryController : public common::ControllerInterface {
       const automsgs::msgs::trajectory_msgs::JointTrajectory& joint_trajectory)
       override;
 
-  /** @brief Clear the active flag (publish-side cancel is best-effort). */
+  /** @brief Publish a best-effort stop request on the trajectory cancel topic. */
   void Cancel() override;
 
   /** @brief Whether a publish goal is marked active. */
@@ -65,7 +68,8 @@ class JointTrajectoryController : public common::ControllerInterface {
   std::shared_ptr<
       autolink::Writer<automsgs::msgs::trajectory_msgs::JointTrajectory>>
       writer_;
-  bool active_ = false;
+  std::shared_ptr<autolink::Writer<automsgs::msgs::std_msgs::Bool>> cancel_writer_;
+  std::atomic<bool> active_{false};
 };
 
 }  // namespace execution

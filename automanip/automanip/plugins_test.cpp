@@ -20,6 +20,7 @@ TEST(PluginsTest, RegistersDefaultPlanners) {
   ASSERT_NE(planner, nullptr);
   EXPECT_TRUE(planner->Init("pilz_ptp"));
 
+  EXPECT_NE(CreatePlugin<common::PlannerInterface>("cartesian"), nullptr);
   EXPECT_NE(CreatePlugin<common::PlannerInterface>("chomp"), nullptr);
   EXPECT_NE(CreatePlugin<common::PlannerInterface>("stomp"), nullptr);
   EXPECT_NE(CreatePlugin<common::PlannerInterface>("ompl"), nullptr);

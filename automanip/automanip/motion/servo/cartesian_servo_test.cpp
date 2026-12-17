@@ -76,7 +76,7 @@ automsgs::msgs::sensor_msgs::JointState MakeTwoDofState(double q0, double q1) {
   return q;
 }
 
-TEST(ServoTest, BoundedJointIncrement) {
+TEST(ServoTest, ConstantForwardKinematicsCannotProduceCartesianMotion) {
   auto kin = std::make_shared<kinematics::NullKinematics>();
   ASSERT_TRUE(kin->Init("arm", "base", "tool0"));
 
@@ -90,12 +90,11 @@ TEST(ServoTest, BoundedJointIncrement) {
   automsgs::msgs::geometry_msgs::Twist twist;
   twist.mutable_linear()->set_x(0.1);
   automsgs::msgs::sensor_msgs::JointState out;
-  for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(servo.Update(twist, &out));
-  }
+  EXPECT_FALSE(servo.Update(twist, &out));
+  EXPECT_EQ(servo.GetStatus(), CartesianServoStatus::kSingularity);
   ASSERT_EQ(out.position_size(), 2);
-  EXPECT_LE(std::abs(out.position(0)), 0.5);
-  EXPECT_LE(std::abs(out.position(1)), 0.5);
+  EXPECT_DOUBLE_EQ(out.position(0), 0.0);
+  EXPECT_DOUBLE_EQ(out.position(1), 0.0);
 }
 
 TEST(ServoTest, JointJogIntegratesNamedJoints) {
@@ -120,8 +119,18 @@ TEST(ServoTest, JointJogIntegratesNamedJoints) {
   EXPECT_NEAR(out.velocity(1), 1.0, 1e-9);
 }
 
+class PlanarKinematics : public kinematics::NullKinematics {
+ public:
+  bool GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& q,
+                     automsgs::msgs::geometry_msgs::Pose* pose) const override {
+    if (!pose || q.position_size() != 2) return false;
+    SetPose(pose, q.position(0), q.position(1), 0, 0, 0, 0, 1);
+    return true;
+  }
+};
+
 TEST(ServoTest, PoseCommandProducesMotion) {
-  auto kin = std::make_shared<kinematics::NullKinematics>();
+  auto kin = std::make_shared<PlanarKinematics>();
   ASSERT_TRUE(kin->Init("arm", "base", "tool0"));
 
   DampedLeastSquaresCartesianServo servo;
@@ -136,8 +145,11 @@ TEST(ServoTest, PoseCommandProducesMotion) {
   automsgs::msgs::geometry_msgs::PoseStamped cmd;
   SetPose(cmd.mutable_pose(), 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
   automsgs::msgs::sensor_msgs::JointState out;
-  EXPECT_TRUE(servo.UpdatePose(cmd, &out));
-  EXPECT_EQ(out.position_size(), 2);
+  ASSERT_TRUE(servo.UpdatePose(cmd, &out));
+  ASSERT_EQ(out.position_size(), 2);
+  EXPECT_GT(out.position(0), 0.0);
+  EXPECT_LE(out.position(0), 0.01);
+  EXPECT_NEAR(out.position(1), 0.0, 1e-12);
 }
 
 TEST(ServoTest, CollisionProximityDeceleratesJointJog) {

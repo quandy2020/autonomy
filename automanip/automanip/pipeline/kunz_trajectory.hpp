@@ -149,15 +149,13 @@ class Trajectory {
     if (s >= steps.back().path_pos) {
       return steps.back().time;
     }
-    for (std::size_t i = 0; i + 1 < steps.size(); ++i) {
-      if (s <= steps[i + 1].path_pos) {
-        const double u =
-            (s - steps[i].path_pos) /
-            std::max(1e-12, steps[i + 1].path_pos - steps[i].path_pos);
-        return steps[i].time + u * (steps[i + 1].time - steps[i].time);
-      }
-    }
-    return steps.back().time;
+    const auto next = std::lower_bound(
+        steps.begin(), steps.end(), s,
+        [](const Step& step, double value) { return step.path_pos < value; });
+    const auto& previous = *(next - 1);
+    const double u = (s - previous.path_pos) /
+                     std::max(1e-12, next->path_pos - previous.path_pos);
+    return previous.time + u * (next->time - previous.time);
   }
 
  private:

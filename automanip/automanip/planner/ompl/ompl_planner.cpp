@@ -8,6 +8,7 @@
 #include "automanip/planner/ompl/ompl_planner.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <random>
@@ -454,7 +455,9 @@ bool OmplPlanner::Init(const std::string& planner_id) {
 }
 
 ::automanip::proto::MotionPlanResponse OmplPlanner::Plan(const MotionPlanRequest& request_in) {
+  const auto started = std::chrono::steady_clock::now();
   MotionPlanRequest request = request_in;
+  auto planner_id = planner_id_;
   double goal_tol = request.pb.goal_joint_tolerance() > 0.0
                         ? request.pb.goal_joint_tolerance()
                         : 1e-3;
@@ -462,11 +465,13 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   if (!request.pb.planner_id().empty() && by_name_.count(request.pb.planner_id())) {
     const auto& c = by_name_.at(request.pb.planner_id());
     if (!c.planner_id.empty()) {
-      planner_id_ = c.planner_id;
+      planner_id = c.planner_id;
       request.pb.set_planner_id(c.planner_id);
     }
     if (c.planning_time > 0) {
-      request.pb.set_planning_time(c.planning_time);
+      request.pb.set_planning_time(request.pb.planning_time() > 0
+                                       ? std::min(request.pb.planning_time(), c.planning_time)
+                                       : c.planning_time);
     }
     if (c.max_attempts > 0) {
       request.pb.set_max_attempts(c.max_attempts);
@@ -626,7 +631,7 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   }
   setup.setGoal(goal_ptr);
 
-  const std::string type = NormalizePlannerType(planner_id_);
+  const std::string type = NormalizePlannerType(planner_id);
   auto si_plan = setup.getSpaceInformation();
   auto make_planner = [&](const std::string& t) -> ob::PlannerPtr {
     if (t == "PRM") {
@@ -656,58 +661,39 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   const double timeout =
       request.pb.planning_time() > 0.0 ? request.pb.planning_time() : 1.0;
   const int attempts = std::max(1, request.pb.max_attempts());
-  // ParallelPlan + hybridize when multiple attempts (MoveIt ompl_interface lite).
-  const bool use_parallel = attempts > 1 || type == "RRTConnect";
+  const auto remaining = [&] {
+    return timeout - std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - started).count();
+  };
   ob::PlannerStatus status = ob::PlannerStatus::TIMEOUT;
-  if (use_parallel) {
-    ot::ParallelPlan pp(setup.getProblemDefinition());
-    pp.addPlanner(make_planner(type));
-    if (type != "RRTConnect") {
-      pp.addPlanner(std::make_shared<og::RRTConnect>(si_plan));
-    }
-    if (type != "RRT") {
-      pp.addPlanner(std::make_shared<og::RRT>(si_plan));
-    }
-    if (type != "KPIECE") {
-      pp.addPlanner(std::make_shared<og::KPIECE1>(si_plan));
-    }
-    const std::size_t max_sol =
-        static_cast<std::size_t>(std::min(4, std::max(2, attempts)));
-    status = pp.solve(timeout, /*minSolCount=*/1, max_sol, /*hybridize=*/true);
-    if (!status) {
-      // Fallback: sequential retries with primary planner.
-      auto planner = make_planner(type);
-      setup.setPlanner(planner);
-      for (int a = 0; a < attempts && !status; ++a) {
-        setup.clear();
-        setup.setStartState(start);
-        setup.setGoal(goal_ptr);
-        setup.setPlanner(planner);
-        status = setup.solve(timeout);
-      }
-    }
+  if (attempts == 1) {
+    setup.setPlanner(make_planner(type));
+    const double left = remaining();
+    if (left > 0) status = setup.solve(left);
   } else {
-    auto planner = make_planner(type);
-    setup.setPlanner(planner);
-    for (int a = 0; a < attempts; ++a) {
-      setup.clear();
-      setup.setStartState(start);
-      setup.setGoal(goal_ptr);
-      setup.setPlanner(planner);
-      status = setup.solve(timeout);
-      if (status) {
-        break;
-      }
+    // Bound concurrency without changing the requested planner or restarting
+    // the request clock for each batch.
+    ot::ParallelPlan parallel(setup.getProblemDefinition());
+    for (int pending = attempts; pending > 0 && remaining() > 0;) {
+      const int count = std::min(pending, 4);
+      parallel.clearPlanners();
+      for (int i = 0; i < count; ++i) parallel.addPlanner(make_planner(type));
+      const double left = remaining();
+      if (left <= 0) break;
+      status = parallel.solve(left * count / pending, 1, count, true);
+      if (status == ob::PlannerStatus::EXACT_SOLUTION) break;
+      pending -= count;
     }
   }
-  if (!status) {
-    response.set_error_code(ErrorCode::PLANNING_FAILED);
-    response.set_error("OMPL " + type + " failed after " +
-                     std::to_string(attempts) + " attempts");
+  if (status != ob::PlannerStatus::EXACT_SOLUTION) {
+    response.set_error_code(remaining() <= 0 ? ErrorCode::TIMED_OUT
+                                             : ErrorCode::PLANNING_FAILED);
+    response.set_error("OMPL " + type + " found no exact solution");
     return response;
   }
 
-  setup.simplifySolution(timeout * 0.25);
+  const double simplify_budget = remaining();
+  if (simplify_budget > 0) setup.simplifySolution(simplify_budget);
   og::PathGeometric path = setup.getSolutionPath();
   const unsigned int n_interp = std::max(
       2u, static_cast<unsigned int>(

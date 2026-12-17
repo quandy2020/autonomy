@@ -40,7 +40,7 @@ public:
   /**
    * @brief Define PlannerInterface::SharedPtr type
    */
-  AUTONOMY_SMART_PTR_DEFINITIONS(PlannerInterface)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(PlannerInterface)
 
   /**
    * @brief Destructor for PlannerInterface

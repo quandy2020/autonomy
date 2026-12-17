@@ -10,6 +10,8 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <Eigen/Core>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -49,6 +51,8 @@ enum class CartesianServoStatus {
   kJointLimit = 4,
   /** Soft scale applied near obstacle (MoveIt decelerate-for-collision). */
   kDecelerateForCollision = 5,
+  kCommandTimeout = 6,
+  kStateStale = 7,
 };
 
 /**
@@ -95,6 +99,9 @@ class CartesianServo {
     (void)joint_command;
     return false;
   }
+
+  /** @brief Discard residual twist when a command stream is interrupted. */
+  virtual void ResetFilter() {}
 
   /** @brief Halt servo output (subsequent Update fails until re-enabled). */
   virtual void Stop() = 0;
@@ -154,8 +161,8 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
   void SetMaxJointVelocity(double v) { max_qdot_ = v; }
 
   /**
-   * @brief Manipulability below this → kSingularity and no motion.
-   * @param[in] t Yoshikawa manipulability threshold.
+   * @brief Smallest singular value below this → kSingularity and no motion.
+   * @param[in] t Minimum singular value threshold.
    */
   void SetSingularityThreshold(double t) { singularity_threshold_ = t; }
 
@@ -227,16 +234,19 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
   /** @brief Set halted and status to kHalted. */
   void Stop() override;
 
+  void ResetFilter() override;
+
  private:
   /** @brief Finite-difference Jacobian of FK at @p q into @p J (6 × n). */
   bool NumericJacobian(const automsgs::msgs::sensor_msgs::JointState& q,
-                       std::vector<std::vector<double>>* J) const;
-
-  /** @brief Yoshikawa manipulability √det(J Jᵀ) (or equivalent scalar). */
-  double ComputeManipulability(const std::vector<std::vector<double>>& J) const;
+                       Eigen::MatrixXd* J) const;
 
   /** @brief Exponential low-pass on twist components. */
   automsgs::msgs::geometry_msgs::Twist FilterTwist(const automsgs::msgs::geometry_msgs::Twist& twist);
+
+  /** @brief Uniformly scale joint velocity, then apply collision slowdown. */
+  bool IntegrateVelocity(const Eigen::VectorXd& velocity, double collision_scale,
+                         automsgs::msgs::sensor_msgs::JointState* command);
 
   /**
    * @brief Apply joint-limit + collision gates; may shrink step toward
@@ -261,7 +271,7 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
   double twist_alpha_ = 0.3;
   double kp_linear_ = 1.0;
   double kp_angular_ = 1.0;
-  CartesianServoStatus status_ = CartesianServoStatus::kOk;
+  std::atomic<CartesianServoStatus> status_{CartesianServoStatus::kOk};
   bool halted_ = false;
   mutable std::mutex mutex_;
 };
@@ -320,6 +330,9 @@ class CartesianServoNode {
    */
   void SetStatusPublisher(StatusPublisher pub);
 
+  /** @brief Configure the feedback gate and the one-shot stop notification before Start. */
+  void SetWatchdog(std::function<bool()> ready, std::function<void()> stop);
+
   /** @brief Spawn the worker thread if not already running. */
   void Start();
 
@@ -328,6 +341,10 @@ class CartesianServoNode {
 
  private:
   void Loop();
+
+  std::chrono::steady_clock::time_point received_{};
+  std::function<bool()> ready_;
+  std::function<void()> stop_;
 
   std::shared_ptr<CartesianServo> servo_;
   CommandType command_type_ = CommandType::kTwist;

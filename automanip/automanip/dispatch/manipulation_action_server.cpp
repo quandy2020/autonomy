@@ -4,6 +4,8 @@
 
 #include "automanip/dispatch/manipulation_action_server.hpp"
 
+#include "automanip/plugin_ids.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -108,10 +110,50 @@ void ManipulationActionServer::ExecuteCallback() {
     return;
   }
 
-  const auto request = ToRequest(*goal);
+  auto interrupted = [this]() {
+    if (action_server_->IsCancelRequested()) return true;
+    if (!action_server_->IsPreemptRequested()) return false;
+    const auto pending = action_server_->GetPendingGoal();
+    return pending && (pending->cmd() == ::autonomy::task::proto::CANCEL ||
+                       pending->replace_execution());
+  };
+  auto request = ToRequest(*goal);
+  if (goal->capability() == "cartesian_path" || goal->capability() == "cartesian") {
+    request.pb.set_planner_id("cartesian");
+  }
+  const auto options = server_->options();
+  const auto& id = request.pb.planner_id().empty() ? options.planner_id()
+                                                   : request.pb.planner_id();
+  if (ResolvePluginAlias(id) == "CartesianPlanner") {
+    auto frame_ok = [&](const auto& pose) {
+      const auto& frame = pose.header().frame_id();
+      return frame.empty() || frame == options.base_frame();
+    };
+    const auto& motion = goal->motion_plan();
+    bool valid = goal->has_motion_plan() ? frame_ok(motion.goal_pose())
+                                         : frame_ok(goal->pose());
+    for (const auto& waypoint : motion.cartesian_waypoints()) {
+      valid = valid && frame_ok(waypoint);
+    }
+    if (!valid) {
+      auto result = std::make_shared<ActionT::Result>();
+      result->set_status(::autonomy::task::proto::FAILED);
+      result->set_error("Cartesian poses must use the group base frame");
+      result->set_error_code(static_cast<int32_t>(ErrorCode::FRAME_TRANSFORM_FAILURE));
+      action_server_->TerminateCurrent(result);
+      return;
+    }
+  }
   const auto plan = server_->Plan(request);
+  auto result = std::make_shared<ActionT::Result>();
+  result->set_cartesian_fraction(plan.cartesian_fraction());
+  if (interrupted()) {
+    result->set_status(::autonomy::task::proto::CANCELED);
+    result->set_error_code(static_cast<int32_t>(ErrorCode::PREEMPTED));
+    action_server_->TerminateCurrent(result);
+    return;
+  }
   if (!plan.success()) {
-    auto result = std::make_shared<ActionT::Result>();
     result->set_status(::autonomy::task::proto::FAILED);
     result->set_error(plan.error());
     result->set_error_code(static_cast<int32_t>(plan.error_code()));
@@ -124,10 +166,11 @@ void ManipulationActionServer::ExecuteCallback() {
 
   if (goal->execute()) {
     const ErrorCode code =
-        server_->ExecuteTrajectory(plan.trajectory(), goal->replace_execution());
+        server_->ExecuteTrajectory(plan.trajectory(), goal->replace_execution(), interrupted);
     if (code != ErrorCode::SUCCESS) {
-      auto result = std::make_shared<ActionT::Result>();
-      result->set_status(::autonomy::task::proto::FAILED);
+      result->set_status(code == ErrorCode::PREEMPTED
+                             ? ::autonomy::task::proto::CANCELED
+                             : ::autonomy::task::proto::FAILED);
       result->set_error(ErrorCodeName(code));
       result->set_error_code(static_cast<int32_t>(code));
       FillTrajectory(plan.trajectory(), result.get());
@@ -140,7 +183,6 @@ void ManipulationActionServer::ExecuteCallback() {
   feedback->set_progress(1.0f);
   action_server_->PublishFeedback(feedback);
 
-  auto result = std::make_shared<ActionT::Result>();
   result->set_status(::autonomy::task::proto::SUCCEEDED);
   result->set_error_code(static_cast<int32_t>(ErrorCode::SUCCESS));
   FillTrajectory(plan.trajectory(), result.get());

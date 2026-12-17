@@ -5,6 +5,7 @@
 #include "automanip/planner/pilz/pilz_ptp_planner.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "automanip/planner/pilz/pilz_blend.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/kinematics/pose_interpolation.hpp"
+#include "automanip/motion/kinematics/validated_ik.hpp"
 #include "automanip/planner/pilz/pilz_limits.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
 #include "automanip/motion/scene/planning_scene.hpp"
@@ -79,33 +81,19 @@ bool CircCenter(const Vec3& a, const Vec3& b, const Vec3& c, Vec3* center,
   return *radius > 1e-6;
 }
 
-void ApplyPilzTiming(const MotionPlanRequest& request,
-                     automsgs::msgs::trajectory_msgs::JointTrajectory* traj) {
-  if (!traj || traj->points_size() < 2) {
-    return;
-  }
+bool ApplyPilzTiming(const MotionPlanRequest& request,
+                     ::automanip::proto::MotionPlanResponse* response) {
   trajectory::TimeParameterizationOptions options;
-  options.set_max_velocity(request.pb.max_velocity() * std::max(1e-3, request.pb.velocity_scale()));
-  options.set_max_acceleration(request.pb.max_acceleration());
-  options.set_path_tolerance(std::max(1e-3, request.pb.blend_radius()));
-  if (request.model) {
-    const int joint_count = traj->joint_names_size();
-    options.mutable_max_velocity_vector()->Clear();
-    options.mutable_max_acceleration_vector()->Clear();
-    options.mutable_max_velocity_vector()->Resize(joint_count, 0.0);
-    options.mutable_max_acceleration_vector()->Resize(joint_count, 0.0);
-    for (int i = 0; i < joint_count; ++i) {
-      const auto* lim = request.model->GetJointLimits(traj->joint_names(i));
-      options.set_max_velocity_vector(
-          i, (lim && lim->max_velocity() > 0 ? lim->max_velocity()
-                                             : request.pb.max_velocity()) *
-                 std::max(1e-3, request.pb.velocity_scale()));
-      options.set_max_acceleration_vector(
-          i, lim && lim->max_acceleration() > 0 ? lim->max_acceleration()
-                                                : request.pb.max_acceleration());
-    }
+  if (trajectory::ResolveTimingOptions(request, response->trajectory(), &options) &&
+      trajectory::ApplyTimeOptimalTrajectoryGeneration(
+          response->mutable_trajectory(), options)) {
+    return true;
   }
-  trajectory::ApplyTimeOptimalTrajectoryGeneration(traj, options);
+  response->set_success(false);
+  response->set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+  response->set_error("Pilz time parameterization failed");
+  response->clear_trajectory();
+  return false;
 }
 
 ::automanip::proto::MotionPlanResponse SampleCartesianPath(
@@ -117,9 +105,28 @@ void ApplyPilzTiming(const MotionPlanRequest& request,
     response.set_error("cartesian sample needs kinematics and >=2 poses");
     return response;
   }
+  const auto started = std::chrono::steady_clock::now();
+  const double budget = request.pb.planning_time() > 0
+                            ? request.pb.planning_time() : 5.0;
   const int n = std::max(2, static_cast<int>(duration_hint / 0.05) + 1);
-  automsgs::msgs::sensor_msgs::JointState seed = request.pb.start_state();
-  for (int i = 0; i < n; ++i) {
+  auto seed = request.pb.start_state();
+  if (request.model) {
+    const auto names = request.model->GetJointNames(request.pb.group());
+    if (!seed.name_size() && seed.position_size() == static_cast<int>(names.size())) {
+      for (const auto& name : names) seed.add_name(name);
+    }
+    seed = GroupPositions(seed, names);
+  }
+  const auto start_code = kinematics::CheckIKState(request, seed);
+  if (start_code != ErrorCode::SUCCESS) {
+    response.set_error_code(start_code == ErrorCode::GOAL_IN_COLLISION
+                                ? ErrorCode::START_STATE_IN_COLLISION
+                                : ErrorCode::INVALID_ROBOT_STATE);
+    response.set_error("Invalid Pilz Cartesian start state");
+    return response;
+  }
+  AddTrajectoryPoint(response.mutable_trajectory(), seed, 0.0);
+  for (int i = 1; i < n; ++i) {
     const double t = static_cast<double>(i) / static_cast<double>(n - 1);
     const double s = 0.5 * (1.0 - std::cos(kPi * t));
     // Map s onto piecewise linear pose polyline
@@ -130,29 +137,22 @@ void ApplyPilzTiming(const MotionPlanRequest& request,
     const automsgs::msgs::geometry_msgs::Pose pose = InterpolatePose(poses[static_cast<std::size_t>(seg)],
                                poses[static_cast<std::size_t>(seg) + 1], local);
     automsgs::msgs::sensor_msgs::JointState sol;
-    common::InverseKinematicsOptions opts;
-    opts.set_max_attempts(6);
-    if (request.kinematics->GetPositionIK(pose, seed, opts, &sol) !=
-        ErrorCode::SUCCESS) {
-      response.set_error_code(ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION);
-      response.set_error("Pilz cartesian IK failed");
-      return response;
+    const double remaining = budget - std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - started).count();
+    auto code = kinematics::SearchValidIK(
+        request, pose, seed, std::min(remaining, 0.05), &sol);
+    if (std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
+            .count() >= budget) {
+      code = ErrorCode::TIMED_OUT;
     }
-    if (request.scene && request.scene->CheckCollision(sol)) {
-      response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
-      response.set_error("Pilz path in collision");
+    if (code != ErrorCode::SUCCESS) {
+      response.set_error_code(code);
+      response.set_error("Pilz Cartesian IK failed at sample " + std::to_string(i));
+      response.clear_trajectory();
       return response;
     }
     seed = sol;
     AddTrajectoryPoint(response.mutable_trajectory(), sol, duration_hint * t);
-  }
-  if (response.trajectory().points_size() > 0) {
-    // Keep start exact; do not overwrite joint goal for LIN/CIRC tip accuracy.
-    auto* front = response.mutable_trajectory()->mutable_points(0);
-    front->clear_positions();
-    for (double q : request.pb.start_state().position()) {
-      front->add_positions(q);
-    }
   }
   if (!constraints::SatisfiesPathConstraints(request,
                                                     response.trajectory())) {
@@ -163,7 +163,7 @@ void ApplyPilzTiming(const MotionPlanRequest& request,
     return response;
   }
   BlendJointTrajectory(response.mutable_trajectory(), request.pb.blend_radius());
-  ApplyPilzTiming(request, response.mutable_trajectory());
+  if (!ApplyPilzTiming(request, &response)) return response;
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;
@@ -211,10 +211,10 @@ bool PilzPtpPlanner::Init(const std::string& planner_id) {
       const auto* lim = request.model->GetJointLimits(names[i]);
       if (lim) {
         if (lim->max_velocity() > 0) {
-          vmax = lim->max_velocity() * v_scale;
+          vmax = std::min(vmax, lim->max_velocity() * v_scale);
         }
         if (lim->max_acceleration() > 0) {
-          amax = lim->max_acceleration() * a_scale;
+          amax = std::min(amax, lim->max_acceleration() * a_scale);
           dmax = amax;
         }
       }
@@ -302,7 +302,7 @@ bool PilzPtpPlanner::Init(const std::string& planner_id) {
     *response.mutable_trajectory() = {};
     return response;
   }
-  ApplyPilzTiming(request, response.mutable_trajectory());
+  if (!ApplyPilzTiming(request, &response)) return response;
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;
@@ -534,12 +534,12 @@ bool PilzSequencePlanner::Init(const std::string& planner_id) {
     } else {
       if (sub.pb.goal_state().position_size() == 0 && sub.pb.has_goal_pose() &&
           request.kinematics) {
-        automsgs::msgs::sensor_msgs::JointState seed = cursor;
-        if (!request.kinematics->GetPositionIK(sub.pb.goal_pose(), seed,
-                                               sub.pb.mutable_goal_state())) {
+        const auto code = kinematics::SearchValidIK(
+            sub, sub.pb.goal_pose(), cursor, 0.05, sub.pb.mutable_goal_state());
+        if (code != ErrorCode::SUCCESS) {
           response.set_error("Sequence PTP IK failed at item " +
                              std::to_string(i));
-          response.set_error_code(ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION);
+          response.set_error_code(code);
           return response;
         }
       }

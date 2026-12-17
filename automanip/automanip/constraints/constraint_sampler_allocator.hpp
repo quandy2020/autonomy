@@ -22,7 +22,7 @@ namespace constraints {
  */
 class ConstraintSamplerAllocator {
  public:
-  AUTONOMY_SMART_PTR_DEFINITIONS(ConstraintSamplerAllocator)
+  AUTONOMY_SMART_PTR_ALIASES_ONLY(ConstraintSamplerAllocator)
 
   virtual ~ConstraintSamplerAllocator() = default;
 

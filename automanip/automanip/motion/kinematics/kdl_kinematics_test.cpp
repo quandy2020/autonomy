@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "automanip/model/urdf_kdl_chain.hpp"
+#include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/kinematics/kdl_kinematics.hpp"
 
 namespace automanip {
@@ -15,7 +16,7 @@ namespace kinematics {
 namespace {
 
 std::string TestUrdfPath() {
-  return std::filesystem::path(__FILE__).parent_path().parent_path() /
+  return std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
          "test_data" / "test_arm.urdf";
 }
 
@@ -31,10 +32,23 @@ TEST(UrdfKdlTest, BuildsChain) {
   EXPECT_EQ(model.chain.getNrOfJoints(), 2u);
 }
 
+TEST(KdlKinematicsTest, MissingJointIsNotSilentlyReplacedWithZero) {
+  KdlKinematics kin;
+  ASSERT_TRUE(kin.Init("arm", "base_link", "tool0"));
+  ASSERT_TRUE(kin.LoadUrdf(TestUrdfPath()));
+  automsgs::msgs::sensor_msgs::JointState incomplete;
+  SetJointState(&incomplete, {"joint1"}, {0.2});
+  automsgs::msgs::geometry_msgs::Pose tip;
+  EXPECT_FALSE(kin.GetPositionFK(incomplete, &tip));
+  automsgs::msgs::sensor_msgs::JointState solution;
+  EXPECT_EQ(kin.GetPositionIK(MakeIdentityPose(), incomplete, {}, &solution),
+            ErrorCode::INVALID_ROBOT_STATE);
+}
+
 TEST(KdlKinematicsTest, FkIkRoundTrip) {
   KdlKinematics kin;
   ASSERT_TRUE(kin.Init("arm", "base_link", "tool0"));
-  ASSERT_TRUE(kin.LoadFromUrdfFile(TestUrdfPath()));
+  ASSERT_TRUE(kin.LoadUrdf(TestUrdfPath()));
 
   automsgs::msgs::sensor_msgs::JointState joints;
   SetJointState(&joints, kin.JointNames(), {0.4, -0.3});
@@ -63,7 +77,7 @@ TEST(KdlKinematicsTest, FkIkRoundTrip) {
 TEST(KdlKinematicsTest, PositionOnlyIk) {
   KdlKinematics kin;
   ASSERT_TRUE(kin.Init("arm", "base_link", "tool0"));
-  ASSERT_TRUE(kin.LoadFromUrdfFile(TestUrdfPath()));
+  ASSERT_TRUE(kin.LoadUrdf(TestUrdfPath()));
 
   automsgs::msgs::sensor_msgs::JointState joints;
   SetJointState(&joints, kin.JointNames(), {0.2, 0.1});

@@ -7,6 +7,8 @@
 #include "automanip/planner/chomp/chomp_planner.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <random>
 #include <utility>
 
@@ -36,34 +38,43 @@ bool ChompPlanner::Init(const std::string& planner_id) {
   }
   ChompParams params = DefaultChompParams();
   LoadChompParamsFromShare(&params);
-  if (request.pb.planning_time() > 0) {
-    params.max_iterations =
-        std::max(10, static_cast<int>(request.pb.planning_time() * 20));
-    if (params.planning_time_limit <= 0.0) {
-      params.planning_time_limit = request.pb.planning_time();
-    }
-  }
-  automsgs::msgs::trajectory_msgs::JointTrajectory traj = trajopt::InterpolateSeedTrajectory(
-      request, params.num_timesteps, params.trajectory_initialization_method);
-  traj = trajopt::ChompOptimize(request, std::move(traj), params);
-  int recovery = 0;
-  while (request.scene && !request.scene->IsPathValid(traj) &&
-         params.enable_failure_recovery &&
-         recovery < params.max_recovery_attempts) {
-    ++recovery;
-    std::mt19937 rng(42 + recovery * 17);
-    auto seed = trajopt::InterpolateSeedTrajectory(
-        request, params.num_timesteps, params.trajectory_initialization_method);
-    seed = trajopt::PerturbSeed(seed, &rng);
-    trajopt::ClampTrajectory(request, &seed);
-    traj = trajopt::ChompOptimize(request, std::move(seed), params);
-  }
-  if (request.scene && !request.scene->IsPathValid(traj)) {
-    response.set_error_code(ErrorCode::PLANNING_FAILED);
-    response.set_error("CHOMP failed to clear collision");
+  const double requested = request.pb.planning_time();
+  if (!std::isfinite(requested) || requested < 0) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid planning time");
     return response;
   }
-  *response.mutable_trajectory() = std::move(traj);
+  const double budget = requested > 0 && params.planning_time_limit > 0
+                            ? std::min(requested, params.planning_time_limit)
+                            : std::max(requested, params.planning_time_limit);
+  const auto started = std::chrono::steady_clock::now();
+  for (int recovery = 0;; ++recovery) {
+    auto seed = trajopt::InterpolateSeedTrajectory(
+        request, params.num_timesteps, params.trajectory_initialization_method);
+    if (recovery > 0) {
+      std::mt19937 rng(42 + recovery * 17);
+      seed = trajopt::PerturbSeed(seed, &rng);
+    }
+    if (budget > 0) {
+      params.planning_time_limit = budget - std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - started).count();
+      if (params.planning_time_limit <= 0) {
+        response.set_error_code(ErrorCode::TIMED_OUT);
+        response.set_error("CHOMP planning deadline exceeded");
+        return response;
+      }
+    }
+    auto path = trajopt::ChompOptimize(request, std::move(seed), params);
+    if (trajopt::IsOptimizationPathValid(request, path)) {
+      response.mutable_trajectory()->Swap(&path);
+      break;
+    }
+    if (!params.enable_failure_recovery || recovery >= params.max_recovery_attempts) {
+      response.set_error_code(ErrorCode::PLANNING_FAILED);
+      response.set_error("CHOMP found no feasible trajectory");
+      return response;
+    }
+  }
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;

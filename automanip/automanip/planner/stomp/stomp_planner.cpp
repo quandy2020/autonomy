@@ -7,6 +7,8 @@
 #include "automanip/planner/stomp/stomp_planner.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <random>
 #include <utility>
 
@@ -36,33 +38,43 @@ bool StompPlanner::Init(const std::string& planner_id) {
   }
   StompParams params = DefaultStompParams();
   LoadStompParamsFromShare(&params);
-  if (request.pb.planning_time() > 0) {
-    params.num_iterations =
-        std::max(4, static_cast<int>(request.pb.planning_time() * 4));
-    if (params.planning_time_limit <= 0.0) {
-      params.planning_time_limit = request.pb.planning_time();
-    }
-  }
-  automsgs::msgs::trajectory_msgs::JointTrajectory seed =
-      trajopt::InterpolateSeedTrajectory(request, params.num_timesteps);
-  auto best = trajopt::StompOptimize(request, std::move(seed), params);
-  int recovery = 0;
-  while (request.scene && !request.scene->IsPathValid(best) &&
-         params.enable_failure_recovery &&
-         recovery < params.max_recovery_attempts) {
-    ++recovery;
-    std::mt19937 rng(91 + recovery * 13);
-    auto retry = trajopt::InterpolateSeedTrajectory(request, params.num_timesteps);
-    retry = trajopt::PerturbSeed(retry, &rng);
-    trajopt::ClampTrajectory(request, &retry);
-    best = trajopt::StompOptimize(request, std::move(retry), params);
-  }
-  if (request.scene && !request.scene->IsPathValid(best)) {
-    response.set_error_code(ErrorCode::PLANNING_FAILED);
-    response.set_error("STOMP no collision-free trajectory");
+  const double requested = request.pb.planning_time();
+  if (!std::isfinite(requested) || requested < 0) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid planning time");
     return response;
   }
-  *response.mutable_trajectory() = std::move(best);
+  const double budget = requested > 0 && params.planning_time_limit > 0
+                            ? std::min(requested, params.planning_time_limit)
+                            : std::max(requested, params.planning_time_limit);
+  const auto started = std::chrono::steady_clock::now();
+  for (int recovery = 0;; ++recovery) {
+    auto seed = trajopt::InterpolateSeedTrajectory(
+        request, params.num_timesteps);
+    if (recovery > 0) {
+      std::mt19937 rng(91 + recovery * 13);
+      seed = trajopt::PerturbSeed(seed, &rng);
+    }
+    if (budget > 0) {
+      params.planning_time_limit = budget - std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - started).count();
+      if (params.planning_time_limit <= 0) {
+        response.set_error_code(ErrorCode::TIMED_OUT);
+        response.set_error("STOMP planning deadline exceeded");
+        return response;
+      }
+    }
+    auto path = trajopt::StompOptimize(request, std::move(seed), params);
+    if (trajopt::IsOptimizationPathValid(request, path)) {
+      response.mutable_trajectory()->Swap(&path);
+      break;
+    }
+    if (!params.enable_failure_recovery || recovery >= params.max_recovery_attempts) {
+      response.set_error_code(ErrorCode::PLANNING_FAILED);
+      response.set_error("STOMP found no feasible trajectory");
+      return response;
+    }
+  }
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;

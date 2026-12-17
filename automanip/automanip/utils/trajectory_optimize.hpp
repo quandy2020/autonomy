@@ -18,6 +18,11 @@
 namespace automanip {
 namespace utils {
 
+/** @brief Check optimizer output against path constraints and sampled collisions. */
+bool IsOptimizationPathValid(
+    const planner::MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path);
+
 automsgs::msgs::trajectory_msgs::JointTrajectory InterpolateSeedTrajectory(
     const planner::MotionPlanRequest& request, int waypoints,
     const std::string& method = "linear");
