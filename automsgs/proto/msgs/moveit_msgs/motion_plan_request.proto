@@ -24,6 +24,20 @@ import "automsgs/msgs/moveit_msgs/trajectory_constraints.proto";
 import "automsgs/msgs/moveit_msgs/workspace_parameters.proto";
 import "automsgs/msgs/sensor_msgs/joint_state.proto";
 
+// Cartesian interpolation in the planning group's base frame.
+// Zero steps use planner defaults. Zero thresholds disable the respective checks.
+message CartesianPathOptions {
+  double max_step = 1;  // meters
+  double max_rotation_step = 2;  // radians
+  double jump_threshold = 3;  // multiple of mean joint-space step
+  double revolute_jump_threshold = 4;  // radians
+  double prismatic_jump_threshold = 5;  // meters
+  // Zero selects the default Cartesian midpoint precision.
+  double translational_precision = 6;  // meters, default 0.001
+  double rotational_precision = 7;  // radians, default 0.01
+  double max_resolution = 8;  // fraction of one waypoint segment, default 1e-5
+}
+
 // Motion plan request.
 // Fields 1-12 keep the existing automsgs layout used by motion_plan_message_conversion;
 // 13+ match ROS MotionPlanRequest extras.
@@ -50,4 +64,5 @@ message MotionPlanRequest {
   string cartesian_speed_limited_link = 19;
   double max_cartesian_speed = 20;
   double smoothness_level = 21;
+  CartesianPathOptions cartesian_options = 22;
 }

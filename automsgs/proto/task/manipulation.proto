@@ -50,5 +50,6 @@ message ManipulationAction {
     string error = 2;
     int32 error_code = 3;
     automsgs.msgs.moveit_msgs.RobotTrajectory trajectory = 4;
+    double cartesian_fraction = 5;
   }
 }

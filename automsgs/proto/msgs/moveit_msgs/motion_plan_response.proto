@@ -30,4 +30,5 @@ message MotionPlanResponse {
   double planning_time = 5;
   RobotState trajectory_start = 6;
   string group_name = 7;
+  double cartesian_fraction = 8;  // completed waypoint segments / requested segments
 }
