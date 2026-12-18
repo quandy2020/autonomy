@@ -268,6 +268,8 @@ if(AUTOMANIP_BUILD_TEST)
         cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
         plugins_test:automanip/plugins_test.cpp
+        task_planner_test:automanip/pipeline/task_planner_test.cpp
+        trajectory_validation_test:automanip/pipeline/trajectory_validation_test.cpp
         time_parameterization_test:automanip/pipeline/time_parameterization_test.cpp
         trajectory_optimize_test:automanip/utils/trajectory_optimize_test.cpp
         aabb_collision_detector_test:automanip/motion/collision/aabb_collision_detector_test.cpp
@@ -306,6 +308,15 @@ endif()
 # Bolza OCP sub-library (libbolza + version/conf). Optional if deps missing.
 # libbolza itself has no autolink dependency; demos live under examples/.
 add_subdirectory(bolza)
+if(AUTOMANIP_WITH_PLANNING AND TARGET bolza::bolza)
+  target_link_libraries(automanip PRIVATE bolza::bolza)
+  target_compile_definitions(automanip PRIVATE AUTOMANIP_HAS_BOLZA=1)
+  if(AUTOMANIP_BUILD_TEST)
+    autocmake_test(automanip.bolza_planner_test
+      SOURCES automanip/planner/bolza/bolza_planner_test.cpp
+      DEPENDENCIES automanip)
+  endif()
+endif()
 
 add_subdirectory(automanip)
 add_subdirectory(examples)

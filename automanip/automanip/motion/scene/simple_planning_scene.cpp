@@ -54,7 +54,7 @@ class OverlayScene : public PlanningScene {
   void AttachObject(const automsgs::msgs::moveit_msgs::AttachedCollisionObject&) override {}
   void DetachObject(const std::string&) override {}
   std::vector<automsgs::msgs::moveit_msgs::AttachedCollisionObject> GetAttachedObjects() const override {
-    return {};
+    return base_->GetAttachedObjects();
   }
   bool IsStateValid(const automsgs::msgs::sensor_msgs::JointState& state) const override {
     return !CheckCollision(state);
@@ -116,9 +116,9 @@ void SimplePlanningScene::ApplyDiff(const SceneDiff& diff) {
   if (diff.clear_attached) attached_.clear();
   for (const auto& id : diff.remove) objects_.erase(id);
   for (const auto& object : diff.add) AddLocked(object);
+  if (diff.has_robot_state) current_ = diff.robot_state;
   for (const auto& id : diff.detach) DetachLocked(id);
   for (const auto& object : diff.attach) AttachLocked(object);
-  if (diff.has_robot_state) current_ = diff.robot_state;
   if (diff.clear_occupancy) occupied_.clear();
   if (diff.has_occupancy) {
     occupied_ = diff.occupied;
@@ -172,14 +172,6 @@ void SimplePlanningScene::AttachLocked(
   const std::string& oid = attached.object().id();
   objects_.erase(oid);
   attached_[oid] = attached;
-  for (const auto& touch : attached.touch_links()) {
-    acm_[attached.link_name()].insert(touch);
-    acm_[touch].insert(attached.link_name());
-    acm_[oid].insert(touch);
-    acm_[touch].insert(oid);
-  }
-  acm_[attached.link_name()].insert(oid);
-  acm_[oid].insert(attached.link_name());
 }
 
 void SimplePlanningScene::DetachObject(const std::string& object_id) {
@@ -192,9 +184,16 @@ void SimplePlanningScene::DetachLocked(const std::string& object_id) {
   if (it == attached_.end()) {
     return;
   }
-  ++collision_revision_;
   automsgs::msgs::moveit_msgs::CollisionObject world = it->second.object();
-  // Leave at last known link-relative pose; caller may transform.
+  if (link_tree_ && !link_tree_->LinkNames().empty()) {
+    automsgs::msgs::geometry_msgs::Pose link;
+    if (!link_tree_->GetLinkPose(current_, it->second.link_name(), &link)) return;
+    world = TransformAttached(world, link);
+  } else {
+    const auto ee = EstimateEndEffectorPosition(current_);
+    TranslateObject(&world, ee.x, ee.y, ee.z);
+  }
+  ++collision_revision_;
   objects_[object_id] = std::move(world);
   attached_.erase(it);
 }
@@ -420,10 +419,17 @@ bool SimplePlanningScene::IsCollisionAllowed(const std::string& a,
                                              const std::string& b) const {
   std::shared_lock lock(mutex_);
   const auto it = acm_.find(a);
-  if (it == acm_.end()) {
-    return false;
-  }
-  return it->second.count(b) > 0;
+  if (it != acm_.end() && it->second.count(b)) return true;
+  // Touch permissions belong to an attachment, never to the persistent ACM.
+  const auto touches = [&](const std::string& id, const std::string& link) {
+    const auto found = attached_.find(id);
+    if (found == attached_.end()) return false;
+    const auto& obj = found->second;
+    return obj.link_name() == link ||
+           std::find(obj.touch_links().begin(), obj.touch_links().end(), link) !=
+               obj.touch_links().end();
+  };
+  return touches(a, b) || touches(b, a);
 }
 
 automsgs::msgs::moveit_msgs::AllowedCollisionMatrix SimplePlanningScene::GetAllowedCollisionMatrix() const {

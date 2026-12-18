@@ -4,12 +4,15 @@
 
 #include "automanip/motion/collision/aabb_collision_detector.hpp"
 
+#include <Eigen/Geometry>
 #include <cmath>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
-#include "automanip/motion/scene/collision_object_helpers.hpp"
+#include "automanip/model/pose_math.hpp"
+#include "automanip/motion/collision/link_collision_geometry.hpp"
 
 #include <automsgs/msgs/shape_msgs/solid_primitive.pb.h>
 
@@ -17,58 +20,45 @@ namespace automanip {
 namespace collision {
 namespace {
 
-struct Vec3 {
-  double x = 0.0;
-  double y = 0.0;
-  double z = 0.0;
+using Pose = automsgs::msgs::geometry_msgs::Pose;
+using Vec3 = Eigen::Vector3d;
+
+// A sphere has zero box extent and a nonzero radius. Robot padding is
+// added to the radius so distance and binary tests share the same boundary.
+struct Bounds {
+  Vec3 center;
+  Vec3 half;
+  double radius;
 };
 
-Vec3 EstimateEndEffectorPosition(const automsgs::msgs::sensor_msgs::JointState& state, double link_length) {
-  double x = 0.0;
-  double y = 0.0;
-  double yaw = 0.0;
-  for (double q : state.position()) {
-    yaw += q;
-    x += link_length * std::cos(yaw);
-    y += link_length * std::sin(yaw);
-  }
-  return {x, y, 0.0};
+Bounds Box(const Pose& pose, const Vec3& half, double radius = 0) {
+  const auto& p = pose.position();
+  const auto& q = pose.orientation();
+  Eigen::Quaterniond rotation(q.w(), q.x(), q.y(), q.z());
+  if (rotation.squaredNorm() < 1e-24) rotation.setIdentity();
+  return {{p.x(), p.y(), p.z()},
+          rotation.normalized().toRotationMatrix().cwiseAbs() * half,
+          radius};
 }
 
-bool SphereAabbOverlap(const Vec3& c, double r, const automsgs::msgs::moveit_msgs::CollisionObject& o) {
-  using SP = automsgs::msgs::shape_msgs::SolidPrimitive;
-  const automsgs::msgs::geometry_msgs::Pose pose = scene::GetObjectPose(o);
-  const double ox = pose.position().x();
-  const double oy = pose.position().y();
-  const double oz = pose.position().z();
-  double sx = 0.0;
-  double sy = 0.0;
-  double sz = 0.0;
-  scene::GetPrimitiveSizes(o, &sx, &sy, &sz);
-  double hx = 0.5 * sx;
-  double hy = 0.5 * sy;
-  double hz = 0.5 * sz;
-  if (scene::GetPrimitiveType(o) == SP::SPHERE) {
-    const double dx = c.x - ox;
-    const double dy = c.y - oy;
-    const double dz = c.z - oz;
-    const double rr = r + sx;
-    return dx * dx + dy * dy + dz * dz <= rr * rr;
-  }
-  if (scene::GetPrimitiveType(o) == SP::CYLINDER) {
-    // Upright cylinder along Z: radius=sx, height=sz.
-    hx = sx;
-    hy = sx;
-    hz = 0.5 * sz;
-  }
-  // box / mesh AABB / cylinder AABB
-  const double qx = std::max(ox - hx, std::min(c.x, ox + hx));
-  const double qy = std::max(oy - hy, std::min(c.y, oy + hy));
-  const double qz = std::max(oz - hz, std::min(c.z, oz + hz));
-  const double dx = c.x - qx;
-  const double dy = c.y - qy;
-  const double dz = c.z - qz;
-  return dx * dx + dy * dy + dz * dz <= r * r;
+Bounds LinkBounds(const Pose& link, const LinkCollisionShape& shape) {
+  const Pose pose = model::ComposePoses(link, shape.origin);
+  if (shape.kind == LinkShapeKind::kSphere)
+    return Box(pose, Vec3::Zero(), shape.size_x);
+  if (shape.kind == LinkShapeKind::kCylinder)
+    return Box(pose, {shape.size_x, shape.size_x, shape.size_z / 2});
+  if (shape.kind == LinkShapeKind::kBox)
+    return Box(pose, {shape.size_x / 2, shape.size_y / 2, shape.size_z / 2});
+  const auto& vertices = shape.kind == LinkShapeKind::kMesh
+                             ? shape.mesh_vertices
+                             : shape.convex_vertices;
+  Eigen::AlignedBox3d local;
+  for (const auto& vertex : vertices)
+    local.extend(Vec3(vertex.x, vertex.y, vertex.z));
+  const auto c = local.center();
+  return Box(model::ComposePoses(pose, model::PoseFromRollPitchYawXyz(
+                                           0, 0, 0, c.x(), c.y(), c.z())),
+             local.sizes() / 2);
 }
 
 }  // namespace
@@ -82,14 +72,11 @@ bool AabbCollisionDetector::Init(const std::string& id) {
     const automsgs::msgs::sensor_msgs::JointState& state,
     const scene::PlanningScene& scene) const {
   ::automanip::proto::CollisionResult result;
-  const Vec3 ee = EstimateEndEffectorPosition(state, link_length_);
-  for (const auto& obj : scene.GetCollisionObjects()) {
-    if (SphereAabbOverlap(ee, end_effector_radius_, obj)) {
-      result.set_collision(true);
-      result.set_contact_body_a("ee");
-      result.set_contact_body_b(obj.id());
-      return result;
-    }
+  const auto distance = DistanceRobotWorld(state, scene);
+  result.set_collision(distance.collision());
+  if (distance.collision()) {
+    result.set_contact_body_a(distance.nearest_body_a());
+    result.set_contact_body_b(distance.nearest_body_b());
   }
   return result;
 }
@@ -98,11 +85,12 @@ bool AabbCollisionDetector::Init(const std::string& id) {
     const automsgs::msgs::sensor_msgs::JointState& state,
     const scene::PlanningScene* scene) const {
   ::automanip::proto::CollisionResult result;
-  if (!link_tree_) {
+  if (!link_tree_ || link_tree_->LinkNames().empty()) {
     return result;
   }
   std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-  if (!link_tree_->ComputeAllLinkPoses(state, &poses) || poses.size() < 2) {
+  if (!link_tree_->ComputeAllLinkPoses(state, &poses)) {
+    result.set_collision(true);
     return result;
   }
 
@@ -147,70 +135,95 @@ bool AabbCollisionDetector::Init(const std::string& id) {
     const scene::PlanningScene& scene) const {
   ::automanip::proto::DistanceResult best;
   best.set_distance(1e9);
-  const double r = end_effector_radius_ + contact_padding_m_;
-  auto dist_to_obj = [&](const Vec3& c, const automsgs::msgs::moveit_msgs::CollisionObject& o) {
-    using SP = automsgs::msgs::shape_msgs::SolidPrimitive;
-    const automsgs::msgs::geometry_msgs::Pose pose = scene::GetObjectPose(o);
-    const double ox = pose.position().x();
-    const double oy = pose.position().y();
-    const double oz = pose.position().z();
-    double sx = 0.0;
-    double sy = 0.0;
-    double sz = 0.0;
-    scene::GetPrimitiveSizes(o, &sx, &sy, &sz);
-    if (scene::GetPrimitiveType(o) == SP::SPHERE) {
-      const double dx = c.x - ox;
-      const double dy = c.y - oy;
-      const double dz = c.z - oz;
-      return std::sqrt(dx * dx + dy * dy + dz * dz) - sx - r;
-    }
-    const double hx = 0.5 * std::max(sx, 1e-4);
-    const double hy = 0.5 * std::max(sy, 1e-4);
-    const double hz = 0.5 * std::max(sz, 1e-4);
-    const double qx = std::max(ox - hx, std::min(c.x, ox + hx));
-    const double qy = std::max(oy - hy, std::min(c.y, oy + hy));
-    const double qz = std::max(oz - hz, std::min(c.z, oz + hz));
-    const double dx = c.x - qx;
-    const double dy = c.y - qy;
-    const double dz = c.z - qz;
-    return std::sqrt(dx * dx + dy * dy + dz * dz) - r;
+  const auto objects = scene.GetCollisionObjects();
+  if (objects.empty()) return best;
+  const auto reject = [&] {
+    best.set_distance(0);
+    best.set_collision(true);
+    return best;
   };
-
-  if (link_tree_) {
-    std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-    if (link_tree_->ComputeAllLinkPoses(state, &poses)) {
-      for (const auto& kv : poses) {
-        const Vec3 c{kv.second.position().x(), kv.second.position().y(),
-                     kv.second.position().z()};
-        for (const auto& obj : scene.GetCollisionObjects()) {
-          if (scene.IsCollisionAllowed(kv.first, obj.id())) {
-            continue;
-          }
-          const double d = dist_to_obj(c, obj);
-          if (d < best.distance()) {
-            best.set_distance(d);
-            best.set_nearest_body_a(kv.first);
-            best.set_nearest_body_b(obj.id());
-            best.set_nearest_point_x(c.x);
-            best.set_nearest_point_y(c.y);
-            best.set_nearest_point_z(c.z);
-          }
-        }
+  std::vector<std::pair<std::string, Bounds>> world;
+  using SP = automsgs::msgs::shape_msgs::SolidPrimitive;
+  for (const auto& object : objects) {
+    if (!object.primitives_size()) return reject();
+    for (int i = 0; i < object.primitives_size(); ++i) {
+      const auto& primitive = object.primitives(i);
+      const auto& pose = i < object.primitive_poses_size()
+                             ? object.primitive_poses(i)
+                             : object.pose();
+      const auto& d = primitive.dimensions();
+      for (double size : d)
+        if (!std::isfinite(size) || size <= 0) return reject();
+      if (primitive.type() == SP::SPHERE && d.size() == 1)
+        world.emplace_back(object.id(), Box(pose, Vec3::Zero(), d.Get(0)));
+      else if (primitive.type() == SP::CYLINDER && d.size() == 2)
+        world.emplace_back(object.id(),
+                           Box(pose, {d.Get(1), d.Get(1), d.Get(0) / 2}));
+      else if (primitive.type() == SP::BOX && d.size() == 3)
+        world.emplace_back(
+            object.id(), Box(pose, {d.Get(0) / 2, d.Get(1) / 2, d.Get(2) / 2}));
+      else
+        return reject();
+    }
+  }
+  const auto measure = [&](const std::string& name, const Bounds& link, bool payload = false) {
+    for (const auto& [id, obstacle] : world) {
+      if ((payload && name == id) || scene.IsCollisionAllowed(name, id)) continue;
+      const Vec3 gap = (link.center - obstacle.center).cwiseAbs() - link.half -
+                       obstacle.half;
+      if (!gap.allFinite()) return false;
+      const double distance = gap.cwiseMax(0.0).norm() - link.radius -
+                              obstacle.radius - contact_padding_m_;
+      if (!std::isfinite(distance)) return false;
+      if (distance >= best.distance()) continue;
+      best.set_distance(distance);
+      best.set_nearest_body_a(name);
+      best.set_nearest_body_b(id);
+      best.set_nearest_point_x(link.center.x());
+      best.set_nearest_point_y(link.center.y());
+      best.set_nearest_point_z(link.center.z());
+    }
+    return true;
+  };
+  // Overlay objects already carry the payload pose at this sample.
+  for (const auto& attached : scene.GetAttachedObjects()) {
+    for (const auto& [id, bounds] : world) {
+      if (id == attached.object().id() && !measure(id, bounds, true))
+        return reject();
+    }
+  }
+  if (link_tree_ && !link_tree_->LinkNames().empty()) {
+    std::unordered_map<std::string, Pose> poses;
+    if (!link_tree_->ComputeAllLinkPoses(state, &poses) || poses.empty())
+      return reject();
+    std::unordered_set<std::string> modeled;
+    if (shapes_) {
+      for (const auto& shape : shapes_->Shapes()) {
+        const auto it = poses.find(shape.link_name);
+        if (it == poses.end() ||
+            (shape.kind == LinkShapeKind::kMesh &&
+             shape.mesh_vertices.empty()) ||
+            (shape.kind == LinkShapeKind::kConvex &&
+             shape.convex_vertices.empty()) ||
+            !measure(shape.link_name, LinkBounds(it->second, shape)))
+          return reject();
+        modeled.insert(shape.link_name);
       }
+    }
+    for (const auto& [name, pose] : poses) {
+      if (!modeled.count(name) &&
+          !measure(name, Box(pose, Vec3::Zero(), link_radius_)))
+        return reject();
     }
   } else {
-    const Vec3 ee = EstimateEndEffectorPosition(state, link_length_);
-    for (const auto& obj : scene.GetCollisionObjects()) {
-      const double d = dist_to_obj(ee, obj);
-      if (d < best.distance()) {
-        best.set_distance(d);
-        best.set_nearest_body_a("ee");
-        best.set_nearest_body_b(obj.id());
-        best.set_nearest_point_x(ee.x);
-        best.set_nearest_point_y(ee.y);
-        best.set_nearest_point_z(ee.z);
-      }
+    Vec3 center = Vec3::Zero();
+    double yaw = 0;
+    for (double q : state.position()) {
+      yaw += q;
+      center += link_length_ * Vec3(std::cos(yaw), std::sin(yaw), 0);
     }
+    if (!measure("ee", {center, Vec3::Zero(), end_effector_radius_}))
+      return reject();
   }
   best.set_collision(best.distance() <= 0.0);
   return best;

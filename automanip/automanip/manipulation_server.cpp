@@ -614,6 +614,44 @@ void ManipulationServer::Stop() {
 ::automanip::proto::MotionPlanResponse ManipulationServer::Plan(
     const planner::MotionPlanRequest& request) {
   std::lock_guard<std::mutex> lock(planning_mutex_);
+  return PlanLocked(request, scene_);
+}
+
+planner::TaskPlan ManipulationServer::PlanBest(
+    const planner::MotionPlanRequest& request,
+    const std::vector<std::string>& planner_ids, double timeout_seconds,
+    const std::function<bool()>& interrupted) {
+  planner::TaskStage stage;
+  for (const auto& id : planner_ids) {
+    auto& candidate = stage.alternatives.emplace_back(request);
+    candidate.pb.set_planner_id(id);
+  }
+  return PlanTask({stage}, timeout_seconds, interrupted);
+}
+
+planner::TaskPlan ManipulationServer::PlanTask(
+    const std::vector<planner::TaskStage>& stages, double timeout_seconds,
+    const std::function<bool()>& interrupted) {
+  if (!scene_ || !joint_states_) {
+    planner::TaskPlan failure;
+    failure.code = ErrorCode::INVALID_PLANNING_SCENE;
+    failure.error = "Task planner is not initialized";
+    return failure;
+  }
+  auto initial = scene_->Snapshot();
+  if (options().use_joint_trajectory_controller()) {
+    initial->SetCurrentState(joint_states_->GetStateSince(
+        std::chrono::steady_clock::now() - kFeedbackAge));
+  }
+  return planner::PlanStages(stages, *initial, [this](const auto& req, const auto& branch) {
+    std::lock_guard<std::mutex> lock(planning_mutex_);
+    return PlanLocked(req, branch);
+  }, timeout_seconds, interrupted);
+}
+
+proto::MotionPlanResponse ManipulationServer::PlanLocked(
+    const planner::MotionPlanRequest& request,
+    const std::shared_ptr<scene::SimplePlanningScene>& source) {
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptStart();
   auto fail = [](ErrorCode code, const std::string& message) {
     ::automanip::proto::MotionPlanResponse result;
@@ -622,7 +660,7 @@ void ManipulationServer::Stop() {
     metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
     return result;
   };
-  if (!pipeline_ || !planner_) {
+  if (!pipeline_ || !planner_ || !source) {
     return fail(ErrorCode::PLANNING_FAILED, "No planning pipeline");
   }
   planner::MotionPlanRequest req = request;
@@ -674,7 +712,7 @@ void ManipulationServer::Stop() {
       req.pb.mutable_cartesian_limits()->set_max_rotational_velocity(options_.max_rotational_velocity());
     }
   }
-  req.scene = scene_->Snapshot();
+  req.scene = source->Snapshot();
   req.kinematics = kinematics_;
   req.model = model_;
   if (state_) {

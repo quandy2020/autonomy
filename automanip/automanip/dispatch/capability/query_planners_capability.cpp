@@ -31,6 +31,9 @@ std::vector<PlannerInterfaceInfo> QueryPlannersCapability::ListPlanners()
       {"pilz_sequence", "Pilz Sequence (PTP/LIN/CIRC + blend)"},
       {"chomp", "CHOMP covariant gradient optimizer"},
       {"stomp", "STOMP correlated-noise optimizer"},
+#ifdef AUTOMANIP_HAS_BOLZA
+      {"bolza", "Bolza SLQ joint-space double integrator"},
+#endif
   };
   std::vector<PlannerInterfaceInfo> out;
   for (const auto& e : kIds) {

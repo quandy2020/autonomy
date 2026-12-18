@@ -241,26 +241,6 @@ bool CollidePair(const fcl::CollisionObjectd& a, const fcl::CollisionObjectd& b,
   return false;
 }
 
-::automanip::proto::CollisionResult CheckEndEffectorProxyAgainstWorld(const automsgs::msgs::sensor_msgs::JointState& state,
-                                  const scene::PlanningScene& scene,
-                                  double link_length, double ee_radius,
-                                  double padding) {
-  ::automanip::proto::CollisionResult result;
-  const Vec3 ee = EstimateEndEffectorPosition(state, link_length);
-  auto sphere = std::make_shared<fcl::Sphered>(ee_radius + padding);
-  fcl::Transform3d ee_tf = fcl::Transform3d::Identity();
-  ee_tf.translation() = fcl::Vector3d(ee.x, ee.y, ee.z);
-  fcl::CollisionObjectd ee_obj(sphere, ee_tf);
-
-  for (const auto& obj : scene.GetCollisionObjects()) {
-    fcl::CollisionObjectd world = MakeWorldObject(obj);
-    if (CollidePair(ee_obj, world, &result, "ee", obj.id(), padding)) {
-      return result;
-    }
-  }
-  return result;
-}
-
 std::vector<std::pair<std::string, fcl::CollisionObjectd>> BuildRobotBodies(
     const std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose>& poses,
     const LinkCollisionModel* shapes, double link_radius) {
@@ -283,6 +263,33 @@ std::vector<std::pair<std::string, fcl::CollisionObjectd>> BuildRobotBodies(
   return bodies;
 }
 
+// Use the same geometry for distance and contact queries. Padding is applied
+// to the pair distance once, including for fallback spheres.
+std::vector<std::pair<std::string, fcl::CollisionObjectd>> WorldQueryBodies(
+    const automsgs::msgs::sensor_msgs::JointState& state,
+    const scene::PlanningScene& scene,
+    const std::vector<automsgs::msgs::moveit_msgs::CollisionObject>& world,
+    const model::LinkForwardKinematicsTree* tree,
+    const LinkCollisionModel* shapes, double radius, double length, double ee_radius, std::size_t* robot_count) {
+  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
+  std::vector<std::pair<std::string, fcl::CollisionObjectd>> bodies;
+  if (tree && tree->ComputeAllLinkPoses(state, &poses) && !poses.empty()) {
+    bodies = BuildRobotBodies(poses, shapes, radius);
+  } else {
+    const Vec3 ee = EstimateEndEffectorPosition(state, length);
+    bodies.emplace_back("ee", MakeLinkSphere(
+        model::PoseFromRollPitchYawXyz(0, 0, 0, ee.x, ee.y, ee.z), ee_radius));
+  }
+  *robot_count = bodies.size();
+  for (const auto& attached : scene.GetAttachedObjects()) {
+    for (const auto& obj : world) {
+      if (obj.id() == attached.object().id())
+        bodies.emplace_back(obj.id(), MakeWorldObject(obj));
+    }
+  }
+  return bodies;
+}
+
 }  // namespace
 
 bool FclCollisionDetector::Init(const std::string& id) {
@@ -297,22 +304,15 @@ bool FclCollisionDetector::Init(const std::string& id) {
 ::automanip::proto::CollisionResult FclCollisionDetector::CheckRobotWorld(
     const automsgs::msgs::sensor_msgs::JointState& state,
     const scene::PlanningScene& scene) const {
-  if (!link_tree_) {
-    return CheckEndEffectorProxyAgainstWorld(state, scene, link_length_, end_effector_radius_, contact_padding_m_);
-  }
-
   ::automanip::proto::CollisionResult result;
-  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-  if (!link_tree_->ComputeAllLinkPoses(state, &poses) || poses.empty()) {
-    return CheckEndEffectorProxyAgainstWorld(state, scene, link_length_, end_effector_radius_, contact_padding_m_);
-  }
-
-  const auto bodies =
-      BuildRobotBodies(poses, link_shapes_.get(), link_radius_ + contact_padding_m_);
   const auto world = scene.GetCollisionObjects();
-  for (const auto& body : bodies) {
+  std::size_t robot_count;
+  const auto bodies = WorldQueryBodies(state, scene, world, link_tree_.get(), link_shapes_.get(),
+                                       link_radius_, link_length_, end_effector_radius_, &robot_count);
+  for (std::size_t i = 0; i < bodies.size(); ++i) {
+    const auto& body = bodies[i];
     for (const auto& obj : world) {
-      if (PairAllowed(scene, body.first, obj.id())) {
+      if ((i >= robot_count && body.first == obj.id()) || PairAllowed(scene, body.first, obj.id())) {
         continue;
       }
       fcl::CollisionObjectd world_obj = MakeWorldObject(obj);
@@ -383,22 +383,14 @@ bool FclCollisionDetector::Init(const std::string& id) {
     const scene::PlanningScene& scene) const {
   ::automanip::proto::DistanceResult best;
   best.set_distance(1e9);
-  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-  std::vector<std::pair<std::string, fcl::CollisionObjectd>> bodies;
-  if (link_tree_ && link_tree_->ComputeAllLinkPoses(state, &poses) && !poses.empty()) {
-    bodies = BuildRobotBodies(poses, link_shapes_.get(),
-                              link_radius_ + contact_padding_m_);
-  } else {
-    const Vec3 ee = EstimateEndEffectorPosition(state, link_length_);
-    auto sphere = std::make_shared<fcl::Sphered>(end_effector_radius_ + contact_padding_m_);
-    fcl::Transform3d ee_tf = fcl::Transform3d::Identity();
-    ee_tf.translation() = fcl::Vector3d(ee.x, ee.y, ee.z);
-    bodies.emplace_back("ee", fcl::CollisionObjectd(sphere, ee_tf));
-  }
-
-  for (const auto& body : bodies) {
-    for (const auto& obj : scene.GetCollisionObjects()) {
-      if (PairAllowed(scene, body.first, obj.id())) {
+  const auto world = scene.GetCollisionObjects();
+  std::size_t robot_count;
+  const auto bodies = WorldQueryBodies(state, scene, world, link_tree_.get(), link_shapes_.get(),
+                                       link_radius_, link_length_, end_effector_radius_, &robot_count);
+  for (std::size_t i = 0; i < bodies.size(); ++i) {
+    const auto& body = bodies[i];
+    for (const auto& obj : world) {
+      if ((i >= robot_count && body.first == obj.id()) || PairAllowed(scene, body.first, obj.id())) {
         continue;
       }
       fcl::CollisionObjectd world_obj = MakeWorldObject(obj);

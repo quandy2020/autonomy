@@ -28,8 +28,10 @@ ErrorCode ValidateTrajectoryCapability::Validate(
   planner::MotionPlanRequest req = constraints;
   const auto limits = server_->ExecutionLimits();
   req.model = limits.model;
-  req.pb.set_max_velocity(std::min(req.pb.max_velocity(), limits.pb.max_velocity()));
-  req.pb.set_max_acceleration(std::min(req.pb.max_acceleration(), limits.pb.max_acceleration()));
+  req.pb.set_max_velocity(
+      std::min(req.pb.max_velocity(), limits.pb.max_velocity()));
+  req.pb.set_max_acceleration(
+      std::min(req.pb.max_acceleration(), limits.pb.max_acceleration()));
   req.kinematics = server_->SharedKinematics();
   if (!::automanip::trajectory::ValidateTimedTrajectory(trajectory, &req) ||
       !constraints::SatisfiesPathConstraints(req, trajectory) ||

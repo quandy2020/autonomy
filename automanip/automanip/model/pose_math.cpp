@@ -43,6 +43,19 @@ automsgs::msgs::geometry_msgs::Pose IdentityPose() {
   return pose;
 }
 
+automsgs::msgs::geometry_msgs::Pose InversePose(
+    const automsgs::msgs::geometry_msgs::Pose& pose) {
+  const auto rotation = OrientationOf(pose).conjugate();
+  const auto& p = pose.position();
+  const Eigen::Vector3d offset = rotation * Eigen::Vector3d(-p.x(), -p.y(), -p.z());
+  automsgs::msgs::geometry_msgs::Pose result;
+  SetOrientation(&result, rotation);
+  result.mutable_position()->set_x(offset.x());
+  result.mutable_position()->set_y(offset.y());
+  result.mutable_position()->set_z(offset.z());
+  return result;
+}
+
 automsgs::msgs::geometry_msgs::Pose PoseFromRollPitchYawXyz(double roll,
                                                             double pitch,
                                                             double yaw,

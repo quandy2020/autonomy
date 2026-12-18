@@ -2,15 +2,58 @@
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 
 #include <atomic>
+#include <filesystem>
 #include <thread>
 
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "automanip/motion/scene/scene_monitor.hpp"
 #include "gtest/gtest.h"
 
 namespace automanip {
 namespace scene {
 namespace {
+
+TEST(PlanningSceneSnapshot,
+     DetachUsesReleasePoseAndRevokesOnlyTouchPermissions) {
+  const auto urdf = (std::filesystem::path(__FILE__)
+                         .parent_path()
+                         .parent_path()
+                         .parent_path() /
+                     "test_data" / "test_arm.urdf")
+                        .string();
+  auto tree = std::make_shared<model::LinkForwardKinematicsTree>();
+  ASSERT_TRUE(tree->LoadFromUrdfFile(urdf));
+  SimplePlanningScene live;
+  live.SetLinkTree(tree);
+  live.SetAllowedCollision("part", "tray", true);
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject payload;
+  payload.set_link_name("tool0");
+  payload.add_touch_links("finger");
+  *payload.mutable_object() = MakeSphereObject("part", 0.01, 0, 0, 0.005);
+  live.AttachObject(payload);
+  EXPECT_TRUE(live.IsCollisionAllowed("tool0", "part"));
+  EXPECT_TRUE(live.IsCollisionAllowed("part", "finger"));
+  EXPECT_FALSE(live.IsCollisionAllowed("tool0", "finger"));
+  auto branch = live.Snapshot();
+  SceneDiff release;
+  release.has_robot_state = true;
+  SetJointState(&release.robot_state, {"joint1", "joint2"},
+                {1.5707963267948966, 0});
+  release.detach = {"part"};
+  branch->ApplyDiff(release);
+  EXPECT_FALSE(branch->IsCollisionAllowed("part", "finger"));
+  EXPECT_FALSE(branch->IsCollisionAllowed("part", "tool0"));
+  EXPECT_TRUE(branch->IsCollisionAllowed("part", "tray"));
+  EXPECT_EQ(live.GetAttachedObjects().size(), 1u);
+  const auto world = branch->GetCollisionObjects();
+  ASSERT_EQ(world.size(), 1u);
+  ASSERT_EQ(world.front().primitive_poses_size(), 1);
+  const auto& point = world.front().primitive_poses(0).position();
+  EXPECT_NEAR(point.x(), 0, 1e-8);
+  EXPECT_NEAR(point.y(), 0.31, 1e-8);
+  EXPECT_NEAR(point.z(), 0.1, 1e-8);
+}
 
 TEST(PlanningSceneSampling, RejectsInteriorCollisionAndMalformedEdges) {
   class Barrier : public SimplePlanningScene {

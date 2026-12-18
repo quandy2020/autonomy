@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "automanip/common/collision_interface.hpp"
@@ -20,7 +21,7 @@ namespace collision {
 /**
  * @brief Lightweight AABB / sphere collision backend (no FCL dependency).
  *
- * World checks use EE / link spheres against scene boxes, spheres, cylinders,
+ * World checks use transformed link bounds against scene boxes, spheres, cylinders,
  * and mesh AABBs. When a LinkForwardKinematicsTree is set, self-checks compare link spheres.
  */
 class AabbCollisionDetector : public common::CollisionInterface {
@@ -32,7 +33,7 @@ class AabbCollisionDetector : public common::CollisionInterface {
   bool Init(const std::string& id) override;
 
   /**
-   * @brief Sphere–primitive collision of robot vs world / attached objects.
+   * @brief Bounding-volume collision of robot vs world / attached objects.
    * @return First contact pair when a hit is found.
    */
   ::automanip::proto::CollisionResult CheckRobotWorld(
@@ -62,13 +63,19 @@ class AabbCollisionDetector : public common::CollisionInterface {
     link_radius_ = nominal_link_radius_m;
   }
 
-  /** @brief FK tree enabling per-link poses for self-collision. */
+  void SetLinkCollisionModel(
+      std::shared_ptr<const LinkCollisionModel> shapes) override {
+    shapes_ = std::move(shapes);
+  }
+
+  /** @brief FK tree enabling per-link poses for world and self-collision. */
   void SetLinkTree(
       std::shared_ptr<const model::LinkForwardKinematicsTree> link_fk_tree) override {
     link_tree_ = std::move(link_fk_tree);
   }
 
  private:
+  std::shared_ptr<const LinkCollisionModel> shapes_;
   std::string id_;
   double link_length_ = 0.3;
   double end_effector_radius_ = 0.05;

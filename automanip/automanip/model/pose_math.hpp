@@ -14,6 +14,10 @@ namespace model {
 /** @brief Identity pose (origin, quaternion w=1). */
 automsgs::msgs::geometry_msgs::Pose IdentityPose();
 
+/** @brief Invert a rigid transform with a unit quaternion. */
+automsgs::msgs::geometry_msgs::Pose InversePose(
+    const automsgs::msgs::geometry_msgs::Pose& pose);
+
 /**
  * @brief Compose rigid transforms: result = @p parent * @p child.
  */

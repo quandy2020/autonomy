@@ -8,10 +8,51 @@
 
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
+#include "automanip/pipeline/trajectory_validation.hpp"
 
 namespace automanip {
 namespace trajectory {
 namespace {
+
+TEST(TimeOptimalTrajectoryGenerationTest, SubThresholdCommandReachesExactGoal) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  for (double q : {0.0, 0.0001, 0.0004}) {
+    automsgs::msgs::sensor_msgs::JointState state;
+    SetJointState(&state, {"slide"}, {q});
+    state.add_velocity(4.5);
+    state.add_effort(2.0);
+    AddTrajectoryPoint(&path, state, 2)->add_accelerations(9);
+  }
+  planner::MotionPlanRequest request;
+  request.pb.set_max_acceleration(1);
+  TimeParameterizationOptions options;
+  ASSERT_TRUE(ResolveTimingOptions(request, path, &options));
+  ASSERT_TRUE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  ASSERT_EQ(path.points_size(), 2);
+  EXPECT_DOUBLE_EQ(path.points(1).positions(0), 0.0004);
+  EXPECT_NEAR(GetTrajectoryPointTimeSeconds(path, 1), 0.04, 1e-9);
+  EXPECT_DOUBLE_EQ(path.points(1).effort(0), 2);
+  EXPECT_TRUE(ValidateTimedTrajectory(path, &request));
+}
+
+TEST(TimeOptimalTrajectoryGenerationTest,
+     RetimingDropsObsoleteInteriorDerivatives) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  for (double q : {0.0, 0.08, 0.15, 0.07}) {
+    automsgs::msgs::sensor_msgs::JointState state;
+    SetJointState(&state, {"slide"}, {q});
+    state.add_velocity(-8);
+    AddTrajectoryPoint(&path, state, 0)->add_accelerations(20);
+  }
+  planner::MotionPlanRequest request;
+  request.pb.set_max_acceleration(0.4);
+  TimeParameterizationOptions options;
+  ASSERT_TRUE(ResolveTimingOptions(request, path, &options));
+  ASSERT_TRUE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  std::string reason;
+  EXPECT_TRUE(ValidateTimedTrajectory(path, &request, &reason)) << reason;
+  EXPECT_EQ(path.points_size(), 4);
+}
 
 TEST(TimeOptimalTrajectoryGenerationTest, BadLimitsLeaveOriginalPathUntouched) {
   automsgs::msgs::trajectory_msgs::JointTrajectory path;

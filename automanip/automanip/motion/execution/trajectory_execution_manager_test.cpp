@@ -69,6 +69,45 @@ class ExecutionTest : public testing::Test {
       std::make_shared<RecordingController>();
 };
 
+TEST_F(ExecutionTest, RejectsOverspeedBeforePreemptingController) {
+  manager.SetTimingContext([] { return planner::MotionPlanRequest{}; });
+  EXPECT_EQ(manager.Execute(path, true), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_TRUE(controller->sent.empty());
+  EXPECT_FALSE(controller->canceled);
+}
+
+TEST_F(ExecutionTest, ReplacementUsesLimitsUpdatedDuringReplanning) {
+  BlockMidpointAfterDispatch();
+  actual.add_velocity(0);
+  actual.add_velocity(0);
+  double speed = 200;
+  manager.SetTimingContext([&] {
+    planner::MotionPlanRequest request;
+    request.pb.set_max_velocity(speed);
+    return request;
+  });
+  auto retry = [&](const State&, Trajectory* replacement) {
+    speed = 1;
+    *replacement = path;
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, retry),
+            ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_EQ(speed, 1);
+  EXPECT_EQ(controller->sent.size(), 1u);
+  EXPECT_TRUE(controller->canceled);
+}
+
+TEST_F(ExecutionTest, DelayedFirstPointIncludesTravelFromMeasuredState) {
+  manager.SetTimingContext([] { return planner::MotionPlanRequest{}; });
+  path.mutable_points()->RemoveLast();
+  auto* first = path.mutable_points(0);
+  first->set_positions(0, 1.1);
+  SetDurationSeconds(0.02, first->mutable_time_from_start());
+  EXPECT_EQ(manager.Execute(path), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_TRUE(controller->sent.empty());
+}
+
 TEST_F(ExecutionTest, RejectsInvalidTailBeforeSendingFirstPoint) {
   path.mutable_points(1)->set_positions(
       0, std::numeric_limits<double>::quiet_NaN());

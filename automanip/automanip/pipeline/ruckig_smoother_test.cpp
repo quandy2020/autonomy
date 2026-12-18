@@ -227,6 +227,14 @@ TEST(RuckigSmoother, LaterSlowAxisDoesNotRetimeCompletedStop) {
   EXPECT_DOUBLE_EQ(path.points(path.points_size() - 1).positions(1), 2);
 }
 
+TEST(RuckigSmoother, RejectsMixedUntimedAndTimedEdgesWithoutMutation) {
+  auto path = SlidePath();
+  path.mutable_points(1)->clear_time_from_start();
+  const auto original = path.SerializeAsString();
+  EXPECT_FALSE(ApplyRuckigTrajectorySmoothing(&path, SlideLimits()));
+  EXPECT_EQ(path.SerializeAsString(), original);
+}
+
 TEST(RuckigSmoother, LateTimingFailureCannotExposeAPartialPath) {
   auto path = SlidePath();
   SetDurationSeconds(0.5, path.mutable_points(2)->mutable_time_from_start());

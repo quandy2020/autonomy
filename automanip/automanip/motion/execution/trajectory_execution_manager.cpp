@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -121,10 +122,11 @@ ErrorCode TrajectoryExecutionManager::Execute(
     std::lock_guard<std::mutex> guard(mutex_);
     timing = timing_context_;
   }
+  std::optional<planner::MotionPlanRequest> context;
   const auto valid = [&](const Trajectory& path) {
-    if (!timing) return trajectory::ValidateTimedTrajectory(path);
-    const auto request = timing();
-    return trajectory::ValidateTimedTrajectory(path, &request);
+    if (timing) context = timing();
+    return trajectory::ValidateTimedTrajectory(path,
+                                               context ? &*context : nullptr);
   };
   if (!valid(original)) return ErrorCode::INVALID_MOTION_PLAN;
   if (!std::isfinite(timeout_s_) || timeout_s_ <= 0 ||
@@ -240,11 +242,31 @@ ErrorCode TrajectoryExecutionManager::Execute(
       return ErrorCode::TIMED_OUT;
     if (feedback) {
       const auto initial = MakeJointStateFromPoint(trajectory, 0);
-      const auto code = Compare(
-          initial, feedback(start - age),
-          GetTrajectoryPointTimeSeconds(trajectory, 0) == 0 ? goal_limit : 0.0,
-          0.0);
+      const auto actual = feedback(start - age);
+      const bool delayed = GetTrajectoryPointTimeSeconds(trajectory, 0) > 0;
+      const auto code =
+          Compare(initial, actual, delayed ? 0.0 : goal_limit, 0.0);
       if (code != ErrorCode::SUCCESS) return code;
+      if (delayed && context) {
+        // Check the measured approach and the transition to the next edge.
+        auto measured = GroupPositions(actual, names);
+        if (actual.velocity_size() == actual.name_size()) {
+          for (const auto& name : names) {
+            const auto it =
+                std::find(actual.name().begin(), actual.name().end(), name);
+            if (it == actual.name().end())
+              return ErrorCode::INVALID_ROBOT_STATE;
+            measured.add_velocity(actual.velocity(it - actual.name().begin()));
+          }
+        }
+        Trajectory approach;
+        AddTrajectoryPoint(&approach, measured, 0);
+        *approach.add_points() = trajectory.points(0);
+        if (last > 0) *approach.add_points() = trajectory.points(1);
+        if (!::automanip::trajectory::ValidateTimedTrajectory(approach,
+                                                              &*context))
+          return ErrorCode::INVALID_MOTION_PLAN;
+      }
     }
     for (int i = 0; i <= last; ++i) {
       const auto desired = MakeJointStateFromPoint(trajectory, i);

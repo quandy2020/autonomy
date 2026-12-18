@@ -13,64 +13,20 @@ namespace {
 
 automsgs::msgs::moveit_msgs::MoveItErrorCodes::Code ToProtoCode(ErrorCode code) {
   using C = automsgs::msgs::moveit_msgs::MoveItErrorCodes;
-  switch (code) {
-    case ErrorCode::SUCCESS:
-      return C::SUCCESS;
-    case ErrorCode::PLANNING_FAILED:
-      return C::PLANNING_FAILED;
-    case ErrorCode::INVALID_MOTION_PLAN:
-      return C::INVALID_MOTION_PLAN;
-    case ErrorCode::CONTROL_FAILED:
-      return C::CONTROL_FAILED;
-    case ErrorCode::TIMED_OUT:
-      return C::TIMED_OUT;
-    case ErrorCode::PREEMPTED:
-      return C::PREEMPTED;
-    case ErrorCode::START_STATE_IN_COLLISION:
-      return C::START_STATE_IN_COLLISION;
-    case ErrorCode::GOAL_IN_COLLISION:
-      return C::GOAL_IN_COLLISION;
-    case ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION:
-      return C::NO_IK_SOLUTION;
-    case ErrorCode::INVALID_GROUP_NAME:
-      return C::INVALID_GROUP_NAME;
-    case ErrorCode::INVALID_ROBOT_STATE:
-      return C::INVALID_ROBOT_STATE;
-    case ErrorCode::FAILURE:
-    default:
-      return C::FAILURE;
-  }
+  // The internal codes are a numeric subset of MoveItErrorCodes, including
+  // the legacy spellings for sensor acquisition and IK failure.
+  const int value = static_cast<int>(code);
+  return value && proto::ErrorCode_IsValid(value) && C::Code_IsValid(value)
+             ? static_cast<C::Code>(value)
+             : C::FAILURE;
 }
 
 ErrorCode FromProtoCode(
     automsgs::msgs::moveit_msgs::MoveItErrorCodes::Code code) {
-  using C = automsgs::msgs::moveit_msgs::MoveItErrorCodes;
-  switch (code) {
-    case C::SUCCESS:
-      return ErrorCode::SUCCESS;
-    case C::PLANNING_FAILED:
-      return ErrorCode::PLANNING_FAILED;
-    case C::INVALID_MOTION_PLAN:
-      return ErrorCode::INVALID_MOTION_PLAN;
-    case C::CONTROL_FAILED:
-      return ErrorCode::CONTROL_FAILED;
-    case C::TIMED_OUT:
-      return ErrorCode::TIMED_OUT;
-    case C::PREEMPTED:
-      return ErrorCode::PREEMPTED;
-    case C::START_STATE_IN_COLLISION:
-      return ErrorCode::START_STATE_IN_COLLISION;
-    case C::GOAL_IN_COLLISION:
-      return ErrorCode::GOAL_IN_COLLISION;
-    case C::NO_IK_SOLUTION:
-      return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
-    case C::INVALID_GROUP_NAME:
-      return ErrorCode::INVALID_GROUP_NAME;
-    case C::INVALID_ROBOT_STATE:
-      return ErrorCode::INVALID_ROBOT_STATE;
-    default:
-      return ErrorCode::FAILURE;
-  }
+  const int value = static_cast<int>(code);
+  return value && proto::ErrorCode_IsValid(value)
+             ? static_cast<ErrorCode>(value)
+             : ErrorCode::FAILURE;
 }
 
 void PoseToMessage(const automsgs::msgs::geometry_msgs::Pose& pose,
@@ -149,10 +105,10 @@ MotionPlanRequest FromMessage(
   if (msg.num_planning_attempts() > 0) {
     request.pb.set_max_attempts(msg.num_planning_attempts());
   }
-  if (msg.max_velocity_scaling_factor() > 0) {
+  if (msg.max_velocity_scaling_factor() != 0) {
     request.pb.set_velocity_scale(msg.max_velocity_scaling_factor());
   }
-  if (msg.max_acceleration_scaling_factor() > 0) {
+  if (msg.max_acceleration_scaling_factor() != 0) {
     request.pb.set_acceleration_scale(msg.max_acceleration_scaling_factor());
   }
   for (const auto& jc : msg.path_constraints().joint_constraints()) {

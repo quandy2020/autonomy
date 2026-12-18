@@ -35,7 +35,8 @@ bool ResolveTimingOptions(
 
 /**
  * @brief Kunz–Stilman time-optimal trajectory generation: rewrite time_from_start
- *        under maximum velocity / acceleration.
+ *        under maximum velocity / acceleration. Moving paths discard old
+ *        derivatives before subsequent smoothing.
  */
 bool ApplyTimeOptimalTrajectoryGeneration(
     automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory,

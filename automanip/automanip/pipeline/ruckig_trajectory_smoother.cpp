@@ -76,10 +76,10 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
   }
   // A geometric input may be completely untimed. Once any stamp is set,
   // require a strictly increasing sequence, including the first interval.
-  const bool timed = std::any_of(path.points().begin(), path.points().end(),
-                                  [](const auto& point) {
-    return GetDurationSeconds(point.time_from_start()) != 0;
-  });
+  const bool timed = std::any_of(
+      path.points().begin(), path.points().end(), [](const auto& point) {
+        return GetDurationSeconds(point.time_from_start()) != 0;
+      });
   double previous = -1;
   for (const auto& point : path.points()) {
     const double stamp = GetDurationSeconds(point.time_from_start());
@@ -148,7 +148,8 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
     if (output->points_size() + samples + (i == 0) > kMaxSamples) return false;
     const auto extrema = segment.get_position_extrema();
     for (int j = 0; j < n; ++j) {
-      if (!std::isfinite(extrema[j].min) || !std::isfinite(extrema[j].max)) return false;
+      if (!std::isfinite(extrema[j].min) || !std::isfinite(extrema[j].max))
+        return false;
       if (extrema[j].min <
               std::min(from.positions(j), to.positions(j)) - 1e-8 ||
           extrema[j].max > std::max(from.positions(j), to.positions(j)) + 1e-8) {
@@ -174,7 +175,8 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
         if (k > 0) {
           const auto& prior = output->points(output->points_size() - 2);
           if (std::abs(a[j] - prior.accelerations(j)) >
-              in.max_jerk[j] * (duration / samples) + 1e-8) return false;
+              in.max_jerk[j] * (duration / samples) + 1e-8)
+            return false;
         }
         point->add_positions(k == samples ? to.positions(j) : q[j]);
         point->add_velocities(v[j]);
@@ -224,7 +226,8 @@ bool ApplyRuckigTrajectorySmoothing(
   if (!trajectory) return false;
   Path smoothed;
   if (!Smooth(*trajectory, options, &smoothed) ||
-      !ValidateTimedTrajectory(smoothed)) return false;
+      !ValidateTimedTrajectory(smoothed))
+    return false;
   trajectory->Swap(&smoothed);
   return true;
 #else

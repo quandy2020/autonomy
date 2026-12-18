@@ -37,7 +37,7 @@ class PlanningPipeline {
   /**
    * @brief Plan through adapters + planner.
    * @param[in] request Motion plan request.
-   * @return Planner / adapter response.
+   * @return Timed, validated result, or a failure without an executable path.
    */
   ::automanip::proto::MotionPlanResponse Plan(
       const planner::MotionPlanRequest& request);

@@ -25,6 +25,7 @@
 #include "automanip/motion/dynamics/dynamics_solver_factory.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/pipeline/planning_pipeline.hpp"
+#include "automanip/pipeline/task_planner.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/proto/manipulation_options.pb.h"
 #include "automanip/motion/scene/occupancy_map_monitor.hpp"
@@ -86,6 +87,17 @@ class ManipulationServer {
    */
   ::automanip::proto::MotionPlanResponse Plan(
       const planner::MotionPlanRequest& request);
+
+  /** @brief Compare planner ids on one frozen scene under a shared deadline. */
+  planner::TaskPlan PlanBest(const planner::MotionPlanRequest& request,
+                             const std::vector<std::string>& planner_ids,
+                             double timeout_seconds,
+                             const std::function<bool()>& interrupted = {});
+
+  /** @brief Plan connected stages without executing or changing the live scene. */
+  planner::TaskPlan PlanTask(const std::vector<planner::TaskStage>& stages,
+                             double timeout_seconds,
+                             const std::function<bool()>& interrupted = {});
 
   /**
    * @brief Execute a trajectory via TrajectoryExecutionManager.
@@ -173,6 +185,10 @@ class ManipulationServer {
  private:
   bool ResolveUrdfPath(std::string* urdf_path) const;
   bool SetupPlugins(const std::string& urdf_path, const std::string& group);
+
+  proto::MotionPlanResponse PlanLocked(
+      const planner::MotionPlanRequest& request,
+      const std::shared_ptr<scene::SimplePlanningScene>& source);
 
   void ApplyFeedforward(automsgs::msgs::trajectory_msgs::JointTrajectory& traj);
 

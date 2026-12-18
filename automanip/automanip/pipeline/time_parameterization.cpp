@@ -254,6 +254,7 @@ bool ResolveTimingOptions(
   const auto positive = [](double x) { return std::isfinite(x) && x > 0; };
   if (!options || path.joint_names_size() == 0 || path.points_size() == 0 ||
       path.points(0).positions_size() != path.joint_names_size() ||
+      !std::isfinite(pb.blend_radius()) || pb.blend_radius() < 0 ||
       !positive(pb.max_velocity()) || !positive(pb.max_acceleration()) ||
       !positive(pb.velocity_scale()) || pb.velocity_scale() > 1.0 ||
       !positive(pb.acceleration_scale()) || pb.acceleration_scale() > 1.0) {
@@ -402,7 +403,8 @@ bool ApplyTimeOptimalTrajectoryGeneration(
   }
   bool ok = compact.points_size() == 2
                 ? ApplyStopToStopTiming(&compact, resolved_options)
-                : ApplyTimeOptimalTrajectoryGenerationAlongPath(&compact, resolved_options);
+                : ApplyTimeOptimalTrajectoryGenerationAlongPath(
+                      &compact, resolved_options);
   if (!ok) {
     ok = ApplyStopToStopTiming(&compact, resolved_options);
   }
@@ -444,8 +446,10 @@ bool ApplyTimeOptimalTrajectoryGeneration(
       const double dt = times[i] - times[i - 1];
       if (!(dt > 0)) return false;
       const double speed = (compact.points(i).positions(j) -
-                            compact.points(i - 1).positions(j)) / dt;
-      const double accel = 2 * std::abs(speed - previous_speed) / (dt + previous_dt);
+                            compact.points(i - 1).positions(j)) /
+                           dt;
+      const double accel =
+          2 * std::abs(speed - previous_speed) / (dt + previous_dt);
       stretch = std::max(stretch, std::sqrt(accel / limit));
       previous_speed = speed;
       previous_dt = dt;

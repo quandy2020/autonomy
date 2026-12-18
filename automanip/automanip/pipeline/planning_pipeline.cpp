@@ -88,7 +88,13 @@ void PlanningPipeline::ClearAdapters() {
   pre.set_success(true);
   for (const auto& adapter : adapters_) {
     if (IsPrePlanningAdapter(adapter->GetName())) {
-      if (!adapter->Adapt(&req, &pre)) {
+      if (!adapter->Adapt(&req, &pre) || !pre.success()) {
+        if (pre.success()) {
+          pre.set_success(false);
+          pre.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+          pre.set_error("Preprocessing failed: " + adapter->GetName());
+        }
+        pre.clear_trajectory();
         return pre;
       }
     }
@@ -105,6 +111,7 @@ void PlanningPipeline::ClearAdapters() {
 
   response = planner_->Plan(req);
   if (!response.success()) {
+    response.clear_trajectory();
     return response;
   }
 
@@ -114,7 +121,7 @@ void PlanningPipeline::ClearAdapters() {
     if (IsPrePlanningAdapter(adapter->GetName())) {
       continue;
     }
-    if (!adapter->Adapt(&req, &response)) {
+    if (!adapter->Adapt(&req, &response) || !response.success()) {
       if (response.success()) {
         response.set_success(false);
         response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
@@ -135,12 +142,14 @@ void PlanningPipeline::ClearAdapters() {
   const auto& path = response.trajectory();
   std::string error;
   ErrorCode code = ErrorCode::INVALID_MOTION_PLAN;
-  if (response.cartesian_fraction() != 0 && response.cartesian_fraction() != 1) {
+  if (response.cartesian_fraction() != 0 &&
+      response.cartesian_fraction() != 1) {
     error = "Incomplete Cartesian trajectory";
   } else if (trajectory::ValidateTimedTrajectory(path, &req, &error)) {
     if (!scene_checked && req.scene && !req.scene->IsPathValidDense(path, 4)) {
       error = "Final trajectory in collision";
-    } else if (!constraints_checked && !constraints::SatisfiesPathConstraints(req, path)) {
+    } else if (!constraints_checked &&
+               !constraints::SatisfiesPathConstraints(req, path)) {
       code = ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS;
       error = "Final trajectory violates path constraints";
     }

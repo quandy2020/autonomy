@@ -31,6 +31,9 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
       {"SEQUENCE", "PilzSequencePlanner"},
       {"chomp", "ChompPlanner"},
       {"stomp", "StompPlanner"},
+#ifdef AUTOMANIP_HAS_BOLZA
+      {"bolza", "BolzaPlanner"},
+#endif
       {"ompl", "OmplInterfacePlanner"},
       {"ompl_interface", "OmplInterfacePlanner"},
       {"OmplPlanner", "OmplPlanner"},
@@ -109,6 +112,9 @@ void RegisterManipulationPlugins() {
     pm->RegisterInProcessClass<common::PlannerInterface>("PilzSequencePlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("ChompPlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("StompPlanner");
+#ifdef AUTOMANIP_HAS_BOLZA
+    pm->RegisterInProcessClass<common::PlannerInterface>("BolzaPlanner");
+#endif
     pm->RegisterInProcessClass<common::PlannerInterface>("OmplPlanner");
     pm->RegisterInProcessClass<common::PlannerInterface>("OmplInterfacePlanner");
 
