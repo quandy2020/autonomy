@@ -45,6 +45,7 @@ class JointTrajectoryController : public common::ControllerInterface {
 
   /** @brief Publish a best-effort stop request on the trajectory cancel topic. */
   void Cancel() override;
+  bool CancelForReplan() override;
 
   /** @brief Whether a publish goal is marked active. */
   bool IsActive() const override;

@@ -17,4 +17,4 @@ git submodule update --init --recursive \
 | Option | Default | Effect |
 |--------|---------|--------|
 | `ARGUS_USE_GTSAM` | `ON` | Prefer `find_package(GTSAM)` |
-| `ARGUS_BUILD_VENDORED_GTSAM` | `OFF` | Build from `thirdparty/gtsam` when system GTSAM missing |
+| `ARGUS_BUILD_VENDORED_GTSAM` | `ON` | Build from `thirdparty/gtsam` when system GTSAM missing |

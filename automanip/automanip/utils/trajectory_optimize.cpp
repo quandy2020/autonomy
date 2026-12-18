@@ -272,26 +272,32 @@ std::vector<double> ObstacleGradientJacobian(const MotionPlanRequest& request,
     if (!request.link_tree->ComputeAllLinkPoses(state, &poses0)) {
       return g;
     }
+    // A single perturbed FK computes every link. Reuse those poses across
+    // all active obstacle gradients at this waypoint.
+    using Poses = decltype(poses0);
+    std::vector<std::pair<Poses, Poses>> columns(dof);
     for (const auto& kv : poses0) {
       add_point(kv.second.position().x(), kv.second.position().y(),
                 kv.second.position().z(),
                 [&](std::size_t j, double* jx, double* jy, double* jz) {
-                  automsgs::msgs::sensor_msgs::JointState plus = state;
-                  automsgs::msgs::sensor_msgs::JointState minus = state;
-                  plus.set_position(static_cast<int>(j), plus.position(static_cast<int>(j)) + kQ);
-                  minus.set_position(static_cast<int>(j), minus.position(static_cast<int>(j)) - kQ);
-                  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> pp, pm;
-                  if (!request.link_tree->ComputeAllLinkPoses(plus, &pp) ||
-                      !request.link_tree->ComputeAllLinkPoses(minus, &pm) ||
-                      !pp.count(kv.first) || !pm.count(kv.first)) {
-                    return false;
+                  auto& [plus, minus] = columns[j];
+                  if (plus.empty()) {
+                    auto q = state;
+                    q.set_position(j, state.position(j) + kQ);
+                    if (!request.link_tree->ComputeAllLinkPoses(q, &plus))
+                      return false;
+                    q.set_position(j, state.position(j) - kQ);
+                    if (!request.link_tree->ComputeAllLinkPoses(q, &minus))
+                      return false;
                   }
-                  *jx = (pp[kv.first].position().x() - pm[kv.first].position().x()) /
-                        (2.0 * kQ);
-                  *jy = (pp[kv.first].position().y() - pm[kv.first].position().y()) /
-                        (2.0 * kQ);
-                  *jz = (pp[kv.first].position().z() - pm[kv.first].position().z()) /
-                        (2.0 * kQ);
+                  const auto a = plus.find(kv.first);
+                  const auto b = minus.find(kv.first);
+                  if (a == plus.end() || b == minus.end()) return false;
+                  const auto& high = a->second.position();
+                  const auto& low = b->second.position();
+                  *jx = (high.x() - low.x()) / (2.0 * kQ);
+                  *jy = (high.y() - low.y()) / (2.0 * kQ);
+                  *jz = (high.z() - low.z()) / (2.0 * kQ);
                   return true;
                 });
     }
@@ -302,7 +308,20 @@ std::vector<double> ObstacleGradientJacobian(const MotionPlanRequest& request,
   if (!EstimateTip(request, state, &x, &y, &z)) {
     return g;
   }
+  Eigen::MatrixXd jacobian;
   add_point(x, y, z, [&](std::size_t j, double* jx, double* jy, double* jz) {
+    if (request.kinematics) {
+      if (j == 0 &&
+          (!request.kinematics->GetJacobian(state, &jacobian) ||
+           jacobian.rows() != 6 || jacobian.cols() != state.position_size() ||
+           !jacobian.allFinite()))
+        jacobian.resize(0, 0);
+      if (!jacobian.size()) return false;
+      *jx = jacobian(0, j);
+      *jy = jacobian(1, j);
+      *jz = jacobian(2, j);
+      return true;
+    }
     automsgs::msgs::sensor_msgs::JointState plus = state;
     automsgs::msgs::sensor_msgs::JointState minus = state;
     plus.set_position(static_cast<int>(j), plus.position(static_cast<int>(j)) + kQ);

@@ -262,6 +262,8 @@ if(AUTOMANIP_BUILD_TEST)
   if(AUTOMANIP_WITH_PLANNING)
     foreach(_t IN ITEMS
         urdf_joints_test:automanip/model/urdf_joint_loader_test.cpp
+        planning_benchmark_test:automanip/pipeline/planning_benchmark_test.cpp
+        simple_planning_scene_test:automanip/motion/scene/simple_planning_scene_test.cpp
         trajectory_execution_manager_test:automanip/motion/execution/trajectory_execution_manager_test.cpp
         cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp

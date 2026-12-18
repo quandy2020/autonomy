@@ -141,8 +141,11 @@ inline bool SatisfiesPathConstraints(
     // Joint constraint intervals are convex. FK can leave a Cartesian
     // tolerance region between two valid endpoints.
     if (!cartesian || i + 1 == traj.points_size()) continue;
-    for (int k = 1; k < 4; ++k) {
-      const double t = k * 0.25;
+    const int steps = JointEdgeSegments(traj.points(i).positions(),
+                                        traj.points(i + 1).positions(), 4);
+    if (!steps) return false;
+    for (int k = 1; k < steps; ++k) {
+      const double t = static_cast<double>(k) / steps;
       for (int j = 0; j < n; ++j) {
         state.set_position(j, (1 - t) * traj.points(i).positions(j) +
                                   t * traj.points(i + 1).positions(j));

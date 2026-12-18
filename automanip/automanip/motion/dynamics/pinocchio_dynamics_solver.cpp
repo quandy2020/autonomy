@@ -110,7 +110,7 @@ bool HasPinocchioDynamics() {
 }
 
 std::shared_ptr<DynamicsSolver> CreateDynamicsSolver(
-    const std::string& urdf_path) {
+    const std::string& urdf_path, bool allow_stub) {
 #if defined(AUTOMANIP_HAS_PINOCCHIO)
   if (!urdf_path.empty()) {
     auto solver = std::make_shared<PinocchioDynamicsSolver>(urdf_path);
@@ -121,7 +121,7 @@ std::shared_ptr<DynamicsSolver> CreateDynamicsSolver(
 #else
   (void)urdf_path;
 #endif
-  return std::make_shared<DynamicsSolver>();
+  return allow_stub ? std::make_shared<DynamicsSolver>() : nullptr;
 }
 
 }  // namespace dynamics

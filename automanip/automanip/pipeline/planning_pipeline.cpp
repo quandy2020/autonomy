@@ -6,7 +6,9 @@
 
 #include "autonomy/common/logging.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
-#include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/pipeline/check_path_constraints_adapter.hpp"
+#include "automanip/pipeline/trajectory_validation.hpp"
+#include "automanip/pipeline/validate_trajectory_path_adapter.hpp"
 #include "automanip/plugin_ids.hpp"
 
 namespace automanip {
@@ -106,6 +108,8 @@ void PlanningPipeline::ClearAdapters() {
     return response;
   }
 
+  bool scene_checked = false;
+  bool constraints_checked = false;
   for (const auto& adapter : adapters_) {
     if (IsPrePlanningAdapter(adapter->GetName())) {
       continue;
@@ -119,20 +123,33 @@ void PlanningPipeline::ClearAdapters() {
       response.clear_trajectory();
       return response;
     }
+    // A subsequent postprocessor may move waypoints or introduce new ones.
+    if (dynamic_cast<ValidateTrajectoryPathAdapter*>(adapter.get())) {
+      scene_checked = true;
+    } else if (dynamic_cast<CheckPathConstraintsAdapter*>(adapter.get())) {
+      constraints_checked = true;
+    } else {
+      scene_checked = constraints_checked = false;
+    }
   }
-  if (response.cartesian_fraction() > 0.0) {
-    const auto& path = response.trajectory();
-    bool valid = response.cartesian_fraction() == 1.0 && path.points_size() > 0;
-    for (int i = 1; valid && i < path.points_size(); ++i) {
-      valid = GetTrajectoryPointTimeSeconds(path, i) >
-              GetTrajectoryPointTimeSeconds(path, i - 1);
+  const auto& path = response.trajectory();
+  std::string error;
+  ErrorCode code = ErrorCode::INVALID_MOTION_PLAN;
+  if (response.cartesian_fraction() != 0 && response.cartesian_fraction() != 1) {
+    error = "Incomplete Cartesian trajectory";
+  } else if (trajectory::ValidateTimedTrajectory(path, &req, &error)) {
+    if (!scene_checked && req.scene && !req.scene->IsPathValidDense(path, 4)) {
+      error = "Final trajectory in collision";
+    } else if (!constraints_checked && !constraints::SatisfiesPathConstraints(req, path)) {
+      code = ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS;
+      error = "Final trajectory violates path constraints";
     }
-    if (!valid) {
-      response.set_success(false);
-      response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
-      response.set_error("Incomplete or untimed Cartesian trajectory");
-      response.clear_trajectory();
-    }
+  }
+  if (!error.empty()) {
+    response.set_success(false);
+    response.set_error_code(code);
+    response.set_error(error);
+    response.clear_trajectory();
   }
   return response;
 }

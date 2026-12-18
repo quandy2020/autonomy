@@ -40,6 +40,12 @@ bool CachedKinematics::Init(const std::string& group,
   return inner_ && inner_->Init(group, base_frame, tip_frame);
 }
 
+bool CachedKinematics::GetJacobian(
+    const automsgs::msgs::sensor_msgs::JointState& joints,
+    Eigen::MatrixXd* jacobian) const {
+  return inner_ && inner_->GetJacobian(joints, jacobian);
+}
+
 bool CachedKinematics::GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& joints,
                                      automsgs::msgs::geometry_msgs::Pose* tip_pose) const {
   return inner_ && inner_->GetPositionFK(joints, tip_pose);

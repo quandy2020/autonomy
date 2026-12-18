@@ -11,15 +11,18 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 
 #include "automanip/model/error_codes.hpp"
+#include "automanip/pipeline/motion_plan_request.hpp"
 #include "automanip/common/controller_interface.hpp"
 
 
@@ -49,6 +52,8 @@ class TrajectoryExecutionManager {
   using EffortFeedforwardHook =
       std::function<void(const automsgs::msgs::sensor_msgs::JointState& commanded)>;
 
+  using SceneRevision = std::function<std::uint64_t()>;
+
   /**
    * @brief Optional mid-execution scene validity (MoveIt collision monitor lite).
    *
@@ -74,6 +79,10 @@ class TrajectoryExecutionManager {
    */
   void SetActiveController(const std::string& id);
 
+  /** @brief Restrict hardware dispatch to complete arm or gripper groups. */
+  void SetHardwareGroups(std::vector<std::string> arm, std::string gripper_id,
+                         std::vector<std::string> gripper);
+
   /**
    * @brief Install a deviation callback (optional).
    * @param[in] hook Functor or empty to clear.
@@ -85,6 +94,11 @@ class TrajectoryExecutionManager {
    * @param[in] provider Returns latest automsgs::msgs::sensor_msgs::JointState; empty clears monitoring.
    */
   void SetStateProvider(StateProvider provider);
+
+  using TimingContext = std::function<planner::MotionPlanRequest()>;
+
+  /** @brief Fetch current model and motion limits before each dispatch or retry. */
+  void SetTimingContext(TimingContext provider);
 
   using Clock = std::chrono::steady_clock;
   using Feedback = std::function<automsgs::msgs::sensor_msgs::JointState(
@@ -101,7 +115,12 @@ class TrajectoryExecutionManager {
    * @brief Optional mid-execution collision / scene validity gate.
    * @param[in] checker Functor returning false to abort; empty clears the gate.
    */
-  void SetSceneValidityChecker(SceneValidityChecker checker);
+  void SetSceneValidityChecker(SceneValidityChecker checker,
+                               SceneRevision revision = {});
+
+  using Replan = std::function<ErrorCode(
+      const automsgs::msgs::sensor_msgs::JointState& stopped,
+      automsgs::msgs::trajectory_msgs::JointTrajectory* replacement)>;
 
   /**
    * @brief Max per-joint |desired−actual| before failure (0 disables checks).
@@ -126,12 +145,15 @@ class TrajectoryExecutionManager {
    * @param[in] replace If true and already executing, cancel then start new.
    *                    If false and busy, return ErrorCode::PREEMPTED.
    * @param[in] interrupted Optional action cancellation or preemption check.
+   * @param[in] retries Additional plans allowed after scene invalidation.
+   * @param[in] replan Generate a new path from fresh stationary feedback.
    * @return ErrorCode::SUCCESS on success; control / preempt / timeout codes
    *         otherwise.
    */
-  ErrorCode Execute(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
-                    bool replace = false,
-                    const std::function<bool()>& interrupted = {});
+  ErrorCode Execute(
+      const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+      bool replace = false, const std::function<bool()>& interrupted = {},
+      std::uint32_t retries = 0, const Replan& replan = {});
 
   /**
    * @brief Alias for Execute with replace=true (preempt current goal).
@@ -150,16 +172,21 @@ class TrajectoryExecutionManager {
   std::timed_mutex execution_mutex_;
   common::ControllerInterface::SharedPtr running_controller_;
   Feedback feedback_;
+  TimingContext timing_context_;
   double goal_tolerance_ = 0.0;
   Clock::duration maximum_age_{};
 
   std::unordered_map<std::string, common::ControllerInterface::SharedPtr>
       controllers_;
   std::string active_id_;
+  std::vector<std::string> arm_joints_;
+  std::string gripper_id_;
+  std::vector<std::string> gripper_joints_;
   DeviationHook deviation_hook_;
   EffortFeedforwardHook effort_hook_;
   StateProvider state_provider_;
   SceneValidityChecker scene_checker_;
+  SceneRevision scene_revision_;
   double deviation_tol_ = 0.0;
   double effort_tol_ = 0.0;
   double timeout_s_ = 30.0;

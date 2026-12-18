@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -27,7 +28,7 @@
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/proto/manipulation_options.pb.h"
 #include "automanip/motion/scene/occupancy_map_monitor.hpp"
-#include "automanip/motion/scene/planning_scene.hpp"
+#include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "automanip/motion/scene/scene_monitor.hpp"
 #include "automanip/dispatch/capability/capability.hpp"
 #include "automanip/manipulation_options.hpp"
@@ -93,9 +94,11 @@ class ManipulationServer {
    * @param[in] interrupted Optional action cancel or preemption check.
    * @return Error code from the execution manager.
    */
-  ErrorCode ExecuteTrajectory(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
-                              bool replace = false,
-                              const std::function<bool()>& interrupted = {});
+  ErrorCode ExecuteTrajectory(
+      const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+      bool replace = false, const std::function<bool()>& interrupted = {},
+      std::uint32_t retries = 0,
+      const execution::TrajectoryExecutionManager::Replan& replan = {});
 
   /**
    * @brief Execute a trajectory; returns success as bool.
@@ -124,6 +127,9 @@ class ManipulationServer {
   common::KinematicsInterface::SharedPtr SharedKinematics() const {
     return kinematics_;
   }
+
+  /** @brief Current model and configured limits for incoming timed paths. */
+  planner::MotionPlanRequest ExecutionLimits() const;
 
   /** @brief Scene monitor, or nullptr if not initialized. */
   scene::SceneMonitor* scene_monitor();
@@ -168,13 +174,15 @@ class ManipulationServer {
   bool ResolveUrdfPath(std::string* urdf_path) const;
   bool SetupPlugins(const std::string& urdf_path, const std::string& group);
 
+  void ApplyFeedforward(automsgs::msgs::trajectory_msgs::JointTrajectory& traj);
+
   mutable std::mutex planning_mutex_;
   ManipulationOptions options_;
   std::string urdf_path_;
   std::shared_ptr<autolink::Node> node_;
   std::shared_ptr<model::SimpleRobotModel> model_;
   std::shared_ptr<model::SimpleRobotState> state_;
-  scene::PlanningScene::SharedPtr scene_;
+  std::shared_ptr<scene::SimplePlanningScene> scene_;
   std::shared_ptr<scene::SceneMonitor> scene_monitor_;
   std::unique_ptr<scene::OccupancyMapMonitor> occupancy_monitor_;
   common::KinematicsInterface::SharedPtr kinematics_;

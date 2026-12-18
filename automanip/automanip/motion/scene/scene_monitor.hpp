@@ -62,7 +62,8 @@ class SceneMonitor {
   void SetScene(std::shared_ptr<PlanningScene> scene);
 
   void SetJointStateSubscriber(
-      std::shared_ptr<execution::JointStateSubscriber> sub);
+      std::shared_ptr<execution::JointStateSubscriber> sub,
+      bool feedback_only = false);
 
   bool ApplySceneDiff(const SceneDiff& diff);
 
@@ -85,6 +86,7 @@ class SceneMonitor {
   mutable std::mutex mutex_;
   std::shared_ptr<PlanningScene> scene_;
   std::shared_ptr<execution::JointStateSubscriber> joint_states_;
+  bool feedback_only_ = false;
 };
 
 }  // namespace scene

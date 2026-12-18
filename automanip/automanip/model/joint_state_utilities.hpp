@@ -9,9 +9,12 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
+
+#include <google/protobuf/repeated_field.h>
 
 #include <automsgs/msgs/builtin_interfaces/duration.pb.h>
 #include <automsgs/msgs/geometry_msgs/pose.pb.h>
@@ -251,6 +254,55 @@ inline automsgs::msgs::sensor_msgs::JointState GroupPositions(
     if (index < 0 || !std::isfinite(sample.position(index))) return {};
     result.add_name(name);
     result.add_position(sample.position(index));
+  }
+  return result;
+}
+
+/**
+ * @brief Subdivide a raw joint-space edge while retaining existing sample
+ * nodes.
+ * @param[in] from Start positions in command order.
+ * @param[in] to End positions in the same order, already unwrapped.
+ * @param[in] minimum Minimum number of equal segments.
+ * @return Segment count, or zero for malformed or excessively large edges.
+ *
+ * Without joint type metadata use the stricter Cartesian sampling increment
+ * (0.005 m or rad). This is a discrete check, not swept-volume detection.
+ */
+inline int JointEdgeSegments(
+    const google::protobuf::RepeatedField<double>& from,
+    const google::protobuf::RepeatedField<double>& to, int minimum) {
+  constexpr int max_segments = 100000;
+  if (from.empty() || from.size() != to.size() || minimum < 1 ||
+      minimum > max_segments)
+    return 0;
+  double travel = 0;
+  for (int j = 0; j < from.size(); ++j) {
+    const double delta = std::abs(to.Get(j) - from.Get(j));
+    if (!std::isfinite(delta)) return 0;
+    travel = std::max(travel, delta);
+  }
+  const double multiple = std::max(1.0, std::ceil(travel / (0.005 * minimum)));
+  if (multiple > max_segments / minimum) return 0;
+  return minimum * static_cast<int>(multiple);
+}
+
+/** @brief Keep inactive joints at measured positions for full-tree FK. */
+inline automsgs::msgs::sensor_msgs::JointState WithOtherJointPositions(
+    const automsgs::msgs::sensor_msgs::JointState& group,
+    const automsgs::msgs::sensor_msgs::JointState& reference) {
+  auto result = group;
+  if (!group.name_size() || reference.name_size() != reference.position_size())
+    return result;
+  for (int i = 0; i < reference.name_size(); ++i) {
+    const auto& name = reference.name(i);
+    if (std::find(result.name().begin(), result.name().end(), name) !=
+        result.name().end())
+      continue;
+    result.add_name(name);
+    result.add_position(reference.position(i));
+    result.clear_velocity();
+    result.clear_effort();
   }
   return result;
 }

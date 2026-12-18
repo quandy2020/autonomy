@@ -7,7 +7,9 @@ set(_ARGUS_TP "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # --- GTSAM -----------------------------------------------------------------
 if(ARGUS_USE_GTSAM AND ARGUS_BUILD_VENDORED_GTSAM
+   AND NOT GTSAM_FOUND
    AND NOT TARGET gtsam
+   AND NOT TARGET GTSAM::gtsam
    AND EXISTS "${_ARGUS_TP}/gtsam/CMakeLists.txt")
   message(STATUS "Argus: building vendored GTSAM from thirdparty/gtsam")
   set(GTSAM_BUILD_TESTS OFF CACHE BOOL "" FORCE)

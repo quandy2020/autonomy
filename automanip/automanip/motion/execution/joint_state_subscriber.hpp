@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "autolink/node/node.hpp"
 #include "automanip/model/robot_model.hpp"
@@ -42,6 +43,9 @@ class JointStateSubscriber {
    */
   void SetScene(std::shared_ptr<scene::PlanningScene> scene);
 
+  /** @brief Require one complete hardware sample for all controlled joints. */
+  void SetRequiredJoints(std::vector<std::string> joints);
+
   /**
    * @brief Register an additional callback after scene update.
    * @param[in] cb Functor receiving the latest automsgs::msgs::sensor_msgs::JointState.
@@ -72,6 +76,7 @@ class JointStateSubscriber {
   mutable std::mutex mutex_;
   automsgs::msgs::sensor_msgs::JointState latest_;
   std::string topic_;
+  std::vector<std::string> required_joints_;
   std::shared_ptr<void> reader_;
 };
 

@@ -786,16 +786,6 @@ void Odometry::RunOnlineLoopIsam2() {
     return;
   }
   const ImuState x1 = scan_poses_.back()->x;
-  std::vector<ImuState> cur_before;
-  cur_before.reserve(scan_poses_.size());
-  for (const ScanPosePtr& scan : scan_poses_) {
-    cur_before.push_back(scan ? scan->x : ImuState());
-  }
-  std::vector<ImuState> kf_before;
-  kf_before.reserve(keyframes_.size());
-  for (const Keyframe* keyframe : keyframes_) {
-    kf_before.push_back(keyframe ? keyframe->x0 : ImuState());
-  }
 
   std::vector<std::vector<ScanPosePtr>*> multimap_scans;
   std::vector<std::vector<Keyframe*>*> multimap_kfs;
@@ -821,32 +811,8 @@ void Odometry::RunOnlineLoopIsam2() {
   pending_loop_dx_.R = x3.R * x1.R.transpose();
   x_key_ = x3;
   x_key_init_ = true;
-  // Gauss-Newton often only moves the loop node. Rigidly apply dx to every
-  // current-session scan and keyframe from the pre-PGO pose (id lookup can
-  // miss, leaving /map_cmap at the elevator origin).
-  if (!prev_sessions_.empty() && pending_loop_dx_.p.norm() > 1.0) {
-    const ImuState& dx = pending_loop_dx_;
-    for (std::size_t i = 0; i < scan_poses_.size() && i < cur_before.size();
-         ++i) {
-      if (!scan_poses_[i]) {
-        continue;
-      }
-      ImuState& x = scan_poses_[i]->x;
-      x.R = dx.R * cur_before[i].R;
-      x.p = dx.R * cur_before[i].p + dx.p;
-      x.v = dx.R * cur_before[i].v;
-    }
-    for (std::size_t i = 0; i < keyframes_.size() && i < kf_before.size();
-         ++i) {
-      if (keyframes_[i] == nullptr) {
-        continue;
-      }
-      ImuState& x0 = keyframes_[i]->x0;
-      x0.R = dx.R * kf_before[i].R;
-      x0.p = dx.R * kf_before[i].p + dx.p;
-      x0.v = dx.R * kf_before[i].v;
-    }
-  }
+  // Voxel-SLAM: dx updates the live window and buf_lba2loop only.
+  // Graph nodes already have per-scan ISAM2 / GN states.
 
   history_kfsize_ = 0;
   constexpr int kInitNum = 5;
@@ -1057,22 +1023,15 @@ void Odometry::ApplyPendingLoopUpdate() {
       pose->Update(dx);
     }
   }
-  LoopUpdateMap(&feat_map_, x_buf_, pvec_buf_, win_count_, config_.win_size,
-                &sws_.front());
+  for (auto& kv : feat_map_) {
+    kv.second->clear_slwd(sws_.front());
+    delete kv.second;
+  }
+  feat_map_.clear();
   feat_map_slide_.clear();
-  for (const auto& kv : feat_map_) {
-    feat_map_slide_.emplace(kv.first, kv.second);
-  }
-  for (const ScanPosePtr& pose : pending_scans) {
-    if (!pose || !pose->pvec) {
-      continue;
-    }
-    PointVarList pvec_tem = *pose->pvec;
-    for (PointVar& pv : pvec_tem) {
-      pv.pnt = pose->x.R * pv.pnt + pose->x.p;
-    }
-    CutVoxel(feat_map_, pvec_tem, config_.win_size, 0.0);
-  }
+
+  // Voxel-SLAM loop_update: map_loop (last 5 keyframes) → pending scans →
+  // window cut into surf_map_slide → recut the whole table once.
   constexpr int kInitNum = 5;
   const int subsize = static_cast<int>(keyframes_.size());
   for (int i = subsize - kInitNum; i < subsize; ++i) {
@@ -1095,7 +1054,33 @@ void Odometry::ApplyPendingLoopUpdate() {
       pv.var(2, 2) = ap.normal_z;
       pvec.push_back(pv);
     }
-    CutVoxel(feat_map_, pvec, config_.win_size, jour_);
+    CutVoxel(feat_map_, pvec, config_.win_size, 0.0);
+  }
+  for (const ScanPosePtr& pose : pending_scans) {
+    if (!pose || !pose->pvec) {
+      continue;
+    }
+    PointVarList pvec_tem = *pose->pvec;
+    for (PointVar& pv : pvec_tem) {
+      pv.pnt = pose->x.R * pv.pnt + pose->x.p;
+    }
+    CutVoxel(feat_map_, pvec_tem, config_.win_size, 0.0);
+  }
+  for (int i = 0; i < win_count_; ++i) {
+    if (i >= static_cast<int>(pvec_buf_.size()) || !pvec_buf_[static_cast<size_t>(i)]) {
+      continue;
+    }
+    VectorList<3> pwld;
+    PointVarList tmp = *pvec_buf_[static_cast<size_t>(i)];
+    UpdateWorldVars(x_buf_[static_cast<size_t>(i)], &tmp, &pwld);
+    auto ptr = std::make_shared<PointVarList>(std::move(tmp));
+    CutVoxel(feat_map_, ptr, i, feat_map_slide_, config_.win_size, pwld,
+             sws_.front());
+  }
+  for (auto& kv : feat_map_) {
+    if (kv.second != nullptr) {
+      kv.second->Recut(win_count_, x_buf_, sws_.front());
+    }
   }
   jour_ = 0.0;
   if (g_update_ == 1) {
@@ -1130,20 +1115,8 @@ void Odometry::ResetLocalTrackingLocked() {
   init_buf_.scale_gravity = imu_pre_scale_gravity_;
   system_ready_ = false;
   kd_odom_.Clear();
-  // First session (and the elevator split) uses Voxel-SLAM (0,0,30).
-  // Later degrade resets must not teleport back there: that looks like a
-  // 30 m pose fly-up and mixes the new cmap into the previous map.
-  const Eigen::Vector3d last_p = x_curr_.p;
-  const Eigen::Matrix3d last_R = x_curr_.R;
-  const bool keep_pose = !prev_sessions_.empty() && last_p.allFinite() &&
-                         last_R.allFinite() && last_p.norm() > 1.0;
   x_curr_.SetZero();
-  if (keep_pose) {
-    x_curr_.p = last_p;
-    x_curr_.R = last_R;
-  } else {
-    x_curr_.p = Eigen::Vector3d(0, 0, 30);
-  }
+  x_curr_.p = Eigen::Vector3d(0, 0, 30);
   x_curr_.g = Eigen::Vector3d(0, 0, -kGravity);
 }
 
@@ -1544,9 +1517,13 @@ void Odometry::GbaWorker() {
         }
       }
       if (sub_smps.size() >= 2) {
-        std::vector<int> cnct = {cur_session_id_};
-        for (size_t i = 0; i < prev_sessions_.size(); ++i) {
-          cnct.push_back(static_cast<int>(i));
+        std::vector<int> cnct;
+        {
+          std::lock_guard<std::mutex> lock(map_mutex_);
+          lp_edges_.Connect(cur_session_id_, &cnct);
+        }
+        if (cnct.empty()) {
+          cnct.push_back(cur_session_id_);
         }
         hierarchical_optimizer.AddEdgesFromHierarchicalBundleAdjustment(
             &sub_xs, sub_smps, &level2_edges, cnct,
@@ -1592,7 +1569,7 @@ void Odometry::RequestFinishGba() {
 void Odometry::ApplyLoopUpdate() {
   std::lock_guard<std::mutex> lock(map_mutex_);
   LoopUpdateMap(&feat_map_, x_buf_, pvec_buf_, win_count_, config_.win_size,
-                &sws_.front());
+                &sws_.front(), &feat_map_slide_);
   jour_ = 0.0;
 }
 

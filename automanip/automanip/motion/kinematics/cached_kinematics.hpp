@@ -41,6 +41,9 @@ class CachedKinematics : public common::KinematicsInterface {
   bool GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& joints,
                      automsgs::msgs::geometry_msgs::Pose* tip_pose) const override;
 
+  bool GetJacobian(const automsgs::msgs::sensor_msgs::JointState& joints,
+                   Eigen::MatrixXd* jacobian) const override;
+
   ErrorCode GetPositionIK(const automsgs::msgs::geometry_msgs::Pose& tip_pose, const automsgs::msgs::sensor_msgs::JointState& seed,
                           const common::InverseKinematicsOptions& options,
                           automsgs::msgs::sensor_msgs::JointState* solution) const override;

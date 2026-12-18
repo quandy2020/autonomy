@@ -68,4 +68,7 @@ message ManipulationOptions {
   double effort_tracking_proportional_gain = 35;
   // Clamp |effort_command| (Nm); 0 = no clamp.
   double maximum_effort_command = 36;
+  // Required with gripper_controller_id. The SRDF group defaults to gripper.
+  string gripper_trajectory_topic = 37;
+  string gripper_group = 38;
 }

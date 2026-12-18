@@ -59,6 +59,9 @@ bool TracIkKinematics::Init(const std::string& group,
     return false;
   }
   inner_ = std::move(kdl);
+#else
+  AERROR << "TracIkKinematics requires KDL for forward kinematics";
+  return false;
 #endif
   if (HasTracIkLibrary()) {
     AINFO << "TracIkKinematics: TRAC_IK library FEATURE enabled";
@@ -104,6 +107,12 @@ bool TracIkKinematics::LoadUrdf(const std::string& urdf_path) {
   }
 #endif
   return true;
+}
+
+bool TracIkKinematics::GetJacobian(
+    const automsgs::msgs::sensor_msgs::JointState& joints,
+    Eigen::MatrixXd* jacobian) const {
+  return inner_ && inner_->GetJacobian(joints, jacobian);
 }
 
 bool TracIkKinematics::GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& joints,

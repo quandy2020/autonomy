@@ -10,6 +10,18 @@ include(CTest)
 option(ARGUS_BUILD_MESSAGE_ADAPTERS "Build optional AutoMsgs protocol conversions" OFF)
 option(ARGUS_BUILD_APPLICATIONS "Build ROS-free SLAM applications" ON)
 option(ARGUS_BUILD_VISUAL_SLAM "Build the ORB visual and visual-inertial SLAM pipeline" ON)
+option(ARGUS_USE_GTSAM "Use GTSAM ISAM2 for Voxel-SLAM pose-graph" ON)
+option(ARGUS_BUILD_VENDORED_GTSAM
+  "Build thirdparty/gtsam when system GTSAM is missing" ON)
+
+if(ARGUS_USE_GTSAM)
+  find_package(GTSAM QUIET)
+  if(NOT GTSAM_FOUND AND NOT TARGET gtsam AND NOT TARGET GTSAM::gtsam)
+    set(ARGUS_BUILD_VENDORED_GTSAM ON CACHE BOOL
+      "Build thirdparty/gtsam when system GTSAM is missing" FORCE)
+  endif()
+  add_subdirectory(thirdparty)
+endif()
 
 if(ARGUS_BUILD_MESSAGE_ADAPTERS)
   # Argus keeps protobuf messages at the system boundary, while the SLAM core

@@ -96,33 +96,6 @@ bool DampedLeastSquaresCartesianServo::SetSingularityLimits(
   return true;
 }
 
-bool DampedLeastSquaresCartesianServo::NumericJacobian(
-    const automsgs::msgs::sensor_msgs::JointState& q,
-    Eigen::MatrixXd* J) const {
-  if (!kinematics_ || !J || GetJointStateDegreesOfFreedom(q) <= 0) {
-    return false;
-  }
-  automsgs::msgs::geometry_msgs::Pose p0;
-  if (!kinematics_->GetPositionFK(q, &p0)) {
-    return false;
-  }
-  const double eps = 1e-4;
-  const int n = GetJointStateDegreesOfFreedom(q);
-  if (!(Rotation(p0).norm() > 1e-12)) return false;
-  J->resize(6, n);
-  for (int j = 0; j < n; ++j) {
-    auto perturbed = q;
-    perturbed.set_position(j, q.position(j) + eps);
-    automsgs::msgs::geometry_msgs::Pose p1;
-    if (!kinematics_->GetPositionFK(perturbed, &p1) ||
-        !(Rotation(p1).norm() > 1e-12)) return false;
-    const auto delta = PoseErrorTwist(p0, p1, 1.0 / eps, 1.0 / eps);
-    J->col(j) << delta.linear().x(), delta.linear().y(), delta.linear().z(),
-        delta.angular().x(), delta.angular().y(), delta.angular().z();
-  }
-  return J->allFinite();
-}
-
 automsgs::msgs::geometry_msgs::Twist DampedLeastSquaresCartesianServo::FilterTwist(const automsgs::msgs::geometry_msgs::Twist& twist) {
   const double a = std::clamp(twist_alpha_, 0.0, 1.0);
   auto* fl = filtered_twist_.mutable_linear();
@@ -225,28 +198,41 @@ bool DampedLeastSquaresCartesianServo::CommitState(const automsgs::msgs::sensor_
   automsgs::msgs::sensor_msgs::JointState candidate = next;
   bool decelerated = false;
   if (scene_) {
-    if (scene_->CheckCollision(candidate)) {
-      // Binary-search largest step fraction that stays collision-free.
-      double lo = 0.0;
-      double hi = 1.0;
-      automsgs::msgs::sensor_msgs::JointState best = state_;
-      const int n = GetJointStateDegreesOfFreedom(candidate);
+    const int steps = JointEdgeSegments(state_.position(), next.position(), 2);
+    if (!steps || scene_->CheckCollision(state_)) {
+      status_ = CartesianServoStatus::kCollision;
+      *joint_command = state_;
+      return false;
+    }
+    auto trial = next;
+    const auto blocked = [&](double t) {
+      for (int j = 0; j < next.position_size(); ++j) {
+        trial.set_position(j,
+                           (1 - t) * state_.position(j) + t * next.position(j));
+        trial.set_velocity(j, t * next.velocity(j));
+      }
+      return scene_->CheckCollision(trial);
+    };
+    // Bracket the first blocked sample, even when the endpoint is clear.
+    double lo = 0;
+    for (int k = 1; k <= steps; ++k) {
+      double hi = static_cast<double>(k) / steps;
+      if (!blocked(hi)) {
+        lo = hi;
+        continue;
+      }
+      auto best = state_;
+      if (lo > 0) {
+        if (blocked(lo)) {
+          status_ = CartesianServoStatus::kCollision;
+          *joint_command = state_;
+          return false;
+        }
+        best = trial;
+      }
       for (int it = 0; it < 8; ++it) {
         const double mid = 0.5 * (lo + hi);
-        automsgs::msgs::sensor_msgs::JointState trial = state_;
-        if (GetJointStateDegreesOfFreedom(trial) != n) {
-          break;
-        }
-        AssignZeroVelocities(&trial, n);
-        for (int j = 0; j < n; ++j) {
-          trial.set_position(
-              j, state_.position(j) +
-                     mid * (candidate.position(j) - state_.position(j)));
-          if (j < candidate.velocity_size()) {
-            trial.set_velocity(j, mid * candidate.velocity(j));
-          }
-        }
-        if (scene_->CheckCollision(trial)) {
+        if (blocked(mid)) {
           hi = mid;
         } else {
           lo = mid;
@@ -260,6 +246,7 @@ bool DampedLeastSquaresCartesianServo::CommitState(const automsgs::msgs::sensor_
       }
       candidate = best;
       decelerated = true;
+      break;
     }
   }
 
@@ -292,7 +279,8 @@ bool DampedLeastSquaresCartesianServo::Update(const automsgs::msgs::geometry_msg
   }
   const auto cmd = FilterTwist(twist);
   Eigen::MatrixXd J;
-  if (!NumericJacobian(state_, &J)) {
+  if (!kinematics_ || !kinematics_->GetJacobian(state_, &J) || J.rows() != 6 ||
+      J.cols() != state_.position_size() || !J.allFinite()) {
     status_ = CartesianServoStatus::kHalted;
     return false;
   }
@@ -329,7 +317,9 @@ bool DampedLeastSquaresCartesianServo::Update(const automsgs::msgs::geometry_msg
     trial.set_position(j, state_.position(j) + 0.01 * info.probe_direction[j]);
   }
   Eigen::MatrixXd probe;
-  if (!NumericJacobian(trial, &probe)) return halt();
+  if (!kinematics_->GetJacobian(trial, &probe) || probe.rows() != 6 ||
+      probe.cols() != J.cols() || !probe.allFinite())
+    return halt();
   const Eigen::JacobiSVD<Eigen::MatrixXd> svd(probe);
   if (svd.info() != Eigen::Success) return halt();
   const auto& values = svd.singularValues();

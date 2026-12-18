@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <Eigen/Geometry>
 #include <cmath>
 
 #include <automsgs/msgs/geometry_msgs/pose.pb.h>
@@ -17,7 +18,8 @@ namespace automanip {
 namespace kinematics {
 
 /**
- * @brief Linearly interpolate translation and hemisphere-aware quaternion blend.
+ * @brief Interpolate translation linearly and orientation at constant angular
+ * speed.
  * @param[in] a Start pose.
  * @param[in] b End pose.
  * @param[in] t Factor in [0, 1].
@@ -31,31 +33,22 @@ inline automsgs::msgs::geometry_msgs::Pose InterpolatePose(
   out.mutable_position()->set_x(u * a.position().x() + t * b.position().x());
   out.mutable_position()->set_y(u * a.position().y() + t * b.position().y());
   out.mutable_position()->set_z(u * a.position().z() + t * b.position().z());
-  // Hemisphere-aware linear blend then normalize (good enough for short arcs).
-  double dot = a.orientation().w() * b.orientation().w() +
-               a.orientation().x() * b.orientation().x() +
-               a.orientation().y() * b.orientation().y() +
-               a.orientation().z() * b.orientation().z();
-  const double s = dot < 0.0 ? -1.0 : 1.0;
-  out.mutable_orientation()->set_w(u * a.orientation().w() +
-                                   t * s * b.orientation().w());
-  out.mutable_orientation()->set_x(u * a.orientation().x() +
-                                   t * s * b.orientation().x());
-  out.mutable_orientation()->set_y(u * a.orientation().y() +
-                                   t * s * b.orientation().y());
-  out.mutable_orientation()->set_z(u * a.orientation().z() +
-                                   t * s * b.orientation().z());
-  const double n = std::sqrt(
-      out.orientation().w() * out.orientation().w() +
-      out.orientation().x() * out.orientation().x() +
-      out.orientation().y() * out.orientation().y() +
-      out.orientation().z() * out.orientation().z());
-  if (n > 1e-12) {
-    out.mutable_orientation()->set_w(out.orientation().w() / n);
-    out.mutable_orientation()->set_x(out.orientation().x() / n);
-    out.mutable_orientation()->set_y(out.orientation().y() / n);
-    out.mutable_orientation()->set_z(out.orientation().z() / n);
-  }
+  const auto rotation = [](const auto& pose) {
+    const auto& q = pose.orientation();
+    return Eigen::Quaterniond(q.w(), q.x(), q.y(), q.z());
+  };
+  const auto start = rotation(a);
+  const auto end = rotation(b);
+  // Preserve an invalid quaternion for downstream pose validation.
+  if (!std::isfinite(start.norm()) || !std::isfinite(end.norm()) ||
+      start.norm() <= 1e-12 || end.norm() <= 1e-12)
+    return out;
+  const auto q = start.normalized().slerp(t, end.normalized()).normalized();
+  auto* orientation = out.mutable_orientation();
+  orientation->set_w(q.w());
+  orientation->set_x(q.x());
+  orientation->set_y(q.y());
+  orientation->set_z(q.z());
   return out;
 }
 

@@ -2,10 +2,13 @@
  * Copyright 2026 The Openbot Authors
  */
 
+#include <Eigen/Geometry>
 #include <algorithm>
+#include <unordered_set>
 #include <chrono>
 #include <cmath>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "automanip/common/kinematics_interface.hpp"
@@ -17,6 +20,51 @@ namespace common {
 using JointState = automsgs::msgs::sensor_msgs::JointState;
 using Pose = automsgs::msgs::geometry_msgs::Pose;
 
+bool KinematicsInterface::GetJacobian(const JointState& joints,
+                                      Eigen::MatrixXd* jacobian) const {
+  const int n = joints.position_size();
+  if (!jacobian || !n || (joints.name_size() && joints.name_size() != n))
+    return false;
+  std::unordered_set<std::string> names;
+  for (const auto& name : joints.name()) {
+    if (name.empty() || !names.insert(name).second) return false;
+  }
+  for (double q : joints.position()) {
+    if (!std::isfinite(q)) return false;
+  }
+  auto sample = [&](const JointState& state, Eigen::Vector3d& p,
+                    Eigen::Quaterniond& r) {
+    Pose pose;
+    if (!GetPositionFK(state, &pose)) return false;
+    const auto& xyz = pose.position();
+    const auto& q = pose.orientation();
+    p = Eigen::Vector3d(xyz.x(), xyz.y(), xyz.z());
+    r = Eigen::Quaterniond(q.w(), q.x(), q.y(), q.z());
+    const double norm = r.norm();
+    if (!p.allFinite() || !std::isfinite(norm) || norm <= 1e-12) return false;
+    r.normalize();
+    return true;
+  };
+  constexpr double step = 1e-5;
+  Eigen::MatrixXd result(6, n);
+  JointState probe = joints;
+  for (int i = 0; i < n; ++i) {
+    Eigen::Vector3d plus, minus;
+    Eigen::Quaterniond high, low;
+    probe.set_position(i, joints.position(i) + step);
+    if (!sample(probe, plus, high)) return false;
+    probe.set_position(i, joints.position(i) - step);
+    if (!sample(probe, minus, low)) return false;
+    probe.set_position(i, joints.position(i));
+    const Eigen::AngleAxisd delta(high * low.conjugate());
+    result.col(i).head<3>() = (plus - minus) / (2 * step);
+    result.col(i).tail<3>() = delta.axis() * (delta.angle() / (2 * step));
+  }
+  if (!result.allFinite()) return false;
+  jacobian->swap(result);
+  return true;
+}
+
 ErrorCode KinematicsInterface::SearchPositionIK(
     const Pose& tip_pose, const JointState& seed,
     const InverseKinematicsOptions& options, JointState* solution) const {
@@ -27,8 +75,9 @@ ErrorCode KinematicsInterface::SearchPositionIK(
     const Pose& tip_pose, const JointState& seed,
     const InverseKinematicsOptions& options, JointState* solution,
     const SolutionValidator& validate, const SolutionPreference& prefer,
-    JointState* alternate) const {
-  if (alternate && (alternate == solution || !prefer)) {
+    JointState* alternate, std::vector<JointState>* alternatives) const {
+  if ((alternate && alternate == solution) ||
+      ((alternate || alternatives) && !prefer)) {
     return ErrorCode::INVALID_GOAL_CONSTRAINTS;
   }
   if (!solution || seed.position_size() == 0 ||
@@ -68,7 +117,9 @@ ErrorCode KinematicsInterface::SearchPositionIK(
            std::all_of(state.position().begin(), state.position().end(),
                        [](double q) { return std::isfinite(q); });
   };
-  JointState best, second;
+  // Bound both storage and preference comparisons for high attempt counts.
+  const std::size_t capacity = alternatives ? 17 : (alternate ? 2 : 1);
+  std::vector<JointState> ranked;
   for (int attempt = 0; attempt < attempts; ++attempt) {
     JointState initial = seed;
     if (attempt > 0) {
@@ -113,26 +164,36 @@ ErrorCode KinematicsInterface::SearchPositionIK(
       rejection = ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
       continue;
     }
-    if (best.position_size() &&
-        std::equal(candidate.position().begin(), candidate.position().end(),
-                   best.position().begin())) {
-      continue;
-    }
-    const bool replace = !best.position_size() || prefer(candidate, best);
-    const bool backup = alternate && !replace &&
-                        (!second.position_size() || prefer(candidate, second));
+    const auto duplicate = [&](const JointState& accepted) {
+      for (int j = 0; j < candidate.position_size(); ++j) {
+        if (std::abs(accepted.position(j) - candidate.position(j)) > 1e-9)
+          return false;
+      }
+      return true;
+    };
+    if (std::any_of(ranked.begin(), ranked.end(), duplicate)) continue;
+    auto place = ranked.begin();
+    while (place != ranked.end() && remaining() > 0 &&
+           !prefer(candidate, *place))
+      ++place;
     if (remaining() <= 0) break;
-    if (replace) {
-      if (alternate) second.Swap(&best);
-      best.Swap(&candidate);
-    } else if (backup) {
-      second.Swap(&candidate);
-    }
+    if (place == ranked.end() && ranked.size() == capacity) continue;
+    ranked.insert(place, std::move(candidate));
+    if (ranked.size() > capacity) ranked.pop_back();
     if (!prefer) break;
   }
-  if (best.position_size()) {
-    solution->Swap(&best);
-    if (alternate) alternate->Swap(&second);
+  if (!ranked.empty()) {
+    solution->Swap(&ranked.front());
+    if (alternate) {
+      if (ranked.size() > 1)
+        *alternate = ranked[1];
+      else
+        alternate->Clear();
+    }
+    if (alternatives) {
+      ranked.erase(ranked.begin());
+      alternatives->swap(ranked);
+    }
     return ErrorCode::SUCCESS;
   }
   if (remaining() <= 0) return ErrorCode::TIMED_OUT;

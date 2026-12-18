@@ -46,6 +46,9 @@ class KdlKinematics : public common::KinematicsInterface {
   bool GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& joints,
                      automsgs::msgs::geometry_msgs::Pose* tip_pose) const override;
 
+  bool GetJacobian(const automsgs::msgs::sensor_msgs::JointState& joints,
+                   Eigen::MatrixXd* jacobian) const override;
+
   /**
    * @brief Inverse kinematics via KDL (with retries from @p options).
    * @param[in] tip_pose Desired tip pose.

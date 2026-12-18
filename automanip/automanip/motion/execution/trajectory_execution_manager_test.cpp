@@ -2,11 +2,14 @@
 
 #include "automanip/motion/execution/trajectory_execution_manager.hpp"
 
+#include <cmath>
 #include <future>
 #include <limits>
 #include <thread>
 
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/execution/joint_state_subscriber.hpp"
+#include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "gtest/gtest.h"
 
 namespace automanip {
@@ -26,6 +29,11 @@ class RecordingController : public common::ControllerInterface {
     return true;
   }
   void Cancel() override { canceled = true; }
+  bool CancelForReplan() override {
+    Cancel();
+    return stop_sent;
+  }
+  bool stop_sent = true;
   bool IsActive() const override { return false; }
   std::vector<Trajectory> sent;
   std::promise<void> first;
@@ -45,6 +53,14 @@ class ExecutionTest : public testing::Test {
     AddTrajectoryPoint(&path, start, 0.02);
     manager.SetFeedback([this](Clock::time_point) { return actual; }, 0.01,
                         250ms);
+  }
+  void BlockMidpointAfterDispatch() {
+    manager.SetSceneValidityChecker(
+        [this](const State& q) {
+          return controller->sent.empty() || q.position(0) != 2 ||
+                 q.position(1) != 2;
+        },
+        [this] { return controller->sent.empty() ? 0u : 1u; });
   }
   State actual;
   Trajectory path;
@@ -111,6 +127,133 @@ TEST_F(ExecutionTest, ActionCancellationStopsDuringWait) {
       ErrorCode::PREEMPTED);
   EXPECT_EQ(controller->sent.size(), 1u);
   EXPECT_TRUE(controller->canceled);
+}
+
+TEST_F(ExecutionTest, AdaptivePreflightDetectsBarrierBetweenQuarterPoints) {
+  manager.SetSceneValidityChecker(
+      [](const State& q) { return std::abs(q.position(0) - 1.125) > 0.004; },
+      [] { return 0u; });
+  EXPECT_EQ(manager.Execute(path),
+            ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE);
+  EXPECT_TRUE(controller->sent.empty());
+}
+
+TEST_F(ExecutionTest, ChecksFutureEdgesBeforeDispatch) {
+  manager.SetSceneValidityChecker(
+      [](const State& q) { return q.position(0) != 2; }, [] { return 0u; });
+  EXPECT_EQ(manager.Execute(path),
+            ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE);
+  EXPECT_TRUE(controller->sent.empty());
+}
+
+TEST_F(ExecutionTest, StopsBeforeNextWaypointWhenObstacleAppears) {
+  BlockMidpointAfterDispatch();
+  EXPECT_EQ(manager.Execute(path),
+            ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE);
+  EXPECT_EQ(controller->sent.size(), 1u);
+  EXPECT_TRUE(controller->canceled);
+}
+
+TEST_F(ExecutionTest, ReplansFromStoppedFeedbackUnderSameOwnership) {
+  BlockMidpointAfterDispatch();
+  actual.add_velocity(0);
+  actual.add_velocity(0);
+  manager.SetFeedback(
+      [&](Clock::time_point) {
+        State sample = actual;
+        if (controller->canceled) sample.set_position(1, 1.5);
+        if (controller->sent.size() == 4) sample.set_position(1, 3);
+        return sample;
+      },
+      0.01, 250ms);
+  auto detour = [&](const State& stopped, Trajectory* replacement) {
+    EXPECT_TRUE(controller->canceled);
+    EXPECT_TRUE(manager.IsExecuting());
+    EXPECT_EQ(stopped.name(0), "a");
+    EXPECT_EQ(stopped.position(0), 1.5);
+    AddTrajectoryPoint(replacement, stopped, 0);
+    State via;
+    SetJointState(&via, {"a", "b"}, {2, 4});
+    AddTrajectoryPoint(replacement, via, 0.01);
+    AddTrajectoryPoint(replacement, MakeJointStateFromPoint(path, 1), 0.02);
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, detour), ErrorCode::SUCCESS);
+  ASSERT_EQ(controller->sent.size(), 4u);
+  EXPECT_EQ(controller->sent[2].points(0).positions(1), 4);
+}
+
+TEST_F(ExecutionTest, StopSubmissionFailurePreventsAutomaticRestart) {
+  BlockMidpointAfterDispatch();
+  controller->stop_sent = false;
+  auto retry = [](const State&, Trajectory*) {
+    ADD_FAILURE() << "Failed stop must prevent recovery";
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, retry),
+            ErrorCode::CONTROL_FAILED);
+  EXPECT_EQ(controller->sent.size(), 1u);
+}
+
+TEST_F(ExecutionTest, MissingVelocityPreventsAutomaticRestart) {
+  BlockMidpointAfterDispatch();
+  auto retry = [](const State&, Trajectory*) {
+    ADD_FAILURE() << "Cannot confirm a stop without measured velocities";
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, retry),
+            ErrorCode::INVALID_ROBOT_STATE);
+  EXPECT_EQ(controller->sent.size(), 1u);
+}
+
+TEST_F(ExecutionTest, CancellationDuringReplanPreventsRestart) {
+  BlockMidpointAfterDispatch();
+  actual.add_velocity(0);
+  actual.add_velocity(0);
+  auto retry = [&](const State&, Trajectory* next) {
+    *next = path;
+    manager.Cancel();
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, retry), ErrorCode::PREEMPTED);
+  EXPECT_EQ(controller->sent.size(), 1u);
+}
+
+TEST_F(ExecutionTest, GripperNeverUsesArmPublisherOrArmEffortHook) {
+  auto grip = std::make_shared<RecordingController>();
+  manager.RegisterController("hand", grip);
+  manager.SetHardwareGroups({"a", "b"}, "hand", {"finger"});
+  manager.SetEffortFeedforwardHook([](const State&) { ADD_FAILURE(); });
+  Trajectory command;
+  SetJointState(&actual, {"finger"}, {0.01});
+  AddTrajectoryPoint(&command, actual, 0.01);
+  command.mutable_points(0)->add_effort(0.5);
+  EXPECT_EQ(manager.Execute(command), ErrorCode::SUCCESS);
+  EXPECT_EQ(grip->sent.size(), 1u);
+  path.set_joint_names(1, "finger");
+  EXPECT_EQ(manager.Execute(path), ErrorCode::INVALID_GROUP_NAME);
+  EXPECT_TRUE(controller->sent.empty());
+}
+
+TEST_F(ExecutionTest, InvalidFeedbackDoesNotRefreshSceneOrReusePreviousSample) {
+  JointStateSubscriber subscriber;
+  auto live = std::make_shared<scene::SimplePlanningScene>();
+  subscriber.SetScene(live);
+  subscriber.SetRequiredJoints({"a", "b"});
+  const auto since = Clock::now();
+  subscriber.Update(actual);
+  ASSERT_EQ(subscriber.GetStateSince(since).position_size(), 2);
+  EXPECT_EQ(subscriber.GetStateSince(Clock::now() + 1s).position_size(), 0);
+  State partial;
+  SetJointState(&partial, {"a"}, {4});
+  subscriber.Update(partial);
+  EXPECT_EQ(subscriber.GetStateSince(since).position_size(), 0);
+  EXPECT_EQ(live->GetCurrentState().position(1), 1);
+  subscriber.Update(actual);
+  actual.set_name(1, "b");
+  subscriber.Update(actual);
+  EXPECT_EQ(subscriber.GetStateSince(since).position_size(), 0);
+  EXPECT_EQ(live->GetCurrentState().name(1), "a");
 }
 
 TEST_F(ExecutionTest, GroupPositionsPreservesModelOrderAndRejectsMissingData) {

@@ -3,6 +3,7 @@
  */
 
 #include "automanip/motion/scene/scene_monitor.hpp"
+#include "automanip/motion/scene/simple_planning_scene.hpp"
 
 #include <cmath>
 #include <memory>
@@ -167,8 +168,9 @@ void SceneMonitor::SetScene(std::shared_ptr<PlanningScene> scene) {
 }
 
 void SceneMonitor::SetJointStateSubscriber(
-    std::shared_ptr<execution::JointStateSubscriber> sub) {
+    std::shared_ptr<execution::JointStateSubscriber> sub, bool feedback_only) {
   std::lock_guard<std::mutex> lock(mutex_);
+  feedback_only_ = feedback_only;
   joint_states_ = std::move(sub);
   if (joint_states_ && scene_) {
     joint_states_->SetScene(scene_);
@@ -179,10 +181,15 @@ bool SceneMonitor::ApplySceneDiff(const SceneDiff& diff) {
   std::shared_ptr<PlanningScene> scene;
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (feedback_only_ && diff.has_robot_state) return false;
     scene = scene_;
   }
   if (!scene) {
     return false;
+  }
+  if (auto* simple = dynamic_cast<SimplePlanningScene*>(scene.get())) {
+    simple->ApplyDiff(diff);
+    return true;
   }
   if (diff.clear_world) {
     scene->ClearWorldObjects();

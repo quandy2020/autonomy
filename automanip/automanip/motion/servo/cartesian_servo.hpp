@@ -244,10 +244,6 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
   void ResetFilter() override;
 
  private:
-  /** @brief Finite-difference Jacobian of FK at @p q into @p J (6 × n). */
-  bool NumericJacobian(const automsgs::msgs::sensor_msgs::JointState& q,
-                       Eigen::MatrixXd* J) const;
-
   /** @brief Exponential low-pass on twist components. */
   automsgs::msgs::geometry_msgs::Twist FilterTwist(const automsgs::msgs::geometry_msgs::Twist& twist);
 

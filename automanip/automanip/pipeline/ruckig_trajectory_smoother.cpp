@@ -8,6 +8,7 @@
 
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
+#include "automanip/pipeline/trajectory_validation.hpp"
 
 #ifdef AUTOMANIP_HAS_RUCKIG
 #include <ruckig/ruckig.hpp>
@@ -73,7 +74,17 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
         !Positive(in.max_jerk[j]))
       return false;
   }
+  // A geometric input may be completely untimed. Once any stamp is set,
+  // require a strictly increasing sequence, including the first interval.
+  const bool timed = std::any_of(path.points().begin(), path.points().end(),
+                                  [](const auto& point) {
+    return GetDurationSeconds(point.time_from_start()) != 0;
+  });
+  double previous = -1;
   for (const auto& point : path.points()) {
+    const double stamp = GetDurationSeconds(point.time_from_start());
+    if (timed && stamp <= previous) return false;
+    previous = stamp;
     if (point.time_from_start().sec() < 0 ||
         point.time_from_start().nanosec() < 0 ||
         point.time_from_start().nanosec() >= 1000000000 ||
@@ -137,6 +148,7 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
     if (output->points_size() + samples + (i == 0) > kMaxSamples) return false;
     const auto extrema = segment.get_position_extrema();
     for (int j = 0; j < n; ++j) {
+      if (!std::isfinite(extrema[j].min) || !std::isfinite(extrema[j].max)) return false;
       if (extrema[j].min <
               std::min(from.positions(j), to.positions(j)) - 1e-8 ||
           extrema[j].max > std::max(from.positions(j), to.positions(j)) + 1e-8) {
@@ -153,8 +165,16 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
         if (!std::isfinite(q[j]) ||
             !(std::abs(v[j]) <= in.max_velocity[j] + 1e-8) ||
             !(std::abs(a[j]) <= in.max_acceleration[j] + 1e-8) ||
-            (k == samples && std::abs(q[j] - to.positions(j)) > 1e-8)) {
+            (k == samples &&
+             (std::abs(q[j] - to.positions(j)) > 1e-8 ||
+              std::abs(v[j] - in.target_velocity[j]) > 1e-8 ||
+              std::abs(a[j] - in.target_acceleration[j]) > 1e-8))) {
           return false;
+        }
+        if (k > 0) {
+          const auto& prior = output->points(output->points_size() - 2);
+          if (std::abs(a[j] - prior.accelerations(j)) >
+              in.max_jerk[j] * (duration / samples) + 1e-8) return false;
         }
         point->add_positions(k == samples ? to.positions(j) : q[j]);
         point->add_velocities(v[j]);
@@ -203,7 +223,8 @@ bool ApplyRuckigTrajectorySmoothing(
 #ifdef AUTOMANIP_HAS_RUCKIG
   if (!trajectory) return false;
   Path smoothed;
-  if (!Smooth(*trajectory, options, &smoothed)) return false;
+  if (!Smooth(*trajectory, options, &smoothed) ||
+      !ValidateTimedTrajectory(smoothed)) return false;
   trajectory->Swap(&smoothed);
   return true;
 #else

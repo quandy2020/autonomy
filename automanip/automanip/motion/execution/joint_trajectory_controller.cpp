@@ -72,13 +72,17 @@ bool JointTrajectoryController::FollowJointTrajectory(
   return true;
 }
 
-void JointTrajectoryController::Cancel() {
+void JointTrajectoryController::Cancel() { CancelForReplan(); }
+
+bool JointTrajectoryController::CancelForReplan() {
   automsgs::msgs::std_msgs::Bool stop;
   stop.set_data(true);
-  if (!cancel_writer_ || !cancel_writer_->Write(stop)) {
+  const bool sent = cancel_writer_ && cancel_writer_->Write(stop);
+  if (!sent) {
     AERROR << "Failed to publish trajectory cancellation on " << topic_;
   }
   active_ = false;
+  return sent;
 }
 
 bool JointTrajectoryController::IsActive() const {

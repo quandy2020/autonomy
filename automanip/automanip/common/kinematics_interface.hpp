@@ -16,7 +16,9 @@
 
 #pragma once
 
+#include <Eigen/Core>
 #include <functional>
+#include <vector>
 #include <memory>
 #include <string>
 
@@ -74,6 +76,16 @@ public:
   virtual bool GetPositionFK(
       const automsgs::msgs::sensor_msgs::JointState& joints,
       automsgs::msgs::geometry_msgs::Pose* tip_pose) const = 0;
+
+  /**
+   * @brief Geometric tip Jacobian in the base frame, linear rows first.
+   * @param[in] joints Chain positions in the requested column order.
+   * @param[out] jacobian A 6 x N matrix, unchanged on failure.
+   * @return False if the configuration or FK samples are invalid.
+   */
+  virtual bool GetJacobian(
+      const automsgs::msgs::sensor_msgs::JointState& joints,
+      Eigen::MatrixXd* jacobian) const;
 
   /**
    * @brief Inverse kinematics with default InverseKinematicsOptions.
@@ -138,6 +150,7 @@ public:
    * preference the first valid solution ends the search.
    * @param[out] alternate Optional distinct runner-up for ranked searches.
    * Empty on success with no alternative, unchanged on failure.
+   * @param[out] alternatives Up to 16 distinct runners-up in preference order.
    * @return Success if any solution was accepted before the deadline,
    * otherwise timeout or the most recent rejection reason.
    */
@@ -146,11 +159,12 @@ public:
       const automsgs::msgs::sensor_msgs::JointState& seed,
       const InverseKinematicsOptions& options,
       automsgs::msgs::sensor_msgs::JointState* solution,
-      const SolutionValidator& validate,
-      const SolutionPreference& prefer = {},
-      automsgs::msgs::sensor_msgs::JointState* alternate = nullptr) const;
+      const SolutionValidator& validate, const SolutionPreference& prefer = {},
+      automsgs::msgs::sensor_msgs::JointState* alternate = nullptr,
+      std::vector<automsgs::msgs::sensor_msgs::JointState>* alternatives =
+          nullptr) const;
 
-protected:
+ protected:
   /**
    * @brief Default constructor for plugin registration only.
    */

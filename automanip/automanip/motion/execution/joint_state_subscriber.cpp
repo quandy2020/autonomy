@@ -6,6 +6,10 @@
 
 #include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 
+#include <cmath>
+#include <unordered_set>
+#include <utility>
+
 #include "autolink/node/reader.hpp"
 #include "autonomy/common/logging.hpp"
 
@@ -32,8 +36,8 @@ bool JointStateSubscriber::Init(const std::shared_ptr<autolink::Node>& node,
   if (reader_) {
     AINFO << "JointStateSubscriber subscribed topic=" << topic_;
   } else {
-    AWARN << "JointStateSubscriber: subscribe failed topic=" << topic_
-          << "; use Update() injection";
+    AERROR << "JointStateSubscriber: subscribe failed topic=" << topic_;
+    return false;
   }
   return true;
 }
@@ -44,23 +48,45 @@ void JointStateSubscriber::SetScene(
   scene_ = std::move(scene);
 }
 
+void JointStateSubscriber::SetRequiredJoints(std::vector<std::string> joints) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  required_joints_ = std::move(joints);
+  latest_.Clear();
+  received_ = {};
+}
+
 void JointStateSubscriber::SetCallback(Callback cb) {
   std::lock_guard<std::mutex> lock(mutex_);
   callback_ = std::move(cb);
 }
 
 void JointStateSubscriber::Update(const automsgs::msgs::sensor_msgs::JointState& state) {
-  std::shared_ptr<scene::PlanningScene> scene;
+  const int count = state.name_size();
+  std::unordered_set<std::string> names;
+  bool valid = count > 0 && state.position_size() == count &&
+               (!state.velocity_size() || state.velocity_size() == count) &&
+               (!state.effort_size() || state.effort_size() == count);
+  for (int i = 0; valid && i < count; ++i) {
+    valid = !state.name(i).empty() && names.insert(state.name(i)).second &&
+            std::isfinite(state.position(i)) &&
+            (!state.velocity_size() || std::isfinite(state.velocity(i))) &&
+            (!state.effort_size() || std::isfinite(state.effort(i)));
+  }
   Callback cb;
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& joint : required_joints_) {
+      if (!names.count(joint)) valid = false;
+    }
+    if (!valid) {
+      latest_.Clear();
+      received_ = {};
+      return;
+    }
     latest_ = state;
     received_ = std::chrono::steady_clock::now();
-    scene = scene_;
+    if (scene_) scene_->SetCurrentState(state);
     cb = callback_;
-  }
-  if (scene) {
-    scene->SetCurrentState(state);
   }
   if (cb) {
     cb(state);

@@ -223,6 +223,34 @@ TEST(ServoTest, PoseCommandProducesMotion) {
   EXPECT_NEAR(out.position(1), 0.0, 1e-12);
 }
 
+TEST(ServoTest, StopsBeforeInteriorBarrierEvenWithClearEndpoint) {
+  class Barrier : public scene::SimplePlanningScene {
+   public:
+    bool CheckCollision(
+        const automsgs::msgs::sensor_msgs::JointState& q) const override {
+      return q.position(0) >= 0.034 && q.position(0) <= 0.041;
+    }
+  };
+  auto kin = std::make_shared<kinematics::NullKinematics>();
+  ASSERT_TRUE(kin->Init("arm", "base", "tool0"));
+  DampedLeastSquaresCartesianServo servo;
+  servo.SetKinematics(kin);
+  servo.SetScene(std::make_shared<Barrier>());
+  servo.SetState(MakeTwoDofState(0, 0));
+  servo.SetControlPeriod(0.1);
+  servo.SetMaxJointVelocity(1);
+  ASSERT_TRUE(servo.Init());
+  automsgs::msgs::control_msgs::JointJog jog;
+  jog.add_joint_names("j1");
+  jog.add_velocities(1);
+  automsgs::msgs::sensor_msgs::JointState out;
+  ASSERT_TRUE(servo.UpdateJointJog(jog, &out));
+  EXPECT_EQ(servo.GetStatus(), CartesianServoStatus::kDecelerateForCollision);
+  EXPECT_LT(out.position(0), 0.034);
+  EXPECT_GT(out.position(0), 0.033);
+  EXPECT_NEAR(out.position(0), 0.1 * out.velocity(0), 1e-9);
+}
+
 TEST(ServoTest, CollisionProximityDeceleratesJointJog) {
   auto kin = std::make_shared<kinematics::NullKinematics>();
   ASSERT_TRUE(kin->Init("arm", "base", "tool0"));

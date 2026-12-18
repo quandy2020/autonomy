@@ -13,6 +13,7 @@
 #include <kdl/chainiksolverpos_lma.hpp>
 #include <kdl/chainiksolverpos_nr_jl.hpp>
 #include <kdl/chainiksolvervel_pinv.hpp>
+#include <kdl/chainjnttojacsolver.hpp>
 #include <kdl/frames.hpp>
 
 #include <Eigen/Core>
@@ -107,6 +108,27 @@ bool KdlKinematics::GetPositionFK(const automsgs::msgs::sensor_msgs::JointState&
     return false;
   }
   *tip_pose = FrameToPose(tip);
+  return true;
+}
+
+bool KdlKinematics::GetJacobian(
+    const automsgs::msgs::sensor_msgs::JointState& joints,
+    Eigen::MatrixXd* jacobian) const {
+  KDL::JntArray q;
+  if (!jacobian || !MapJoints(joints, &q) || !q.rows() ||
+      joints.position_size() != static_cast<int>(q.rows()))
+    return false;
+  KDL::Jacobian chain(q.rows());
+  KDL::ChainJntToJacSolver solver(model_.chain);
+  if (solver.JntToJac(q, chain) < 0 || !chain.data.allFinite()) return false;
+  Eigen::MatrixXd result = chain.data;
+  const auto& names = model_.joint_names;
+  for (int i = 0; i < joints.name_size(); ++i) {
+    const auto it = std::find(names.begin(), names.end(), joints.name(i));
+    if (it == names.end()) return false;
+    result.col(i) = chain.data.col(it - names.begin());
+  }
+  jacobian->swap(result);
   return true;
 }
 

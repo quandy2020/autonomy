@@ -17,8 +17,8 @@ namespace planner {
 
 bool OmplPlanner::Init(const std::string& planner_id) {
   planner_id_ = planner_id;
-  AWARN << "OmplPlanner: AUTOMANIP_HAS_OMPL off; install OMPL to enable";
-  return true;
+  AERROR << "OmplPlanner: AUTOMANIP_HAS_OMPL off; install OMPL to enable";
+  return false;
 }
 
 ::automanip::proto::MotionPlanResponse OmplPlanner::Plan(const MotionPlanRequest& /*request*/) {

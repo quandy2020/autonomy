@@ -40,6 +40,8 @@ message ManipulationAction {
     // If true, preempt an in-flight trajectory before executing.
     bool replace_execution = 11;
     TaskHeader header = 12;
+    // Additional attempts after scene invalidation. Zero disables replanning.
+    uint32 replan_attempts = 13;
   }
   message Feedback {
     Status status = 1;

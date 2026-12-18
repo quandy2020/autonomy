@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <vector>
 
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/pipeline/motion_plan_request.hpp"
@@ -29,6 +30,7 @@ ErrorCode CheckIKState(const planner::MotionPlanRequest& request,
  * @param[in] check_edge Optional transition check after endpoint validation.
  * @param[out] alternate Optional next-best validated state for backtracking.
  * Empty on success without a distinct alternative, unchanged on failure.
+ * @param[out] alternatives Up to 16 ranked candidates excluding the winner.
  * @return Success, timeout or the reason the search rejected the solution.
  */
 ErrorCode SearchValidIK(
@@ -38,7 +40,9 @@ ErrorCode SearchValidIK(
     automsgs::msgs::sensor_msgs::JointState* solution,
     const std::function<ErrorCode(
         const automsgs::msgs::sensor_msgs::JointState&)>& check_edge = {},
-    automsgs::msgs::sensor_msgs::JointState* alternate = nullptr);
+    automsgs::msgs::sensor_msgs::JointState* alternate = nullptr,
+    std::vector<automsgs::msgs::sensor_msgs::JointState>* alternatives =
+        nullptr);
 
 }  // namespace kinematics
 }  // namespace automanip

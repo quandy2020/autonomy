@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <shared_mutex>
 #include <string>
@@ -17,6 +18,8 @@
 namespace automanip {
 namespace scene {
 
+struct SceneDiff;
+
 /**
  * @brief Thread-safe default PlanningScene: objects, ACM, detector, occupancy.
  *
@@ -25,6 +28,18 @@ namespace scene {
  */
 class SimplePlanningScene : public PlanningScene {
  public:
+  /** @brief Copy state and geometry under one lock. Backends are shared. */
+  std::shared_ptr<SimplePlanningScene> Snapshot() const;
+
+  /** @brief Apply all parts of a monitor update under one writer lock. */
+  void ApplyDiff(const SceneDiff& diff);
+
+  /** @brief Collision geometry and policy revision, independent of feedback. */
+  std::uint64_t CollisionRevision() const {
+    std::shared_lock lock(mutex_);
+    return collision_revision_;
+  }
+
   /** @brief Replace the current robot joint state snapshot. */
   void SetCurrentState(const automsgs::msgs::sensor_msgs::JointState& state) override;
 
@@ -134,6 +149,11 @@ class SimplePlanningScene : public PlanningScene {
   double OccupancyResolution() const override;
 
  private:
+  void AddLocked(automsgs::msgs::moveit_msgs::CollisionObject object);
+  void AttachLocked(
+      const automsgs::msgs::moveit_msgs::AttachedCollisionObject& attached);
+  void DetachLocked(const std::string& object_id);
+
   /** @brief True if EE / link samples intersect occupied voxels at @p state. */
   bool CheckOccupancy(const automsgs::msgs::sensor_msgs::JointState& state) const;
 
@@ -145,6 +165,7 @@ class SimplePlanningScene : public PlanningScene {
       const automsgs::msgs::sensor_msgs::JointState& state) const;
 
   mutable std::shared_mutex mutex_;
+  std::uint64_t collision_revision_ = 0;
   automsgs::msgs::sensor_msgs::JointState current_;
   std::unordered_map<std::string, automsgs::msgs::moveit_msgs::CollisionObject> objects_;
   std::unordered_map<std::string, automsgs::msgs::moveit_msgs::AttachedCollisionObject> attached_;

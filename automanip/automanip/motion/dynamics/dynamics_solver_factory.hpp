@@ -16,10 +16,11 @@ namespace dynamics {
 
 /**
  * @brief Create dynamics solver: Pinocchio when FEATURE, else stub.
+ * @param[in] allow_stub Return a zero-torque solver if initialization fails.
  * @param[in] urdf_path Optional URDF for Pinocchio model build.
  */
 std::shared_ptr<DynamicsSolver> CreateDynamicsSolver(
-    const std::string& urdf_path = {});
+    const std::string& urdf_path = {}, bool allow_stub = true);
 
 bool HasPinocchioDynamics();
 

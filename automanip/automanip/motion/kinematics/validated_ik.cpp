@@ -92,8 +92,8 @@ ErrorCode CheckIKState(const planner::MotionPlanRequest& request,
 ErrorCode SearchValidIK(
     const planner::MotionPlanRequest& request, const Pose& target,
     const State& seed, double timeout_seconds, State* solution,
-    const std::function<ErrorCode(const State&)>& check_edge,
-    State* alternate) {
+    const std::function<ErrorCode(const State&)>& check_edge, State* alternate,
+    std::vector<State>* alternatives) {
   if (!request.kinematics || !solution) {
     return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
   }
@@ -174,7 +174,7 @@ ErrorCode SearchValidIK(
                std::isfinite(a.distance()) && std::isfinite(b.distance()) &&
                a.distance() > b.distance();
       },
-      alternate);
+      alternate, alternatives);
 }
 
 }  // namespace kinematics

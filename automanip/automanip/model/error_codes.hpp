@@ -29,6 +29,8 @@ inline const char* ErrorCodeName(ErrorCode code) {
       return "PLANNING_FAILED";
     case ErrorCode::INVALID_MOTION_PLAN:
       return "INVALID_MOTION_PLAN";
+    case ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE:
+      return "MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE";
     case ErrorCode::CONTROL_FAILED:
       return "CONTROL_FAILED";
     case ErrorCode::ROBOT_STATE_STALE:

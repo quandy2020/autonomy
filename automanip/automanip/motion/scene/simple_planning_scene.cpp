@@ -8,6 +8,9 @@
 #include <cmath>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
+
+#include "automanip/motion/scene/scene_monitor.hpp"
 
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
@@ -92,6 +95,41 @@ class OverlayScene : public PlanningScene {
 
 }  // namespace
 
+std::shared_ptr<SimplePlanningScene> SimplePlanningScene::Snapshot() const {
+  auto copy = std::make_shared<SimplePlanningScene>();
+  std::shared_lock lock(mutex_);
+  copy->current_ = current_;
+  copy->objects_ = objects_;
+  copy->attached_ = attached_;
+  copy->acm_ = acm_;
+  copy->detector_ = detector_;
+  copy->link_tree_ = link_tree_;
+  copy->occupied_ = occupied_;
+  copy->occupancy_resolution_ = occupancy_resolution_;
+  copy->collision_revision_ = collision_revision_;
+  return copy;
+}
+
+void SimplePlanningScene::ApplyDiff(const SceneDiff& diff) {
+  std::unique_lock lock(mutex_);
+  if (diff.clear_world) objects_.clear();
+  if (diff.clear_attached) attached_.clear();
+  for (const auto& id : diff.remove) objects_.erase(id);
+  for (const auto& object : diff.add) AddLocked(object);
+  for (const auto& id : diff.detach) DetachLocked(id);
+  for (const auto& object : diff.attach) AttachLocked(object);
+  if (diff.has_robot_state) current_ = diff.robot_state;
+  if (diff.clear_occupancy) occupied_.clear();
+  if (diff.has_occupancy) {
+    occupied_ = diff.occupied;
+    occupancy_resolution_ =
+        diff.occupancy_resolution > 1e-6 ? diff.occupancy_resolution : 0.05;
+  }
+  if (diff.clear_world || diff.clear_attached || !diff.remove.empty() ||
+      diff.clear_occupancy || diff.has_occupancy)
+    ++collision_revision_;
+}
+
 void SimplePlanningScene::SetCurrentState(const automsgs::msgs::sensor_msgs::JointState& state) {
   std::unique_lock lock(mutex_);
   current_ = state;
@@ -103,23 +141,34 @@ automsgs::msgs::sensor_msgs::JointState SimplePlanningScene::GetCurrentState() c
 }
 
 void SimplePlanningScene::AddCollisionObject(const automsgs::msgs::moveit_msgs::CollisionObject& object) {
-  automsgs::msgs::moveit_msgs::CollisionObject copy = object;
+  std::unique_lock lock(mutex_);
+  AddLocked(object);
+}
+
+void SimplePlanningScene::AddLocked(
+    automsgs::msgs::moveit_msgs::CollisionObject copy) {
   if (HasMesh(copy)) {
     UpdateMeshAabb(&copy);
   }
   const std::string id = copy.id();
-  std::unique_lock lock(mutex_);
+  ++collision_revision_;
   objects_[id] = std::move(copy);
   attached_.erase(id);
 }
 
 void SimplePlanningScene::RemoveCollisionObject(const std::string& id) {
   std::unique_lock lock(mutex_);
-  objects_.erase(id);
+  if (objects_.erase(id)) ++collision_revision_;
 }
 
 void SimplePlanningScene::AttachObject(const automsgs::msgs::moveit_msgs::AttachedCollisionObject& attached) {
   std::unique_lock lock(mutex_);
+  AttachLocked(attached);
+}
+
+void SimplePlanningScene::AttachLocked(
+    const automsgs::msgs::moveit_msgs::AttachedCollisionObject& attached) {
+  ++collision_revision_;
   const std::string& oid = attached.object().id();
   objects_.erase(oid);
   attached_[oid] = attached;
@@ -135,10 +184,15 @@ void SimplePlanningScene::AttachObject(const automsgs::msgs::moveit_msgs::Attach
 
 void SimplePlanningScene::DetachObject(const std::string& object_id) {
   std::unique_lock lock(mutex_);
+  DetachLocked(object_id);
+}
+
+void SimplePlanningScene::DetachLocked(const std::string& object_id) {
   const auto it = attached_.find(object_id);
   if (it == attached_.end()) {
     return;
   }
+  ++collision_revision_;
   automsgs::msgs::moveit_msgs::CollisionObject world = it->second.object();
   // Leave at last known link-relative pose; caller may transform.
   objects_[object_id] = std::move(world);
@@ -213,9 +267,10 @@ bool SimplePlanningScene::IsStateValid(const automsgs::msgs::sensor_msgs::JointS
 }
 
 PlanningScene::CollisionInfo SimplePlanningScene::CheckCollisionDetailed(
-    const automsgs::msgs::sensor_msgs::JointState& state) const {
+    const automsgs::msgs::sensor_msgs::JointState& group) const {
+  automsgs::msgs::sensor_msgs::JointState state;
   CollisionInfo info;
-  if (CheckOccupancy(state)) {
+  if (CheckOccupancy(group)) {
     info.set_collision(true);
     info.set_contact_body_a("robot");
     info.set_contact_body_b("occupancy");
@@ -225,6 +280,7 @@ PlanningScene::CollisionInfo SimplePlanningScene::CheckCollisionDetailed(
   std::vector<automsgs::msgs::moveit_msgs::CollisionObject> objects;
   {
     std::shared_lock lock(mutex_);
+    state = WithOtherJointPositions(group, current_);
     detector = detector_;
     objects = GetWorldAndAttachedObjects(state);
   }
@@ -255,17 +311,19 @@ bool SimplePlanningScene::CheckCollision(const automsgs::msgs::sensor_msgs::Join
 }
 
 PlanningScene::DistanceInfo SimplePlanningScene::DistanceRobotWorld(
-    const automsgs::msgs::sensor_msgs::JointState& state) const {
+    const automsgs::msgs::sensor_msgs::JointState& group) const {
+  automsgs::msgs::sensor_msgs::JointState state;
   DistanceInfo info;
   std::shared_ptr<common::CollisionInterface> detector;
   std::vector<automsgs::msgs::moveit_msgs::CollisionObject> objects;
   {
     std::shared_lock lock(mutex_);
+    state = WithOtherJointPositions(group, current_);
     detector = detector_;
     objects = GetWorldAndAttachedObjects(state);
   }
   if (!detector) {
-    info.set_collision(CheckCollision(state));
+    info.set_collision(CheckCollision(group));
     info.set_distance(info.collision() ? 0.0 : 1e3);
     return info;
   }
@@ -283,8 +341,15 @@ PlanningScene::DistanceInfo SimplePlanningScene::DistanceRobotWorld(
 
 bool SimplePlanningScene::IsPathValid(
     const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory) const {
+  if (!trajectory.points_size()) return false;
   for (int i = 0; i < trajectory.points_size(); ++i) {
-    if (!IsStateValid(MakeJointStateFromPoint(trajectory, i))) {
+    const auto& point = trajectory.points(i);
+    if (!point.positions_size() ||
+        (trajectory.joint_names_size() &&
+         point.positions_size() != trajectory.joint_names_size()) ||
+        !std::all_of(point.positions().begin(), point.positions().end(),
+                     [](double q) { return std::isfinite(q); }) ||
+        !IsStateValid(MakeJointStateFromPoint(trajectory, i))) {
       return false;
     }
   }
@@ -296,11 +361,13 @@ bool SimplePlanningScene::IsPathValidDense(
   if (!IsPathValid(trajectory)) {
     return false;
   }
-  const int segs = std::max(1, segments_per_edge);
   for (int i = 0; i + 1 < trajectory.points_size(); ++i) {
     const automsgs::msgs::sensor_msgs::JointState a = MakeJointStateFromPoint(trajectory, i);
     const automsgs::msgs::sensor_msgs::JointState b = MakeJointStateFromPoint(trajectory, i + 1);
-    const int dof = std::min(a.position_size(), b.position_size());
+    const int segs = JointEdgeSegments(a.position(), b.position(),
+                                       std::max(1, segments_per_edge));
+    if (!segs) return false;
+    const int dof = a.position_size();
     for (int s = 1; s < segs; ++s) {
       const double t = static_cast<double>(s) / static_cast<double>(segs);
       automsgs::msgs::sensor_msgs::JointState mid = a;
@@ -335,6 +402,7 @@ void SimplePlanningScene::SetAllowedCollision(const std::string& a,
                                               const std::string& b,
                                               bool allowed) {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   if (allowed) {
     acm_[a].insert(b);
     acm_[b].insert(a);
@@ -387,6 +455,7 @@ automsgs::msgs::moveit_msgs::AllowedCollisionMatrix SimplePlanningScene::GetAllo
 void SimplePlanningScene::SetAllowedCollisionMatrix(
     const automsgs::msgs::moveit_msgs::AllowedCollisionMatrix& matrix) {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   acm_.clear();
   const int n = matrix.entry_names_size();
   for (int i = 0; i < n; ++i) {
@@ -424,34 +493,40 @@ void SimplePlanningScene::SetAllowedCollisionMatrix(
 void SimplePlanningScene::SetCollisionDetector(
     std::shared_ptr<common::CollisionInterface> detector) {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   detector_ = std::move(detector);
 }
 
 void SimplePlanningScene::SetLinkTree(
     std::shared_ptr<const model::LinkForwardKinematicsTree> tree) {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   link_tree_ = std::move(tree);
 }
 
 void SimplePlanningScene::SetOccupiedPoints(std::vector<OccupiedPoint> points,
                                             double resolution) {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   occupied_ = std::move(points);
   occupancy_resolution_ = resolution > 1e-6 ? resolution : 0.05;
 }
 
 void SimplePlanningScene::ClearOccupiedPoints() {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   occupied_.clear();
 }
 
 void SimplePlanningScene::ClearWorldObjects() {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   objects_.clear();
 }
 
 void SimplePlanningScene::ClearAttachedObjects() {
   std::unique_lock lock(mutex_);
+  ++collision_revision_;
   attached_.clear();
 }
 

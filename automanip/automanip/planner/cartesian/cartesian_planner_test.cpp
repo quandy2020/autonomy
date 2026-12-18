@@ -8,6 +8,8 @@
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/kinematics/validated_ik.hpp"
+#include "automanip/motion/kinematics/pose_interpolation.hpp"
+#include "automanip/planner/cartesian/cartesian_interpolator.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "automanip/pipeline/motion_plan_message_conversion.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
@@ -171,6 +173,54 @@ class CartesianTest : public testing::Test {
   MotionPlanRequest request;
   std::shared_ptr<SlideWrist> kin = std::make_shared<SlideWrist>();
 };
+
+TEST_F(CartesianTest, NumericJacobianCrossesQuaternionHemisphereContinuously) {
+  auto q = request.pb.start_state();
+  q.set_position(1, std::acos(-1.0));
+  Eigen::MatrixXd jacobian;
+  ASSERT_TRUE(kin->GetJacobian(q, &jacobian));
+  Eigen::MatrixXd expected = Eigen::MatrixXd::Zero(6, 2);
+  expected(0, 0) = 1;
+  expected(5, 1) = 1;
+  EXPECT_TRUE(jacobian.isApprox(expected, 1e-8));
+  q.set_name(1, "slide");
+  EXPECT_FALSE(kin->GetJacobian(q, &jacobian));
+  EXPECT_TRUE(jacobian.isApprox(expected, 1e-8));
+}
+
+TEST(CartesianInterpolation, QuarterTurnFractionMaintainsAngularSpeed) {
+  const auto goal = Target(1, 2.4);
+  const auto pose = kinematics::InterpolatePose(Target(0), goal, 0.25);
+  EXPECT_NEAR(pose.position().x(), 0.25, 1e-10);
+  EXPECT_NEAR(pose.orientation().z(), std::sin(0.3), 1e-10);
+  EXPECT_NEAR(pose.orientation().w(), std::cos(0.3), 1e-10);
+}
+
+TEST_F(CartesianTest, ThirdRankedBranchCanRescueBlockedTransition) {
+  class ThreeBranches : public RedundantArm {
+   public:
+    ErrorCode GetPositionIK(const Pose& pose, const State&,
+                            const common::InverseKinematicsOptions&,
+                            State* out) const override {
+      const double x = pose.position().x();
+      const double wrist = x < 0.15 ? 0.15 * (calls++ % 3) : 0.6;
+      SetJointState(out, {"slide", "wrist"}, {x, wrist});
+      return ErrorCode::SUCCESS;
+    }
+    mutable int calls = 0;
+  };
+  request.kinematics = std::make_shared<ThreeBranches>();
+  request.pb.set_max_attempts(3);
+  request.pb.mutable_cartesian_options()->set_revolute_jump_threshold(0.35);
+  *request.pb.add_cartesian_waypoints() = Target(0.1);
+  *request.pb.mutable_goal_pose() = Target(0.2);
+  const auto result = CartesianInterpolator::Compute(request);
+  ASSERT_TRUE(result.success()) << result.error();
+  ASSERT_EQ(result.trajectory().points_size(), 3);
+  EXPECT_NEAR(result.trajectory().points(1).positions(1), 0.3, 1e-10);
+  EXPECT_NEAR(result.trajectory().points(2).positions(1), 0.6, 1e-10);
+  EXPECT_DOUBLE_EQ(result.cartesian_fraction(), 1);
+}
 
 TEST_F(CartesianTest, BacktrackingReplacesPreviousWaypointAndItsJumpDistance) {
   auto solver = std::make_shared<ForkedArm>();

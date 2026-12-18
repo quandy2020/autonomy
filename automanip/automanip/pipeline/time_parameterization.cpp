@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <unordered_set>
 #include <vector>
 
 #include "automanip/pipeline/kunz_stilman_path.hpp"
@@ -263,9 +264,10 @@ bool ResolveTimingOptions(
   resolved.set_max_velocity(pb.max_velocity() * pb.velocity_scale());
   resolved.set_max_acceleration(pb.max_acceleration() * pb.acceleration_scale());
   resolved.set_path_tolerance(std::max(1e-3, pb.blend_radius()));
+  std::unordered_set<std::string> names;
   bool jerk_required = false;
   for (const auto& name : path.joint_names()) {
-    if (name.empty()) return false;
+    if (name.empty() || !names.insert(name).second) return false;
     const auto* limits = request.model ? request.model->GetJointLimits(name)
                                        : nullptr;
     double velocity = pb.max_velocity();
@@ -361,6 +363,12 @@ bool ApplyTimeOptimalTrajectoryGeneration(
           break;
         }
       }
+      // Filtering must never turn a small but nonzero command into a hold.
+      if (!distinct && i + 1 == trajectory->points_size() &&
+          compact.points_size() == 1) {
+        distinct = !std::equal(a.positions().begin(), a.positions().end(),
+                               b.positions().begin());
+      }
       if (distinct) {
         *compact.add_points() = b;
       } else if (i == trajectory->points_size() - 1 &&
@@ -386,8 +394,15 @@ bool ApplyTimeOptimalTrajectoryGeneration(
       (!options.max_acceleration_vector_size() &&
        options.max_acceleration() < 1e-6))
     return false;
-  bool ok =
-      ApplyTimeOptimalTrajectoryGenerationAlongPath(&compact, resolved_options);
+  // Derivatives from the input time grid cannot describe the retimed path.
+  // Leave interior derivatives unspecified for the Ruckig boundary estimator.
+  for (auto& point : *compact.mutable_points()) {
+    point.clear_velocities();
+    point.clear_accelerations();
+  }
+  bool ok = compact.points_size() == 2
+                ? ApplyStopToStopTiming(&compact, resolved_options)
+                : ApplyTimeOptimalTrajectoryGenerationAlongPath(&compact, resolved_options);
   if (!ok) {
     ok = ApplyStopToStopTiming(&compact, resolved_options);
   }
@@ -417,6 +432,28 @@ bool ApplyTimeOptimalTrajectoryGeneration(
     times[i] = times[i - 1] + duration;
     if (times[i] > std::numeric_limits<int32_t>::max()) return false;
   }
+  // Blended path times are mapped back onto the original joint vertices.
+  // One common stretch preserves synchronization and scales acceleration
+  // quadratically, including at reversals and the two rest boundaries.
+  double stretch = 1;
+  for (int j = 0; j < dof; ++j) {
+    const double limit = JointMaximumAcceleration(resolved_options, j);
+    double previous_speed = 0;
+    double previous_dt = 0;
+    for (int i = 1; i < compact.points_size(); ++i) {
+      const double dt = times[i] - times[i - 1];
+      if (!(dt > 0)) return false;
+      const double speed = (compact.points(i).positions(j) -
+                            compact.points(i - 1).positions(j)) / dt;
+      const double accel = 2 * std::abs(speed - previous_speed) / (dt + previous_dt);
+      stretch = std::max(stretch, std::sqrt(accel / limit));
+      previous_speed = speed;
+      previous_dt = dt;
+    }
+    stretch = std::max(stretch, std::sqrt(2 * std::abs(previous_speed) /
+                                          (previous_dt * limit)));
+  }
+  for (double& time : times) time *= stretch;
   if (!WriteTimes(&compact, times)) return false;
   trajectory->Swap(&compact);
   return true;

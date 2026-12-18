@@ -16,15 +16,17 @@ namespace argus {
 namespace vxslam {
 
 /**
- * @brief Rebuild sliding map after loop pose update (Voxel-SLAM loop_update
- * core).
+ * @brief Rebuild the sliding window map (Voxel-SLAM loop_update window cut).
  *
- * Clears feat_map, re-cuts buffered scans with updated poses, Recut leaves.
+ * Clears @p feat_map, inserts window scans, Recuts the whole table once.
+ * @p feat_slide receives the window voxels (same pointers as @p feat_map).
  */
 void LoopUpdateMap(std::unordered_map<VoxelKey, SlidingOctree*>* feat_map,
                    const std::vector<ImuState>& x_buf,
                    const std::vector<PointVarListPtr>& pvec_buf, int win_count,
-                   int win_size, std::vector<FrameWindow*>* sw_pool);
+                   int win_size, std::vector<FrameWindow*>* sw_pool,
+                   std::unordered_map<VoxelKey, SlidingOctree*>* feat_slide =
+                       nullptr);
 
 }  // namespace vxslam
 }  // namespace argus

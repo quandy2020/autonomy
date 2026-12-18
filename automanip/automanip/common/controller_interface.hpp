@@ -78,6 +78,13 @@ public:
    */
   virtual void Cancel() = 0;
 
+  /** @brief Only controllers able to report stop submission may resume
+   * automatically. */
+  virtual bool CancelForReplan() {
+    Cancel();
+    return false;
+  }
+
   /**
    * @brief Whether the controller currently holds an active follow goal.
    * @return true while FollowJointTrajectory is in progress.

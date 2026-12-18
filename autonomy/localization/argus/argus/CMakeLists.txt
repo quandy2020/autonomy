@@ -6,7 +6,9 @@
 find_package(Eigen3 REQUIRED)
 find_package(glog REQUIRED)
 find_package(Threads REQUIRED)
-find_package(GTSAM QUIET)
+if(NOT TARGET gtsam AND NOT TARGET GTSAM::gtsam)
+  find_package(GTSAM QUIET)
+endif()
 
 add_library(argus_voxel SHARED
   # optimization / pose graph
@@ -65,7 +67,7 @@ target_link_libraries(argus_voxel
     ${CMAKE_DL_LIBS}
 )
 
-if(GTSAM_FOUND)
+if(GTSAM_FOUND OR TARGET gtsam OR TARGET GTSAM::gtsam)
   target_compile_definitions(argus_voxel PUBLIC ARGUS_HAS_GTSAM=1)
   if(TARGET gtsam)
     target_link_libraries(argus_voxel PUBLIC gtsam)

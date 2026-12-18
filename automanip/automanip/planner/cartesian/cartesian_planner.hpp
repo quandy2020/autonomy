@@ -7,7 +7,8 @@ namespace automanip {
 namespace planner {
 
 /** @brief Interpolate base-frame waypoints, seeding each IK with its
- * predecessor and retrying a blocked step from one validated alternative. */
+ * predecessor and retrying a blocked step from ranked validated alternatives.
+ */
 class CartesianPlanner : public common::PlannerInterface {
  public:
   bool Init(const std::string&) override { return true; }

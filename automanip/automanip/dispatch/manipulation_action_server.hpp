@@ -7,6 +7,7 @@
 #pragma once
 
 #include <memory>
+#include <atomic>
 #include <mutex>
 
 #include "autolink/action/simple_action_server.hpp"
@@ -52,6 +53,7 @@ class ManipulationActionServer {
   ManipulationServer* server_ = nullptr;  // not owned
   std::shared_ptr<ServerT> action_server_;
   std::mutex mutex_;
+  std::atomic<bool> stopping_{false};
 };
 
 }  // namespace dispatch

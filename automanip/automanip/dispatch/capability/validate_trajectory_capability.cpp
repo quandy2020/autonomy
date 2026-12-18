@@ -4,7 +4,10 @@
 
 #include "automanip/dispatch/capability/validate_trajectory_capability.hpp"
 
+#include <algorithm>
+
 #include "autolink/plugin_manager/plugin_manager.hpp"
+#include "automanip/pipeline/trajectory_validation.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/manipulation_server.hpp"
 
@@ -23,8 +26,13 @@ ErrorCode ValidateTrajectoryCapability::Validate(
     return ErrorCode::INVALID_PLANNING_SCENE;
   }
   planner::MotionPlanRequest req = constraints;
+  const auto limits = server_->ExecutionLimits();
+  req.model = limits.model;
+  req.pb.set_max_velocity(std::min(req.pb.max_velocity(), limits.pb.max_velocity()));
+  req.pb.set_max_acceleration(std::min(req.pb.max_acceleration(), limits.pb.max_acceleration()));
   req.kinematics = server_->SharedKinematics();
-  if (!constraints::SatisfiesPathConstraints(req, trajectory) ||
+  if (!::automanip::trajectory::ValidateTimedTrajectory(trajectory, &req) ||
+      !constraints::SatisfiesPathConstraints(req, trajectory) ||
       !server_->scene()->IsPathValidDense(trajectory, 4)) {
     return ErrorCode::INVALID_MOTION_PLAN;
   }

@@ -45,6 +45,27 @@ TEST(KdlKinematicsTest, MissingJointIsNotSilentlyReplacedWithZero) {
             ErrorCode::INVALID_ROBOT_STATE);
 }
 
+TEST(KdlKinematicsTest,
+     AnalyticJacobianMatchesBaseFrameDifferencesInInputOrder) {
+  KdlKinematics kin;
+  ASSERT_TRUE(kin.Init("arm", "base_link", "tool0"));
+  ASSERT_TRUE(kin.LoadUrdf(TestUrdfPath()));
+  automsgs::msgs::sensor_msgs::JointState q;
+  SetJointState(&q, {"joint2", "joint1"}, {-0.3, 0.7});
+  Eigen::MatrixXd analytic, numeric;
+  ASSERT_TRUE(kin.GetJacobian(q, &analytic));
+  using Base = common::KinematicsInterface;
+  ASSERT_TRUE(kin.Base::GetJacobian(q, &numeric));
+  ASSERT_EQ(analytic.rows(), 6);
+  ASSERT_EQ(analytic.cols(), 2);
+  EXPECT_TRUE(analytic.isApprox(numeric, 1e-7));
+  EXPECT_NEAR(analytic(5, 1), 1, 1e-10);
+  EXPECT_NEAR(analytic(3, 0), -std::sin(0.7), 1e-10);
+  q.set_name(0, "joint1");
+  EXPECT_FALSE(kin.GetJacobian(q, &analytic));
+  EXPECT_TRUE(analytic.isApprox(numeric, 1e-7));
+}
+
 TEST(KdlKinematicsTest, FkIkRoundTrip) {
   KdlKinematics kin;
   ASSERT_TRUE(kin.Init("arm", "base_link", "tool0"));
