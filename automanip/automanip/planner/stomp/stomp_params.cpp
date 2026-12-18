@@ -25,6 +25,8 @@ bool ApplyKey(const std::string& key, const std::string& val, StompParams* p) {
       p->num_timesteps = std::stoi(val);
     } else if (key == "num_rollouts") {
       p->num_rollouts = std::stoi(val);
+    } else if (key == "max_rollouts") {
+      p->max_rollouts = std::stoi(val);
     } else if (key == "noise_stddev") {
       p->noise_stddev = std::stod(val);
     } else if (key == "collision_penalty") {
@@ -63,6 +65,7 @@ bool LoadStompParamsFile(const std::string& path, StompParams* params,
     }
     return false;
   }
+  bool explicit_capacity = false;
   std::string line;
   while (std::getline(in, line)) {
     if (line.empty() || line[0] == '#') {
@@ -80,8 +83,13 @@ bool LoadStompParamsFile(const std::string& path, StompParams* params,
     while (!val.empty() && (val.front() == ' ' || val.front() == '\t')) {
       val.erase(val.begin());
     }
-    ApplyKey(key, val, params);
+    if (ApplyKey(key, val, params) && key == "max_rollouts") {
+      explicit_capacity = true;
+    }
   }
+  // Older configurations specified only the number of fresh rollouts.
+  if (!explicit_capacity && params->num_rollouts > params->max_rollouts)
+    params->max_rollouts = params->num_rollouts;
   return true;
 }
 

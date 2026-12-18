@@ -255,4 +255,31 @@ inline automsgs::msgs::sensor_msgs::JointState GroupPositions(
   return result;
 }
 
+/** @brief Align named planning endpoints before index-based interpolation.
+ * @return False for mismatched, duplicate or incomplete joint sets.
+ */
+inline bool AlignGoalPositions(
+    const automsgs::msgs::sensor_msgs::JointState& start,
+    automsgs::msgs::sensor_msgs::JointState* goal) {
+  if (!goal || !start.position_size() ||
+      start.position_size() != goal->position_size()) return false;
+  for (int i = 0; i < start.position_size(); ++i) {
+    if (!std::isfinite(start.position(i)) || !std::isfinite(goal->position(i)))
+      return false;
+  }
+  const auto& named = start.name_size() ? start : *goal;
+  if (!named.name_size()) return true;
+  const std::vector<std::string> names(named.name().begin(), named.name().end());
+  for (const auto& name : names) {
+    if (name.empty()) return false;
+  }
+  if (!GroupPositions(named, names).position_size()) return false;
+  // A nameless endpoint follows the other endpoint's positional order.
+  if (!start.name_size() || !goal->name_size()) return true;
+  auto ordered = GroupPositions(*goal, names);
+  if (!ordered.position_size()) return false;
+  goal->Swap(&ordered);
+  return true;
+}
+
 }  // namespace automanip

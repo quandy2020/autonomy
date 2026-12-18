@@ -3,9 +3,12 @@
  */
 
 #include "automanip/utils/trajectory_optimize.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
+#include "automanip/planner/stomp/stomp_rollout.hpp"
 
 #include "automanip/model/joint_state_utilities.hpp"
 
+#include <Eigen/Cholesky>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -13,9 +16,11 @@
 #include <limits>
 #include <random>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "automanip/constraints/constraint_samplers.hpp"
+#include "automanip/model/error_codes.hpp"
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/planner/chomp/voxel_distance_field.hpp"
@@ -35,14 +40,11 @@ using planner::VoxelDistanceField;
 namespace {
 
 
-constexpr int kDiffRuleLength = 7;
-// MoveIt DIFF_RULES[0] velocity / [1] acceleration / [2] jerk (7-point).
-constexpr double kVelRule[kDiffRuleLength] = {
-    0.0, -1.0 / 12.0, 8.0 / 12.0, 0.0, -8.0 / 12.0, 1.0 / 12.0, 0.0};
-constexpr double kAccRule[kDiffRuleLength] = {
-    0.0, 1.0 / 12.0, -1.5 / 12.0, 2.0 / 12.0, -1.5 / 12.0, 1.0 / 12.0, 0.0};
-constexpr double kJerkRule[kDiffRuleLength] = {
-    0.0, -0.5, 1.0, 0.0, -1.0, 0.5, 0.0};
+// Unit-step velocity, acceleration and jerk stencils used by CHOMP.
+constexpr double kDerivativeRules[3][7] = {
+    {0, 0, -2.0 / 6, -3.0 / 6, 1, -1.0 / 6, 0},
+    {0, -1.0 / 12, 16.0 / 12, -30.0 / 12, 16.0 / 12, -1.0 / 12, 0},
+    {0, 1.0 / 12, -17.0 / 12, 46.0 / 12, -46.0 / 12, 17.0 / 12, -1.0 / 12}};
 
 // Thread-local active CHOMP clearance for potential (set in ChompOptimize).
 thread_local double g_min_clearance = 0.05;
@@ -352,99 +354,27 @@ double CollisionCost(const MotionPlanRequest& request,
   return cost;
 }
 
-/** Dense (AᵀA + ridge I)^{-1} for free waypoints; falls back to diagonal. */
-bool InvertDense(std::vector<std::vector<double>>* mat,
-                 std::vector<std::vector<double>>* inv) {
-  const int n = static_cast<int>(mat->size());
-  if (n <= 0) {
-    return false;
-  }
-  inv->assign(static_cast<std::size_t>(n),
-              std::vector<double>(static_cast<std::size_t>(n), 0.0));
-  for (int i = 0; i < n; ++i) {
-    (*inv)[static_cast<std::size_t>(i)][static_cast<std::size_t>(i)] = 1.0;
-  }
-  for (int col = 0; col < n; ++col) {
-    int pivot = col;
-    double best = std::abs((*mat)[static_cast<std::size_t>(col)]
-                                 [static_cast<std::size_t>(col)]);
-    for (int r = col + 1; r < n; ++r) {
-      const double v = std::abs((*mat)[static_cast<std::size_t>(r)]
-                                     [static_cast<std::size_t>(col)]);
-      if (v > best) {
-        best = v;
-        pivot = r;
-      }
-    }
-    if (best < 1e-12) {
-      return false;
-    }
-    if (pivot != col) {
-      std::swap((*mat)[static_cast<std::size_t>(col)],
-                (*mat)[static_cast<std::size_t>(pivot)]);
-      std::swap((*inv)[static_cast<std::size_t>(col)],
-                (*inv)[static_cast<std::size_t>(pivot)]);
-    }
-    const double diag =
-        (*mat)[static_cast<std::size_t>(col)][static_cast<std::size_t>(col)];
-    for (int c = 0; c < n; ++c) {
-      (*mat)[static_cast<std::size_t>(col)][static_cast<std::size_t>(c)] /=
-          diag;
-      (*inv)[static_cast<std::size_t>(col)][static_cast<std::size_t>(c)] /=
-          diag;
-    }
-    for (int r = 0; r < n; ++r) {
-      if (r == col) {
-        continue;
-      }
-      const double f =
-          (*mat)[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)];
-      for (int c = 0; c < n; ++c) {
-        (*mat)[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] -=
-            f * (*mat)[static_cast<std::size_t>(col)]
-                      [static_cast<std::size_t>(c)];
-        (*inv)[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] -=
-            f * (*inv)[static_cast<std::size_t>(col)]
-                      [static_cast<std::size_t>(c)];
+// Build Q = sum w_k D_k^T D_k. Repeated endpoints model rest before
+// and after the motion without attracting the arm toward the zero posture.
+Eigen::MatrixXd ChompMetric(int steps, const ChompParams& params) {
+  const double weights[] = {params.smoothness_cost_velocity,
+                            params.smoothness_cost_acceleration,
+                            params.smoothness_cost_jerk};
+  Eigen::MatrixXd metric = Eigen::MatrixXd::Zero(steps, steps);
+  for (int k = 0; k < 3; ++k) {
+    if (weights[k] == 0) continue;
+    const auto& rule = kDerivativeRules[k];
+    for (int i = -2; i < steps + 2; ++i) {
+      for (int a = 0; a < 7; ++a) {
+        const int row = std::clamp(i + a - 3, 0, steps - 1);
+        for (int b = 0; b < 7; ++b) {
+          const int col = std::clamp(i + b - 3, 0, steps - 1);
+          metric(row, col) += weights[k] * rule[a] * rule[b];
+        }
       }
     }
   }
-  return true;
-}
-
-/** Build metric inverse of acceleration AᵀA + ridge for free interior points. */
-std::vector<std::vector<double>> MetricInverse(int free_points, double ridge) {
-  const int n = std::max(0, free_points);
-  std::vector<std::vector<double>> ata(
-      static_cast<std::size_t>(n),
-      std::vector<double>(static_cast<std::size_t>(n), 0.0));
-  // Discrete accel: q[i-1] - 2 q[i] + q[i+1] on free indices mapped 0..n-1
-  // corresponding to trajectory indices 1..T-2.
-  for (int i = 0; i < n; ++i) {
-    // Contribution from accel at free point i (traj i+1): coeffs on
-    // neighbors via second difference energy.
-    ata[static_cast<std::size_t>(i)][static_cast<std::size_t>(i)] += 6.0;
-    if (i + 1 < n) {
-      ata[static_cast<std::size_t>(i)][static_cast<std::size_t>(i + 1)] -= 4.0;
-      ata[static_cast<std::size_t>(i + 1)][static_cast<std::size_t>(i)] -= 4.0;
-    }
-    if (i + 2 < n) {
-      ata[static_cast<std::size_t>(i)][static_cast<std::size_t>(i + 2)] += 1.0;
-      ata[static_cast<std::size_t>(i + 2)][static_cast<std::size_t>(i)] += 1.0;
-    }
-    ata[static_cast<std::size_t>(i)][static_cast<std::size_t>(i)] += ridge;
-  }
-  std::vector<std::vector<double>> inv;
-  auto work = ata;
-  if (!InvertDense(&work, &inv)) {
-    inv.assign(static_cast<std::size_t>(n),
-               std::vector<double>(static_cast<std::size_t>(n), 0.0));
-    const double d = 6.0 + ridge;
-    for (int i = 0; i < n; ++i) {
-      inv[static_cast<std::size_t>(i)][static_cast<std::size_t>(i)] = 1.0 / d;
-    }
-  }
-  return inv;
+  return metric;
 }
 
 std::vector<double> SmoothKernel(const std::vector<double>& x) {
@@ -464,8 +394,6 @@ std::vector<double> SmoothKernel(const std::vector<double>& x) {
   }
   return y;
 }
-
-
 
 }  // namespace
 
@@ -557,8 +485,6 @@ void CopyStatePositionsToPoint(const automsgs::msgs::sensor_msgs::JointState& st
   }
 }
 
-}  // namespace
-
 bool IsOptimizationPathValid(
     const MotionPlanRequest& request,
     const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
@@ -566,13 +492,21 @@ bool IsOptimizationPathValid(
   for (const auto& point : path.points()) {
     if (point.positions_size() != request.pb.start_state().position_size() ||
         !std::all_of(point.positions().begin(), point.positions().end(),
-                     [](double q) { return std::isfinite(q); })) return false;
+                     [](double q) { return std::isfinite(q); }))
+      return false;
   }
-  return constraints::SatisfiesPathConstraints(request, path) &&
-         (!request.scene || request.scene->IsPathValidDense(path, 4));
+  // Clamping an out-of-bounds endpoint must not silently change the task.
+  for (int j = 0; j < request.pb.start_state().position_size(); ++j) {
+    if (std::abs(path.points(0).positions(j) -
+                 request.pb.start_state().position(j)) > 1e-10 ||
+        std::abs(path.points(path.points_size() - 1).positions(j) -
+                 request.pb.goal_state().position(j)) > 1e-10)
+      return false;
+  }
+  if (!constraints::SatisfiesPathConstraints(request, path)) return false;
+  return !request.scene || request.scene->IsPathValidDense(path, 4);
 }
 
-namespace {
 using OptimizerPath = automsgs::msgs::trajectory_msgs::JointTrajectory;
 
 // Optimizer iterates can leave a feasible region even after convergence.
@@ -580,11 +514,11 @@ struct BestFeasiblePath {
   OptimizerPath path;
   double cost = std::numeric_limits<double>::infinity();
 
-  bool Consider(const MotionPlanRequest& request, const OptimizerPath& candidate,
-                double smoothness, double obstacle) {
+  bool Consider(const MotionPlanRequest& request,
+                const OptimizerPath& candidate, double smoothness_cost,
+                double obstacle) {
     if (!IsOptimizationPathValid(request, candidate)) return false;
-    const double value = smoothness * SmoothnessCost(candidate) +
-                         obstacle * CollisionCost(request, candidate);
+    const double value = smoothness_cost + obstacle * CollisionCost(request, candidate);
     if (std::isfinite(value) && value < cost) {
       path = candidate;
       cost = value;
@@ -592,23 +526,125 @@ struct BestFeasiblePath {
     return true;
   }
 };
+template <typename Params, typename Optimize>
+proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
+                                       const std::string& method,
+                                       Optimize optimize) {
+  proto::MotionPlanResponse response;
+  if (!model::PrepareJointGoal(request.model.get(), request.pb.start_state(),
+                          request.pb.mutable_goal_state())) {
+    response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
+    response.set_error("Invalid optimizer start or goal joints");
+    return response;
+  }
+  const double requested = request.pb.planning_time();
+  if (!std::isfinite(requested) || requested < 0 ||
+      !std::isfinite(params.planning_time_limit) ||
+      params.planning_time_limit < 0) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid planning time");
+    return response;
+  }
+  const double budget = requested > 0 && params.planning_time_limit > 0
+                            ? std::min(requested, params.planning_time_limit)
+                            : std::max(requested, params.planning_time_limit);
+  const auto started = std::chrono::steady_clock::now();
+  std::mt19937 rng(42);
+  for (int recovery = 0;; ++recovery) {
+    auto seed =
+        InterpolateSeedTrajectory(request, params.num_timesteps, method);
+    if (recovery > 0) seed = PerturbSeed(seed, &rng);
+    if (budget > 0) {
+      params.planning_time_limit =
+          budget - std::chrono::duration<double>(
+                       std::chrono::steady_clock::now() - started)
+                       .count();
+      if (params.planning_time_limit <= 0) {
+        response.set_error_code(ErrorCode::TIMED_OUT);
+        response.set_error("Optimization deadline exceeded");
+        return response;
+      }
+    }
+    auto path = optimize(request, std::move(seed), params);
+    if (IsOptimizationPathValid(request, path)) {
+      response.mutable_trajectory()->Swap(&path);
+      response.set_success(true);
+      response.set_error_code(ErrorCode::SUCCESS);
+      return response;
+    }
+    if (!params.enable_failure_recovery ||
+        recovery >= params.max_recovery_attempts) {
+      response.set_error_code(ErrorCode::PLANNING_FAILED);
+      response.set_error("Optimizer found no feasible trajectory");
+      return response;
+    }
+  }
+}
 }  // namespace
 
-automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanRequest& request,
-                                    automsgs::msgs::trajectory_msgs::JointTrajectory traj,
-                                    const ChompParams& params) {
+proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
+                                        ChompParams params) {
+  const auto nonnegative = [](double value) {
+    return std::isfinite(value) && value >= 0;
+  };
+  if (params.num_timesteps < 3 || params.max_iterations < 1 ||
+      !nonnegative(params.smoothness_cost_velocity) ||
+      !nonnegative(params.smoothness_cost_acceleration) ||
+      !nonnegative(params.smoothness_cost_jerk) ||
+      !nonnegative(params.smoothness_cost_weight) ||
+      !nonnegative(params.obstacle_cost_weight) ||
+      !nonnegative(params.ridge_factor) || !nonnegative(params.learning_rate) ||
+      !nonnegative(params.joint_update_limit)) {
+    proto::MotionPlanResponse response;
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid CHOMP iteration or cost parameters");
+    return response;
+  }
+  return RunOptimizer(request, params, params.trajectory_initialization_method,
+                      ChompOptimize);
+}
+
+proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
+                                        StompParams params) {
+  if (params.num_rollouts < 1 || params.max_rollouts < params.num_rollouts ||
+      params.num_timesteps < 3 || params.num_iterations < 1 ||
+      !std::isfinite(params.noise_stddev) || params.noise_stddev < 0 ||
+      !std::isfinite(params.exponentiated_cost_sensitivity) ||
+      params.exponentiated_cost_sensitivity < 0 ||
+      !std::isfinite(params.collision_penalty) ||
+      params.collision_penalty < 0 ||
+      !std::isfinite(params.control_cost_weight) ||
+      params.control_cost_weight < 0) {
+    proto::MotionPlanResponse response;
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid STOMP rollout or cost parameters");
+    return response;
+  }
+  return RunOptimizer(request, params, "linear", StompOptimize);
+}
+
+automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
+    const MotionPlanRequest& request,
+    automsgs::msgs::trajectory_msgs::JointTrajectory traj,
+    const ChompParams& params) {
   const auto t0 = std::chrono::steady_clock::now();
   if (traj.points_size() < 3) {
     return traj;
   }
   ClampTrajectory(request, &traj);
   const int T = traj.points_size();
-  const std::size_t dof =
-      static_cast<std::size_t>(traj.points(0).positions_size());
+  const int dof = traj.points(0).positions_size();
   const int free = T - 2;
-  if (free <= 0) {
-    return traj;
-  }
+  const Eigen::MatrixXd metric = ChompMetric(T, params);
+  Eigen::MatrixXd interior = metric.block(1, 1, free, free);
+  interior.diagonal().array() += params.ridge_factor;
+  Eigen::LDLT<Eigen::MatrixXd> solver(interior);
+  if (solver.info() != Eigen::Success || !solver.isPositive() ||
+      solver.vectorD().minCoeff() <= 0)
+    return {};
+  Eigen::MatrixXd positions(T, dof);
+  Eigen::MatrixXd gradient(free, dof);
+  Eigen::MatrixXd previous = Eigen::MatrixXd::Zero(free, dof);
 
   VoxelDistanceField voxel_df;
   voxel_df.Build(request.scene.get(), params.voxel_resolution,
@@ -620,16 +656,19 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanR
 
   BestFeasiblePath feasible;
   const auto consider = [&] {
-    return feasible.Consider(request, traj, params.smoothness_cost_weight,
+    for (int i = 0; i < T; ++i) {
+      for (int j = 0; j < dof; ++j)
+        positions(i, j) = traj.points(i).positions(j);
+    }
+    const Eigen::MatrixXd product = metric * positions;
+    gradient = 2 * params.smoothness_cost_weight * product.middleRows(1, free);
+    const double energy = (positions.array() * product.array()).sum();
+    return feasible.Consider(request, traj,
+                             params.smoothness_cost_weight * energy,
                              params.obstacle_cost_weight);
   };
   consider();
-  const auto minv = MetricInverse(free, params.ridge_factor);
   int valid_streak = 0;
-  // Previous covariant update (momentum / filter warm-start).
-  std::vector<std::vector<double>> prev_update(
-      static_cast<std::size_t>(free), std::vector<double>(dof, 0.0));
-
   for (int iter = 0; iter < params.max_iterations; ++iter) {
     if (params.planning_time_limit > 0.0) {
       const double elapsed =
@@ -639,74 +678,32 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(const MotionPlanR
         break;
       }
     }
-    // Gradients on free waypoints [1..T-2], per dof.
-    std::vector<std::vector<double>> grad(
-        static_cast<std::size_t>(free), std::vector<double>(dof, 0.0));
-
-    for (int fi = 0; fi < free; ++fi) {
-      const int i = fi + 1;
-      const auto g_obs =
-          ObstacleGradientJacobian(request, MakeJointStateFromPoint(traj, i));
-      for (std::size_t j = 0; j < dof; ++j) {
-        double g_vel = 0.0;
-        double g_acc = 0.0;
-        double g_jerk = 0.0;
-        for (int k = 0; k < kDiffRuleLength; ++k) {
-          const int idx = i + k - kDiffRuleLength / 2;
-          if (idx < 0 || idx >= T) {
-            continue;
-          }
-          const double q = traj.points(idx).positions(static_cast<int>(j));
-          g_vel += kVelRule[k] * q;
-          g_acc += kAccRule[k] * q;
-          g_jerk += kJerkRule[k] * q;
-        }
-        const double g_s =
-            params.smoothness_cost_velocity * g_vel +
-            params.smoothness_cost_acceleration * g_acc +
-            params.smoothness_cost_jerk * g_jerk;
-        const double g_o = j < g_obs.size() ? g_obs[j] : 0.0;
-        grad[static_cast<std::size_t>(fi)][j] =
-            params.smoothness_cost_weight * g_s +
-            params.obstacle_cost_weight * g_o;
+    for (int i = 0; i < free; ++i) {
+      const auto obstacle = ObstacleGradientJacobian(
+          request, MakeJointStateFromPoint(traj, i + 1));
+      for (int j = 0; j < dof; ++j) {
+        gradient(i, j) += params.obstacle_cost_weight * obstacle[j];
       }
     }
-
-    // Covariant filter: Δq = -η M^{-1} g, then optional temporal low-pass
-    // (MoveIt CHOMP updateFromMatrix + smoothness on the update).
-    std::vector<std::vector<double>> update(
-        static_cast<std::size_t>(free), std::vector<double>(dof, 0.0));
-    for (std::size_t j = 0; j < dof; ++j) {
-      std::vector<double> gcol(static_cast<std::size_t>(free), 0.0);
-      for (int fi = 0; fi < free; ++fi) {
-        gcol[static_cast<std::size_t>(fi)] =
-            grad[static_cast<std::size_t>(fi)][j];
-      }
-      std::vector<double> dqcol(static_cast<std::size_t>(free), 0.0);
-      for (int fi = 0; fi < free; ++fi) {
-        double dq = 0.0;
-        for (int k = 0; k < free; ++k) {
-          dq += minv[static_cast<std::size_t>(fi)][static_cast<std::size_t>(k)] *
-                gcol[static_cast<std::size_t>(k)];
-        }
-        dqcol[static_cast<std::size_t>(fi)] = -params.learning_rate * dq;
-      }
+    Eigen::MatrixXd update = -params.learning_rate * solver.solve(gradient);
+    if (!update.allFinite()) break;
+    for (int j = 0; j < dof; ++j) {
       if (params.filter_update && free >= 3) {
-        dqcol = SmoothKernel(dqcol);
+        const auto col = update.col(j);
+        const auto filtered =
+            SmoothKernel(std::vector<double>(col.data(), col.data() + free));
+        for (int i = 0; i < free; ++i) update(i, j) = filtered[i];
       }
-      for (int fi = 0; fi < free; ++fi) {
-        double dq = dqcol[static_cast<std::size_t>(fi)];
-        // Light momentum toward previous filtered update.
-        dq = 0.85 * dq + 0.15 * prev_update[static_cast<std::size_t>(fi)][j];
-        dq = std::clamp(dq, -params.joint_update_limit,
-                        params.joint_update_limit);
-        update[static_cast<std::size_t>(fi)][j] = dq;
-        auto* pt = traj.mutable_points(fi + 1);
-        pt->set_positions(static_cast<int>(j),
-                          pt->positions(static_cast<int>(j)) + dq);
-      }
+      update.col(j) = 0.85 * update.col(j) + 0.15 * previous.col(j);
+      // Bound the whole joint update without distorting its temporal shape.
+      const double peak = update.col(j).cwiseAbs().maxCoeff();
+      if (peak > params.joint_update_limit)
+        update.col(j) *= params.joint_update_limit / peak;
+      for (int i = 0; i < free; ++i)
+        traj.mutable_points(i + 1)->set_positions(
+            j, positions(i + 1, j) + update(i, j));
     }
-    prev_update = std::move(update);
+    previous = std::move(update);
 
     CopyStatePositionsToPoint(request.pb.goal_state(),
                               traj.mutable_points(traj.points_size() - 1));
@@ -736,21 +733,20 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompPolish(const MotionPlanReq
   return ChompOptimize(request, std::move(traj), params);
 }
 
-automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanRequest& request,
-                                    automsgs::msgs::trajectory_msgs::JointTrajectory seed,
-                                    const StompParams& params) {
+automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
+    const MotionPlanRequest& request,
+    automsgs::msgs::trajectory_msgs::JointTrajectory seed,
+    const StompParams& params) {
   const auto t0 = std::chrono::steady_clock::now();
   ClampTrajectory(request, &seed);
   if (seed.points_size() < 3) {
     return seed;
   }
-  const std::size_t T = static_cast<std::size_t>(seed.points_size());
-  const std::size_t dof =
-      static_cast<std::size_t>(seed.points(0).positions_size());
   automsgs::msgs::trajectory_msgs::JointTrajectory best = seed;
   BestFeasiblePath feasible;
   const auto consider = [&] {
-    return feasible.Consider(request, best, params.control_cost_weight,
+    return feasible.Consider(request, best,
+                             params.control_cost_weight * SmoothnessCost(best),
                              params.collision_penalty);
   };
   consider();
@@ -758,91 +754,52 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(const MotionPlanR
   std::mt19937 rng(42);
   std::normal_distribution<double> gauss(0.0, 1.0);
 
-  auto traj_cost = [&](const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
-    return params.control_cost_weight * SmoothnessCost(traj) +
-           params.collision_penalty * CollisionCost(request, traj);
+  const auto expired = [&] {
+    return params.planning_time_limit > 0 &&
+           std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+                   .count() >= params.planning_time_limit;
   };
-
-  for (int it = 0; it < params.num_iterations; ++it) {
-    if (params.planning_time_limit > 0.0) {
-      const double elapsed =
-          std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
-              .count();
-      if (elapsed >= params.planning_time_limit) {
-        break;
-      }
+  if (expired() || params.noise_stddev == 0) return best;
+  const auto transform = planner::stomp::NoiseTransform(best.points_size());
+  if (!transform.size()) return {};
+  if (expired()) return best;
+  const auto smoothing = planner::stomp::SmoothingMatrix(best.points_size());
+  if (!smoothing.size()) return {};
+  std::vector<planner::stomp::Rollout> rollouts;
+  Eigen::VectorXd white(best.points_size());
+  for (int it = 0; it < params.num_iterations && !expired(); ++it) {
+    // Re-evaluate retained paths because the planning scene may have changed.
+    for (auto& rollout : rollouts) {
+      if (expired()) break;
+      rollout.costs = planner::stomp::LocalCosts(request, rollout.path, params);
     }
-    std::vector<std::vector<std::vector<double>>> noises;
-    std::vector<double> costs;
-    noises.reserve(static_cast<std::size_t>(params.num_rollouts));
-    costs.reserve(static_cast<std::size_t>(params.num_rollouts));
-
-    for (int r = 0; r < params.num_rollouts; ++r) {
-      if (params.planning_time_limit > 0 &&
-          std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
-                  .count() >= params.planning_time_limit) break;
-      std::vector<std::vector<double>> noise(
-          T, std::vector<double>(dof, 0.0));
-      for (std::size_t j = 0; j < dof; ++j) {
-        std::vector<double> raw(T, 0.0);
-        for (std::size_t i = 1; i + 1 < T; ++i) {
-          raw[i] = gauss(rng);
-        }
-        auto sm = SmoothKernel(raw);
-        for (std::size_t i = 1; i + 1 < T; ++i) {
-          noise[i][j] = params.noise_stddev * sm[i];
+    for (int r = 0; r < params.num_rollouts && !expired(); ++r) {
+      auto candidate = best;
+      for (int j = 0; j < candidate.points(0).positions_size(); ++j) {
+        for (int i = 0; i < white.size(); ++i) white[i] = gauss(rng);
+        const Eigen::VectorXd noise = params.noise_stddev * (transform * white);
+        for (int i = 1; i + 1 < candidate.points_size(); ++i) {
+          auto* point = candidate.mutable_points(i);
+          point->set_positions(j, point->positions(j) + noise[i]);
         }
       }
-      automsgs::msgs::trajectory_msgs::JointTrajectory cand = best;
-      for (std::size_t i = 1; i + 1 < T; ++i) {
-        auto* pt = cand.mutable_points(static_cast<int>(i));
-        for (std::size_t j = 0; j < dof; ++j) {
-          pt->set_positions(static_cast<int>(j),
-                            pt->positions(static_cast<int>(j)) + noise[i][j]);
-        }
-      }
-      ClampTrajectory(request, &cand);
-      costs.push_back(traj_cost(cand));
-      noises.push_back(std::move(noise));
+      ClampTrajectory(request, &candidate);
+      auto costs = planner::stomp::LocalCosts(request, candidate, params);
+      if (costs.allFinite())
+        rollouts.push_back({std::move(candidate), std::move(costs)});
     }
-
-    if (costs.empty()) break;
-    const double cmin = *std::min_element(costs.begin(), costs.end());
-    const double cmax = *std::max_element(costs.begin(), costs.end());
-    const double span = std::max(1e-9, cmax - cmin);
-    std::vector<std::vector<double>> prob(T, std::vector<double>(dof, 0.0));
-    std::vector<double> weight_sum(T, 0.0);
-
-    for (std::size_t r = 0; r < costs.size(); ++r) {
-      const double norm = (costs[r] - cmin) / span;
-      const double w =
-          std::exp(-params.exponentiated_cost_sensitivity * norm);
-      for (std::size_t i = 1; i + 1 < T; ++i) {
-        weight_sum[i] += w;
-        for (std::size_t j = 0; j < dof; ++j) {
-          prob[i][j] += w * noises[r][i][j];
-        }
-      }
-    }
-    for (std::size_t i = 1; i + 1 < T; ++i) {
-      if (weight_sum[i] < 1e-12) {
-        continue;
-      }
-      for (std::size_t j = 0; j < dof; ++j) {
-        prob[i][j] /= weight_sum[i];
-      }
-    }
-    // Smooth update in time (M approx).
-    for (std::size_t j = 0; j < dof; ++j) {
-      std::vector<double> col(T, 0.0);
-      for (std::size_t i = 0; i < T; ++i) {
-        col[i] = prob[i][j];
-      }
-      col = SmoothKernel(col);
-      for (std::size_t i = 1; i + 1 < T; ++i) {
-        auto* pt = best.mutable_points(static_cast<int>(i));
-        pt->set_positions(static_cast<int>(j),
-                          pt->positions(static_cast<int>(j)) + col[i]);
+    if (rollouts.empty() || expired()) break;
+    const auto update = planner::stomp::WeightedUpdate(
+        best, rollouts, params.exponentiated_cost_sensitivity);
+    if (!update.allFinite()) break;
+    planner::stomp::RetainHistory(params, &rollouts);
+    const Eigen::MatrixXd filtered = smoothing * update;
+    if (!filtered.allFinite()) break;
+    // Projection can produce nonzero endpoint rows. Only move free joints.
+    for (int i = 1; i + 1 < best.points_size(); ++i) {
+      auto* point = best.mutable_points(i);
+      for (int j = 0; j < point->positions_size(); ++j) {
+        point->set_positions(j, point->positions(j) + filtered(i, j));
       }
     }
     CopyStatePositionsToPoint(request.pb.start_state(), best.mutable_points(0));

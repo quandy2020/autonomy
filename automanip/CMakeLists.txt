@@ -267,6 +267,7 @@ if(AUTOMANIP_BUILD_TEST)
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
         plugins_test:automanip/plugins_test.cpp
         time_parameterization_test:automanip/pipeline/time_parameterization_test.cpp
+        trajectory_optimize_test:automanip/utils/trajectory_optimize_test.cpp
         aabb_collision_detector_test:automanip/motion/collision/aabb_collision_detector_test.cpp
         link_collision_geometry_test:automanip/motion/collision/link_collision_geometry_test.cpp
         damped_least_squares_test:automanip/motion/servo/damped_least_squares_test.cpp

@@ -53,6 +53,8 @@ enum class CartesianServoStatus {
   kDecelerateForCollision = 5,
   kCommandTimeout = 6,
   kStateStale = 7,
+  kApproachingSingularity = 8,
+  kLeavingSingularity = 9,
 };
 
 /**
@@ -166,6 +168,11 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
    */
   void SetSingularityThreshold(double t) { singularity_threshold_ = t; }
 
+  /** @brief Configure condition-number slowdown and stop limits.
+   * @return False without changing limits if thresholds are inconsistent.
+   */
+  bool SetSingularityLimits(double lower, double stop, double leaving_multiplier);
+
   /**
    * @brief Robot–world distance below this → scale command (m).
    * Soft band is [@p halt_m, @p proximity_m]; inside @p halt_m → hard stop.
@@ -246,7 +253,8 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
 
   /** @brief Uniformly scale joint velocity, then apply collision slowdown. */
   bool IntegrateVelocity(const Eigen::VectorXd& velocity, double collision_scale,
-                         automsgs::msgs::sensor_msgs::JointState* command);
+                         automsgs::msgs::sensor_msgs::JointState* command,
+                         double singularity_scale = 1.0);
 
   /**
    * @brief Apply joint-limit + collision gates; may shrink step toward
@@ -266,6 +274,9 @@ class DampedLeastSquaresCartesianServo : public CartesianServo {
   double dt_ = 0.01;
   double max_qdot_ = 1.0;
   double singularity_threshold_ = 1e-4;
+  double condition_lower_ = 17.0;
+  double condition_stop_ = 30.0;
+  double leaving_multiplier_ = 2.0;
   double collision_proximity_threshold_ = 0.05;
   double collision_halt_threshold_ = 0.01;
   double twist_alpha_ = 0.3;

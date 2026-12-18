@@ -9,6 +9,7 @@
 
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/model/simple_robot_model.hpp"
 #include "automanip/motion/kinematics/null_kinematics.hpp"
 #include "automanip/motion/scene/point_cloud_occupancy.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
@@ -119,6 +120,37 @@ TEST(ServoTest, JointJogIntegratesNamedJoints) {
   EXPECT_NEAR(out.velocity(1), 1.0, 1e-9);
 }
 
+TEST(ServoTest, JointJogPreservesDirectionAtTheTightestVelocityLimit) {
+  class LimitedArm : public model::SimpleRobotModel {
+   public:
+    LimitedArm() { limit.set_max_velocity(0.25); }
+    const model::JointLimits* GetJointLimits(
+        const std::string& name) const override {
+      return name == "j2" ? &limit : nullptr;
+    }
+    model::JointLimits limit;
+  };
+  DampedLeastSquaresCartesianServo servo;
+  servo.SetModel(std::make_shared<LimitedArm>());
+  servo.SetKinematics(std::make_shared<kinematics::NullKinematics>());
+  servo.SetState(MakeTwoDofState(0, 0));
+  servo.SetControlPeriod(0.1);
+  servo.SetMaxJointVelocity(1.0);
+  ASSERT_TRUE(servo.Init());
+  automsgs::msgs::control_msgs::JointJog jog;
+  jog.add_joint_names("j2");
+  jog.add_joint_names("j1");
+  jog.add_velocities(-1.0);
+  jog.add_velocities(2.0);
+  automsgs::msgs::sensor_msgs::JointState out;
+  ASSERT_TRUE(servo.UpdateJointJog(jog, &out));
+  ASSERT_EQ(out.velocity_size(), 2);
+  EXPECT_DOUBLE_EQ(out.velocity(0), 0.5);
+  EXPECT_DOUBLE_EQ(out.velocity(1), -0.25);
+  EXPECT_DOUBLE_EQ(out.position(0), 0.05);
+  EXPECT_DOUBLE_EQ(out.position(1), -0.025);
+}
+
 class PlanarKinematics : public kinematics::NullKinematics {
  public:
   bool GetPositionFK(const automsgs::msgs::sensor_msgs::JointState& q,
@@ -128,6 +160,45 @@ class PlanarKinematics : public kinematics::NullKinematics {
     return true;
   }
 };
+
+TEST(ServoTest, ApproachingSingularitySlowsMoreThanLeaving) {
+  class VariableJacobian : public PlanarKinematics {
+   public:
+    bool GetPositionFK(
+        const automsgs::msgs::sensor_msgs::JointState& q,
+        automsgs::msgs::geometry_msgs::Pose* pose) const override {
+      const double y = q.position(1);
+      SetPose(pose, q.position(0), 0.5 * y * y, 0, 0, 0, 0, 1);
+      return true;
+    }
+  };
+  DampedLeastSquaresCartesianServo servo;
+  servo.SetKinematics(std::make_shared<VariableJacobian>());
+  servo.SetState(MakeTwoDofState(0, 0.05));
+  servo.SetTwistFilterAlpha(1);
+  ASSERT_TRUE(servo.Init());
+  ASSERT_TRUE(servo.SetSingularityLimits(17, 30, 2));
+  EXPECT_FALSE(servo.SetSingularityLimits(30, 17, 2));
+  automsgs::msgs::geometry_msgs::Twist twist;
+  automsgs::msgs::sensor_msgs::JointState command;
+  twist.mutable_linear()->set_y(-0.01);
+  ASSERT_TRUE(servo.Update(twist, &command));
+  EXPECT_EQ(servo.GetStatus(), CartesianServoStatus::kApproachingSingularity);
+  const double approaching = -command.velocity(1);
+  EXPECT_GT(approaching, 0);
+  servo.SetState(MakeTwoDofState(0, 0.05));
+  twist.mutable_linear()->set_y(0.01);
+  ASSERT_TRUE(servo.Update(twist, &command));
+  EXPECT_EQ(servo.GetStatus(), CartesianServoStatus::kLeavingSingularity);
+  EXPECT_GT(command.velocity(1), approaching);
+
+  // Even a retreat command cannot override the hard stop.
+  servo.SetState(MakeTwoDofState(0, 0.02));
+  EXPECT_FALSE(servo.Update(twist, &command));
+  EXPECT_EQ(servo.GetStatus(), CartesianServoStatus::kSingularity);
+  EXPECT_DOUBLE_EQ(command.position(1), 0.02);
+  EXPECT_DOUBLE_EQ(command.velocity(1), 0);
+}
 
 TEST(ServoTest, PoseCommandProducesMotion) {
   auto kin = std::make_shared<PlanarKinematics>();

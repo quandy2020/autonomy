@@ -112,20 +112,42 @@ inline bool SatisfiesCartesianConstraints(const planner::MotionPlanRequest& req,
 }
 
 /**
- * @brief Check that every waypoint satisfies joint and Cartesian path constraints.
+ * @brief Check joint constraints and sample Cartesian constraints along edges.
  * @param[in] req Request carrying joint / position / orientation constraints.
  * @param[in] traj Trajectory to validate.
  * @return true if all waypoints are valid.
  */
-inline bool SatisfiesPathConstraints(const planner::MotionPlanRequest& req,
-                                     const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
+inline bool SatisfiesPathConstraints(
+    const planner::MotionPlanRequest& req,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
+  const bool cartesian = req.pb.position_constraints_size() ||
+                         req.pb.orientation_constraints_size();
+  if (traj.points_size() == 0) return false;
+  const int n = traj.points(0).positions_size();
+  if (n == 0 || (traj.joint_names_size() && traj.joint_names_size() != n))
+    return false;
+  for (const auto& point : traj.points()) {
+    if (point.positions_size() != n ||
+        !std::all_of(point.positions().begin(), point.positions().end(),
+                     [](double q) { return std::isfinite(q); }))
+      return false;
+  }
+  if (!cartesian && !req.pb.joint_constraints_size()) return true;
   for (int i = 0; i < traj.points_size(); ++i) {
-    const automsgs::msgs::sensor_msgs::JointState wp = MakeJointStateFromPoint(traj, i);
-    if (!SatisfiesJointConstraints(req, wp)) {
+    auto state = MakeJointStateFromPoint(traj, i);
+    if (!SatisfiesJointConstraints(req, state) ||
+        !SatisfiesCartesianConstraints(req, state))
       return false;
-    }
-    if (!SatisfiesCartesianConstraints(req, wp)) {
-      return false;
+    // Joint constraint intervals are convex. FK can leave a Cartesian
+    // tolerance region between two valid endpoints.
+    if (!cartesian || i + 1 == traj.points_size()) continue;
+    for (int k = 1; k < 4; ++k) {
+      const double t = k * 0.25;
+      for (int j = 0; j < n; ++j) {
+        state.set_position(j, (1 - t) * traj.points(i).positions(j) +
+                                  t * traj.points(i + 1).positions(j));
+      }
+      if (!SatisfiesCartesianConstraints(req, state)) return false;
     }
   }
   return true;

@@ -4,12 +4,65 @@
 
 #include "gtest/gtest.h"
 
+#include <limits>
+
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
 
 namespace automanip {
 namespace trajectory {
 namespace {
+
+TEST(TimeOptimalTrajectoryGenerationTest, BadLimitsLeaveOriginalPathUntouched) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  for (double q : {0.0, 0.0, 0.2}) {
+    automsgs::msgs::sensor_msgs::JointState state;
+    SetJointState(&state, {"slide", "wrist"}, {q, -q});
+    AddTrajectoryPoint(&path, state, 3.0);
+  }
+  const auto original = path.SerializeAsString();
+  TimeParameterizationOptions options;
+  options.set_max_velocity(1);
+  options.set_max_acceleration(1);
+  options.add_max_velocity_vector(0.2);
+  EXPECT_FALSE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  options.add_max_velocity_vector(std::numeric_limits<double>::infinity());
+  EXPECT_FALSE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  options.set_max_velocity_vector(1, 0.3);
+  options.set_integration_time_step(-1);
+  EXPECT_FALSE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  EXPECT_EQ(path.SerializeAsString(), original);
+}
+
+TEST(TimeOptimalTrajectoryGenerationTest, NearDuplicateGoalRetainsExactEndpoint) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  for (double q : {0.0, 0.0008, 0.1, 0.1008}) {
+    automsgs::msgs::sensor_msgs::JointState state;
+    SetJointState(&state, {"j1", "j2"}, {q, q});
+    AddTrajectoryPoint(&path, state, 0);
+  }
+  TimeParameterizationOptions options;
+  options.set_max_velocity(1);
+  options.set_max_acceleration(2);
+  ASSERT_TRUE(ApplyTimeOptimalTrajectoryGeneration(&path, options));
+  ASSERT_EQ(path.points_size(), 2);
+  EXPECT_DOUBLE_EQ(path.points(1).positions(0), 0.1008);
+  EXPECT_DOUBLE_EQ(path.points(1).positions(1), 0.1008);
+}
+
+TEST(TimeOptimalTrajectoryGenerationTest, StationaryPathClearsStaleDerivatives) {
+  automsgs::msgs::trajectory_msgs::JointTrajectory path;
+  automsgs::msgs::sensor_msgs::JointState state;
+  SetJointState(&state, {"j1"}, {0.2});
+  state.add_velocity(0.5);
+  AddTrajectoryPoint(&path, state, 1)->add_accelerations(0.3);
+  AddTrajectoryPoint(&path, state, 2);
+  ASSERT_TRUE(ApplyTimeOptimalTrajectoryGeneration(&path, TimeParameterizationOptions{}));
+  ASSERT_EQ(path.points_size(), 1);
+  EXPECT_DOUBLE_EQ(GetTrajectoryPointTimeSeconds(path, 0), 0);
+  EXPECT_DOUBLE_EQ(path.points(0).velocities(0), 0);
+  EXPECT_DOUBLE_EQ(path.points(0).accelerations(0), 0);
+}
 
 TEST(TimeOptimalTrajectoryGenerationTest, MonotonicTimeAndVelocityBound) {
   automsgs::msgs::trajectory_msgs::JointTrajectory traj;

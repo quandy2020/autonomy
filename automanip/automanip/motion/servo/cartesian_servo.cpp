@@ -5,6 +5,7 @@
 #include "automanip/motion/servo/cartesian_servo.hpp"
 
 #include <Eigen/Geometry>
+#include <Eigen/SVD>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -82,8 +83,22 @@ bool DampedLeastSquaresCartesianServo::Init() {
   return kinematics_ != nullptr && GetJointStateDegreesOfFreedom(state_) > 0;
 }
 
+bool DampedLeastSquaresCartesianServo::SetSingularityLimits(
+    double lower, double stop, double leaving_multiplier) {
+  if (!std::isfinite(lower) || !std::isfinite(stop) ||
+      !std::isfinite(leaving_multiplier) || lower < 1 || stop <= lower ||
+      leaving_multiplier < 1)
+    return false;
+  std::lock_guard<std::mutex> lock(mutex_);
+  condition_lower_ = lower;
+  condition_stop_ = stop;
+  leaving_multiplier_ = leaving_multiplier;
+  return true;
+}
+
 bool DampedLeastSquaresCartesianServo::NumericJacobian(
-    const automsgs::msgs::sensor_msgs::JointState& q, Eigen::MatrixXd* J) const {
+    const automsgs::msgs::sensor_msgs::JointState& q,
+    Eigen::MatrixXd* J) const {
   if (!kinematics_ || !J || GetJointStateDegreesOfFreedom(q) <= 0) {
     return false;
   }
@@ -147,23 +162,26 @@ double DampedLeastSquaresCartesianServo::CollisionApproachScale(
 
 bool DampedLeastSquaresCartesianServo::IntegrateVelocity(
     const Eigen::VectorXd& velocity, double collision_scale,
-    automsgs::msgs::sensor_msgs::JointState* command) {
+    automsgs::msgs::sensor_msgs::JointState* command,
+    double singularity_scale) {
   const auto reject = [&] {
     status_ = CartesianServoStatus::kHalted;
     *command = state_;
     return false;
   };
   const int n = state_.position_size();
-  if (velocity.size() != n || !velocity.allFinite() ||
-      !(dt_ > 0) || !std::isfinite(dt_) || !(max_qdot_ > 0) ||
-      !std::isfinite(max_qdot_) || !std::isfinite(collision_scale) ||
-      (model_ && state_.name_size() != n)) return reject();
+  if (velocity.size() != n || !velocity.allFinite() || !(dt_ > 0) ||
+      !std::isfinite(dt_) || !(max_qdot_ > 0) || !std::isfinite(max_qdot_) ||
+      !std::isfinite(collision_scale) || (model_ && state_.name_size() != n))
+    return reject();
 
   double scale = 1.0;
   for (int j = 0; j < n; ++j) {
     double bound = max_qdot_;
-    const auto* limits = model_ ? model_->GetJointLimits(state_.name(j)) : nullptr;
-    if (limits && (limits->has_velocity_limits() || limits->max_velocity() != 0)) {
+    const auto* limits =
+        model_ ? model_->GetJointLimits(state_.name(j)) : nullptr;
+    if (limits &&
+        (limits->has_velocity_limits() || limits->max_velocity() != 0)) {
       if (!std::isfinite(limits->max_velocity()) || limits->max_velocity() <= 0)
         return reject();
       bound = std::min(bound, limits->max_velocity());
@@ -174,7 +192,7 @@ bool DampedLeastSquaresCartesianServo::IntegrateVelocity(
   auto next = state_;
   AssignZeroVelocities(&next, n);
   for (int j = 0; j < n; ++j) {
-    const double v = velocity[j] * scale * collision_scale;
+    const double v = velocity[j] * scale * collision_scale * singularity_scale;
     const double q = state_.position(j) + v * dt_;
     if (!std::isfinite(q)) return reject();
     next.set_position(j, q);
@@ -286,18 +304,46 @@ bool DampedLeastSquaresCartesianServo::Update(const automsgs::msgs::geometry_msg
     *joint_command = state_;
     return false;
   }
-  const int n = GetJointStateDegreesOfFreedom(state_);
   Eigen::VectorXd velocity(6);
   velocity << cmd.linear().x(), cmd.linear().y(), cmd.linear().z(),
       cmd.angular().x(), cmd.angular().y(), cmd.angular().z();
-  Eigen::VectorXd qdot;
-  if (!SolveDampedLeastSquares(J, velocity, lambda_,
-                               singularity_threshold_, &qdot)) {
+  const auto halt = [&] {
     status_ = CartesianServoStatus::kSingularity;
     *joint_command = state_;
+    AssignZeroVelocities(joint_command, state_.position_size());
+    filtered_twist_.Clear();
     return false;
+  };
+  Eigen::VectorXd qdot;
+  SingularityInfo info;
+  if (!SolveDampedLeastSquares(J, velocity, lambda_, singularity_threshold_,
+                               &qdot, &info) ||
+      info.condition >= condition_stop_)
+    return halt();
+  if (info.condition <= condition_lower_ || qdot.isZero())
+    return IntegrateVelocity(qdot, cscale, joint_command);
+
+  // Probe FK only. The trial configuration is never sent to the controller.
+  auto trial = state_;
+  for (int j = 0; j < trial.position_size(); ++j) {
+    trial.set_position(j, state_.position(j) + 0.01 * info.probe_direction[j]);
   }
-  return IntegrateVelocity(qdot, cscale, joint_command);
+  Eigen::MatrixXd probe;
+  if (!NumericJacobian(trial, &probe)) return halt();
+  const Eigen::JacobiSVD<Eigen::MatrixXd> svd(probe);
+  if (svd.info() != Eigen::Success) return halt();
+  const auto& values = svd.singularValues();
+  const bool leaving = values.minCoeff() > 0 &&
+                       values.maxCoeff() / values.minCoeff() < info.condition;
+  const double width = (condition_stop_ - condition_lower_) *
+                       (leaving ? leaving_multiplier_ : 1.0);
+  const double factor = 1.0 - (info.condition - condition_lower_) / width;
+  const bool ok = IntegrateVelocity(qdot, cscale, joint_command, factor);
+  if (ok && status_ == CartesianServoStatus::kOk) {
+    status_ = leaving ? CartesianServoStatus::kLeavingSingularity
+                      : CartesianServoStatus::kApproachingSingularity;
+  }
+  return ok;
 }
 
 bool DampedLeastSquaresCartesianServo::UpdateJointJog(const automsgs::msgs::control_msgs::JointJog& jog,

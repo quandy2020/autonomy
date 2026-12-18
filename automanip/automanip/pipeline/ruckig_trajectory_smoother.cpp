@@ -47,8 +47,7 @@ double BoundaryVelocity(const Path& path, int i, int j,
 }
 
 bool Smooth(const Path& path, const TimeParameterizationOptions& options,
-            double stretch, Path* output, bool* retry) {
-  *retry = false;
+            Path* output) {
   const int n = path.joint_names_size();
   if (n <= 0 || path.points_size() < 2) return false;
   auto sized = [n](int size) { return size == 0 || size == n; };
@@ -97,7 +96,15 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
   *output->mutable_joint_names() = path.joint_names();
   std::vector<double> q(n), v(n), a(n);
   double elapsed = GetTrajectoryPointTimeSeconds(path, 0);
-  for (int i = 0; i + 1 < path.points_size(); ++i) {
+  const auto at_rest = [&](int i) {
+    for (int j = 0; j < n; ++j) {
+      if (BoundaryVelocity(path, i, j, in) != 0 ||
+          (path.points(i).accelerations_size() && path.points(i).accelerations(j) != 0))
+        return false;
+    }
+    return true;
+  };
+  const auto append = [&](int i, double stretch, bool& retry) {
     const auto& from = path.points(i);
     const auto& to = path.points(i + 1);
     for (int j = 0; j < n; ++j) {
@@ -120,7 +127,7 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
     if (dt < 0) return false;
     in.minimum_duration = dt * stretch;
     if (solver.calculate(in, segment) != ruckig::Result::Working) {
-      *retry = true;
+      retry = true;
       return false;
     }
     const double duration = segment.get_duration();
@@ -133,7 +140,7 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
       if (extrema[j].min <
               std::min(from.positions(j), to.positions(j)) - 1e-8 ||
           extrema[j].max > std::max(from.positions(j), to.positions(j)) + 1e-8) {
-        *retry = true;
+        retry = true;
         return false;
       }
     }
@@ -163,6 +170,28 @@ bool Smooth(const Path& path, const TimeParameterizationOptions& options,
         return false;
     }
     elapsed += duration;
+    return true;
+  };
+
+  // Separate batches only at existing full stops. A nonzero shared velocity
+  // or acceleration requires both adjacent intervals to be retimed together.
+  for (int start = 0; start + 1 < path.points_size();) {
+    int end = start + 1;
+    while (end + 1 < path.points_size() && !at_rest(end)) ++end;
+    const int saved_size = output->points_size();
+    const double saved_time = elapsed;
+    double stretch = 1;
+    for (;;) {
+      bool retry = false;
+      int i = start;
+      while (i < end && append(i, stretch, retry)) ++i;
+      if (i == end) break;
+      stretch *= 1.1;
+      if (!retry || stretch > 50) return false;
+      while (output->points_size() > saved_size) output->mutable_points()->RemoveLast();
+      elapsed = saved_time;
+    }
+    start = end;
   }
   return true;
 }
@@ -173,17 +202,10 @@ bool ApplyRuckigTrajectorySmoothing(
     Path* trajectory, const TimeParameterizationOptions& options) {
 #ifdef AUTOMANIP_HAS_RUCKIG
   if (!trajectory) return false;
-  // Recompute the full path to preserve derivatives at shared boundaries.
-  for (double stretch = 1.0; stretch <= 50.0; stretch *= 1.1) {
-    Path smoothed;
-    bool retry = false;
-    if (Smooth(*trajectory, options, stretch, &smoothed, &retry)) {
-      trajectory->Swap(&smoothed);
-      return true;
-    }
-    if (!retry) break;
-  }
-  return false;
+  Path smoothed;
+  if (!Smooth(*trajectory, options, &smoothed)) return false;
+  trajectory->Swap(&smoothed);
+  return true;
 #else
   (void)trajectory;
   (void)options;

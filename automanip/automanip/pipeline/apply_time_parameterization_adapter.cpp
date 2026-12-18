@@ -4,9 +4,8 @@
 
 #include "automanip/pipeline/apply_time_parameterization_adapter.hpp"
 
-#include <cmath>
-
 #include "autolink/plugin_manager/plugin_manager.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
 
 namespace automanip {
@@ -28,26 +27,10 @@ bool ApplyTimeParameterizationAdapter::Adapt(
   if (!trajectory::ResolveTimingOptions(*request, path, &options)) {
     return fail("Invalid joint limits or trajectory scaling factors");
   }
-  // Keep a single continuous representation through both TOTG and Ruckig.
-  // Only continuous joints may take the short arc across the wrap boundary.
-  if (request->model) {
-    for (const auto& joint : request->model->Joints()) {
-      if (joint.type() != "continuous") continue;
-      for (int j = 0; j < path.joint_names_size(); ++j) {
-        if (path.joint_names(j) != joint.name()) continue;
-        for (int i = 1; i < path.points_size(); ++i) {
-          auto* point = path.mutable_points(i);
-          if (point->positions_size() != path.joint_names_size()) {
-            return fail("Invalid joint count during trajectory unwinding");
-          }
-          const double prev = path.points(i - 1).positions(j);
-          const double delta = point->positions(j) - prev;
-          if (std::abs(delta) > std::acos(-1.0)) {
-            point->set_positions(j, prev + std::remainder(delta, 2 * std::acos(-1.0)));
-          }
-        }
-      }
-    }
+  // Preserve the fine samples inserted by Cartesian precision refinement.
+  if (response->cartesian_fraction() > 0) options.set_min_joint_change(1e-8);
+  if (!model::UnwindPath(request->model.get(), &path)) {
+    return fail("Invalid joint trajectory during unwinding");
   }
   if (!trajectory::ApplyTimeOptimalTrajectoryGeneration(&path, options)) {
     return fail("Time-optimal trajectory generation failed");

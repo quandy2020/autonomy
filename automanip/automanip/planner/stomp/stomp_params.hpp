@@ -17,6 +17,8 @@ struct StompParams {
   int num_iterations_after_valid = 2;
   int num_timesteps = 20;
   int num_rollouts = 10;
+  // Total fresh and retained paths per iteration. Equal counts disable reuse.
+  int max_rollouts = 20;
   double noise_stddev = 0.05;
   double collision_penalty = 10.0;
   double control_cost_weight = 0.1;

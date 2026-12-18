@@ -17,8 +17,6 @@
 
 #include <ompl/base/ConstrainedSpaceInformation.h>
 #include <ompl/base/Constraint.h>
-#include <ompl/base/goals/GoalSampleableRegion.h>
-#include <ompl/base/goals/GoalState.h>
 #include <ompl/base/objectives/PathLengthOptimizationObjective.h>
 #include <ompl/base/spaces/RealVectorStateSpace.h>
 #include <ompl/base/spaces/constraint/ProjectedStateSpace.h>
@@ -38,6 +36,7 @@
 #include "autolink/plugin_manager/plugin_manager.hpp"
 #include "autonomy/common/conf_loader.hpp"
 #include "autonomy/common/logging.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/constraints/constraint_sampler_manager.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/planner/ompl/ompl_planning_config.hpp"
@@ -354,79 +353,6 @@ class CartesianProjectingSampler : public ob::StateSampler {
   std::mt19937 rng_;
 };
 
-/**
- * Goal region that samples constrained goals (MoveIt goal sampling lite).
- * Used when joint/Cartesian path constraints exist so planners can aim at
- * any valid goal in the constrained set, not only the nominal goal_state.
- */
-class ConstrainedGoalRegion : public ob::GoalSampleableRegion {
- public:
-  ConstrainedGoalRegion(const ob::SpaceInformationPtr& si,
-                        const MotionPlanRequest* request,
-                        const std::vector<std::string>* names, std::size_t dof,
-                        constraints::ConstraintSamplerManager* mgr,
-                        bool constrained)
-      : ob::GoalSampleableRegion(si),
-        request_(request),
-        names_(names),
-        dof_(dof),
-        mgr_(mgr),
-        constrained_(constrained) {
-    setThreshold(1e-3);
-  }
-
-  double distanceGoal(const ob::State* st) const override {
-    if (!request_) {
-      return 0.0;
-    }
-    const automsgs::msgs::sensor_msgs::JointState js =
-        StateToJoint(st, *names_, dof_, constrained_);
-    if (StateValid(*request_, js)) {
-      return 0.0;
-    }
-    double s = 0.0;
-    for (std::size_t i = 0;
-         i < dof_ && static_cast<int>(i) < request_->pb.goal_state().position_size();
-         ++i) {
-      const double d = js.position(static_cast<int>(i)) -
-                       request_->pb.goal_state().position(static_cast<int>(i));
-      s += d * d;
-    }
-    return std::sqrt(s);
-  }
-
-  bool isSatisfied(const ob::State* st, double* distance) const override {
-    const double d = distanceGoal(st);
-    if (distance) {
-      *distance = d;
-    }
-    return d <= getThreshold();
-  }
-
-  void sampleGoal(ob::State* st) const override {
-    if (!request_ || !mgr_) {
-      CopyJointsIntoState(st, request_->pb.goal_state(), dof_, constrained_);
-      return;
-    }
-    automsgs::msgs::sensor_msgs::JointState sampled;
-    if (mgr_->Sample(*request_, request_->pb.goal_state(), &sampled, 16) &&
-        static_cast<std::size_t>(sampled.position_size()) == dof_) {
-      CopyJointsIntoState(st, sampled, dof_, constrained_);
-      return;
-    }
-    CopyJointsIntoState(st, request_->pb.goal_state(), dof_, constrained_);
-  }
-
-  unsigned int maxSampleCount() const override { return 64; }
-
- private:
-  const MotionPlanRequest* request_;
-  const std::vector<std::string>* names_;
-  std::size_t dof_;
-  constraints::ConstraintSamplerManager* mgr_;
-  bool constrained_ = false;
-};
-
 }  // namespace
 
 bool OmplPlanner::Init(const std::string& planner_id) {
@@ -457,6 +383,12 @@ bool OmplPlanner::Init(const std::string& planner_id) {
 ::automanip::proto::MotionPlanResponse OmplPlanner::Plan(const MotionPlanRequest& request_in) {
   const auto started = std::chrono::steady_clock::now();
   MotionPlanRequest request = request_in;
+  if (!std::isfinite(request.pb.planning_time()) || request.pb.planning_time() < 0) {
+    proto::MotionPlanResponse invalid;
+    invalid.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    invalid.set_error("Invalid OMPL planning time");
+    return invalid;
+  }
   auto planner_id = planner_id_;
   double goal_tol = request.pb.goal_joint_tolerance() > 0.0
                         ? request.pb.goal_joint_tolerance()
@@ -495,10 +427,8 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   }
 
   ::automanip::proto::MotionPlanResponse response;
-  if (request.pb.start_state().position_size() == 0 ||
-      request.pb.goal_state().position_size() == 0 ||
-      request.pb.start_state().position_size() !=
-          request.pb.goal_state().position_size()) {
+  if (!model::PrepareJointGoal(request.model.get(), request.pb.start_state(),
+                               request.pb.mutable_goal_state())) {
     response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
     response.set_error("OMPL: invalid start/goal");
     return response;
@@ -543,6 +473,14 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   ob::RealVectorBounds bounds(static_cast<unsigned>(dof));
   for (std::size_t i = 0; i < dof; ++i) {
     const std::string n = i < names.size() ? names[i] : "";
+    if (model::IsContinuousJoint(request.model.get(), n)) {
+      // Center the periodic chart on the start. A million-radian sampling
+      // range would also make OMPL's fractional collision resolution useless.
+      const double q = request.pb.start_state().position(static_cast<int>(i));
+      bounds.setLow(static_cast<unsigned>(i), q - std::acos(-1.0));
+      bounds.setHigh(static_cast<unsigned>(i), q + std::acos(-1.0));
+      continue;
+    }
     bounds.setLow(static_cast<unsigned>(i), GetJointLowerBound(request, n));
     bounds.setHigh(static_cast<unsigned>(i), GetJointUpperBound(request, n));
   }
@@ -611,25 +549,9 @@ bool OmplPlanner::Init(const std::string& planner_id) {
       return js;
     }(), dof, use_css);
   }
-  setup.setStartAndGoalStates(start, goal);
-
-  const bool use_goal_region =
-      HasCartesianConstraints(request) || !(request.pb.joint_constraints_size() == 0);
-  ob::GoalPtr goal_ptr;
-  if (use_goal_region) {
-    auto region = std::make_shared<ConstrainedGoalRegion>(
-        setup.getSpaceInformation(), &request, &names, dof, &sampler_manager_,
-        use_css);
-    region->setThreshold(goal_tol);
-    goal_ptr = region;
-  } else {
-    auto goal_state =
-        std::make_shared<ob::GoalState>(setup.getSpaceInformation());
-    goal_state->setState(goal);
-    goal_state->setThreshold(goal_tol);
-    goal_ptr = goal_state;
-  }
-  setup.setGoal(goal_ptr);
+  // Path constraints restrict intermediate states. Satisfying them at the
+  // start does not satisfy the requested joint goal.
+  setup.setStartAndGoalStates(start, goal, goal_tol);
 
   const std::string type = NormalizePlannerType(planner_id);
   auto si_plan = setup.getSpaceInformation();
@@ -705,12 +627,32 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   for (std::size_t i = 0; i < path.getStateCount(); ++i) {
     automsgs::msgs::sensor_msgs::JointState wp =
         StateToJoint(path.getState(i), names, dof, use_css);
-    if (HasCartesianConstraints(request)) {
-      constraints::ProjectOntoCartesianConstraints(request, &wp);
+    if (HasCartesianConstraints(request) &&
+        !constraints::ProjectOntoCartesianConstraints(request, &wp)) {
+      response.clear_trajectory();
+      response.set_error_code(ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS);
+      response.set_error("OMPL Cartesian projection failed");
+      return response;
     }
     AddTrajectoryPoint(response.mutable_trajectory(), wp, 0.05 * static_cast<double>(i));
   }
 
+  // Cartesian projection can move the endpoint after OMPL reports success.
+  const auto& output = response.trajectory();
+  double residual = 0;
+  if (output.points_size()) {
+    const auto& last = output.points(output.points_size() - 1);
+    for (int j = 0; j < last.positions_size(); ++j) {
+      residual = std::hypot(residual, last.positions(j) -
+                                       request.pb.goal_state().position(j));
+    }
+  }
+  if (!output.points_size() || !(residual <= goal_tol)) {
+    response.clear_trajectory();
+    response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+    response.set_error("OMPL endpoint outside joint goal tolerance");
+    return response;
+  }
   if (!constraints::SatisfiesPathConstraints(request,
                                                      response.trajectory())) {
     response.set_success(false);

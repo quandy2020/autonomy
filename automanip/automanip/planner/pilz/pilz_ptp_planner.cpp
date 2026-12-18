@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <cmath>
 #include <vector>
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/planner/pilz/pilz_blend.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/kinematics/pose_interpolation.hpp"
 #include "automanip/motion/kinematics/validated_ik.hpp"
@@ -176,133 +178,103 @@ bool PilzPtpPlanner::Init(const std::string& planner_id) {
   return true;
 }
 
-::automanip::proto::MotionPlanResponse PilzPtpPlanner::Plan(const MotionPlanRequest& request) {
+::automanip::proto::MotionPlanResponse PilzPtpPlanner::Plan(
+    const MotionPlanRequest& request) {
   ::automanip::proto::MotionPlanResponse response;
-  if (request.pb.start_state().position_size() !=
-          request.pb.goal_state().position_size() ||
-      request.pb.start_state().position_size() == 0) {
+  auto start = request.pb.start_state();
+  auto goal = request.pb.goal_state();
+  const int dof = start.position_size();
+  const auto& named = start.name_size() ? start : goal;
+  std::vector<std::string> names(named.name().begin(), named.name().end());
+  if (names.empty() && request.model)
+    names = request.model->GetJointNames(request.pb.group());
+  if (!start.name_size()) {
+    for (const auto& name : names) start.add_name(name);
+  }
+  if (!goal.name_size()) {
+    for (const auto& name : names) goal.add_name(name);
+  }
+  if (static_cast<int>(names.size()) != dof ||
+      !model::PrepareJointGoal(request.model.get(), start, &goal)) {
     response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
-    response.set_error("PTP DOF mismatch");
+    response.set_error("Invalid PTP start or goal joints");
     return response;
   }
-
-  const std::size_t dof =
-      static_cast<std::size_t>(request.pb.start_state().position_size());
-  const double v_scale = std::max(1e-3, request.pb.velocity_scale());
-  const double a_scale = std::max(1e-3, request.pb.acceleration_scale());
-  std::vector<std::string> names;
-  if (request.pb.goal_state().name_size() > 0) {
-    names.assign(request.pb.goal_state().name().begin(),
-                 request.pb.goal_state().name().end());
-  } else {
-    names.assign(request.pb.start_state().name().begin(),
-                 request.pb.start_state().name().end());
-  }
-
-  // MoveIt PTP: per-joint fastest ATRAP → leading axis → full sync.
-  std::vector<AtrapProfile> profiles(dof);
-  std::size_t leading = 0;
-  double max_duration = -1.0;
-  for (std::size_t i = 0; i < dof; ++i) {
-    double vmax = request.pb.max_velocity() * v_scale;
-    double amax = request.pb.max_acceleration() * a_scale;
-    double dmax = amax;
-    if (request.model && i < names.size()) {
-      const auto* lim = request.model->GetJointLimits(names[i]);
-      if (lim) {
-        if (lim->max_velocity() > 0) {
-          vmax = std::min(vmax, lim->max_velocity() * v_scale);
-        }
-        if (lim->max_acceleration() > 0) {
-          amax = std::min(amax, lim->max_acceleration() * a_scale);
-          dmax = amax;
-        }
-      }
-    }
-    profiles[i].SetProfile(request.pb.start_state().position(static_cast<int>(i)),
-                           request.pb.goal_state().position(static_cast<int>(i)),
-                           vmax, amax, dmax);
-    if (profiles[i].Duration() > max_duration) {
-      max_duration = profiles[i].Duration();
-      leading = i;
-    }
-  }
-  if (max_duration < 1e-9) {
-    // Already at goal.
-    response.mutable_trajectory()->Clear();
-    AddTrajectoryPoint(response.mutable_trajectory(), request.pb.start_state(), 0.0);
-    AddTrajectoryPoint(response.mutable_trajectory(), request.pb.goal_state(), 0.05);
-    response.set_success(true);
-    response.set_error_code(ErrorCode::SUCCESS);
+  automsgs::msgs::trajectory_msgs::JointTrajectory reference;
+  AddTrajectoryPoint(&reference, start, 0);
+  trajectory::TimeParameterizationOptions limits;
+  if (!trajectory::ResolveTimingOptions(request, reference, &limits)) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid PTP motion limits");
     return response;
   }
-
-  const double t_acc = profiles[leading].t_a;
-  const double t_cru = profiles[leading].t_b;
-  const double t_dec = profiles[leading].t_c;
-  for (std::size_t i = 0; i < dof; ++i) {
-    if (i == leading) {
-      continue;
+  // Use one progress profile for all axes, even when different joints
+  // impose the tightest velocity and acceleration bounds.
+  double speed = std::numeric_limits<double>::infinity();
+  double acceleration = speed;
+  bool moving = false;
+  for (int j = 0; j < start.position_size(); ++j) {
+    const auto* bounds =
+        request.model ? request.model->GetJointLimits(names[j]) : nullptr;
+    if (bounds && bounds->has_position_limits() &&
+        (std::min(start.position(j), goal.position(j)) <
+             bounds->min_position() ||
+         std::max(start.position(j), goal.position(j)) >
+             bounds->max_position())) {
+      response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
+      response.set_error("PTP joint outside position limits");
+      return response;
     }
-    if (!profiles[i].SetProfileAllDurations(
-            request.pb.start_state().position(static_cast<int>(i)),
-            request.pb.goal_state().position(static_cast<int>(i)), t_acc, t_cru,
-            t_dec)) {
-      // Keep fastest profile if sync impossible (limits mismatch).
-    }
+    const double distance = std::abs(goal.position(j) - start.position(j));
+    if (distance < 1e-12) continue;
+    moving = true;
+    speed = std::min(speed, limits.max_velocity_vector(j) / distance);
+    acceleration =
+        std::min(acceleration, limits.max_acceleration_vector(j) / distance);
   }
-  max_duration = profiles[leading].Duration();
+  AtrapProfile progress;
+  if (moving) progress.SetProfile(0, 1, speed, acceleration, acceleration);
+  const double max_duration = moving ? progress.Duration() : 0.05;
   const double dt = 0.05;
+  if (!std::isfinite(max_duration) || max_duration / dt > 100000) {
+    response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+    response.set_error("PTP sample budget exceeded");
+    return response;
+  }
   const int n = std::max(2, static_cast<int>(std::ceil(max_duration / dt)) + 1);
 
   for (int k = 0; k < n; ++k) {
-    const double t =
-        (k + 1 == n) ? max_duration
-                     : std::min(max_duration, dt * static_cast<double>(k));
+    const double t = max_duration * k / (n - 1);
+    const double fraction = moving ? progress.Pos(t) : 0;
     std::vector<double> positions(dof);
-    for (std::size_t j = 0; j < dof; ++j) {
-      positions[j] = profiles[j].Pos(t);
+    for (int j = 0; j < dof; ++j) {
+      positions[j] =
+          k + 1 == n ? goal.position(j)
+                     : start.position(j) +
+                           fraction * (goal.position(j) - start.position(j));
     }
     automsgs::msgs::sensor_msgs::JointState wp;
     SetJointState(&wp, names, positions);
-    for (std::size_t j = 0; j < dof; ++j) {
-      wp.add_velocity(0.0);
+    // Leave interior derivatives unspecified for the downstream smoother.
+    if (k == 0 || k + 1 == n) {
+      for (int j = 0; j < dof; ++j) wp.add_velocity(0);
     }
     AddTrajectoryPoint(response.mutable_trajectory(), wp, t);
   }
-  if (response.trajectory().points_size() > 0) {
-    auto* front = response.mutable_trajectory()->mutable_points(0);
-    front->clear_positions();
-    for (double q : request.pb.start_state().position()) {
-      front->add_positions(q);
-    }
-    auto* back = response.mutable_trajectory()->mutable_points(
-        response.trajectory().points_size() - 1);
-    back->clear_positions();
-    for (double q : request.pb.goal_state().position()) {
-      back->add_positions(q);
-    }
-    // Zero terminal velocity (MoveIt PTP).
-    back->clear_velocities();
-    for (std::size_t j = 0; j < dof; ++j) {
-      back->add_velocities(0.0);
-    }
-  }
 
-  if (request.scene && !request.scene->IsPathValid(response.trajectory())) {
+  if (request.scene &&
+      !request.scene->IsPathValidDense(response.trajectory(), 4)) {
     response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
     response.set_error("PTP path in collision");
     *response.mutable_trajectory() = {};
     return response;
   }
-  if (!constraints::SatisfiesPathConstraints(request,
-                                                    response.trajectory())) {
+  if (!constraints::SatisfiesPathConstraints(request, response.trajectory())) {
     response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
     response.set_error("PTP path violates constraints");
     *response.mutable_trajectory() = {};
     return response;
   }
-  if (!ApplyPilzTiming(request, &response)) return response;
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;
@@ -594,8 +566,9 @@ bool PilzSequencePlanner::Init(const std::string& planner_id) {
     response.set_error_code(ErrorCode::FAILURE);
     return response;
   }
-  if (request.scene && !request.scene->IsPathValid(merged)) {
-    response.set_error("Sequence path in collision");
+  if (!constraints::SatisfiesPathConstraints(request, merged) ||
+      (request.scene && !request.scene->IsPathValidDense(merged, 4))) {
+    response.set_error("Sequence path violates constraints or is in collision");
     response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
     return response;
   }

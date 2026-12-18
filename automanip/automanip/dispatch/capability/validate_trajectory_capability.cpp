@@ -22,12 +22,10 @@ ErrorCode ValidateTrajectoryCapability::Validate(
   if (!server_ || !server_->scene()) {
     return ErrorCode::INVALID_PLANNING_SCENE;
   }
-  if (!server_->scene()->IsPathValid(trajectory)) {
-    return ErrorCode::INVALID_MOTION_PLAN;
-  }
   planner::MotionPlanRequest req = constraints;
   req.kinematics = server_->SharedKinematics();
-  if (!constraints::SatisfiesPathConstraints(req, trajectory)) {
+  if (!constraints::SatisfiesPathConstraints(req, trajectory) ||
+      !server_->scene()->IsPathValidDense(trajectory, 4)) {
     return ErrorCode::INVALID_MOTION_PLAN;
   }
   return ErrorCode::SUCCESS;

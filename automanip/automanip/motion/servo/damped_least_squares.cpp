@@ -10,7 +10,8 @@ namespace servo {
 
 bool SolveDampedLeastSquares(const Eigen::MatrixXd& jacobian,
                              const Eigen::VectorXd& twist, double damping,
-                             double threshold, Eigen::VectorXd* velocity) {
+                             double threshold, Eigen::VectorXd* velocity,
+                             SingularityInfo* info) {
   if (!velocity || jacobian.size() == 0 || jacobian.rows() != twist.size() ||
       !jacobian.allFinite() || !twist.allFinite() || !std::isfinite(damping) ||
       !std::isfinite(threshold) || damping < 0 || threshold < 0) {
@@ -31,6 +32,14 @@ bool SolveDampedLeastSquares(const Eigen::MatrixXd& jacobian,
   Eigen::VectorXd result = scale * svd.matrixV() * gains.matrix().asDiagonal() *
                            svd.matrixU().transpose() * twist;
   if (!result.allFinite()) return false;
+  if (info) {
+    const auto last = sigma.size() - 1;
+    info->condition = sigma[0] / minimum;
+    const double component = svd.matrixU().col(last).dot(twist);
+    info->probe_direction = svd.matrixV().col(last) * (component > 0   ? 1.0
+                                                       : component < 0 ? -1.0
+                                                                       : 0.0);
+  }
   *velocity = result;
   return true;
 }

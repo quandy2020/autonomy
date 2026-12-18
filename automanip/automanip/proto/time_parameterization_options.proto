@@ -17,4 +17,6 @@ message TimeParameterizationOptions {
   double integration_time_step = 6;
   // Optional jerk bounds in trajectory joint order (rad/s^3 or m/s^3).
   repeated double max_jerk_vector = 7;
+  // Per-axis waypoint diversity threshold. Zero selects 0.001 rad or m.
+  double min_joint_change = 8;
 }
