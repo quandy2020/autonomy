@@ -1,7 +1,10 @@
 // Copyright 2026 The Openbot Authors
 #include "automanip/pipeline/task_planner.hpp"
 
+#include <filesystem>
+
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "gtest/gtest.h"
 
 namespace automanip {
@@ -24,6 +27,63 @@ proto::MotionPlanResponse Path(const MotionPlanRequest& request,
   AddTrajectoryPoint(response.mutable_trajectory(), request.pb.goal_state(),
                      seconds);
   return response;
+}
+
+TEST(TaskAttachments, IdOnlyGraspKeepsOffsetThroughRotationAndRelease) {
+  scene::SimplePlanningScene live;
+  auto tree = std::make_shared<model::LinkForwardKinematicsTree>();
+  const auto urdf =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "test_arm.urdf";
+  ASSERT_TRUE(tree->LoadFromUrdfFile(urdf.string()));
+  live.SetLinkTree(tree);
+  constexpr double turn = 1.5707963267948966;
+  auto goal = [](double angle) {
+    MotionPlanRequest req;
+    SetJointState(req.pb.mutable_goal_state(), {"joint1", "joint2"},
+                  {angle, 0});
+    return req;
+  };
+  live.SetCurrentState(goal(0).pb.goal_state());
+  live.AddCollisionObject(scene::MakeSphereObject("part", 0, 0.35, 0.1, 0.01));
+  TaskStage grasp, release, retreat;
+  grasp.alternatives = {goal(turn)};
+  auto& part = grasp.attach.emplace_back();
+  part.set_link_name("tool0");
+  part.mutable_object()->set_id("part");
+  release.alternatives = {goal(0)};
+  release.detach = {"part"};
+  retreat.alternatives = {goal(-turn)};
+  auto solve = [](const MotionPlanRequest& req, const auto& branch) {
+    if (req.pb.goal_state().position(0) == 0) {
+      const auto attached = branch->GetAttachedObjects();
+      EXPECT_EQ(attached.size(), 1u);
+      EXPECT_TRUE(branch->GetCollisionObjects().empty());
+      if (attached.size() == 1)
+        EXPECT_NEAR(
+            scene::GetObjectPose(attached.front().object()).position().x(),
+            0.05, 1e-8);
+    } else if (req.pb.goal_state().position(0) < 0) {
+      const auto world = branch->GetCollisionObjects();
+      EXPECT_TRUE(branch->GetAttachedObjects().empty());
+      EXPECT_EQ(world.size(), 1u);
+      if (world.size() == 1)
+        EXPECT_NEAR(scene::GetObjectPose(world.front()).position().x(), 0.35,
+                    1e-8);
+    }
+    proto::MotionPlanResponse response;
+    response.set_success(true);
+    response.set_error_code(ErrorCode::SUCCESS);
+    AddTrajectoryPoint(response.mutable_trajectory(), req.pb.start_state(), 0);
+    AddTrajectoryPoint(response.mutable_trajectory(), req.pb.goal_state(), 3);
+    return response;
+  };
+  const auto plan = PlanStages({grasp, release, retreat}, live, solve, 5);
+  EXPECT_EQ(plan.code, ErrorCode::SUCCESS) << plan.error;
+  ASSERT_EQ(live.GetCollisionObjects().size(), 1u);
+  EXPECT_DOUBLE_EQ(
+      scene::GetObjectPose(live.GetCollisionObjects().front()).position().y(),
+      0.35);
 }
 
 class TaskSearch : public ::testing::Test {

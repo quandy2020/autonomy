@@ -186,7 +186,7 @@ void ManipulationActionServer::ExecuteCallback() {
 
   if (goal->execute()) {
     const ErrorCode code = server_->ExecuteTrajectory(
-        plan.trajectory(), goal->replace_execution(), interrupted,
+        plan.trajectory(), request, goal->replace_execution(), interrupted,
         goal->replan_attempts(), [&](const auto& stopped, auto* path) {
           auto retry = request;
           *retry.pb.mutable_start_state() = stopped;

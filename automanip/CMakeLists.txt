@@ -268,6 +268,7 @@ if(AUTOMANIP_BUILD_TEST)
         cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
         plugins_test:automanip/plugins_test.cpp
+        pick_place_test:automanip/pipeline/pick_place_test.cpp
         task_planner_test:automanip/pipeline/task_planner_test.cpp
         trajectory_validation_test:automanip/pipeline/trajectory_validation_test.cpp
         time_parameterization_test:automanip/pipeline/time_parameterization_test.cpp
@@ -328,7 +329,7 @@ add_subdirectory(launch)
 if(AUTOMANIP_WITH_PLANNING)
   install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/automanip/conf/"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/automanip/conf"
-    FILES_MATCHING PATTERN "*.pb.txt" PATTERN "*.plugins")
+    FILES_MATCHING PATTERN "*.pb.txt" PATTERN "*.plugins" PATTERN "ompl_planning.conf")
   install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/automanip/dag/"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/automanip/dag"
     FILES_MATCHING PATTERN "*.dag")

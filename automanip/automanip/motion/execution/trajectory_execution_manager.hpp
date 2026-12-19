@@ -139,6 +139,9 @@ class TrajectoryExecutionManager {
    */
   void SetTimeout(double seconds) { timeout_s_ = seconds; }
 
+  using Trajectory = automsgs::msgs::trajectory_msgs::JointTrajectory;
+  using PrepareEffort = std::function<ErrorCode(Trajectory&)>;
+
   /**
    * @brief Execute a trajectory on the active controller.
    * @param[in] trajectory Joint-space path.
@@ -147,13 +150,34 @@ class TrajectoryExecutionManager {
    * @param[in] interrupted Optional action cancellation or preemption check.
    * @param[in] retries Additional plans allowed after scene invalidation.
    * @param[in] replan Generate a new path from fresh stationary feedback.
+   * @param[in] prepare Fill effort under controller ownership on every attempt.
+   * A scene revision change invalidates these commands and requires replanning.
    * @return ErrorCode::SUCCESS on success; control / preempt / timeout codes
    *         otherwise.
    */
   ErrorCode Execute(
       const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
       bool replace = false, const std::function<bool()>& interrupted = {},
-      std::uint32_t retries = 0, const Replan& replan = {});
+      std::uint32_t retries = 0, const Replan& replan = {},
+      const PrepareEffort& prepare = {});
+
+  using State = automsgs::msgs::sensor_msgs::JointState;
+  struct SequenceStep {
+    Trajectory path;
+    // A task-specific collision view with temporary contact permissions.
+    SceneValidityChecker scene;
+    std::function<ErrorCode(const State&)> arrived;
+    // Runs under sequence ownership after the preceding arrival commit.
+    // Populate effort on a private copy before final execution validation.
+    PrepareEffort prepare;
+  };
+
+  /** @brief Hold controller ownership across all steps, including feedback
+   * commits. Requires measured feedback and a revisioned scene. No automatic
+   * retries.
+   */
+  ErrorCode ExecuteSequence(const std::vector<SequenceStep>& steps,
+                            const std::function<bool()>& interrupted = {});
 
   /**
    * @brief Alias for Execute with replace=true (preempt current goal).
@@ -169,6 +193,13 @@ class TrajectoryExecutionManager {
   bool IsExecuting() const { return executing_.load(); }
 
  private:
+  ErrorCode ResolveControllerLocked(
+      const Trajectory& original, bool& gripper,
+      common::ControllerInterface::SharedPtr& controller) const;
+  ErrorCode ExecuteImpl(const Trajectory& original, bool replace,
+                        const std::function<bool()>& interrupted,
+                        std::uint32_t retries, const Replan& replan,
+                        const SequenceStep* step, const PrepareEffort& prepare);
   std::timed_mutex execution_mutex_;
   common::ControllerInterface::SharedPtr running_controller_;
   Feedback feedback_;

@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "automanip/model/error_codes.hpp"
@@ -22,6 +24,15 @@ struct TaskStage {
   std::vector<MotionPlanRequest> alternatives;
   std::vector<automsgs::msgs::moveit_msgs::AttachedCollisionObject> attach;
   std::vector<std::string> detach;
+  // If set, verify the actual FK result before changing the scene.
+  std::string goal_link;
+  // When set, check the single released object's primary pose in world
+  // coordinates.
+  std::optional<automsgs::msgs::geometry_msgs::Pose> release_pose;
+  // Bind alternatives to the same candidate in an earlier stage.
+  std::optional<std::size_t> match_stage;
+  // Extra permissions expire after the stage's attachment changes.
+  std::vector<std::pair<std::string, std::string>> temporary_contacts;
 };
 
 struct TaskPlan {
@@ -52,6 +63,17 @@ TaskPlan PlanStages(const std::vector<TaskStage>& stages,
                     const scene::SimplePlanningScene& initial,
                     const StagePlanner& solve, double timeout_seconds,
                     const std::function<bool()>& interrupted = {});
+
+/** @brief Race independent pipelines on snapshots of the same initial scene.
+ * The solver must support concurrent calls. Only the coordinating thread
+ * invokes interrupted. By default rank by duration, travel and input order.
+ */
+TaskPlan PlanParallel(const MotionPlanRequest& request,
+                      const std::vector<std::string>& planner_ids,
+                      const scene::SimplePlanningScene& initial,
+                      const StagePlanner& solve, double timeout_seconds,
+                      const std::function<bool()>& interrupted = {},
+                      bool first_success = false);
 
 }  // namespace planner
 }  // namespace automanip

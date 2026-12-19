@@ -47,6 +47,12 @@ inline const char* ErrorCodeName(ErrorCode code) {
       return "PREEMPTED";
     case ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION:
       return "NO_INVERSE_KINEMATICS_SOLUTION";
+    case ErrorCode::INVALID_LINK_NAME:
+      return "INVALID_LINK_NAME";
+    case ErrorCode::INVALID_OBJECT_NAME:
+      return "INVALID_OBJECT_NAME";
+    case ErrorCode::INVALID_PLANNING_SCENE:
+      return "INVALID_PLANNING_SCENE";
     case ErrorCode::INVALID_GROUP_NAME:
       return "INVALID_GROUP_NAME";
     case ErrorCode::START_STATE_IN_COLLISION:

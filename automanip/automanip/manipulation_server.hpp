@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -26,6 +27,7 @@
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/pipeline/planning_pipeline.hpp"
 #include "automanip/pipeline/task_planner.hpp"
+#include "automanip/pipeline/pick_place.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/proto/manipulation_options.pb.h"
 #include "automanip/motion/scene/occupancy_map_monitor.hpp"
@@ -88,16 +90,41 @@ class ManipulationServer {
   ::automanip::proto::MotionPlanResponse Plan(
       const planner::MotionPlanRequest& request);
 
-  /** @brief Compare planner ids on one frozen scene under a shared deadline. */
+  /** @brief Run up to four independent pipelines on one frozen scene.
+   * By default select the fastest trajectory, then shortest joint travel.
+   * first_success requests cooperative cancellation after one valid result.
+   */
   planner::TaskPlan PlanBest(const planner::MotionPlanRequest& request,
                              const std::vector<std::string>& planner_ids,
                              double timeout_seconds,
-                             const std::function<bool()>& interrupted = {});
+                             const std::function<bool()>& interrupted = {},
+                             bool first_success = false);
 
   /** @brief Plan connected stages without executing or changing the live scene. */
   planner::TaskPlan PlanTask(const std::vector<planner::TaskStage>& stages,
                              double timeout_seconds,
                              const std::function<bool()>& interrupted = {});
+
+  /** @brief Plan approach, grasp, lift, transfer, lower and retreat on one
+   * scene. */
+  planner::TaskPlan PlanPickPlace(
+      const planner::PickPlaceRequest& request, double timeout_seconds,
+      const std::function<bool()>& interrupted = {});
+
+  // Called with the expected holding state and post-goal joint feedback.
+  // Return promptly and only report true if independent gripper feedback
+  // confirms the requested state. False aborts before any subsequent stroke.
+  using ConfirmGrasp =
+      std::function<bool(bool, const automsgs::msgs::sensor_msgs::JointState&)>;
+
+  /** @brief Explicit hardware operation. Plans first, then executes all nine
+   * stages without replacement. Each controller goal uses its configured
+   * timeout.
+   */
+  ErrorCode PlanAndExecutePickPlace(
+      const planner::PickPlaceRequest& request, double planning_timeout_seconds,
+      const ConfirmGrasp& confirm,
+      const std::function<bool()>& interrupted = {});
 
   /**
    * @brief Execute a trajectory via TrajectoryExecutionManager.
@@ -110,6 +137,16 @@ class ManipulationServer {
       const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
       bool replace = false, const std::function<bool()>& interrupted = {},
       std::uint32_t retries = 0,
+      const execution::TrajectoryExecutionManager::Replan& replan = {});
+
+  /** @brief Execute with request effort settings and payload inertias.
+   * Reacquires the live scene and server dynamics for every attempt.
+   * Execution never retimes a submitted trajectory.
+   */
+  ErrorCode ExecuteTrajectory(
+      const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+      const planner::MotionPlanRequest& request, bool replace = false,
+      const std::function<bool()>& interrupted = {}, std::uint32_t retries = 0,
       const execution::TrajectoryExecutionManager::Replan& replan = {});
 
   /**
@@ -186,12 +223,27 @@ class ManipulationServer {
   bool ResolveUrdfPath(std::string* urdf_path) const;
   bool SetupPlugins(const std::string& urdf_path, const std::string& group);
 
-  proto::MotionPlanResponse PlanLocked(
+  planner::TaskPlan PreparePickPlace(
+      const planner::PickPlaceRequest& request, double timeout_seconds,
+      const std::function<bool()>& interrupted,
+      const std::shared_ptr<scene::SimplePlanningScene>& initial,
+      std::vector<planner::TaskStage>& stages);
+
+  planner::TaskPlan PlanTaskOnScene(
+      const std::vector<planner::TaskStage>& stages,
+      const std::shared_ptr<scene::SimplePlanningScene>& initial,
+      double timeout_seconds, const std::function<bool()>& interrupted);
+
+  proto::MotionPlanResponse PlanOnScene(
       const planner::MotionPlanRequest& request,
-      const std::shared_ptr<scene::SimplePlanningScene>& source);
+      const std::shared_ptr<scene::SimplePlanningScene>& source,
+      const ManipulationOptions& config, bool independent);
 
-  void ApplyFeedforward(automsgs::msgs::trajectory_msgs::JointTrajectory& traj);
+  bool ApplyFeedforward(
+      automsgs::msgs::trajectory_msgs::JointTrajectory& traj,
+      const planner::MotionPlanRequest* measured = nullptr);
 
+  std::atomic<std::uint64_t> cancel_generation_{0};
   mutable std::mutex planning_mutex_;
   ManipulationOptions options_;
   std::string urdf_path_;
@@ -223,7 +275,7 @@ class ManipulationServer {
   std::unique_ptr<execution::EffortTrackingController> effort_tracker_;
   std::unordered_map<std::string, dispatch::Capability::SharedPtr>
       capabilities_;
-  bool running_ = false;
+  std::atomic<bool> running_{false};
 };
 
 }  // namespace automanip

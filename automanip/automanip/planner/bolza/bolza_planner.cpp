@@ -2,11 +2,16 @@
 #ifdef AUTOMANIP_HAS_BOLZA
 
 #include <algorithm>
+#include <bolza/core/penalties/penalties/squared_hinge_penalty.hpp>
+#include <bolza/core/soft_constraint/state_input_soft_box_constraint.hpp>
 #include <bolza/solver.hpp>
 #include <chrono>
 #include <cmath>
 #include <exception>
+#include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
 #include "automanip/common/planner_interface.hpp"
@@ -73,11 +78,51 @@ class BolzaPlanner final : public common::PlannerInterface {
     B.bottomRows(n).setIdentity();
     matrix_t Q = matrix_t::Identity(nx, nx);
     matrix_t R = matrix_t::Zero(n, n);
+    using BoxCost = bolza::StateInputSoftBoxConstraint;
+    using Penalty = bolza::SquaredHingePenalty;
+    std::vector<BoxCost::BoxConstraint> states_box, inputs_box;
+    const auto bound = [](int index, double lower, double upper) {
+      BoxCost::BoxConstraint box;
+      box.index = index;
+      box.lowerBound = lower;
+      box.upperBound = upper;
+      box.penaltyPtr = std::make_unique<Penalty>(Penalty::Config(100.0, 0.0));
+      return box;
+    };
+    // A rest-to-rest cubic has peaks 1.5 |dq|/T and 6 |dq|/T².
+    // Scale derivatives to solver time tau=t/T, keeping the SLQ grid fixed.
+    double horizon = 1.0;
+    for (int j = 0; j < n; ++j) {
+      const double travel = std::abs(goal.position(j) - start.position(j));
+      horizon =
+          std::max({horizon, 1.5 * travel / limits.max_velocity_vector(j),
+                    std::sqrt(6 * travel / limits.max_acceleration_vector(j))});
+      const auto* joint = request.model
+                              ? request.model->GetJointLimits(start.name(j))
+                              : nullptr;
+      if (joint && joint->has_position_limits()) {
+        const double lo = joint->min_position(), hi = joint->max_position();
+        if (!std::isfinite(lo) || !std::isfinite(hi) || lo > hi ||
+            start.position(j) < lo || start.position(j) > hi)
+          return fail(ErrorCode::INVALID_ROBOT_STATE,
+                      "Invalid Bolza start or position bounds");
+        if (goal.position(j) < lo || goal.position(j) > hi)
+          return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS,
+                      "Bolza goal violates position bounds");
+        states_box.push_back(bound(j, lo, hi));
+      }
+    }
     for (int j = 0; j < n; ++j) {
       initial[j] = start.position(j);
       target[j] = goal.position(j);
-      const double v = limits.max_velocity_vector(j);
-      const double a = limits.max_acceleration_vector(j);
+      const double v = limits.max_velocity_vector(j) * horizon;
+      const double a = limits.max_acceleration_vector(j) * horizon * horizon;
+      if (!std::isfinite(v * v) || !std::isfinite(a * a) || v * v == 0 ||
+          a * a == 0)
+        return fail(ErrorCode::INVALID_MOTION_PLAN,
+                    "Invalid scaled Bolza limits");
+      states_box.push_back(bound(n + j, -v, v));
+      inputs_box.push_back(bound(j, -a, a));
       Q(n + j, n + j) = 0.05 / (v * v);
       R(j, j) = 0.01 / (a * a);
     }
@@ -86,6 +131,9 @@ class BolzaPlanner final : public common::PlannerInterface {
       bolza::Problem problem;
       problem.SetLinearDynamics(A, B);
       problem.AddQuadraticCost(Q, R);
+      problem.AddCost("joint_limits",
+                      std::make_unique<BoxCost>(std::move(states_box),
+                                                std::move(inputs_box)));
       problem.AddQuadraticFinalCost(1e4 * matrix_t::Identity(nx, nx));
       problem.SetInitialState(initial);
       problem.SetTarget(target);

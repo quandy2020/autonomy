@@ -115,7 +115,7 @@ double SceneSdf(const MotionPlanRequest& request, double x, double y,
 }
 
 /** Optional voxel DF override for CHOMP (set for duration of optimize). */
-const VoxelDistanceField* g_voxel_df = nullptr;
+thread_local const VoxelDistanceField* g_voxel_df = nullptr;
 
 void SceneSdfGradient(const MotionPlanRequest& request, double x, double y,
                       double z, double* gx, double* gy, double* gz);
@@ -569,7 +569,14 @@ proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
                             : std::max(requested, params.planning_time_limit);
   const auto started = std::chrono::steady_clock::now();
   std::mt19937 rng(42);
+  const auto interrupted = [&] {
+    if (!request.StopRequested()) return false;
+    response.set_error_code(ErrorCode::PREEMPTED);
+    response.set_error("Optimization interrupted");
+    return true;
+  };
   for (int recovery = 0;; ++recovery) {
+    if (interrupted()) return response;
     auto seed =
         InterpolateSeedTrajectory(request, params.num_timesteps, method);
     if (recovery > 0) seed = PerturbSeed(seed, &rng);
@@ -585,6 +592,7 @@ proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
       }
     }
     auto path = optimize(request, std::move(seed), params);
+    if (interrupted()) return response;
     if (IsOptimizationPathValid(request, path)) {
       response.mutable_trajectory()->Swap(&path);
       response.set_success(true);
@@ -668,9 +676,15 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
   VoxelDistanceField voxel_df;
   voxel_df.Build(request.scene.get(), params.voxel_resolution,
                  params.voxel_padding, params.voxel_margin);
-  const VoxelDistanceField* prev_df = g_voxel_df;
+  struct RestoreField {
+    const VoxelDistanceField* field = g_voxel_df;
+    double clearance = g_min_clearance;
+    ~RestoreField() {
+      g_voxel_df = field;
+      g_min_clearance = clearance;
+    }
+  } restore;
   g_voxel_df = voxel_df.empty() ? nullptr : &voxel_df;
-  const double prev_eps = g_min_clearance;
   g_min_clearance = params.min_clearance > 1e-6 ? params.min_clearance : 0.05;
 
   BestFeasiblePath feasible;
@@ -689,6 +703,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
   consider();
   int valid_streak = 0;
   for (int iter = 0; iter < params.max_iterations; ++iter) {
+    if (request.StopRequested()) break;
     if (params.planning_time_limit > 0.0) {
       const double elapsed =
           std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
@@ -738,8 +753,6 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
       valid_streak = 0;
     }
   }
-  g_voxel_df = prev_df;
-  g_min_clearance = prev_eps;
   if (feasible.path.points_size()) traj.Swap(&feasible.path);
   return traj;
 }
@@ -774,6 +787,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
   std::normal_distribution<double> gauss(0.0, 1.0);
 
   const auto expired = [&] {
+    if (request.StopRequested()) return true;
     return params.planning_time_limit > 0 &&
            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
                    .count() >= params.planning_time_limit;

@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<robot name="pick_place_gantry">
+  <link name="base"/>
+  <link name="carriage"/>
+  <link name="wrist"/>
+  <link name="tool">
+    <inertial>
+      <mass value="1"/>
+      <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/>
+    </inertial>
+  </link>
+  <link name="mount"/>
+  <joint name="tool_offset" type="fixed">
+    <parent link="tool"/>
+    <child link="mount"/>
+    <origin xyz="0.25 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="travel" type="prismatic">
+    <parent link="base"/>
+    <child link="carriage"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="1" effort="20" velocity="1"/>
+  </joint>
+  <joint name="height" type="prismatic">
+    <parent link="carriage"/>
+    <child link="wrist"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="1" effort="20" velocity="1"/>
+  </joint>
+  <joint name="yaw" type="continuous">
+    <parent link="wrist"/>
+    <child link="tool"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="10" velocity="2"/>
+  </joint>
+</robot>

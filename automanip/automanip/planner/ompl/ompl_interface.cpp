@@ -5,7 +5,6 @@
 #include "automanip/planner/ompl/ompl_interface.hpp"
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
-#include "autonomy/common/conf_loader.hpp"
 #include "autonomy/common/logging.hpp"
 
 namespace automanip {
@@ -14,7 +13,7 @@ namespace planner {
 bool OmplInterface::Init(const std::string& default_planner_id,
                          const std::string& config_path) {
   planner_ = CreateOmplPlanner();
-  if (!planner_ || !planner_->Init(default_planner_id)) {
+  if (!planner_ || !planner_->Init("ompl")) {
     return false;
   }
   default_id_ = default_planner_id;
@@ -22,22 +21,16 @@ bool OmplInterface::Init(const std::string& default_planner_id,
   context_.SetConstraintSamplerManager(&sampler_manager_);
   sampler_manager_.LoadExternalPluginDescriptions("");
 
-  std::string path = config_path;
-  if (path.empty()) {
-    ::autonomy::common::ResolveModuleConfPath("manipulation", "ompl_planning.conf", &path);
-  }
+  const auto path = config_path.empty() ? OmplConfigPath() : config_path;
   std::string err;
-  if (!path.empty() && LoadPlannerConfigs(path, &err)) {
-    AINFO << "OmplInterface loaded " << configs_.size()
-          << " planner configs from " << path;
-  } else {
-    if (!path.empty() && !err.empty()) {
-      AWARN << "OmplInterface config load failed (" << err
-            << "); using defaults";
-    }
+  if (path.empty()) {
     SetPlannerConfigs(DefaultOmplPlannerConfigs());
+  } else if (!LoadPlannerConfigs(path, &err)) {
+    AERROR << "OmplInterface config load failed: " << err;
+    return false;
   }
-  return true;
+  return default_id_.empty() || LookupConfig(default_id_) ||
+         !CanonicalOmplPlanner(default_id_).empty();
 }
 
 bool OmplInterface::LoadPlannerConfigs(const std::string& path,
@@ -63,21 +56,19 @@ const OmplPlannerConfig* OmplInterface::LookupConfig(
 }
 
 ::automanip::proto::MotionPlanResponse OmplInterface::Plan(const MotionPlanRequest& request) {
+  const auto& id =
+      request.pb.planner_id().empty() ? default_id_ : request.pb.planner_id();
   OmplPlannerConfig cfg;
-  cfg.planner_id = default_id_;
-  if (const auto* found = LookupConfig(request.pb.planner_id())) {
-    cfg = *found;
-  } else if (!configs_.empty()) {
-    // Fall back: match bare type against config.planner_id.
-    for (const auto& c : configs_) {
-      if (c.planner_id == request.pb.planner_id() || c.name == request.pb.planner_id()) {
-        cfg = c;
-        break;
-      }
-    }
+  cfg.planner_id = id;
+  const auto* found = LookupConfig(id);
+  if (!found) {
+    const auto group = request.pb.group().empty() ? "arm" : request.pb.group();
+    found = LookupConfig(group + "[" + id + "]");
   }
-  context_.SetConfig(cfg);
-  return context_.Solve(request);
+  if (found) cfg = *found;
+  auto context = context_;
+  context.SetConfig(cfg);
+  return context.Solve(request);
 }
 
 bool OmplInterfacePlanner::Init(const std::string& planner_id) {

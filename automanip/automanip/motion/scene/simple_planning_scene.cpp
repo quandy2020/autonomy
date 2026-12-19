@@ -14,6 +14,7 @@
 
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/model/pose_math.hpp"
 
 namespace automanip {
 namespace scene {
@@ -174,6 +175,40 @@ void SimplePlanningScene::AttachLocked(
   attached_[oid] = attached;
 }
 
+bool SimplePlanningScene::TransferObject(
+    const automsgs::msgs::moveit_msgs::AttachedCollisionObject& payload,
+    bool attach, const automsgs::msgs::sensor_msgs::JointState& state,
+    std::uint64_t expected_revision) {
+  std::unique_lock lock(mutex_);
+  const auto& id = payload.object().id();
+  automsgs::msgs::geometry_msgs::Pose link;
+  if (expected_revision != collision_revision_ || !link_tree_ || id.empty() ||
+      !state.position_size() || state.position_size() != state.name_size() ||
+      !std::all_of(state.position().begin(), state.position().end(),
+                   [](double value) { return std::isfinite(value); }) ||
+      !link_tree_->GetLinkPose(state, payload.link_name(), &link))
+    return false;
+  if (attach) {
+    const auto found = objects_.find(id);
+    if (found == objects_.end() ||
+        (!HasPrimitive(found->second) && !HasMesh(found->second)))
+      return false;
+    auto attached = payload;
+    *attached.mutable_object() =
+        TransformAttached(found->second, model::InversePose(link));
+    AttachLocked(attached);
+  } else {
+    const auto found = attached_.find(id);
+    if (found == attached_.end() ||
+        found->second.link_name() != payload.link_name())
+      return false;
+    objects_[id] = TransformAttached(found->second.object(), link);
+    attached_.erase(found);
+    ++collision_revision_;
+  }
+  return true;
+}
+
 void SimplePlanningScene::DetachObject(const std::string& object_id) {
   std::unique_lock lock(mutex_);
   DetachLocked(object_id);
@@ -209,31 +244,28 @@ std::vector<automsgs::msgs::moveit_msgs::AttachedCollisionObject> SimplePlanning
   return out;
 }
 
-std::vector<automsgs::msgs::moveit_msgs::CollisionObject> SimplePlanningScene::GetWorldAndAttachedObjects(
-    const automsgs::msgs::sensor_msgs::JointState& state) const {
-  std::vector<automsgs::msgs::moveit_msgs::CollisionObject> objects;
-  objects.reserve(objects_.size() + attached_.size());
-  for (const auto& kv : objects_) {
-    objects.push_back(kv.second);
-  }
+bool SimplePlanningScene::GetWorldAndAttachedObjects(
+    const automsgs::msgs::sensor_msgs::JointState& state,
+    std::vector<automsgs::msgs::moveit_msgs::CollisionObject>* objects) const {
+  objects->reserve(objects_.size() + attached_.size());
+  for (const auto& kv : objects_) objects->push_back(kv.second);
+  if (attached_.empty()) return true;
   std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-  const bool have_fk =
-      link_tree_ && link_tree_->ComputeAllLinkPoses(state, &poses);
+  const bool use_fk = link_tree_ && !link_tree_->LinkNames().empty();
+  if (use_fk && !link_tree_->ComputeAllLinkPoses(state, &poses)) return false;
   for (const auto& kv : attached_) {
-    automsgs::msgs::moveit_msgs::CollisionObject world = kv.second.object();
-    if (have_fk) {
+    auto world = kv.second.object();
+    if (use_fk) {
       const auto pit = poses.find(kv.second.link_name());
-      if (pit != poses.end()) {
-        world = TransformAttached(kv.second.object(), pit->second);
-      }
+      if (pit == poses.end()) return false;
+      world = TransformAttached(world, pit->second);
     } else {
       const Vec3 ee = EstimateEndEffectorPosition(state);
       TranslateObject(&world, ee.x, ee.y, ee.z);
     }
-    world.set_id(kv.second.object().id());
-    objects.push_back(std::move(world));
+    objects->push_back(std::move(world));
   }
-  return objects;
+  return true;
 }
 
 bool SimplePlanningScene::CheckOccupancy(const automsgs::msgs::sensor_msgs::JointState& state) const {
@@ -269,6 +301,9 @@ PlanningScene::CollisionInfo SimplePlanningScene::CheckCollisionDetailed(
     const automsgs::msgs::sensor_msgs::JointState& group) const {
   automsgs::msgs::sensor_msgs::JointState state;
   CollisionInfo info;
+  // OverlayScene consults live touch permissions and occupancy. A concurrent
+  // scene change must never turn a mixed-revision query into a clearance.
+  const auto revision = CollisionRevision();
   if (CheckOccupancy(group)) {
     info.set_collision(true);
     info.set_contact_body_a("robot");
@@ -281,9 +316,13 @@ PlanningScene::CollisionInfo SimplePlanningScene::CheckCollisionDetailed(
     std::shared_lock lock(mutex_);
     state = WithOtherJointPositions(group, current_);
     detector = detector_;
-    objects = GetWorldAndAttachedObjects(state);
+    if (!GetWorldAndAttachedObjects(state, &objects)) {
+      info.set_collision(true);
+      return info;
+    }
   }
   if (!detector) {
+    info.set_collision(revision != CollisionRevision());
     return info;
   }
   OverlayScene overlay(this, std::move(objects));
@@ -302,6 +341,7 @@ PlanningScene::CollisionInfo SimplePlanningScene::CheckCollisionDetailed(
     info.set_contact_body_a(self.contact_body_a());
     info.set_contact_body_b(self.contact_body_b());
   }
+  if (revision != CollisionRevision()) info.set_collision(true);
   return info;
 }
 
@@ -313,13 +353,17 @@ PlanningScene::DistanceInfo SimplePlanningScene::DistanceRobotWorld(
     const automsgs::msgs::sensor_msgs::JointState& group) const {
   automsgs::msgs::sensor_msgs::JointState state;
   DistanceInfo info;
+  const auto revision = CollisionRevision();
   std::shared_ptr<common::CollisionInterface> detector;
   std::vector<automsgs::msgs::moveit_msgs::CollisionObject> objects;
   {
     std::shared_lock lock(mutex_);
     state = WithOtherJointPositions(group, current_);
     detector = detector_;
-    objects = GetWorldAndAttachedObjects(state);
+    if (!GetWorldAndAttachedObjects(state, &objects)) {
+      info.set_collision(true);
+      return info;
+    }
   }
   if (!detector) {
     info.set_collision(CheckCollision(group));
@@ -328,6 +372,10 @@ PlanningScene::DistanceInfo SimplePlanningScene::DistanceRobotWorld(
   }
   OverlayScene overlay(this, std::move(objects));
   const auto d = detector->DistanceRobotWorld(state, overlay);
+  if (revision != CollisionRevision()) {
+    info.set_collision(true);
+    return info;
+  }
   info.set_distance(d.distance());
   info.set_collision(d.collision());
   info.set_nearest_body_a(d.nearest_body_a());

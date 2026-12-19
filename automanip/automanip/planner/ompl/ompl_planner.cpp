@@ -10,21 +10,29 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <memory>
+#include <type_traits>
 #include <random>
 #include <string>
 #include <vector>
 
 #include <ompl/base/ConstrainedSpaceInformation.h>
 #include <ompl/base/Constraint.h>
+#include <ompl/base/PlannerData.h>
+#include <ompl/base/PlannerTerminationCondition.h>
 #include <ompl/base/objectives/PathLengthOptimizationObjective.h>
+#include <ompl/base/objectives/StateCostIntegralObjective.h>
 #include <ompl/base/spaces/RealVectorStateSpace.h>
 #include <ompl/base/spaces/constraint/ProjectedStateSpace.h>
 #include <ompl/geometric/PathSimplifier.h>
 #include <ompl/geometric/SimpleSetup.h>
 #include <ompl/geometric/planners/est/EST.h>
 #include <ompl/geometric/planners/kpiece/KPIECE1.h>
+#include <ompl/geometric/planners/prm/LazyPRM.h>
+#include <ompl/geometric/planners/prm/LazyPRMstar.h>
 #include <ompl/geometric/planners/prm/PRM.h>
+#include <ompl/geometric/planners/prm/PRMstar.h>
 #include <ompl/geometric/planners/rrt/BiTRRT.h>
 #include <ompl/geometric/planners/rrt/RRT.h>
 #include <ompl/geometric/planners/rrt/RRTConnect.h>
@@ -34,12 +42,12 @@
 #include <Eigen/Core>
 
 #include "autolink/plugin_manager/plugin_manager.hpp"
-#include "autonomy/common/conf_loader.hpp"
 #include "autonomy/common/logging.hpp"
 #include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/constraints/constraint_sampler_manager.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/planner/ompl/ompl_planning_config.hpp"
+#include "automanip/planner/ompl/persistent_roadmap.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/scene/planning_scene.hpp"
 
@@ -87,38 +95,6 @@ double GetJointUpperBound(const MotionPlanRequest& request, const std::string& n
   return 3.141592653589793;
 }
 
-std::string NormalizePlannerType(const std::string& id) {
-  std::string s = id;
-  for (char& c : s) {
-    if (c >= 'A' && c <= 'Z') {
-      c = static_cast<char>(c - 'A' + 'a');
-    }
-  }
-  if (s.find("prm") != std::string::npos) {
-    return "PRM";
-  }
-  if (s.find("rrtstar") != std::string::npos || s.find("rrt*") != std::string::npos) {
-    return "RRTstar";
-  }
-  if (s.find("bitrrt") != std::string::npos) {
-    return "BiTRRT";
-  }
-  if (s.find("kpiece") != std::string::npos) {
-    return "KPIECE";
-  }
-  if (s.find("est") != std::string::npos && s.find("rrt") == std::string::npos) {
-    return "EST";
-  }
-  if (s.find("rrtconnect") != std::string::npos ||
-      s.find("rrt_connect") != std::string::npos || s == "ompl") {
-    return "RRTConnect";
-  }
-  if (s.find("rrt") != std::string::npos) {
-    return "RRT";
-  }
-  return "RRTConnect";
-}
-
 automsgs::msgs::sensor_msgs::JointState StateToJoint(const ob::State* state,
                               const std::vector<std::string>& names,
                               std::size_t dof, bool constrained = false) {
@@ -137,6 +113,34 @@ automsgs::msgs::sensor_msgs::JointState StateToJoint(const ob::State* state,
   SetJointState(&js, names, positions);
   return js;
 }
+
+// Integrate over intermediate states, so an edge crossing a narrow gap
+// pays for its interior even when both endpoints have ample clearance.
+class ProximityObjective final : public ob::StateCostIntegralObjective {
+ public:
+  ProximityObjective(const ob::SpaceInformationPtr& si,
+                     const scene::PlanningScene& scene,
+                     const std::vector<std::string>& names, bool constrained,
+                     double threshold)
+      : ob::StateCostIntegralObjective(si, true),
+        scene_(scene),
+        names_(names),
+        constrained_(constrained),
+        threshold_(threshold) {}
+
+  ob::Cost stateCost(const ob::State* state) const override {
+    const auto q = StateToJoint(state, names_, names_.size(), constrained_);
+    const auto distance = scene_.DistanceRobotWorld(q);
+    if (distance.collision()) return infiniteCost();
+    return ob::Cost(ClearancePenalty(distance.distance(), threshold_));
+  }
+
+ private:
+  const scene::PlanningScene& scene_;
+  const std::vector<std::string>& names_;
+  bool constrained_;
+  double threshold_;
+};
 
 bool StateValid(const MotionPlanRequest& request, const automsgs::msgs::sensor_msgs::JointState& js) {
   if (!constraints::SatisfiesJointConstraints(request, js)) {
@@ -353,29 +357,97 @@ class CartesianProjectingSampler : public ob::StateSampler {
   std::mt19937 rng_;
 };
 
+template <typename Planner>
+ob::PlannerPtr ImportLazyGraph(const ob::PlannerData& data) {
+  if constexpr (std::is_constructible_v<Planner, const ob::PlannerData&>) {
+    auto planner = std::make_shared<Planner>(data);
+    planner->clearValidity();
+    return planner;
+  }
+  return nullptr;
+}
+
+// LazyPRM imports vertices and edges with unknown validity. Its query checks
+// candidate paths against this request's SI, including changed obstacles.
+ob::PlannerPtr RestoreRoadmap(const RoadmapFile& file,
+                              const ob::SpaceInformationPtr& si,
+                              const ob::OptimizationObjectivePtr& objective,
+                              const std::function<double()>& remaining,
+                              std::string* error) {
+  PersistentRoadmap graph;
+  if (!file.Load(&graph, error)) return nullptr;
+  if (graph.vertices.empty()) return nullptr;
+  si->setup();
+  std::vector<ob::ScopedState<>> states;
+  states.reserve(graph.vertices.size());
+  ob::PlannerData data(si);
+  std::vector<int> indices(graph.vertices.size(), -1);
+  for (std::size_t i = 0; i < graph.vertices.size(); ++i) {
+    if (remaining() <= 0) return nullptr;
+    states.emplace_back(si->getStateSpace());
+    auto* state = states.back().get();
+    const auto& q = graph.vertices[i];
+    std::copy(q.begin(), q.end(),
+              state->as<ob::RealVectorStateSpace::StateType>()->values);
+    // Continuous joint charts move with the start state.
+    if (si->satisfiesBounds(state))
+      indices[i] = data.addVertex(ob::PlannerDataVertex(state));
+  }
+  if (!data.numVertices()) return nullptr;
+  for (const auto& [a, b] : graph.edges) {
+    if (remaining() <= 0) return nullptr;
+    if (indices[a] < 0 || indices[b] < 0) continue;
+    const auto* from = states[a].get();
+    const auto* to = states[b].get();
+    const auto cost = objective ? objective->motionCost(from, to)
+                                : ob::Cost(si->distance(from, to));
+    if (!std::isfinite(cost.value())) continue;
+    data.addEdge(indices[a], indices[b], ob::PlannerDataEdge(), cost);
+  }
+  return file.planner == "LazyPRMstar" ? ImportLazyGraph<og::LazyPRMstar>(data)
+                                       : ImportLazyGraph<og::LazyPRM>(data);
+}
+
+bool SaveRoadmap(const RoadmapFile& file, const ob::PlannerPtr& planner,
+                 std::string* error) {
+  ob::PlannerData data(planner->getSpaceInformation());
+  planner->getPlannerData(data);
+  PersistentRoadmap graph;
+  graph.vertices.reserve(data.numVertices());
+  std::vector<unsigned> neighbors;
+  for (unsigned i = 0; i < data.numVertices(); ++i) {
+    const auto* state = data.getVertex(i).getState();
+    const auto* q = state->as<ob::RealVectorStateSpace::StateType>()->values;
+    graph.vertices.emplace_back(q, q + file.joints.size());
+    neighbors.clear();
+    data.getEdges(i, neighbors);
+    // OMPL exports both directions of each undirected edge.
+    std::sort(neighbors.begin(), neighbors.end());
+    for (unsigned j : neighbors)
+      if (i < j) graph.edges.emplace_back(i, j);
+  }
+  return file.Store(graph, error);
+}
+
 }  // namespace
 
 bool OmplPlanner::Init(const std::string& planner_id) {
   planner_id_ = planner_id.empty() ? "ompl" : planner_id;
   configs_.clear();
   by_name_.clear();
-  std::string conf_path;
-  if (::autonomy::common::ResolveModuleConfPath("manipulation", "ompl_planning.conf",
-                                    &conf_path) &&
-      LoadOmplPlannerConfigsFile(conf_path, &configs_)) {
-    for (const auto& c : configs_) {
-      by_name_[c.name] = c;
+  const auto conf_path = OmplConfigPath();
+  if (!conf_path.empty()) {
+    std::string error;
+    if (!LoadOmplPlannerConfigsFile(conf_path, &configs_, &error)) {
+      AERROR << error;
+      return false;
     }
-    AINFO << "OmplPlanner loaded " << configs_.size() << " configs from "
-          << conf_path;
   } else {
     configs_ = DefaultOmplPlannerConfigs();
-    for (const auto& c : configs_) {
-      by_name_[c.name] = c;
-    }
   }
-  AINFO << "OmplPlanner init id=" << planner_id_
-        << " type=" << NormalizePlannerType(planner_id_);
+  for (const auto& c : configs_) by_name_[c.name] = c;
+  if (!by_name_.count(planner_id_) && CanonicalOmplPlanner(planner_id_).empty())
+    return false;
   sampler_manager_.LoadExternalPluginDescriptions("");
   return true;
 }
@@ -389,32 +461,46 @@ bool OmplPlanner::Init(const std::string& planner_id) {
     invalid.set_error("Invalid OMPL planning time");
     return invalid;
   }
-  auto planner_id = planner_id_;
-  double goal_tol = request.pb.goal_joint_tolerance() > 0.0
+  proto::MotionPlanResponse response;
+  const auto id =
+      request.pb.planner_id().empty() ? planner_id_ : request.pb.planner_id();
+  const auto found = by_name_.find(id);
+  const auto* config = request.ompl_config.get();
+  if (!config && found != by_name_.end()) config = &found->second;
+  const auto type = CanonicalOmplPlanner(config ? config->planner_id : id);
+  const bool wrong_group =
+      config && !request.pb.group().empty() &&
+      config->name.find('[') != std::string::npos &&
+      config->name.substr(0, config->name.find('[')) != request.pb.group();
+  const bool wrong_planner = config && id != config->name && id != "ompl" &&
+                             id != "ompl_interface" &&
+                             CanonicalOmplPlanner(id) != type;
+  if (type.empty() || wrong_group || wrong_planner ||
+      (config && !ValidOmplConfig(*config))) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid OMPL planner or configuration: " + id);
+    return response;
+  }
+  const bool clearance = config && config->clearance_weight > 0;
+  if (clearance && !request.scene) {
+    response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
+    response.set_error("OMPL clearance optimization requires a planning scene");
+    return response;
+  }
+  double goal_tol = request.pb.goal_joint_tolerance() > 0
                         ? request.pb.goal_joint_tolerance()
                         : 1e-3;
-  double lvs_frac = 0.01;
-  if (!request.pb.planner_id().empty() && by_name_.count(request.pb.planner_id())) {
-    const auto& c = by_name_.at(request.pb.planner_id());
-    if (!c.planner_id.empty()) {
-      planner_id = c.planner_id;
-      request.pb.set_planner_id(c.planner_id);
-    }
-    if (c.planning_time > 0) {
-      request.pb.set_planning_time(request.pb.planning_time() > 0
-                                       ? std::min(request.pb.planning_time(), c.planning_time)
-                                       : c.planning_time);
-    }
-    if (c.max_attempts > 0) {
-      request.pb.set_max_attempts(c.max_attempts);
-    }
-    if (c.goal_joint_tolerance > 0.0) {
-      goal_tol = c.goal_joint_tolerance;
-      request.pb.set_goal_joint_tolerance(c.goal_joint_tolerance);
-    }
-    if (c.longest_valid_segment_fraction > 0.0) {
-      lvs_frac = c.longest_valid_segment_fraction;
-    }
+  const double lvs_frac =
+      config ? config->longest_valid_segment_fraction : 0.01;
+  if (config) {
+    const double time = request.pb.planning_time();
+    if (time == 0 || time > config->planning_time)
+      request.pb.set_planning_time(config->planning_time);
+    if (request.pb.max_attempts() <= 0 ||
+        request.pb.max_attempts() > config->max_attempts)
+      request.pb.set_max_attempts(config->max_attempts);
+    goal_tol = std::min(goal_tol, config->goal_joint_tolerance);
+    request.pb.set_goal_joint_tolerance(goal_tol);
   }
   if ((!(request.pb.position_constraints_size() == 0) ||
        !(request.pb.orientation_constraints_size() == 0) ||
@@ -426,7 +512,6 @@ bool OmplPlanner::Init(const std::string& planner_id) {
     }
   }
 
-  ::automanip::proto::MotionPlanResponse response;
   if (!model::PrepareJointGoal(request.model.get(), request.pb.start_state(),
                                request.pb.mutable_goal_state())) {
     response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
@@ -467,6 +552,33 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   const std::size_t dof =
       static_cast<std::size_t>(request.pb.start_state().position_size());
   const bool use_css = HasCartesianConstraints(request);
+  const bool persistent = config && !config->roadmap_path.empty();
+  RoadmapFile roadmap;
+  if (persistent) {
+    const bool import_supported =
+        type == "LazyPRMstar"
+            ? std::is_constructible_v<og::LazyPRMstar, const ob::PlannerData&>
+            : std::is_constructible_v<og::LazyPRM, const ob::PlannerData&>;
+    if (!import_supported) {
+      response.set_error_code(ErrorCode::PLANNING_FAILED);
+      response.set_error("OMPL backend lacks LazyPRM PlannerData import");
+      return response;
+    }
+    if (use_css || !request.scene || names.size() != dof || !dof) {
+      response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+      response.set_error(
+          "Persistent LazyPRM requires named joint space and a scene");
+      return response;
+    }
+    roadmap = {config->roadmap_path, type, request.pb.group(), names};
+    for (const auto& name : names) {
+      if (name.empty() || name.find_first_of("\r\n") != std::string::npos) {
+        response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
+        response.set_error("Invalid joint name for persistent roadmap");
+        return response;
+      }
+    }
+  }
 
   auto ambient =
       std::make_shared<ob::RealVectorStateSpace>(static_cast<unsigned>(dof));
@@ -553,9 +665,25 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   // start does not satisfy the requested joint goal.
   setup.setStartAndGoalStates(start, goal, goal_tol);
 
-  const std::string type = NormalizePlannerType(planner_id);
   auto si_plan = setup.getSpaceInformation();
+  ob::OptimizationObjectivePtr objective;
+  if (clearance) {
+    auto combined = std::make_shared<ob::MultiOptimizationObjective>(si_plan);
+    combined->addObjective(
+        std::make_shared<ob::PathLengthOptimizationObjective>(si_plan), 1.0);
+    combined->addObjective(std::make_shared<ProximityObjective>(
+                               si_plan, *request.scene, names, use_css,
+                               config->clearance_distance),
+                           config->clearance_weight);
+    objective = combined;
+  } else if (type == "RRTstar") {
+    objective = std::make_shared<ob::PathLengthOptimizationObjective>(si_plan);
+  }
+  if (objective) setup.setOptimizationObjective(objective);
   auto make_planner = [&](const std::string& t) -> ob::PlannerPtr {
+    if (t == "PRMstar") return std::make_shared<og::PRMstar>(si_plan);
+    if (t == "LazyPRM") return std::make_shared<og::LazyPRM>(si_plan);
+    if (t == "LazyPRMstar") return std::make_shared<og::LazyPRMstar>(si_plan);
     if (t == "PRM") {
       return std::make_shared<og::PRM>(si_plan);
     }
@@ -563,10 +691,7 @@ bool OmplPlanner::Init(const std::string& planner_id) {
       return std::make_shared<og::RRT>(si_plan);
     }
     if (t == "RRTstar") {
-      auto p = std::make_shared<og::RRTstar>(si_plan);
-      auto obj = std::make_shared<ob::PathLengthOptimizationObjective>(si_plan);
-      setup.setOptimizationObjective(obj);
-      return p;
+      return std::make_shared<og::RRTstar>(si_plan);
     }
     if (t == "KPIECE") {
       return std::make_shared<og::KPIECE1>(si_plan);
@@ -584,14 +709,31 @@ bool OmplPlanner::Init(const std::string& planner_id) {
       request.pb.planning_time() > 0.0 ? request.pb.planning_time() : 1.0;
   const int attempts = std::max(1, request.pb.max_attempts());
   const auto remaining = [&] {
+    if (request.StopRequested()) return 0.0;
     return timeout - std::chrono::duration<double>(
         std::chrono::steady_clock::now() - started).count();
   };
+  const auto termination = [&](double seconds) {
+    auto timer = ob::timedPlannerTerminationCondition(seconds);
+    if (!request.stop_requested) return timer;
+    return ob::plannerOrTerminationCondition(
+        timer, ob::PlannerTerminationCondition(request.stop_requested));
+  };
   ob::PlannerStatus status = ob::PlannerStatus::TIMEOUT;
   if (attempts == 1) {
-    setup.setPlanner(make_planner(type));
+    ob::PlannerPtr planner;
+    if (persistent) {
+      std::string error;
+      planner = RestoreRoadmap(roadmap, si_plan, objective, remaining, &error);
+      if (!error.empty()) {
+        response.set_error_code(ErrorCode::PLANNING_FAILED);
+        response.set_error(error);
+        return response;
+      }
+    }
+    setup.setPlanner(planner ? planner : make_planner(type));
     const double left = remaining();
-    if (left > 0) status = setup.solve(left);
+    if (left > 0) status = setup.solve(termination(left));
   } else {
     // Bound concurrency without changing the requested planner or restarting
     // the request clock for each batch.
@@ -602,10 +744,16 @@ bool OmplPlanner::Init(const std::string& planner_id) {
       for (int i = 0; i < count; ++i) parallel.addPlanner(make_planner(type));
       const double left = remaining();
       if (left <= 0) break;
-      status = parallel.solve(left * count / pending, 1, count, true);
+      status = parallel.solve(termination(left * count / pending), 1, count, true);
       if (status == ob::PlannerStatus::EXACT_SOLUTION) break;
       pending -= count;
     }
+  }
+  if (request.StopRequested()) {
+    response.clear_trajectory();
+    response.set_error_code(ErrorCode::PREEMPTED);
+    response.set_error("OMPL planning interrupted");
+    return response;
   }
   if (status != ob::PlannerStatus::EXACT_SOLUTION) {
     response.set_error_code(remaining() <= 0 ? ErrorCode::TIMED_OUT
@@ -615,8 +763,19 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   }
 
   const double simplify_budget = remaining();
-  if (simplify_budget > 0) setup.simplifySolution(simplify_budget);
   og::PathGeometric path = setup.getSolutionPath();
+  if (simplify_budget > 0) {
+    setup.simplifySolution(termination(simplify_budget));
+    const auto& simplified = setup.getSolutionPath();
+    if (!clearance || objective->isCostBetterThan(simplified.cost(objective),
+                                                  path.cost(objective)))
+      path = simplified;
+  }
+  if (clearance && !std::isfinite(path.cost(objective).value())) {
+    response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+    response.set_error("OMPL path has invalid clearance cost");
+    return response;
+  }
   const unsigned int n_interp = std::max(
       2u, static_cast<unsigned int>(
               std::max(path.getStateCount(), static_cast<std::size_t>(10)) *
@@ -670,6 +829,21 @@ bool OmplPlanner::Init(const std::string& planner_id) {
     return response;
   }
 
+  if (request.StopRequested()) {
+    response.clear_trajectory();
+    response.set_error_code(ErrorCode::PREEMPTED);
+    response.set_error("OMPL planning interrupted");
+    return response;
+  }
+  if (persistent) {
+    std::string error;
+    if (!SaveRoadmap(roadmap, setup.getPlanner(), &error)) {
+      response.clear_trajectory();
+      response.set_error_code(ErrorCode::PLANNING_FAILED);
+      response.set_error(error);
+      return response;
+    }
+  }
   response.set_success(true);
   response.set_error_code(ErrorCode::SUCCESS);
   return response;

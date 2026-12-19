@@ -270,15 +270,18 @@ std::vector<std::pair<std::string, fcl::CollisionObjectd>> WorldQueryBodies(
     const scene::PlanningScene& scene,
     const std::vector<automsgs::msgs::moveit_msgs::CollisionObject>& world,
     const model::LinkForwardKinematicsTree* tree,
-    const LinkCollisionModel* shapes, double radius, double length, double ee_radius, std::size_t* robot_count) {
+    const LinkCollisionModel* shapes, double radius, double length,
+    double ee_radius, std::size_t* robot_count) {
   std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
   std::vector<std::pair<std::string, fcl::CollisionObjectd>> bodies;
-  if (tree && tree->ComputeAllLinkPoses(state, &poses) && !poses.empty()) {
+  if (tree && !tree->LinkNames().empty()) {
+    if (!tree->ComputeAllLinkPoses(state, &poses) || poses.empty()) return {};
     bodies = BuildRobotBodies(poses, shapes, radius);
   } else {
     const Vec3 ee = EstimateEndEffectorPosition(state, length);
-    bodies.emplace_back("ee", MakeLinkSphere(
-        model::PoseFromRollPitchYawXyz(0, 0, 0, ee.x, ee.y, ee.z), ee_radius));
+    bodies.emplace_back("ee", MakeLinkSphere(model::PoseFromRollPitchYawXyz(
+                                                 0, 0, 0, ee.x, ee.y, ee.z),
+                                             ee_radius));
   }
   *robot_count = bodies.size();
   for (const auto& attached : scene.GetAttachedObjects()) {
@@ -306,9 +309,13 @@ bool FclCollisionDetector::Init(const std::string& id) {
     const scene::PlanningScene& scene) const {
   ::automanip::proto::CollisionResult result;
   const auto world = scene.GetCollisionObjects();
-  std::size_t robot_count;
+  std::size_t robot_count = 0;
   const auto bodies = WorldQueryBodies(state, scene, world, link_tree_.get(), link_shapes_.get(),
                                        link_radius_, link_length_, end_effector_radius_, &robot_count);
+  if (bodies.empty()) {
+    result.set_collision(true);
+    return result;
+  }
   for (std::size_t i = 0; i < bodies.size(); ++i) {
     const auto& body = bodies[i];
     for (const auto& obj : world) {
@@ -384,9 +391,14 @@ bool FclCollisionDetector::Init(const std::string& id) {
   ::automanip::proto::DistanceResult best;
   best.set_distance(1e9);
   const auto world = scene.GetCollisionObjects();
-  std::size_t robot_count;
+  std::size_t robot_count = 0;
   const auto bodies = WorldQueryBodies(state, scene, world, link_tree_.get(), link_shapes_.get(),
                                        link_radius_, link_length_, end_effector_radius_, &robot_count);
+  if (bodies.empty()) {
+    best.set_collision(true);
+    best.set_distance(0);
+    return best;
+  }
   for (std::size_t i = 0; i < bodies.size(); ++i) {
     const auto& body = bodies[i];
     for (const auto& obj : world) {

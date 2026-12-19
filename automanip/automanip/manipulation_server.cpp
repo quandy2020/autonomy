@@ -21,6 +21,7 @@
 #include "automanip/motion/execution/logging_trajectory_controller.hpp"
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "automanip/motion/collision/link_collision_geometry.hpp"
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/model/manipulation_metrics.hpp"
@@ -30,6 +31,7 @@
 #include "automanip/motion/kinematics/ikfast_kinematics.hpp"
 #include "automanip/plugin_ids.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
+#include "automanip/pipeline/trajectory_validation.hpp"
 #include "automanip/dispatch/manipulation_action_server.hpp"
 
 #include <automsgs/msgs/control_msgs/joint_jog.pb.h>
@@ -76,21 +78,22 @@ bool ManipulationServer::ResolveUrdfPath(std::string* urdf_path) const {
   return true;
 }
 
-bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
-                                      const std::string& group) {
-  RegisterManipulationPlugins();
-
-  const std::string kin_id = options_.kinematics_solver().empty()
+namespace {
+bool BuildKinematics(const ManipulationOptions& config,
+                     const std::string& urdf_path, const std::string& group,
+                     common::KinematicsInterface::SharedPtr& instance,
+                     model::SimpleRobotModel* initialize_model) {
+  const std::string kin_id = config.kinematics_solver().empty()
                                  ? "stub"
-                                 : options_.kinematics_solver();
-  kinematics_ = CreatePlugin<common::KinematicsInterface>(kin_id);
-  if (!kinematics_) {
+                                 : config.kinematics_solver();
+  instance = CreatePlugin<common::KinematicsInterface>(kin_id);
+  if (!instance) {
     AERROR << "Unknown kinematics_solver=" << kin_id;
     return false;
   }
-  const bool hardware = options_.use_joint_trajectory_controller();
+  const bool hardware = config.use_joint_trajectory_controller();
   if (hardware) {
-    auto solver = kinematics_;
+    auto solver = instance;
     if (auto cached =
             std::dynamic_pointer_cast<kinematics::CachedKinematics>(solver)) {
       solver = cached->GetUnderlyingSolver();
@@ -101,7 +104,7 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
       return false;
     }
   }
-  if (!kinematics_->Init(group, options_.base_frame(), options_.tip_frame())) {
+  if (!instance->Init(group, config.base_frame(), config.tip_frame())) {
     return false;
   }
 #ifdef AUTOMANIP_HAS_KDL
@@ -112,30 +115,41 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
     if (!urdf_path.empty() && !kdl->LoadUrdf(urdf_path)) {
       return false;
     }
-    if (!kdl->JointNames().empty()) {
-      model_->SetGroupJoints(group, kdl->JointNames());
+    if (initialize_model && !kdl->JointNames().empty()) {
+      initialize_model->SetGroupJoints(group, kdl->JointNames());
     }
     return true;
   };
   if (!load_kdl(
-          dynamic_cast<kinematics::KdlKinematics*>(kinematics_.get()))) {
+          dynamic_cast<kinematics::KdlKinematics*>(instance.get()))) {
     return false;
   }
   if (auto* cached =
-          dynamic_cast<kinematics::CachedKinematics*>(kinematics_.get())) {
+          dynamic_cast<kinematics::CachedKinematics*>(instance.get())) {
     if (!load_kdl(dynamic_cast<kinematics::KdlKinematics*>(
             cached->GetUnderlyingSolver().get()))) {
       return false;
     }
   }
   if (auto* trac =
-          dynamic_cast<kinematics::TracIkKinematics*>(kinematics_.get())) {
+          dynamic_cast<kinematics::TracIkKinematics*>(instance.get())) {
     if (!urdf_path.empty() && !trac->LoadUrdf(urdf_path)) {
       return false;
     }
   }
 #endif
 
+  return true;
+}
+}  // namespace
+
+bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
+                                      const std::string& group) {
+  RegisterManipulationPlugins();
+
+  if (!BuildKinematics(options_, urdf_path, group, kinematics_, model_.get()))
+    return false;
+  const bool hardware = options_.use_joint_trajectory_controller();
   const std::string planner_id =
       options_.planner_id().empty() ? "pilz_ptp" : options_.planner_id();
   planner_ = CreatePlugin<common::PlannerInterface>(planner_id);
@@ -614,44 +628,244 @@ void ManipulationServer::Stop() {
 ::automanip::proto::MotionPlanResponse ManipulationServer::Plan(
     const planner::MotionPlanRequest& request) {
   std::lock_guard<std::mutex> lock(planning_mutex_);
-  return PlanLocked(request, scene_);
+  return PlanOnScene(request, scene_, options_, false);
 }
 
 planner::TaskPlan ManipulationServer::PlanBest(
     const planner::MotionPlanRequest& request,
     const std::vector<std::string>& planner_ids, double timeout_seconds,
-    const std::function<bool()>& interrupted) {
-  planner::TaskStage stage;
-  for (const auto& id : planner_ids) {
-    auto& candidate = stage.alternatives.emplace_back(request);
-    candidate.pb.set_planner_id(id);
+    const std::function<bool()>& interrupted, bool first_success) {
+  if (!scene_ || !joint_states_ || !model_ || !pipeline_) {
+    planner::TaskPlan failure;
+    failure.code = ErrorCode::INVALID_PLANNING_SCENE;
+    failure.error = "Parallel planner is not initialized";
+    return failure;
   }
-  return PlanTask({stage}, timeout_seconds, interrupted);
+  const auto generation = cancel_generation_.load();
+  const auto config = options();
+  auto frozen = scene_->Snapshot();
+  if (config.use_joint_trajectory_controller()) {
+    frozen->SetCurrentState(joint_states_->GetStateSince(
+        std::chrono::steady_clock::now() - kFeedbackAge));
+  }
+  return planner::PlanParallel(
+      request, planner_ids, *frozen,
+      [this, &config](const auto& req, const auto& branch) {
+        return PlanOnScene(req, branch, config, true);
+      },
+      timeout_seconds, [&] {
+        return generation != cancel_generation_.load() ||
+               (interrupted && interrupted());
+      }, first_success);
 }
 
 planner::TaskPlan ManipulationServer::PlanTask(
     const std::vector<planner::TaskStage>& stages, double timeout_seconds,
     const std::function<bool()>& interrupted) {
-  if (!scene_ || !joint_states_) {
+  return PlanTaskOnScene(stages, scene_ ? scene_->Snapshot() : nullptr,
+                         timeout_seconds, interrupted);
+}
+
+planner::TaskPlan ManipulationServer::PlanPickPlace(
+    const planner::PickPlaceRequest& request, double timeout_seconds,
+    const std::function<bool()>& interrupted) {
+  std::vector<planner::TaskStage> stages;
+  return PreparePickPlace(request, timeout_seconds, interrupted,
+                          scene_ ? scene_->Snapshot() : nullptr, stages);
+}
+
+planner::TaskPlan ManipulationServer::PreparePickPlace(
+    const planner::PickPlaceRequest& request, double timeout_seconds,
+    const std::function<bool()>& interrupted,
+    const std::shared_ptr<scene::SimplePlanningScene>& initial,
+    std::vector<planner::TaskStage>& stages) {
+  planner::TaskPlan failure;
+  const auto config = options();
+  const auto tree = initial ? initial->GetLinkTree() : nullptr;
+  if (!model_ || !tree || tree->RootLinkName().empty() ||
+      (!config.base_frame().empty() &&
+       tree->RootLinkName() != config.base_frame())) {
+    failure.code = ErrorCode::INVALID_PLANNING_SCENE;
+    failure.error =
+        "Pick and place requires a model rooted at the planning base";
+    return failure;
+  }
+  const auto& group = request.motion.pb.group();
+  if (!group.empty() &&
+      group !=
+          (config.planning_group().empty() ? "arm" : config.planning_group())) {
+    failure.code = ErrorCode::INVALID_GROUP_NAME;
+    failure.error =
+        "Pick and place requires the configured tip's planning group";
+    return failure;
+  }
+  if (request.gripper) {
+    const auto& grip = *request.gripper;
+    const auto configured =
+        config.gripper_group().empty() ? "gripper" : config.gripper_group();
+    const auto arm = model_->GetJointNames(
+        config.planning_group().empty() ? "arm" : config.planning_group());
+    const auto fingers = model_->GetJointNames(configured);
+    if (grip.group != configured || fingers.empty() ||
+        !std::is_permutation(fingers.begin(), fingers.end(),
+                             grip.open.name().begin(),
+                             grip.open.name().end()) ||
+        std::any_of(fingers.begin(), fingers.end(), [&](const auto& name) {
+          return std::find(arm.begin(), arm.end(), name) != arm.end();
+        })) {
+      failure.code = ErrorCode::INVALID_GROUP_NAME;
+      failure.error = "Expected the complete, disjoint gripper joint group";
+      return failure;
+    }
+  }
+  failure.code = planner::BuildPickPlaceStages(request, *initial,
+                                               config.tip_frame(), &stages);
+  if (failure.code != ErrorCode::SUCCESS) {
+    failure.error = "Invalid pick and place request: " +
+                    std::string(ErrorCodeName(failure.code));
+    return failure;
+  }
+  return PlanTaskOnScene(stages, initial, timeout_seconds, interrupted);
+}
+
+ErrorCode ManipulationServer::PlanAndExecutePickPlace(
+    const planner::PickPlaceRequest& request, double planning_timeout_seconds,
+    const ConfirmGrasp& confirm, const std::function<bool()>& interrupted) {
+  const auto generation = cancel_generation_.load();
+  const auto stop = [&] {
+    return !running_ || generation != cancel_generation_.load() ||
+           (interrupted && interrupted());
+  };
+  const auto config = options();
+  if (!request.gripper || !confirm || request.motion.pb.has_start_state())
+    return ErrorCode::INVALID_GOAL_CONSTRAINTS;
+  if (!running_ || !execution_ || !scene_ ||
+      !config.use_joint_trajectory_controller() ||
+      config.gripper_controller_id().empty())
+    return ErrorCode::CONTROL_FAILED;
+  if (stop()) return ErrorCode::PREEMPTED;
+
+  const auto initial = scene_->Snapshot();
+  auto revision = initial->CollisionRevision();
+  std::vector<planner::TaskStage> stages;
+  auto plan = PreparePickPlace(request, planning_timeout_seconds, stop, initial,
+                               stages);
+  if (plan.code != ErrorCode::SUCCESS) return plan.code;
+  const auto invalidated =
+      ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE;
+  if (scene_->CollisionRevision() != revision) return invalidated;
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject payload;
+  payload.mutable_object()->set_id(request.object_id);
+  payload.set_link_name(config.tip_frame());
+  for (const auto& name : request.touch_links) payload.add_touch_links(name);
+
+  // ExecuteSequence serializes preparation, collision checks and arrival.
+  std::shared_ptr<scene::SimplePlanningScene> view;
+  std::vector<execution::TrajectoryExecutionManager::SequenceStep> steps;
+  for (std::size_t i = 0; i < stages.size(); ++i) {
+    auto& step = steps.emplace_back();
+    step.path.Swap(plan.stages[i].mutable_trajectory());
+    step.prepare = [&, i](auto& path) {
+      view = scene_->Snapshot();
+      if (view->CollisionRevision() != revision) return invalidated;
+      auto measured = stages[i].alternatives[plan.choices[i]];
+      measured.dynamics = dynamics_;
+      measured.scene = view;
+      const bool required = measured.RequiresEffortCheck();
+      std::string error;
+      if (required &&
+          !trajectory::ValidateEffortLimits(path, measured, &error)) {
+        AERROR << "Pick/place effort check at stage " << i + 1 << ": " << error;
+        return ErrorCode::INVALID_MOTION_PLAN;
+      }
+      if (!ApplyFeedforward(path, &measured) && required)
+        return ErrorCode::CONTROL_FAILED;
+      for (const auto& pair : stages[i].temporary_contacts)
+        view->SetAllowedCollision(pair.first, pair.second, true);
+      return ErrorCode::SUCCESS;
+    };
+    step.scene = [&, i](const auto& q) {
+      if (!view || scene_->CollisionRevision() != revision) return false;
+      const auto full = WithOtherJointPositions(q, scene_->GetCurrentState());
+      // While closing or opening, the arm must stay at the preceding tip pose.
+      if (!stages[i].attach.empty() || !stages[i].detach.empty()) {
+        if (!i) return false;
+        const auto& prior = stages[i - 1].alternatives[plan.choices[i - 1]];
+        automsgs::msgs::geometry_msgs::Pose tip;
+        if (!initial->GetLinkTree()->GetLinkPose(full, config.tip_frame(),
+                                                 &tip) ||
+            !kinematics::PoseWithinTolerance(prior, tip, prior.pb.goal_pose()))
+          return false;
+      }
+      return view->IsStateValid(full);
+    };
+    step.arrived = [&, i](const auto& actual) {
+      const auto& stage = stages[i];
+      const auto& motion = stage.alternatives[plan.choices[i]];
+      if (scene_->CollisionRevision() != revision) return invalidated;
+      if (!stage.goal_link.empty()) {
+        automsgs::msgs::geometry_msgs::Pose pose;
+        if (!initial->GetLinkTree()->GetLinkPose(actual, stage.goal_link,
+                                                 &pose) ||
+            !kinematics::PoseWithinTolerance(motion, pose,
+                                             motion.pb.goal_pose()))
+          return ErrorCode::CONTROL_FAILED;
+      }
+      if (!stage.attach.empty() || !stage.detach.empty()) {
+        const bool holding = !stage.attach.empty();
+        try {
+          if (!confirm(holding, actual)) return ErrorCode::CONTROL_FAILED;
+        } catch (...) {
+          AERROR << "Gripper confirmation failed";
+          return ErrorCode::CONTROL_FAILED;
+        }
+        if (!scene_->TransferObject(payload, holding, actual, revision))
+          return invalidated;
+        ++revision;
+        if (stage.release_pose) {
+          const auto world = scene_->GetCollisionObjects();
+          const auto found = std::find_if(
+              world.begin(), world.end(),
+              [&](const auto& item) { return item.id() == request.object_id; });
+          if (found == world.end() ||
+              !kinematics::PoseWithinTolerance(
+                  motion, scene::GetObjectPose(*found), *stage.release_pose))
+            return ErrorCode::CONTROL_FAILED;
+        }
+      }
+      if (i + 1 == stages.size() && !scene_->IsStateValid(actual))
+        return invalidated;
+      return scene_->CollisionRevision() == revision ? ErrorCode::SUCCESS
+                                                     : invalidated;
+    };
+  }
+  return execution_->ExecuteSequence(steps, stop);
+}
+
+planner::TaskPlan ManipulationServer::PlanTaskOnScene(
+    const std::vector<planner::TaskStage>& stages,
+    const std::shared_ptr<scene::SimplePlanningScene>& initial,
+    double timeout_seconds, const std::function<bool()>& interrupted) {
+  if (!initial || !joint_states_) {
     planner::TaskPlan failure;
     failure.code = ErrorCode::INVALID_PLANNING_SCENE;
     failure.error = "Task planner is not initialized";
     return failure;
   }
-  auto initial = scene_->Snapshot();
   if (options().use_joint_trajectory_controller()) {
     initial->SetCurrentState(joint_states_->GetStateSince(
         std::chrono::steady_clock::now() - kFeedbackAge));
   }
   return planner::PlanStages(stages, *initial, [this](const auto& req, const auto& branch) {
     std::lock_guard<std::mutex> lock(planning_mutex_);
-    return PlanLocked(req, branch);
+    return PlanOnScene(req, branch, options_, false);
   }, timeout_seconds, interrupted);
 }
 
-proto::MotionPlanResponse ManipulationServer::PlanLocked(
+proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     const planner::MotionPlanRequest& request,
-    const std::shared_ptr<scene::SimplePlanningScene>& source) {
+    const std::shared_ptr<scene::SimplePlanningScene>& source,
+    const ManipulationOptions& config, bool independent) {
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptStart();
   auto fail = [](ErrorCode code, const std::string& message) {
     ::automanip::proto::MotionPlanResponse result;
@@ -660,60 +874,67 @@ proto::MotionPlanResponse ManipulationServer::PlanLocked(
     metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
     return result;
   };
-  if (!pipeline_ || !planner_ || !source) {
+  if (!source || (!independent && (!pipeline_ || !planner_))) {
     return fail(ErrorCode::PLANNING_FAILED, "No planning pipeline");
   }
   planner::MotionPlanRequest req = request;
   if (req.pb.group().empty()) {
-    req.pb.set_group(options_.planning_group().empty() ? "arm"
-                                                       : options_.planning_group());
+    req.pb.set_group(config.planning_group().empty() ? "arm"
+                                                       : config.planning_group());
   }
   if (!model_ || !model_->HasGroup(req.pb.group())) {
     return fail(ErrorCode::INVALID_GROUP_NAME, "Unknown planning group");
   }
   if (req.pb.planner_id().empty()) {
-    req.pb.set_planner_id(options_.planner_id());
+    req.pb.set_planner_id(config.planner_id());
   }
-  if (req.pb.planning_time() <= 0.0 && options_.planning_time_milliseconds() > 0) {
-    req.pb.set_planning_time(static_cast<double>(options_.planning_time_milliseconds()) / 1000.0);
+  if (req.pb.planning_time() <= 0.0 && config.planning_time_milliseconds() > 0) {
+    req.pb.set_planning_time(static_cast<double>(config.planning_time_milliseconds()) / 1000.0);
   }
-  if (req.pb.max_attempts() <= 0 && options_.max_planning_attempts() > 0) {
-    req.pb.set_max_attempts(static_cast<int>(options_.max_planning_attempts()));
+  if (req.pb.max_attempts() <= 0 && config.max_planning_attempts() > 0) {
+    req.pb.set_max_attempts(static_cast<int>(config.max_planning_attempts()));
   }
-  if (options_.max_velocity() > 0) {
-    req.pb.set_max_velocity(options_.max_velocity());
+  if (config.max_velocity() > 0) {
+    req.pb.set_max_velocity(config.max_velocity());
   }
-  if (options_.max_acceleration() > 0) {
-    req.pb.set_max_acceleration(options_.max_acceleration());
+  if (config.max_acceleration() > 0) {
+    req.pb.set_max_acceleration(config.max_acceleration());
   }
-  if (options_.goal_joint_tolerance() > 0) {
-    req.pb.set_goal_joint_tolerance(options_.goal_joint_tolerance());
+  if (config.goal_joint_tolerance() > 0) {
+    req.pb.set_goal_joint_tolerance(config.goal_joint_tolerance());
   }
-  if (options_.goal_orientation_tolerance() > 0) {
-    req.pb.set_goal_orientation_tolerance(options_.goal_orientation_tolerance());
+  if (config.goal_orientation_tolerance() > 0) {
+    req.pb.set_goal_orientation_tolerance(config.goal_orientation_tolerance());
   }
-  if (options_.goal_position_tolerance() > 0) {
-    req.pb.set_goal_position_tolerance(options_.goal_position_tolerance());
+  if (config.goal_position_tolerance() > 0) {
+    req.pb.set_goal_position_tolerance(config.goal_position_tolerance());
   }
-  if (options_.max_translational_velocity() > 0 || options_.max_rotational_velocity() > 0) {
+  if (config.max_translational_velocity() > 0 || config.max_rotational_velocity() > 0) {
     req.pb.mutable_cartesian_limits()->set_configured(true);
-    if (options_.max_translational_velocity() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_velocity(options_.max_translational_velocity());
+    if (config.max_translational_velocity() > 0) {
+      req.pb.mutable_cartesian_limits()->set_max_translational_velocity(config.max_translational_velocity());
     }
-    if (options_.max_translational_acceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_acceleration(options_.max_translational_acceleration());
+    if (config.max_translational_acceleration() > 0) {
+      req.pb.mutable_cartesian_limits()->set_max_translational_acceleration(config.max_translational_acceleration());
     }
-    if (options_.max_translational_deceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(options_.max_translational_deceleration());
-    } else if (options_.max_translational_acceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(options_.max_translational_acceleration());
+    if (config.max_translational_deceleration() > 0) {
+      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(config.max_translational_deceleration());
+    } else if (config.max_translational_acceleration() > 0) {
+      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(config.max_translational_acceleration());
     }
-    if (options_.max_rotational_velocity() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_rotational_velocity(options_.max_rotational_velocity());
+    if (config.max_rotational_velocity() > 0) {
+      req.pb.mutable_cartesian_limits()->set_max_rotational_velocity(config.max_rotational_velocity());
     }
   }
   req.scene = source->Snapshot();
-  req.kinematics = kinematics_;
+  if (independent) {
+    const auto group = config.planning_group().empty() ? "arm" : config.planning_group();
+    if (!BuildKinematics(config, urdf_path_, group, req.kinematics, nullptr))
+      return fail(ErrorCode::PLANNING_FAILED, "Cannot initialize pipeline kinematics");
+  } else {
+    req.kinematics = kinematics_;
+  }
+  req.dynamics = dynamics_;
   req.model = model_;
   if (state_) {
     req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(state_->GetLinkForwardKinematicsTree());
@@ -726,7 +947,7 @@ proto::MotionPlanResponse ManipulationServer::PlanLocked(
     return fail(ErrorCode::INVALID_GROUP_NAME, "Empty planning group");
   auto* start = req.pb.mutable_start_state();
   if (!start->position_size() && !start->name_size()) {
-    *start = options_.use_joint_trajectory_controller()
+    *start = config.use_joint_trajectory_controller()
                  ? joint_states_->GetStateSince(
                        std::chrono::steady_clock::now() - kFeedbackAge)
                  : req.scene->GetCurrentState();
@@ -759,14 +980,16 @@ proto::MotionPlanResponse ManipulationServer::PlanLocked(
     }
   }
 
-  auto selected = planner_;
-  if (!req.pb.planner_id().empty() &&
-      req.pb.planner_id() != options_.planner_id()) {
+  common::PlannerInterface::SharedPtr selected;
+  if (independent || (!req.pb.planner_id().empty() &&
+                      req.pb.planner_id() != config.planner_id())) {
     selected = CreatePlugin<common::PlannerInterface>(req.pb.planner_id());
     if (!selected || !selected->Init(req.pb.planner_id())) {
       return fail(ErrorCode::PLANNING_FAILED,
                   "Unavailable planner: " + req.pb.planner_id());
     }
+  } else {
+    selected = planner_;
   }
 
   const auto planner_class = ResolvePluginAlias(req.pb.planner_id());
@@ -795,7 +1018,15 @@ proto::MotionPlanResponse ManipulationServer::PlanLocked(
     req.pb.clear_goal_pose();
   }
 
-  auto pipeline = *pipeline_;
+  if (req.StopRequested())
+    return fail(ErrorCode::PREEMPTED, "Pipeline interrupted");
+  planner::PlanningPipeline pipeline;
+  if (independent) {
+    if (!pipeline.Init(config))
+      return fail(ErrorCode::PLANNING_FAILED, "Cannot initialize pipeline adapters");
+  } else {
+    pipeline = *pipeline_;
+  }
   pipeline.SetPlanner(selected);
   auto response = pipeline.Plan(req);
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(response.success());
@@ -832,37 +1063,62 @@ ErrorCode ManipulationServer::ExecuteTrajectory(
                              });
 }
 
-void ManipulationServer::ApplyFeedforward(
-    automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
-  const auto arm = model_->GetJointNames(
-      options_.planning_group().empty() ? "arm" : options_.planning_group());
-  if (dynamics_ && traj.points_size() > 0 &&
-      std::equal(arm.begin(), arm.end(), traj.joint_names().begin(),
-                 traj.joint_names().end())) {
-    for (int i = 0; i < traj.points_size(); ++i) {
-      auto* pt = traj.mutable_points(i);
-      if (pt->effort_size() > 0 || pt->positions_size() == 0) {
-        continue;
-      }
-      std::vector<double> positions(pt->positions().begin(),
-                                    pt->positions().end());
-      std::vector<double> velocities(pt->velocities().begin(),
-                                     pt->velocities().end());
-      std::vector<double> tau;
-      const bool have_vel =
-          pt->velocities_size() == pt->positions_size() &&
-          pt->velocities_size() > 0;
-      const bool ok =
-          have_vel ? dynamics_->GetCoriolisTorques(positions, velocities, &tau)
-                   : dynamics_->GetGravityTorques(positions, &tau);
-      if (ok && tau.size() == static_cast<std::size_t>(pt->positions_size())) {
-        pt->clear_effort();
-        for (double e : tau) {
-          pt->add_effort(e);
-        }
-      }
+ErrorCode ManipulationServer::ExecuteTrajectory(
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+    const planner::MotionPlanRequest& request, bool replace,
+    const std::function<bool()>& interrupted, std::uint32_t retries,
+    const execution::TrajectoryExecutionManager::Replan& replan) {
+  if (!request.RequiresEffortCheck() && request.payload_inertias.empty())
+    return ExecuteTrajectory(trajectory, replace, interrupted, retries, replan);
+  if (!execution_ || !scene_ || !dynamics_) return ErrorCode::CONTROL_FAILED;
+  auto prepare = [&](auto& path) {
+    auto measured = request;
+    measured.dynamics = dynamics_;
+    measured.scene = scene_->Snapshot();
+    std::string error;
+    if (measured.RequiresEffortCheck() &&
+        !trajectory::ValidateEffortLimits(path, measured, &error)) {
+      AERROR << "Execution effort check failed: " << error;
+      return ErrorCode::INVALID_MOTION_PLAN;
     }
+    return ApplyFeedforward(path, &measured) ? ErrorCode::SUCCESS
+                                             : ErrorCode::CONTROL_FAILED;
+  };
+  // A replan callback may replace the response owning the original path.
+  const auto original = trajectory;
+  return execution_->Execute(original, replace, interrupted, retries, replan,
+                             prepare);
+}
+
+bool ManipulationServer::ApplyFeedforward(
+    automsgs::msgs::trajectory_msgs::JointTrajectory& traj,
+    const planner::MotionPlanRequest* measured) {
+  if (measured && measured->inverse_dynamics_feedforward) {
+    std::string error;
+    if (trajectory::ApplyInverseDynamics(&traj, *measured, &error)) return true;
+    AERROR << error;
+    return false;
   }
+  const auto config = options();
+  const auto arm = model_->GetJointNames(
+      config.planning_group().empty() ? "arm" : config.planning_group());
+  if (!traj.points_size() || arm.empty() ||
+      !std::is_permutation(arm.begin(), arm.end(), traj.joint_names().begin(),
+                           traj.joint_names().end()))
+    return true;
+  if (std::all_of(traj.points().begin(), traj.points().end(),
+                  [](const auto& pt) { return pt.effort_size() > 0; }))
+    return true;
+  planner::MotionPlanRequest current;
+  if (!measured) {
+    current.dynamics = dynamics_;
+    if (scene_) current.scene = scene_->Snapshot();
+    measured = &current;
+  }
+  std::string error;
+  if (trajectory::ApplyBiasTorques(&traj, *measured, &error)) return true;
+  AWARN << "Automatic feedforward unavailable: " << error;
+  return false;
 }
 
 bool ManipulationServer::Execute(const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
@@ -871,6 +1127,7 @@ bool ManipulationServer::Execute(const automsgs::msgs::trajectory_msgs::JointTra
 }
 
 void ManipulationServer::CancelExecution() {
+  ++cancel_generation_;
   if (execution_) {
     execution_->Cancel();
   }

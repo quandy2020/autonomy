@@ -3,9 +3,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <unordered_set>
 
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/dynamics/dynamics_solver.hpp"
+#include "automanip/motion/scene/planning_scene.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
 
 namespace automanip {
@@ -152,6 +156,120 @@ bool ValidateTimedTrajectory(
     }
     last_dt = dt;
   }
+  return true;
+}
+
+namespace {
+bool MakeEffortContext(const planner::MotionPlanRequest& request,
+                       dynamics::EffortContext& context, std::string* error) {
+  if (error) error->clear();
+  if (!request.dynamics) {
+    if (error) *error = "Inverse dynamics backend unavailable";
+    return false;
+  }
+  context.reference = request.scene ? request.scene->GetCurrentState()
+                                    : request.pb.start_state();
+  if (request.scene) {
+    for (const auto& attachment : request.scene->GetAttachedObjects()) {
+      const auto& id = attachment.object().id();
+      const auto it = request.payload_inertias.find(id);
+      if (id.empty() || it == request.payload_inertias.end()) {
+        if (error) *error = "Missing inertia for attached object " + id;
+        return false;
+      }
+      context.payloads.push_back({attachment, it->second});
+    }
+  }
+  return true;
+}
+
+bool CheckEffort(const automsgs::msgs::trajectory_msgs::JointTrajectory& path,
+                 const planner::MotionPlanRequest& request, std::string* error,
+                 double* stretch) {
+  dynamics::EffortContext context;
+  if (!MakeEffortContext(request, context, error)) return false;
+  if (request.dynamics->CheckEffortLimits(path, error, context, stretch))
+    return true;
+  if (error && error->empty()) *error = "Inverse dynamics check failed";
+  return false;
+}
+
+}  // namespace
+
+bool ApplyBiasTorques(automsgs::msgs::trajectory_msgs::JointTrajectory* path,
+                      const planner::MotionPlanRequest& request,
+                      std::string* error) {
+  dynamics::EffortContext context;
+  if (!MakeEffortContext(request, context, error)) return false;
+  if (path && request.dynamics->ApplyBiasTorques(path, context)) return true;
+  if (error)
+    *error = "Cannot compute bias for the supplied joint state and load";
+  return false;
+}
+
+bool ApplyInverseDynamics(automsgs::msgs::trajectory_msgs::JointTrajectory* path,
+                          const planner::MotionPlanRequest& request,
+                          std::string* error) {
+  dynamics::EffortContext context;
+  if (!MakeEffortContext(request, context, error)) return false;
+  if (path && request.dynamics->ApplyInverseDynamics(path, context)) return true;
+  if (error) *error = "Cannot generate inverse dynamics feedforward";
+  return false;
+}
+
+bool ValidateEffortLimits(
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path,
+    const planner::MotionPlanRequest& request, std::string* error) {
+  double unused = 1;
+  return CheckEffort(path, request, error,
+                     request.retime_for_effort_limits ? &unused : nullptr);
+}
+
+bool ApplyEffortLimits(automsgs::msgs::trajectory_msgs::JointTrajectory* path,
+                       const planner::MotionPlanRequest& request,
+                       std::string* error) {
+  if (!path || !path->points_size()) {
+    if (error) *error = "Empty trajectory for effort check";
+    return false;
+  }
+  if (!request.retime_for_effort_limits)
+    return ValidateEffortLimits(*path, request, error);
+  double scale = 1;
+  if (CheckEffort(*path, request, error, &scale)) return true;
+  if (!std::isfinite(scale) || scale <= 1 || path->points_size() < 2)
+    return false;
+  // Do not alter commanded endpoint motion or invalidate explicit feedforward.
+  const auto at_rest = [](const auto& point) {
+    for (double v : point.velocities())
+      if (std::abs(v) > 1e-9) return false;
+    for (double a : point.accelerations())
+      if (std::abs(a) > 1e-9) return false;
+    return true;
+  };
+  const auto reject = [&](const char* reason) {
+    if (error) *error = reason;
+    return false;
+  };
+  if (!at_rest(path->points(0)) ||
+      !at_rest(path->points(path->points_size() - 1)))
+    return reject("Effort retiming requires stationary endpoints");
+  scale *= 1 + 1e-8;
+  auto candidate = *path;
+  for (auto& point : *candidate.mutable_points()) {
+    const double time = GetDurationSeconds(point.time_from_start()) * scale;
+    if (point.effort_size())
+      return reject("Cannot retime explicit effort commands");
+    if (!std::isfinite(time) || time < 0 ||
+        time > std::numeric_limits<int32_t>::max())
+      return reject("Effort retiming exceeds duration range");
+    SetDurationSeconds(time, point.mutable_time_from_start());
+    for (auto& v : *point.mutable_velocities()) v /= scale;
+    for (auto& a : *point.mutable_accelerations()) a /= scale * scale;
+  }
+  if (!ValidateTimedTrajectory(candidate, &request, error) ||
+      !ValidateEffortLimits(candidate, request, error))
+    return false;
+  path->Swap(&candidate);
   return true;
 }
 

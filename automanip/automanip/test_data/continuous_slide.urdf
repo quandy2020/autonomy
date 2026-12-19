@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<robot name="continuous_slide">
+  <link name="base"/>
+  <link name="lever"/>
+  <link name="tool">
+    <inertial>
+      <mass value="1"/>
+      <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/>
+    </inertial>
+  </link>
+  <joint name="pitch" type="continuous">
+    <parent link="base"/>
+    <child link="lever"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="30" velocity="3"/>
+  </joint>
+  <joint name="slide" type="prismatic">
+    <parent link="lever"/>
+    <child link="tool"/>
+    <origin xyz="1 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="1" effort="20" velocity="1"/>
+  </joint>
+</robot>

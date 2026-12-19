@@ -41,9 +41,12 @@ bool ApplyTimeParameterizationAdapter::Adapt(
       return fail("Ruckig could not smooth the trajectory within joint limits");
     }
 #else
-    // TOTG alone cannot certify explicitly configured jerk limits.
-    if (options.max_jerk_vector_size() > 0) {
-      return fail("Explicit joint jerk limits require the Ruckig backend");
+    if ((request->RequiresEffortCheck() ||
+         options.max_jerk_vector_size() > 0) &&
+        !trajectory::ApplyQuinticTimeScaling(&path, *request)) {
+      return fail(
+          "Quintic resampling failed for the requested dynamics or jerk "
+          "limits");
     }
 #endif
   }

@@ -34,6 +34,14 @@ class SimplePlanningScene : public PlanningScene {
   /** @brief Apply all parts of a monitor update under one writer lock. */
   void ApplyDiff(const SceneDiff& diff);
 
+  /** @brief Move a world object to/from the specified link at a measured pose.
+   * Reject stale scene revisions without overwriting newer joint feedback.
+   */
+  bool TransferObject(
+      const automsgs::msgs::moveit_msgs::AttachedCollisionObject& payload,
+      bool attach, const automsgs::msgs::sensor_msgs::JointState& state,
+      std::uint64_t expected_revision);
+
   /** @brief Collision geometry and policy revision, independent of feedback. */
   std::uint64_t CollisionRevision() const {
     std::shared_lock lock(mutex_);
@@ -159,10 +167,11 @@ class SimplePlanningScene : public PlanningScene {
 
   /**
    * @brief World objects plus attached objects posed into the world frame.
-   * @return Combined collision object list for detector queries.
+   * @return False when a configured attachment transform cannot be resolved.
    */
-  std::vector<automsgs::msgs::moveit_msgs::CollisionObject> GetWorldAndAttachedObjects(
-      const automsgs::msgs::sensor_msgs::JointState& state) const;
+  bool GetWorldAndAttachedObjects(
+      const automsgs::msgs::sensor_msgs::JointState& state,
+      std::vector<automsgs::msgs::moveit_msgs::CollisionObject>* objects) const;
 
   mutable std::shared_mutex mutex_;
   std::uint64_t collision_revision_ = 0;

@@ -59,11 +59,6 @@ class ModelBasedPlanningContext {
       r.set_error("ModelBasedPlanningContext: no planner");
       return r;
     }
-    const std::string id =
-        req.pb.planner_id().empty()
-            ? (config_.planner_id.empty() ? "ompl" : config_.planner_id)
-            : req.pb.planner_id();
-    planner_->Init(id);
     ::automanip::proto::MotionPlanResponse resp = planner_->Plan(req);
     if (resp.success() && simplify_solution_ && resp.trajectory().points_size() > 2) {
       // Path simplification is done inside OmplPlanner; hook reserved.
@@ -77,20 +72,17 @@ class ModelBasedPlanningContext {
 
  private:
   void UseConfig(MotionPlanRequest* req) const {
-    if (!req) {
-      return;
-    }
-    if (!config_.planner_id.empty() &&
-        (req->pb.planner_id().empty() || req->pb.planner_id() == config_.name ||
-         req->pb.planner_id().find('[') != std::string::npos)) {
+    if (!req || req->ompl_config) return;
+    if (req->pb.planner_id().empty() || req->pb.planner_id() == config_.name)
       req->pb.set_planner_id(config_.planner_id);
-    }
-    if (config_.planning_time > 0) {
+    if (config_.name.empty()) return;
+    req->ompl_config = std::make_shared<const OmplPlannerConfig>(config_);
+    const double budget = req->pb.planning_time();
+    if (budget == 0 || budget > config_.planning_time)
       req->pb.set_planning_time(config_.planning_time);
-    }
-    if (config_.max_attempts > 0) {
+    if (req->pb.max_attempts() <= 0 ||
+        req->pb.max_attempts() > config_.max_attempts)
       req->pb.set_max_attempts(config_.max_attempts);
-    }
   }
 
   common::PlannerInterface::SharedPtr planner_;

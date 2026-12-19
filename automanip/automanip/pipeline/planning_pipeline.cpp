@@ -4,8 +4,12 @@
 
 #include "automanip/pipeline/planning_pipeline.hpp"
 
+#include <cmath>
+#include <vector>
+
 #include "autonomy/common/logging.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/pipeline/check_path_constraints_adapter.hpp"
 #include "automanip/pipeline/trajectory_validation.hpp"
 #include "automanip/pipeline/validate_trajectory_path_adapter.hpp"
@@ -25,6 +29,42 @@ bool IsPrePlanningAdapter(const std::string& name) {
          name == "FixStartStateBoundsAdapter" ||
          name == "fix_start_state_path_constraints" ||
          name == "FixStartStatePathConstraintsAdapter";
+}
+
+// Validate the final samples after all trajectory-changing adapters. The
+// trajectory order can differ from the request, especially for subgroups.
+std::string CheckJointEndpoints(
+    const MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
+  const auto& pb = request.pb;
+  const std::vector<std::string> names(path.joint_names().begin(),
+                                       path.joint_names().end());
+  const auto matches = [&](const auto& state, int index, double tolerance) {
+    const auto ordered =
+        state.name_size() ? GroupPositions(state, names) : state;
+    if (ordered.position_size() != path.joint_names_size()) return false;
+    for (int j = 0; j < path.joint_names_size(); ++j) {
+      const double q = path.points(index).positions(j);
+      double target = ordered.position(j);
+      if (model::IsContinuousJoint(request.model.get(), names[j]))
+        target = model::NearestAngle(q, target);
+      if (!std::isfinite(target) || std::abs(q - target) > tolerance)
+        return false;
+    }
+    return true;
+  };
+  if (pb.start_state().position_size() && !matches(pb.start_state(), 0, 1e-6))
+    return "Trajectory does not start at the planned joint state";
+  if (!pb.sequence_size() && !pb.cartesian_waypoints_size() &&
+      !pb.has_goal_pose() && pb.goal_state().position_size()) {
+    const double tolerance = pb.goal_joint_tolerance();
+    if (!std::isfinite(tolerance) || tolerance < 0 ||
+        pb.goal_state().position_size() != path.joint_names_size() ||
+        !matches(pb.goal_state(), path.points_size() - 1,
+                 tolerance > 0 ? tolerance : 1e-3))
+      return "Trajectory does not reach the requested joint goal";
+  }
+  return {};
 }
 
 }  // namespace
@@ -81,12 +121,21 @@ void PlanningPipeline::ClearAdapters() {
   }
 
   MotionPlanRequest req = request;
+  const auto stopped = [&] {
+    if (!req.StopRequested()) return false;
+    response.clear_trajectory();
+    response.set_success(false);
+    response.set_error_code(ErrorCode::PREEMPTED);
+    response.set_error("Planning pipeline interrupted");
+    return true;
+  };
 
   // Pre-adapters that mutate the request run with an empty response before
   // planning; others expect a successful plan.
   ::automanip::proto::MotionPlanResponse pre;
   pre.set_success(true);
   for (const auto& adapter : adapters_) {
+    if (stopped()) return response;
     if (IsPrePlanningAdapter(adapter->GetName())) {
       if (!adapter->Adapt(&req, &pre) || !pre.success()) {
         if (pre.success()) {
@@ -109,7 +158,9 @@ void PlanningPipeline::ClearAdapters() {
     return response;
   }
 
+  if (stopped()) return response;
   response = planner_->Plan(req);
+  if (stopped()) return response;
   if (!response.success()) {
     response.clear_trajectory();
     return response;
@@ -118,6 +169,7 @@ void PlanningPipeline::ClearAdapters() {
   bool scene_checked = false;
   bool constraints_checked = false;
   for (const auto& adapter : adapters_) {
+    if (stopped()) return response;
     if (IsPrePlanningAdapter(adapter->GetName())) {
       continue;
     }
@@ -146,12 +198,20 @@ void PlanningPipeline::ClearAdapters() {
       response.cartesian_fraction() != 1) {
     error = "Incomplete Cartesian trajectory";
   } else if (trajectory::ValidateTimedTrajectory(path, &req, &error)) {
-    if (!scene_checked && req.scene && !req.scene->IsPathValidDense(path, 4)) {
+    error = CheckJointEndpoints(req, path);
+    if (error.empty() && !scene_checked && req.scene &&
+        !req.scene->IsPathValidDense(path, 4)) {
       error = "Final trajectory in collision";
-    } else if (!constraints_checked &&
+    } else if (error.empty() && !constraints_checked &&
                !constraints::SatisfiesPathConstraints(req, path)) {
       code = ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS;
       error = "Final trajectory violates path constraints";
+    }
+    if (error.empty() && req.RequiresEffortCheck()) {
+      if (!trajectory::ApplyEffortLimits(response.mutable_trajectory(), req,
+                                         &error) &&
+          error.empty())
+        error = "Effort validation failed";
     }
   }
   if (!error.empty()) {

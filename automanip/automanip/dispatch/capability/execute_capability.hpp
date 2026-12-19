@@ -6,6 +6,7 @@
 
 #include "automanip/dispatch/capability/capability.hpp"
 #include "automanip/model/error_codes.hpp"
+#include "automanip/pipeline/motion_plan_request.hpp"
 #include "automanip/proto/motion_plan.pb.h"
 
 namespace automanip {
@@ -33,6 +34,11 @@ class ExecuteCapability : public Capability {
    */
   ErrorCode Execute(
       const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory);
+
+  /** @brief Execute using the request's payload and effort settings. */
+  ErrorCode Execute(
+      const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+      const planner::MotionPlanRequest& request);
 
  private:
   ManipulationServer* server_ = nullptr;

@@ -24,6 +24,12 @@ std::vector<PlannerInterfaceInfo> QueryPlannersCapability::ListPlanners()
   static const Entry kIds[] = {
       {"ompl", "OMPL via OmplInterface + ompl_planning.conf"},
       {"ompl_interface", "OmplInterfacePlanner (configs + Context)"},
+#ifdef AUTOMANIP_HAS_OMPL
+      {"PRM", "OMPL probabilistic roadmap"},
+      {"PRMstar", "OMPL PRM*"},
+      {"LazyPRM", "OMPL lazy probabilistic roadmap"},
+      {"LazyPRMstar", "OMPL lazy PRM*"},
+#endif
       {"pilz_ptp", "Pilz PTP cosine joint motion"},
       {"cartesian", "Multi-waypoint Cartesian path with IK jump checks"},
       {"pilz_lin", "Pilz LIN Cartesian straight line"},

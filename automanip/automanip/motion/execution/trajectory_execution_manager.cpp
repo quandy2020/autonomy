@@ -21,6 +21,29 @@ namespace {
 using JointState = automsgs::msgs::sensor_msgs::JointState;
 using Trajectory = automsgs::msgs::trajectory_msgs::JointTrajectory;
 
+// A feedforward callback may fill missing efforts only. Do not let it
+// change a validated route, its timing or an explicit controller command.
+bool PreservesMotion(const Trajectory& input, const Trajectory& prepared) {
+  const auto same = [](const auto& a, const auto& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end());
+  };
+  if (input.points_size() != prepared.points_size() ||
+      !same(input.joint_names(), prepared.joint_names()))
+    return false;
+  for (int i = 0; i < input.points_size(); ++i) {
+    const auto& a = input.points(i);
+    const auto& b = prepared.points(i);
+    if (a.time_from_start().sec() != b.time_from_start().sec() ||
+        a.time_from_start().nanosec() != b.time_from_start().nanosec() ||
+        !same(a.positions(), b.positions()) ||
+        !same(a.velocities(), b.velocities()) ||
+        !same(a.accelerations(), b.accelerations()) ||
+        (a.effort_size() && !same(a.effort(), b.effort())))
+      return false;
+  }
+  return true;
+}
+
 // A hardware sample may include other groups and use a different joint order.
 ErrorCode Compare(const JointState& desired, const JointState& actual,
                   double position_limit, double effort_limit) {
@@ -116,7 +139,84 @@ void TrajectoryExecutionManager::SetFeedback(Feedback feedback,
 ErrorCode TrajectoryExecutionManager::Execute(
     const Trajectory& original, bool replace,
     const std::function<bool()>& interrupted, std::uint32_t retries,
-    const Replan& replan) {
+    const Replan& replan, const PrepareEffort& prepare) {
+  return ExecuteImpl(original, replace, interrupted, retries, replan, nullptr,
+                     prepare);
+}
+
+ErrorCode TrajectoryExecutionManager::ResolveControllerLocked(
+    const Trajectory& original, bool& gripper,
+    common::ControllerInterface::SharedPtr& controller) const {
+  const auto matches = [&](const auto& joints) {
+    return std::is_permutation(joints.begin(), joints.end(),
+                               original.joint_names().begin(),
+                               original.joint_names().end());
+  };
+  gripper = !gripper_id_.empty() && matches(gripper_joints_);
+  if (!gripper && ((!arm_joints_.empty() && !matches(arm_joints_)) ||
+                   (!gripper_id_.empty() && active_id_ == gripper_id_))) {
+    return ErrorCode::INVALID_GROUP_NAME;
+  }
+  auto it = controllers_.find(gripper ? gripper_id_ : active_id_);
+  if (it == controllers_.end() || !it->second) return ErrorCode::CONTROL_FAILED;
+  controller = it->second;
+  return ErrorCode::SUCCESS;
+}
+
+ErrorCode TrajectoryExecutionManager::ExecuteSequence(
+    const std::vector<SequenceStep>& steps,
+    const std::function<bool()>& interrupted) {
+  if (steps.empty()) return ErrorCode::INVALID_MOTION_PLAN;
+  std::unique_lock<std::timed_mutex> owner(execution_mutex_, std::try_to_lock);
+  if (!owner) return ErrorCode::PREEMPTED;
+  TimingContext timing;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!feedback_ || !scene_revision_ || !scene_checker_ ||
+        !(goal_tolerance_ > 0))
+      return ErrorCode::CONTROL_FAILED;
+    timing = timing_context_;
+    cancel_ = false;
+    executing_ = true;
+  }
+  struct Reset {
+    std::atomic<bool>& executing;
+    ~Reset() { executing = false; }
+  } reset{executing_};
+  // A malformed later stroke must not leave the robot halfway through a task.
+  std::optional<planner::MotionPlanRequest> limits;
+  if (timing) limits = timing();
+  for (const auto& step : steps) {
+    if (cancel_ || (interrupted && interrupted())) return ErrorCode::PREEMPTED;
+    if (!trajectory::ValidateTimedTrajectory(step.path,
+                                             limits ? &*limits : nullptr))
+      return ErrorCode::INVALID_MOTION_PLAN;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      bool gripper = false;
+      common::ControllerInterface::SharedPtr controller;
+      const auto code = ResolveControllerLocked(step.path, gripper, controller);
+      if (code != ErrorCode::SUCCESS) return code;
+    }
+    if (GetTrajectoryPointTimeSeconds(step.path, step.path.points_size() - 1) >=
+        timeout_s_)
+      return ErrorCode::TIMED_OUT;
+  }
+  for (const auto& step : steps) {
+    if (cancel_ || (interrupted && interrupted())) return ErrorCode::PREEMPTED;
+    const auto code =
+        ExecuteImpl(step.path, false, interrupted, 0, {}, &step, step.prepare);
+    if (code != ErrorCode::SUCCESS) return code;
+  }
+  return cancel_ || (interrupted && interrupted()) ? ErrorCode::PREEMPTED
+                                                   : ErrorCode::SUCCESS;
+}
+
+ErrorCode TrajectoryExecutionManager::ExecuteImpl(
+    const Trajectory& original, bool replace,
+    const std::function<bool()>& interrupted, std::uint32_t retries,
+    const Replan& replan, const SequenceStep* sequence_step,
+    const PrepareEffort& prepare) {
   TimingContext timing;
   {
     std::lock_guard<std::mutex> guard(mutex_);
@@ -136,23 +236,14 @@ ErrorCode TrajectoryExecutionManager::Execute(
   if (interrupted && interrupted()) return ErrorCode::PREEMPTED;
 
   std::unique_lock<std::mutex> lock(mutex_);
-  const auto matches = [&](const auto& joints) {
-    return std::is_permutation(joints.begin(), joints.end(),
-                               original.joint_names().begin(),
-                               original.joint_names().end());
-  };
-  const bool gripper = !gripper_id_.empty() && matches(gripper_joints_);
-  if (!gripper && ((!arm_joints_.empty() && !matches(arm_joints_)) ||
-                   (!gripper_id_.empty() && active_id_ == gripper_id_))) {
-    return ErrorCode::INVALID_GROUP_NAME;
-  }
-  auto it = controllers_.find(gripper ? gripper_id_ : active_id_);
-  if (it == controllers_.end() || !it->second) return ErrorCode::CONTROL_FAILED;
-  const auto controller = it->second;
+  bool gripper = false;
+  common::ControllerInterface::SharedPtr controller;
+  const auto route = ResolveControllerLocked(original, gripper, controller);
+  if (route != ErrorCode::SUCCESS) return route;
   // Reject malformed replacement goals before interrupting a valid motion.
   lock.unlock();
-  std::unique_lock<std::timed_mutex> owner(execution_mutex_, std::try_to_lock);
-  if (!owner) {
+  std::unique_lock<std::timed_mutex> owner(execution_mutex_, std::defer_lock);
+  if (!sequence_step && !owner.try_lock()) {
     if (!replace) return ErrorCode::PREEMPTED;
     Cancel();
     if (!owner.try_lock_for(std::chrono::milliseconds(100)))
@@ -164,22 +255,44 @@ ErrorCode TrajectoryExecutionManager::Execute(
   const auto feedback = feedback_;
   const auto age = maximum_age_;
   const auto goal_limit = goal_tolerance_;
-  const auto scene = scene_checker_;
+  const auto scene = sequence_step && sequence_step->scene
+                         ? sequence_step->scene
+                         : scene_checker_;
+  if (sequence_step &&
+      (!feedback || !scene || !scene_revision_ || !(goal_limit > 0)))
+    return ErrorCode::CONTROL_FAILED;
   const auto revision = scene_revision_;
   const auto effort = gripper ? EffortFeedforwardHook{} : effort_hook_;
   const auto hook = deviation_hook_;
+  if (sequence_step && cancel_) return ErrorCode::PREEMPTED;
   running_controller_ = controller;
-  cancel_ = false;
+  if (!sequence_step) cancel_ = false;
   executing_ = true;
   lock.unlock();
 
   auto stopping = [&] { return cancel_ || (interrupted && interrupted()); };
+  JointState arrival;
   bool dispatched = false;
   const auto deadline =
       Clock::now() + std::chrono::duration<double>(timeout_s_);
   const auto invalidated =
       ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE;
-  auto run = [&](const Trajectory& trajectory) -> ErrorCode {
+  auto run = [&](const Trajectory& input) -> ErrorCode {
+    Trajectory prepared;
+    std::uint64_t effort_revision = 0;
+    if (prepare) {
+      if (stopping()) return ErrorCode::PREEMPTED;
+      if (revision) effort_revision = revision();
+      prepared = input;
+      const auto status = prepare(prepared);
+      if (stopping()) return ErrorCode::PREEMPTED;
+      if (Clock::now() >= deadline) return ErrorCode::TIMED_OUT;
+      if (status != ErrorCode::SUCCESS) return status;
+      if (revision && revision() != effort_revision) return invalidated;
+      if (!PreservesMotion(input, prepared) || !valid(prepared))
+        return ErrorCode::INVALID_MOTION_PLAN;
+    }
+    const auto& trajectory = prepare ? prepared : input;
     const int last = trajectory.points_size() - 1;
     if (stopping()) return ErrorCode::PREEMPTED;
     if (!scene && !feedback && !effort && !provider) {
@@ -196,8 +309,10 @@ ErrorCode TrajectoryExecutionManager::Execute(
     std::uint64_t checked = 0;
     bool scanned = false;
     const auto check_remaining = [&](int first) -> ErrorCode {
-      if (!scene || !revision) return ErrorCode::SUCCESS;
+      if (!revision) return ErrorCode::SUCCESS;
       const auto version = revision();
+      if (prepare && version != effort_revision) return invalidated;
+      if (!scene) return ErrorCode::SUCCESS;
       if (scanned && checked == version) return ErrorCode::SUCCESS;
       JointState previous;
       if (feedback) {
@@ -292,6 +407,8 @@ ErrorCode TrajectoryExecutionManager::Execute(
       if (revision && scene && revision() != checked) return invalidated;
       if (effort && desired.effort_size()) effort(desired);
       if (stopping()) return ErrorCode::PREEMPTED;
+      if (prepare && revision && revision() != effort_revision)
+        return invalidated;
       dispatched = true;
       const bool submitted = controller->FollowJointTrajectory(step);
       // A concurrent cancel can reach the transport before the write finishes.
@@ -322,7 +439,13 @@ ErrorCode TrajectoryExecutionManager::Execute(
           const auto code =
               Compare(desired, actual, final ? goal_limit : deviation_tol_,
                       effort_tol_);
-          if (code == ErrorCode::SUCCESS) break;
+          if (code == ErrorCode::SUCCESS) {
+            if (sequence_step && final) {
+              if (!scene(actual)) return invalidated;
+              arrival = actual;
+            }
+            break;
+          }
           if (!final || code == ErrorCode::INVALID_ROBOT_STATE) {
             if (hook) hook(desired, actual);
             return code;
@@ -418,9 +541,13 @@ ErrorCode TrajectoryExecutionManager::Execute(
   if (dispatched && !cancel_ && result != ErrorCode::SUCCESS)
     controller->Cancel();
   running_controller_.reset();
-  executing_ = false;
+  if (!sequence_step) executing_ = false;
   const bool canceled = cancel_;
   lock.unlock();
+  if (sequence_step && result == ErrorCode::SUCCESS && sequence_step->arrived) {
+    if (!arrival.position_size()) return ErrorCode::ROBOT_STATE_STALE;
+    result = sequence_step->arrived(arrival);
+  }
   if (canceled) return ErrorCode::PREEMPTED;
   return result;
 }
@@ -432,7 +559,7 @@ ErrorCode TrajectoryExecutionManager::ReplaceAndExecute(
 
 void TrajectoryExecutionManager::Cancel() {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (running_controller_ && !cancel_.exchange(true)) {
+  if (executing_ && !cancel_.exchange(true) && running_controller_) {
     running_controller_->Cancel();
   }
 }

@@ -10,6 +10,12 @@
 namespace automanip {
 namespace kinematics {
 
+/** @brief Compare finite poses using the request's linear and angular IK
+ * tolerances. */
+bool PoseWithinTolerance(const planner::MotionPlanRequest& request,
+                         const automsgs::msgs::geometry_msgs::Pose& actual,
+                         const automsgs::msgs::geometry_msgs::Pose& target);
+
 /**
  * @brief Check joint bounds, path constraints and the current collision scene.
  * @param[in] request Planning context with optional model and scene.

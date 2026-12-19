@@ -2,12 +2,15 @@
 #include "automanip/pipeline/trajectory_validation.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <memory>
 
 #include "automanip/model/error_codes.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/model/simple_robot_model.hpp"
+#include "automanip/motion/dynamics/dynamics_solver_factory.hpp"
+#include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "automanip/pipeline/motion_plan_message_conversion.hpp"
 #include "automanip/pipeline/planning_pipeline.hpp"
@@ -143,6 +146,464 @@ class SlidePlanner : public common::PlannerInterface {
   }
   double duration = 1;
 };
+
+TEST(TrajectoryValidation,
+     AValidTimedPathMustAlsoConnectTheRequestedEndpoints) {
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<SlidePlanner>());
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  SetJointState(request.pb.mutable_goal_state(), {"slide"}, {0.1005});
+  request.pb.set_goal_joint_tolerance(0.001);
+  EXPECT_TRUE(pipeline.Plan(request).success());
+  request.pb.set_goal_joint_tolerance(0.0001);
+  auto result = pipeline.Plan(request);
+  EXPECT_EQ(result.error_code(), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_EQ(result.trajectory().points_size(), 0);
+  request.pb.mutable_goal_state()->set_position(0, 0.1);
+  request.pb.mutable_start_state()->set_position(0, 0.01);
+  EXPECT_FALSE(pipeline.Plan(request).success());
+}
+
+TEST(TrajectoryValidation, EffortCheckCannotPassUsingZeroTorqueStub) {
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<SlidePlanner>());
+  planner::MotionPlanRequest req;
+  req.check_effort_limits = true;
+  EXPECT_FALSE(pipeline.Plan(req).success());
+  req.dynamics = std::make_shared<dynamics::DynamicsSolver>();
+  const auto result = pipeline.Plan(req);
+  EXPECT_FALSE(result.success());
+  EXPECT_EQ(result.trajectory().points_size(), 0);
+  EXPECT_NE(result.error().find("backend unavailable"), std::string::npos);
+  req.check_effort_limits = false;
+  req.inverse_dynamics_feedforward = true;
+  EXPECT_FALSE(pipeline.Plan(req).success());
+  req.inverse_dynamics_feedforward = false;
+  EXPECT_TRUE(pipeline.Plan(req).success());
+}
+
+TEST(TrajectoryValidation, OnlyAttachedPayloadsRequireInertia) {
+  class InspectContext : public dynamics::DynamicsSolver {
+   public:
+    bool CheckEffortLimits(const Path&, std::string*,
+                           const dynamics::EffortContext& context,
+                           double*) const override {
+      EXPECT_EQ(context.reference.position_size(), 1);
+      EXPECT_EQ(context.payloads.size(), expected_count);
+      if (!context.payloads.empty()) {
+        EXPECT_EQ(context.payloads.front().attachment.object().id(), "box");
+        EXPECT_DOUBLE_EQ(context.payloads.front().inertia.m(), 2);
+      }
+      return true;
+    }
+    std::size_t expected_count = 0;
+  };
+  auto backend = std::make_shared<InspectContext>();
+  auto scene = std::make_shared<scene::SimplePlanningScene>();
+  State current;
+  SetJointState(&current, {"slide"}, {0});
+  scene->SetCurrentState(current);
+  planner::MotionPlanRequest req;
+  req.scene = scene;
+  req.check_effort_limits = true;
+  req.dynamics = backend;
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<SlidePlanner>());
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject box;
+  box.set_link_name("tool");
+  *box.mutable_object() = scene::MakeSphereObject("box", 0, 0, 0, 0.1);
+  scene->AttachObject(box);
+  req.payload_inertias["other"].set_m(1);
+  const auto missing = pipeline.Plan(req);
+  EXPECT_FALSE(missing.success());
+  EXPECT_NE(missing.error().find("box"), std::string::npos);
+  EXPECT_EQ(missing.trajectory().points_size(), 0);
+  req.payload_inertias["box"].set_m(2);
+  backend->expected_count = 1;
+  EXPECT_TRUE(pipeline.Plan(req).success());
+  scene->DetachObject("box");
+  backend->expected_count = 0;
+  EXPECT_TRUE(pipeline.Plan(req).success());
+}
+
+TEST(TrajectoryValidation, RetimingMustRecheckAndNeverRewriteExplicitEfforts) {
+  class SuggestStretch : public dynamics::DynamicsSolver {
+   public:
+    bool CheckEffortLimits(const Path& path, std::string* error,
+                           const dynamics::EffortContext&,
+                           double* scale) const override {
+      if (GetTrajectoryPointTimeSeconds(path, 1) >= 2 && feasible) return true;
+      if (scale) *scale = 2;
+      if (error) *error = "Too fast";
+      return false;
+    }
+    bool feasible = false;
+  };
+  auto backend = std::make_shared<SuggestStretch>();
+  planner::MotionPlanRequest req;
+  req.dynamics = backend;
+  req.retime_for_effort_limits = true;
+  auto path = Slide(0.1, 1);
+  for (auto& point : *path.mutable_points()) {
+    point.add_velocities(0);
+    point.add_accelerations(0);
+  }
+  const auto original = path.SerializeAsString();
+  EXPECT_FALSE(ApplyEffortLimits(&path, req));
+  EXPECT_EQ(path.SerializeAsString(), original);
+  backend->feasible = true;
+  path.mutable_points(0)->add_effort(3);
+  EXPECT_FALSE(ApplyEffortLimits(&path, req));
+  EXPECT_EQ(GetTrajectoryPointTimeSeconds(path, 1), 1);
+  path.mutable_points(0)->clear_effort();
+  EXPECT_TRUE(ApplyEffortLimits(&path, req));
+  EXPECT_NEAR(GetTrajectoryPointTimeSeconds(path, 1), 2, 1e-6);
+}
+
+#ifdef AUTOMANIP_HAS_PINOCCHIO
+auto ContinuousSlideSolver() {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "continuous_slide.urdf";
+  return dynamics::CreateDynamicsSolver(file.string(), false);
+}
+
+TEST(TrajectoryValidation, ContinuousAngleDoesNotConsumeTheNextJoint) {
+  const auto solver = ContinuousSlideSolver();
+  ASSERT_NE(solver, nullptr);
+  std::vector<double> tau;
+  ASSERT_TRUE(solver->GetGravityTorques({0, 0.2}, &tau));
+  ASSERT_EQ(tau.size(), 2u);
+  // Horizontal lever, 1 kg at 1.2 m. A quarter turn points the slide down.
+  EXPECT_NEAR(tau[0], -1.2 * 9.81, 1e-8);
+  EXPECT_NEAR(tau[1], 0, 1e-8);
+  ASSERT_TRUE(solver->GetGravityTorques({std::acos(-1.0) / 2, 0.2}, &tau));
+  EXPECT_NEAR(tau[0], 0, 1e-8);
+  EXPECT_NEAR(tau[1], -9.81, 1e-8);
+  const auto original = tau;
+  EXPECT_FALSE(solver->GetGravityTorques({0}, &tau));
+  EXPECT_FALSE(solver->GetGravityTorques({0, 0, 0}, &tau));
+  EXPECT_FALSE(solver->GetCoriolisTorques({0, 0}, {1}, &tau));
+  EXPECT_FALSE(solver->GetCoriolisTorques(
+      {0, 0}, {0, std::numeric_limits<double>::infinity()}, &tau));
+  EXPECT_EQ(tau, original);
+}
+
+TEST(TrajectoryValidation, BiasFollowsControllerOrderAndKeepsExplicitEffort) {
+  const auto solver = ContinuousSlideSolver();
+  ASSERT_NE(solver, nullptr);
+  Path path;
+  State q;
+  SetJointState(&q, {"slide", "pitch"}, {0.2, 0});
+  AddTrajectoryPoint(&path, q, 0);
+  q.add_velocity(0);
+  q.add_velocity(2);
+  AddTrajectoryPoint(&path, q, 1);
+  auto* explicit_point = AddTrajectoryPoint(&path, q, 2);
+  explicit_point->add_effort(3);
+  explicit_point->add_effort(4);
+  ASSERT_TRUE(solver->ApplyBiasTorques(&path));
+  for (const auto& point : path.points()) ASSERT_EQ(point.effort_size(), 2);
+  EXPECT_NEAR(path.points(0).effort(0), 0, 1e-8);
+  EXPECT_NEAR(path.points(0).effort(1), -1.2 * 9.81, 1e-8);
+  // Centripetal force is along the slide, not the pitch axis.
+  EXPECT_NEAR(path.points(1).effort(0), -1.2 * 4, 1e-8);
+  EXPECT_NEAR(path.points(1).effort(1), -1.2 * 9.81, 1e-8);
+  EXPECT_EQ(path.points(2).effort(0), 3);
+  EXPECT_EQ(path.points(2).effort(1), 4);
+}
+
+TEST(TrajectoryValidation, InvalidBiasInputLeavesEarlierSamplesUntouched) {
+  const auto solver = ContinuousSlideSolver();
+  ASSERT_NE(solver, nullptr);
+  Path path;
+  State q;
+  SetJointState(&q, {"slide", "pitch"}, {0.2, 0});
+  AddTrajectoryPoint(&path, q, 0);
+  AddTrajectoryPoint(&path, q, 1)->add_velocities(1);
+  const auto original = path.SerializeAsString();
+  EXPECT_FALSE(solver->ApplyBiasTorques(&path));
+  EXPECT_EQ(path.SerializeAsString(), original);
+  path.mutable_points(1)->clear_velocities();
+  path.set_joint_names(1, "slide");
+  EXPECT_FALSE(solver->ApplyBiasTorques(&path));
+  path.set_joint_names(1, "unknown");
+  EXPECT_FALSE(solver->ApplyBiasTorques(&path));
+  EXPECT_EQ(path.points(0).effort_size(), 0);
+}
+
+TEST(TrajectoryValidation,
+     UniformStretchAccountsForGravityAndPreservesGeometry) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  planner::MotionPlanRequest req;
+  req.dynamics = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(req.dynamics, nullptr);
+  req.pb.set_max_velocity(3);
+  req.pb.set_max_acceleration(20);
+  SetJointState(req.pb.mutable_start_state(), {"travel", "yaw"}, {0.2, 0.0});
+  Path path;
+  // Quintic rest-to-rest lift over 0.5 s, sampled at quarter intervals.
+  for (int i = 0; i <= 4; ++i) {
+    const double t = i / 4.0;
+    State q;
+    SetJointState(&q, {"height"},
+                  {0.6 * t * t * t * (10 - 15 * t + 6 * t * t)});
+    q.add_velocity(1.2 * 30 * t * t * (1 - t) * (1 - t));
+    AddTrajectoryPoint(&path, q, 0.5 * t)
+        ->add_accelerations(2.4 * 60 * t * (1 - t) * (1 - 2 * t));
+  }
+  std::string error;
+  ASSERT_TRUE(ValidateTimedTrajectory(path, &req, &error)) << error;
+  EXPECT_FALSE(ValidateEffortLimits(path, req, &error));
+  req.retime_for_effort_limits = true;
+  const auto original = path;
+  ASSERT_TRUE(ApplyEffortLimits(&path, req, &error)) << error;
+  const double scale = std::sqrt(13.5 / (20 - 9.81));
+  EXPECT_NEAR(GetTrajectoryPointTimeSeconds(path, 4), 0.5 * scale, 1e-6);
+  EXPECT_NEAR(path.points(2).velocities(0), 2.25 / scale, 1e-6);
+  EXPECT_NEAR(path.points(1).accelerations(0), 20 - 9.81, 1e-6);
+  for (int i = 0; i <= 4; ++i)
+    EXPECT_EQ(path.points(i).positions(0), original.points(i).positions(0));
+  EXPECT_TRUE(ValidateEffortLimits(path, req, &error)) << error;
+}
+
+TEST(TrajectoryValidation, FixedToolOffsetAndRotatedPayloadComAffectYawEffort) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  planner::MotionPlanRequest req;
+  req.dynamics = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(req.dynamics, nullptr);
+  auto scene = std::make_shared<scene::SimplePlanningScene>();
+  req.scene = scene;
+  State held, moving;
+  SetJointState(&held, {"height", "travel"}, {0.2, 0.3});
+  scene->SetCurrentState(held);
+  SetJointState(&moving, {"yaw"}, {0});
+  Path path;
+  auto* sample = AddTrajectoryPoint(&path, moving, 0);
+  sample->add_velocities(0);
+  sample->add_accelerations(11);
+  auto& inertia = req.payload_inertias["part"];
+  inertia.set_m(1);
+  inertia.set_ixx(0.01);
+  inertia.set_iyy(0.01);
+  inertia.set_izz(0.01);
+  inertia.mutable_com()->set_y(-0.5);
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject part;
+  part.set_link_name("mount");
+  *part.mutable_object() = scene::MakeSphereObject("part", 0.25, 0, 0, 0.05);
+  scene->AttachObject(part);
+  std::string error;
+  ASSERT_TRUE(ValidateEffortLimits(path, req, &error)) << error;
+  // Rotating local -Y to +X puts the COM 1 m from the yaw axis.
+  auto* q =
+      part.mutable_object()->mutable_primitive_poses(0)->mutable_orientation();
+  q->set_w(std::sqrt(0.5));
+  q->set_z(std::sqrt(0.5));
+  scene->AttachObject(part);
+  EXPECT_FALSE(ValidateEffortLimits(path, req, &error));
+  EXPECT_NE(error.find("yaw"), std::string::npos);
+}
+
+TEST(TrajectoryValidation,
+     PayloadChangesHeldAxisLoadWithoutMutatingTheSharedModel) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  planner::MotionPlanRequest req;
+  req.dynamics = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(req.dynamics, nullptr);
+  auto scene = std::make_shared<scene::SimplePlanningScene>();
+  req.scene = scene;
+  State moving, held;
+  SetJointState(&moving, {"travel"}, {0.3});
+  Path path;
+  auto* sample = AddTrajectoryPoint(&path, moving, 0);
+  sample->add_velocities(0);
+  sample->add_accelerations(0);
+  std::string error;
+  EXPECT_FALSE(ValidateEffortLimits(path, req, &error));
+  SetJointState(&held, {"yaw", "height"}, {0.2, 0.5});
+  scene->SetCurrentState(held);
+  ASSERT_TRUE(ValidateEffortLimits(path, req, &error)) << error;
+
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject box;
+  box.set_link_name("tool");
+  *box.mutable_object() = scene::MakeSphereObject("box", 0.1, 0, 0, 0.05);
+  scene->AttachObject(box);
+  auto& inertia = req.payload_inertias["box"];
+  inertia.set_m(0.5);
+  inertia.set_ixx(0.01);
+  inertia.set_iyy(0.01);
+  inertia.set_izz(0.03);
+  EXPECT_FALSE(ValidateEffortLimits(path, req,
+                                    &error));  // Impossible principal moments.
+  inertia.set_izz(0.01);
+  ASSERT_TRUE(ValidateEffortLimits(path, req, &error)) << error;
+  // A stationary height axis supports the tool and the entire payload.
+  inertia.set_m(1.2);
+  EXPECT_FALSE(ValidateEffortLimits(path, req, &error));
+  EXPECT_NE(error.find("height"), std::string::npos);
+  req.retime_for_effort_limits = true;
+  EXPECT_FALSE(ApplyEffortLimits(&path, req, &error));
+  EXPECT_NE(error.find("Static load"), std::string::npos);
+  scene->DetachObject("box");
+  EXPECT_TRUE(ValidateEffortLimits(path, req, &error)) << error;
+}
+
+TEST(TrajectoryValidation, PartialBiasUsesHeldJointPositionAndRejectsGaps) {
+  planner::MotionPlanRequest req;
+  req.dynamics = ContinuousSlideSolver();
+  ASSERT_NE(req.dynamics, nullptr);
+  Path path;
+  State pitch;
+  SetJointState(&pitch, {"pitch"}, {0});
+  AddTrajectoryPoint(&path, pitch, 0);
+  const auto original = path.SerializeAsString();
+  EXPECT_FALSE(ApplyBiasTorques(&path, req));
+  SetJointState(req.pb.mutable_start_state(), {"slide", "slide"}, {0.1, 0.3});
+  EXPECT_FALSE(ApplyBiasTorques(&path, req));
+  EXPECT_EQ(path.SerializeAsString(), original);
+  SetJointState(req.pb.mutable_start_state(), {"slide"}, {0.3});
+  ASSERT_TRUE(ApplyBiasTorques(&path, req));
+  ASSERT_EQ(path.points(0).effort_size(), 1);
+  EXPECT_NEAR(path.points(0).effort(0), -1.3 * 9.81, 1e-8);
+}
+
+TEST(TrajectoryValidation, BiasUsesOnlyTheLoadAttachedDuringThisStroke) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  planner::MotionPlanRequest req;
+  req.dynamics = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(req.dynamics, nullptr);
+  auto scene = std::make_shared<scene::SimplePlanningScene>();
+  State held, lift;
+  SetJointState(&held, {"travel", "yaw"}, {0.2, 0.3});
+  scene->SetCurrentState(held);
+  SetJointState(&lift, {"height"}, {0.4});
+  Path path;
+  AddTrajectoryPoint(&path, lift, 0);
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject box;
+  box.set_link_name("tool");
+  *box.mutable_object() = scene::MakeSphereObject("box", 0.1, 0, 0, 0.05);
+  scene->AttachObject(box);
+  req.scene = scene->Snapshot();
+  scene->DetachObject("box");
+  std::string error;
+  EXPECT_FALSE(ApplyBiasTorques(&path, req, &error));
+  EXPECT_NE(error.find("box"), std::string::npos);
+  auto& inertia = req.payload_inertias["box"];
+  inertia.set_m(1.2);
+  inertia.set_ixx(0.01);
+  inertia.set_iyy(0.01);
+  inertia.set_izz(0.01);
+  EXPECT_FALSE(ApplyBiasTorques(&path, req));  // Above the 20 N axis limit.
+  EXPECT_EQ(path.points(0).effort_size(), 0);
+  inertia.set_m(0.5);
+  auto loaded = path;
+  ASSERT_TRUE(ApplyBiasTorques(&loaded, req, &error)) << error;
+  ASSERT_EQ(loaded.points(0).effort_size(), 1);
+  EXPECT_NEAR(loaded.points(0).effort(0), 1.5 * 9.81, 1e-8);
+  req.scene = scene->Snapshot();
+  ASSERT_TRUE(ApplyBiasTorques(&path, req, &error)) << error;
+  ASSERT_EQ(path.points(0).effort_size(), 1);
+  EXPECT_NEAR(path.points(0).effort(0), 9.81, 1e-8);
+}
+
+TEST(TrajectoryValidation,
+     InverseFeedforwardUsesLoadedAccelerationAndKeepsCommands) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  planner::MotionPlanRequest req;
+  req.dynamics = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(req.dynamics, nullptr);
+  auto scene = std::make_shared<scene::SimplePlanningScene>();
+  State held, lift;
+  SetJointState(&held, {"yaw", "travel"}, {0, 0});
+  scene->SetCurrentState(held);
+  automsgs::msgs::moveit_msgs::AttachedCollisionObject box;
+  box.set_link_name("tool");
+  *box.mutable_object() = scene::MakeSphereObject("box", 0.1, 0, 0, 0.05);
+  scene->AttachObject(box);
+  req.scene = scene;
+  auto& inertia = req.payload_inertias["box"];
+  inertia.set_m(0.5);
+  inertia.set_ixx(0.01);
+  inertia.set_iyy(0.01);
+  inertia.set_izz(0.01);
+  Path path;
+  SetJointState(&lift, {"height"}, {0.2});
+  lift.add_velocity(0);
+  AddTrajectoryPoint(&path, lift, 0)->add_accelerations(2);
+  auto* last = AddTrajectoryPoint(&path, lift, 1);
+  last->add_accelerations(0);
+  last->add_effort(12);
+  auto bias = path;
+  ASSERT_TRUE(ApplyBiasTorques(&bias, req));
+  ASSERT_EQ(bias.points(0).effort_size(), 1);
+  EXPECT_NEAR(bias.points(0).effort(0), 1.5 * 9.81, 1e-8);
+  ASSERT_TRUE(ApplyInverseDynamics(&path, req));
+  ASSERT_EQ(path.points(0).effort_size(), 1);
+  EXPECT_NEAR(path.points(0).effort(0), 1.5 * (9.81 + 2), 1e-8);
+  EXPECT_DOUBLE_EQ(path.points(1).effort(0), 12);
+}
+
+TEST(TrajectoryValidation,
+     MissingDerivativeOrOverloadCannotLeavePartialCommands) {
+  planner::MotionPlanRequest req;
+  req.dynamics = ContinuousSlideSolver();
+  ASSERT_NE(req.dynamics, nullptr);
+  SetJointState(req.pb.mutable_start_state(), {"pitch"}, {0});
+  auto path = Slide(0.1, 1);
+  for (auto& pt : *path.mutable_points()) pt.add_velocities(0);
+  path.mutable_points(0)->add_accelerations(1);
+  const auto reject = [&] {
+    const auto before = path.SerializeAsString();
+    EXPECT_FALSE(ApplyInverseDynamics(&path, req));
+    EXPECT_EQ(path.SerializeAsString(), before);
+  };
+  reject();
+  path.mutable_points(1)->add_accelerations(21);
+  reject();
+  path.mutable_points(1)->set_accelerations(0, 0);
+  path.mutable_points(1)->add_effort(21);
+  reject();
+  EXPECT_FALSE(ValidateEffortLimits(path, req));
+}
+
+TEST(TrajectoryValidation, InverseDynamicsUsesNamedAxesAndIncludesGravity) {
+  const auto file =
+      std::filesystem::path(__FILE__).parent_path().parent_path() /
+      "test_data" / "pick_place_gantry.urdf";
+  const auto backend = dynamics::CreateDynamicsSolver(file.string(), false);
+  ASSERT_NE(backend, nullptr);
+  Path path;
+  State q;
+  SetJointState(&q, {"yaw", "travel", "height"}, {0.4, 0.2, 0.3});
+  auto* point = AddTrajectoryPoint(&path, q, 0);
+  for (int i = 0; i < 3; ++i) {
+    point->add_velocities(0);
+    point->add_accelerations(0);
+  }
+  std::string error;
+  ASSERT_TRUE(backend->CheckEffortLimits(path, &error)) << error;
+  // One kilogram accelerated horizontally needs 15 N, vertically over 24 N.
+  point->set_accelerations(1, 15);
+  EXPECT_TRUE(backend->CheckEffortLimits(path, &error)) << error;
+  point->set_accelerations(1, 0);
+  point->set_accelerations(2, 15);
+  EXPECT_FALSE(backend->CheckEffortLimits(path, &error));
+  EXPECT_NE(error.find("height"), std::string::npos);
+  point->clear_accelerations();
+  EXPECT_FALSE(backend->CheckEffortLimits(path, &error));
+}
+#endif
 
 TEST(TrajectoryValidation, UntimedNonCartesianPlanCannotBypassAdapters) {
   planner::PlanningPipeline pipeline;

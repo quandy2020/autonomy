@@ -20,6 +20,12 @@ ErrorCode ExecuteCapability::Execute(
   return server_->ExecuteTrajectory(trajectory);
 }
 
+ErrorCode ExecuteCapability::Execute(
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
+    const planner::MotionPlanRequest& request) {
+  return server_->ExecuteTrajectory(trajectory, request);
+}
+
 AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(ExecuteCapability, Capability);
 
 }  // namespace dispatch

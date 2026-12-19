@@ -42,6 +42,14 @@ bool ApplyTimeOptimalTrajectoryGeneration(
     automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory,
     const TimeParameterizationOptions& options);
 
+/** @brief Sample a zero-based TOTG path with bounded C2 quintics.
+ * Preserves knot positions. Rejects nonzero input derivatives and leaves
+ * the trajectory unchanged on failure.
+ */
+bool ApplyQuinticTimeScaling(
+    automsgs::msgs::trajectory_msgs::JointTrajectory* trajectory,
+    const planner::MotionPlanRequest& request);
+
 /**
  * @brief Smooth with Ruckig while retaining waypoint positions.
  * @param[in,out] trajectory Path with optional timestamps and derivatives.

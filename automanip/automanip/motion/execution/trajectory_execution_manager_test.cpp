@@ -69,6 +69,120 @@ class ExecutionTest : public testing::Test {
       std::make_shared<RecordingController>();
 };
 
+TEST_F(ExecutionTest, SequenceCommitsMeasuredArrivalBeforeRoutingNextGroup) {
+  auto grip = std::make_shared<RecordingController>();
+  manager.RegisterController("hand", grip);
+  manager.SetHardwareGroups({"a", "b"}, "hand", {"finger"});
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [] { return 1u; });
+  SetJointState(&actual, {"b", "a", "finger"}, {2, 1, 0.013});
+  using Step = TrajectoryExecutionManager::SequenceStep;
+  Step close, lift;
+  State target;
+  SetJointState(&target, {"finger"}, {0.01});
+  AddTrajectoryPoint(&close.path, target, 0);
+  AddTrajectoryPoint(&lift.path, GroupPositions(actual, {"a", "b"}), 0);
+  bool committed = false;
+  close.arrived = [&](const State& sample) {
+    EXPECT_TRUE(manager.IsExecuting());
+    EXPECT_TRUE(controller->sent.empty());
+    EXPECT_DOUBLE_EQ(sample.position(2), 0.013);
+    committed = true;
+    return ErrorCode::SUCCESS;
+  };
+  lift.arrived = [&](const State&) {
+    EXPECT_TRUE(committed);
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.ExecuteSequence({close, lift}), ErrorCode::SUCCESS);
+  EXPECT_EQ(grip->sent.size(), 1u);
+  EXPECT_EQ(controller->sent.size(), 1u);
+  EXPECT_FALSE(manager.IsExecuting());
+}
+
+TEST_F(ExecutionTest, PrepareEffortAfterCommitAndValidateBeforeDispatch) {
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [] { return 1u; });
+  TrajectoryExecutionManager::SequenceStep close, lift;
+  AddTrajectoryPoint(&close.path, actual, 0);
+  lift.path = close.path;
+  bool attached = false;
+  close.arrived = [&](const State&) {
+    attached = true;
+    return ErrorCode::SUCCESS;
+  };
+  lift.prepare = [&](Trajectory& candidate) {
+    if (!attached) return ErrorCode::CONTROL_FAILED;
+    candidate.mutable_points(0)->add_effort(3);
+    candidate.mutable_points(0)->add_effort(4);
+    return ErrorCode::SUCCESS;
+  };
+  ASSERT_EQ(manager.ExecuteSequence({close, lift}), ErrorCode::SUCCESS);
+  ASSERT_EQ(controller->sent.size(), 2u);
+  ASSERT_EQ(controller->sent.back().points(0).effort_size(), 2);
+  EXPECT_EQ(controller->sent.back().points(0).effort(0), 3);
+  EXPECT_EQ(lift.path.points(0).effort_size(), 0);
+  lift.prepare = [](Trajectory& candidate) {
+    candidate.mutable_points(0)->add_effort(3);
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.ExecuteSequence({lift}), ErrorCode::INVALID_MOTION_PLAN);
+  lift.prepare = [](Trajectory&) { return ErrorCode::CONTROL_FAILED; };
+  EXPECT_EQ(manager.ExecuteSequence({lift}), ErrorCode::CONTROL_FAILED);
+  EXPECT_EQ(controller->sent.size(), 2u);
+}
+
+TEST_F(ExecutionTest, SequenceStopsOnFailedConfirmationAndInterstageCancel) {
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [] { return 1u; });
+  TrajectoryExecutionManager::SequenceStep step;
+  AddTrajectoryPoint(&step.path, actual, 0);
+  step.arrived = [](const State&) { return ErrorCode::CONTROL_FAILED; };
+  EXPECT_EQ(manager.ExecuteSequence({step, step}), ErrorCode::CONTROL_FAILED);
+  EXPECT_EQ(controller->sent.size(), 1u);
+  step.arrived = [&](const State&) {
+    manager.Cancel();
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.ExecuteSequence({step, step}), ErrorCode::PREEMPTED);
+  EXPECT_EQ(controller->sent.size(), 2u);
+  EXPECT_FALSE(manager.IsExecuting());
+}
+
+TEST_F(ExecutionTest, MeasuredCollisionPreventsArrivalCommit) {
+  manager.SetHardwareGroups({"a", "b"}, {}, {});
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [] { return 1u; });
+  // An inactive joint is present only in the full hardware sample.
+  actual.add_name("finger");
+  actual.add_position(0.02);
+  TrajectoryExecutionManager::SequenceStep step;
+  AddTrajectoryPoint(&step.path, GroupPositions(actual, {"a", "b"}), 0);
+  step.scene = [](const State& sample) { return sample.name_size() == 2; };
+  step.arrived = [](const State&) {
+    ADD_FAILURE()
+        << "Do not commit an object transition for a colliding sample";
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.ExecuteSequence({step}),
+            ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE);
+  EXPECT_TRUE(controller->canceled);
+  EXPECT_FALSE(manager.IsExecuting());
+}
+
+TEST_F(ExecutionTest, InvalidLaterGroupPreventsAllDispatch) {
+  manager.SetHardwareGroups({"a", "b"}, {}, {});
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [] { return 1u; });
+  TrajectoryExecutionManager::SequenceStep step;
+  AddTrajectoryPoint(&step.path, actual, 0);
+  auto bad = step;
+  bad.path.set_joint_names(0, "other");
+  EXPECT_EQ(manager.ExecuteSequence({step, bad}),
+            ErrorCode::INVALID_GROUP_NAME);
+  EXPECT_TRUE(controller->sent.empty());
+}
+
 TEST_F(ExecutionTest, RejectsOverspeedBeforePreemptingController) {
   manager.SetTimingContext([] { return planner::MotionPlanRequest{}; });
   EXPECT_EQ(manager.Execute(path, true), ErrorCode::INVALID_MOTION_PLAN);
@@ -193,6 +307,26 @@ TEST_F(ExecutionTest, StopsBeforeNextWaypointWhenObstacleAppears) {
   EXPECT_TRUE(controller->canceled);
 }
 
+TEST_F(ExecutionTest, RejectsEffortForStaleSceneOrChangedMotion) {
+  std::uint64_t revision = 1;
+  manager.SetSceneValidityChecker([](const auto&) { return true; },
+                                  [&] { return revision; });
+  auto stale = [&](Trajectory&) {
+    ++revision;
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 0, {}, stale),
+            ErrorCode::MOTION_PLAN_INVALIDATED_BY_ENVIRONMENT_CHANGE);
+  auto changed = [](Trajectory& candidate) {
+    candidate.mutable_points(1)->set_positions(0, 1.5);
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 0, {}, changed),
+            ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_TRUE(controller->sent.empty());
+  EXPECT_FALSE(manager.IsExecuting());
+}
+
 TEST_F(ExecutionTest, ReplansFromStoppedFeedbackUnderSameOwnership) {
   BlockMidpointAfterDispatch();
   actual.add_velocity(0);
@@ -217,9 +351,27 @@ TEST_F(ExecutionTest, ReplansFromStoppedFeedbackUnderSameOwnership) {
     AddTrajectoryPoint(replacement, MakeJointStateFromPoint(path, 1), 0.02);
     return ErrorCode::SUCCESS;
   };
-  EXPECT_EQ(manager.Execute(path, false, {}, 1, detour), ErrorCode::SUCCESS);
+  int attempts = 0;
+  auto prepare = [&](Trajectory& candidate) {
+    EXPECT_TRUE(manager.IsExecuting());
+    ++attempts;
+    for (auto& point : *candidate.mutable_points()) {
+      EXPECT_EQ(point.effort_size(), 0);
+      point.add_effort(attempts);
+      point.add_effort(0);
+    }
+    return ErrorCode::SUCCESS;
+  };
+  EXPECT_EQ(manager.Execute(path, false, {}, 1, detour, prepare),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(attempts, 2);
+  EXPECT_EQ(path.points(0).effort_size(), 0);
   ASSERT_EQ(controller->sent.size(), 4u);
   EXPECT_EQ(controller->sent[2].points(0).positions(1), 4);
+  ASSERT_EQ(controller->sent[0].points(0).effort_size(), 2);
+  ASSERT_EQ(controller->sent[1].points(0).effort_size(), 2);
+  EXPECT_EQ(controller->sent[0].points(0).effort(0), 1);
+  EXPECT_EQ(controller->sent[1].points(0).effort(0), 2);
 }
 
 TEST_F(ExecutionTest, StopSubmissionFailurePreventsAutomaticRestart) {

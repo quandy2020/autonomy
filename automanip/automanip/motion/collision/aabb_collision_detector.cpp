@@ -166,9 +166,11 @@ bool AabbCollisionDetector::Init(const std::string& id) {
         return reject();
     }
   }
-  const auto measure = [&](const std::string& name, const Bounds& link, bool payload = false) {
+  const auto measure = [&](const std::string& name, const Bounds& link,
+                           bool payload = false) {
     for (const auto& [id, obstacle] : world) {
-      if ((payload && name == id) || scene.IsCollisionAllowed(name, id)) continue;
+      if ((payload && name == id) || scene.IsCollisionAllowed(name, id))
+        continue;
       const Vec3 gap = (link.center - obstacle.center).cwiseAbs() - link.half -
                        obstacle.half;
       if (!gap.allFinite()) return false;

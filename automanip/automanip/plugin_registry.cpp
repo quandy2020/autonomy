@@ -40,6 +40,10 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
       {"RRTConnect", "OmplInterfacePlanner"},
       {"RRT", "OmplInterfacePlanner"},
       {"RRTstar", "OmplInterfacePlanner"},
+      {"PRM", "OmplInterfacePlanner"},
+      {"PRMstar", "OmplInterfacePlanner"},
+      {"LazyPRM", "OmplInterfacePlanner"},
+      {"LazyPRMstar", "OmplInterfacePlanner"},
       {"KPIECE", "OmplInterfacePlanner"},
       {"BiTRRT", "OmplInterfacePlanner"},
       {"EST", "OmplInterfacePlanner"},
@@ -95,6 +99,10 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
 }  // namespace
 
 std::string ResolvePluginAlias(const std::string& id) {
+  // Named group configurations are resolved and validated by OmplInterface.
+  const auto bracket = id.find('[');
+  if (bracket != std::string::npos && bracket > 0 && id.back() == ']')
+    return "OmplInterfacePlanner";
   const auto& aliases = AliasMap();
   const auto it = aliases.find(id);
   return it == aliases.end() ? id : it->second;

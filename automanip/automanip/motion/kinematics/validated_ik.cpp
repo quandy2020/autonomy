@@ -63,6 +63,19 @@ auto TravelCost(const planner::MotionPlanRequest& request, const State& seed,
 }
 }  // namespace
 
+bool PoseWithinTolerance(const planner::MotionPlanRequest& request,
+                         const Pose& actual, const Pose& target) {
+  const double linear = request.pb.goal_position_tolerance();
+  const double angular = request.pb.goal_orientation_tolerance();
+  if (!ValidPose(actual) || !ValidPose(target) || !std::isfinite(linear) ||
+      !std::isfinite(angular) || linear < 0 || angular < 0)
+    return false;
+  return (Position(actual) - Position(target)).norm() <=
+             (linear > 0 ? linear : 0.001) &&
+         Rotation(actual).normalized().angularDistance(
+             Rotation(target).normalized()) <= (angular > 0 ? angular : 0.01);
+}
+
 ErrorCode CheckIKState(const planner::MotionPlanRequest& request,
                        const State& state) {
   if (state.position_size() == 0 ||
@@ -127,11 +140,6 @@ ErrorCode SearchValidIK(
       pb.goal_position_tolerance() < 0 || pb.goal_orientation_tolerance() < 0) {
     return ErrorCode::INVALID_GOAL_CONSTRAINTS;
   }
-  const double linear =
-      pb.goal_position_tolerance() > 0 ? pb.goal_position_tolerance() : 0.001;
-  const double angular = pb.goal_orientation_tolerance() > 0
-                             ? pb.goal_orientation_tolerance()
-                             : 0.01;
   const auto rotation = Rotation(target).normalized();
   Pose normalized = target;
   auto* q = normalized.mutable_orientation();
@@ -156,10 +164,7 @@ ErrorCode SearchValidIK(
         if (valid != ErrorCode::SUCCESS) return valid;
         Pose reached;
         if (!request.kinematics->GetPositionFK(*candidate, &reached) ||
-            !ValidPose(reached) ||
-            (Position(reached) - Position(target)).norm() > linear ||
-            Rotation(reached).normalized().angularDistance(rotation) >
-                angular) {
+            !PoseWithinTolerance(request, reached, target)) {
           return ErrorCode::NO_INVERSE_KINEMATICS_SOLUTION;
         }
         return check_edge ? check_edge(*candidate) : ErrorCode::SUCCESS;
