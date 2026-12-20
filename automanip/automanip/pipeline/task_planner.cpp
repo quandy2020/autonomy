@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <future>
 #include <cmath>
+#include <future>
 #include <tuple>
 #include <utility>
 
@@ -322,18 +322,20 @@ TaskPlan PlanParallel(const MotionPlanRequest& request,
 
   bool canceled = false;
   const auto poll = [&] {
-    if (!canceled && (request.StopRequested() || (interrupted && interrupted()))) {
+    if (!canceled &&
+        (request.StopRequested() || (interrupted && interrupted()))) {
       canceled = true;
       cancel->store(true);
     }
   };
-  poll();
   std::vector<std::future<void>> jobs;
   try {
+    poll();
     for (std::size_t i = 0; i < std::min<std::size_t>(4, count) && !stop(); ++i)
       jobs.emplace_back(std::async(std::launch::async, worker));
     for (auto& job : jobs) {
-      while (job.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready)
+      while (job.wait_for(std::chrono::milliseconds(2)) !=
+             std::future_status::ready)
         poll();
       job.get();
     }
@@ -355,9 +357,10 @@ TaskPlan PlanParallel(const MotionPlanRequest& request,
       }
       continue;
     }
-    if (!first_success && (chosen == count ||
-        std::tie(result.duration, result.joint_length) <
-        std::tie(results[chosen].duration, results[chosen].joint_length)))
+    if (!first_success &&
+        (chosen == count ||
+         std::tie(result.duration, result.joint_length) <
+             std::tie(results[chosen].duration, results[chosen].joint_length)))
       chosen = i;
   }
   if (canceled) {

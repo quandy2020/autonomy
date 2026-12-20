@@ -20,7 +20,13 @@ bool ChompPlanner::Init(const std::string& planner_id) {
 
 ::automanip::proto::MotionPlanResponse ChompPlanner::Plan(const MotionPlanRequest& request) {
   ChompParams params = DefaultChompParams();
-  LoadChompParamsFromShare(&params);
+  std::string error;
+  if (!LoadChompParamsFromShare(&params, &error) && !error.empty()) {
+    proto::MotionPlanResponse response;
+    response.set_error_code(proto::FAILURE);
+    response.set_error(error);
+    return response;
+  }
   return trajopt::PlanOptimized(request, params);
 }
 

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <Eigen/Core>
 #include <random>
 #include <string>
 
@@ -17,6 +18,11 @@
 
 namespace automanip {
 namespace utils {
+
+/** @brief Cartesian variation of the arc-length weighted obstacle integral. */
+Eigen::Vector3d ChompObstacleGradient(
+    const Eigen::Vector3d& velocity, const Eigen::Vector3d& acceleration,
+    double potential, const Eigen::Vector3d& potential_gradient);
 
 /** @brief Optimize with a shared deadline across recovery attempts. */
 proto::MotionPlanResponse PlanOptimized(const planner::MotionPlanRequest& request,

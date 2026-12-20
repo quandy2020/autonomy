@@ -7,6 +7,7 @@
 
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
+#include "automanip/motion/scene/planning_scene.hpp"
 
 namespace automanip {
 namespace planner {
@@ -88,45 +89,72 @@ Eigen::VectorXd SpreadPenalties(const Eigen::VectorXd& penalties) {
 }
 
 Eigen::VectorXd LocalCosts(const MotionPlanRequest& request, const Path& path,
-                           const StompParams& params) {
+                           const StompParams& params,
+                           Eigen::MatrixXd* joint_costs) {
   const int n = path.points_size();
-  Eigen::VectorXd costs = Eigen::VectorXd::Zero(n);
+  if (!n || !(params.delta_t > 0)) return {};
+  const int joints = path.points(0).positions_size();
+  Eigen::MatrixXd effort = Eigen::MatrixXd::Zero(n, joints);
   Eigen::VectorXd collision = Eigen::VectorXd::Zero(n);
   Eigen::VectorXd violation = Eigen::VectorXd::Zero(n);
   const auto charge = [&](const auto& state, int i, double t) {
-    const auto add = [&](Eigen::VectorXd& penalties) {
-      penalties[i] += (1 - t) * params.collision_penalty;
-      if (t > 0) penalties[i + 1] += t * params.collision_penalty;
+    const auto add = [&](Eigen::VectorXd& penalties, double amount) {
+      penalties[i] += (1 - t) * amount;
+      if (t > 0) penalties[i + 1] += t * amount;
     };
-    if (request.scene && !request.scene->IsStateValid(state)) add(collision);
+    if (request.scene) {
+      if (!request.scene->IsStateValid(state)) {
+        add(collision, params.collision_penalty);
+      } else if (params.min_clearance > 0) {
+        const double d = request.scene->DistanceRobotWorld(state).distance();
+        const double deficit =
+            std::clamp(1 - d / params.min_clearance, 0.0, 1.0);
+        add(collision, params.collision_penalty * deficit * deficit);
+      }
+    }
     if (!constraints::SatisfiesJointConstraints(request, state) ||
         !constraints::SatisfiesCartesianConstraints(request, state))
-      add(violation);
+      add(violation, params.constraint_penalty);
   };
+  const bool check_edges = request.scene ||
+                           request.pb.joint_constraints_size() ||
+                           request.pb.position_constraints_size() ||
+                           request.pb.orientation_constraints_size();
   for (int i = 0; i < n; ++i) {
+    if (request.StopRequested()) return {};
+    const auto& here = path.points(i);
+    if (here.positions_size() != joints) return {};
     auto state = MakeJointStateFromPoint(path, i);
     charge(state, i, 0);
     if (i + 1 == n) break;
-    const auto& here = path.points(i);
     const auto& next = path.points(i + 1);
+    if (next.positions_size() != joints) return {};
     if (i > 0) {
-      for (int j = 0; j < here.positions_size(); ++j) {
-        const double acc = path.points(i - 1).positions(j) -
-                           2 * here.positions(j) + next.positions(j);
-        costs[i] += params.control_cost_weight * acc * acc;
+      for (int j = 0; j < joints; ++j) {
+        const double acc = (path.points(i - 1).positions(j) -
+                            2 * here.positions(j) + next.positions(j)) /
+                           (params.delta_t * params.delta_t);
+        effort(i, j) = params.control_cost_weight * acc * acc;
       }
     }
-    // Match the four subdivisions used by the final dense collision check.
-    for (int k = 1; k < 4; ++k) {
-      const double t = k * 0.25;
-      for (int j = 0; j < here.positions_size(); ++j) {
+    if (!check_edges) continue;
+    const int segments =
+        JointEdgeSegments(here.positions(), next.positions(), 4);
+    if (!segments) return {};
+    for (int k = 1; k < segments; ++k) {
+      if (request.StopRequested()) return {};
+      const double t = static_cast<double>(k) / segments;
+      for (int j = 0; j < joints; ++j) {
         state.set_position(j,
                            (1 - t) * here.positions(j) + t * next.positions(j));
       }
       charge(state, i, t);
     }
   }
-  return costs + SpreadPenalties(collision) + SpreadPenalties(violation);
+  const Eigen::VectorXd shared =
+      SpreadPenalties(collision) + SpreadPenalties(violation);
+  if (joint_costs) *joint_costs = effort.colwise() + shared;
+  return effort.rowwise().sum() + shared;
 }
 
 Eigen::MatrixXd WeightedUpdate(const Path& reference,
@@ -137,24 +165,39 @@ Eigen::MatrixXd WeightedUpdate(const Path& reference,
   const int joints = reference.points(0).positions_size();
   Eigen::MatrixXd update = Eigen::MatrixXd::Zero(steps, joints);
   if (rollouts.empty()) return update;
+  for (const auto& point : reference.points())
+    if (point.positions_size() != joints) return {};
+  for (const auto& rollout : rollouts) {
+    if (rollout.path.points_size() != steps || rollout.costs.size() != steps ||
+        !rollout.costs.allFinite())
+      return {};
+    if (rollout.joint_costs.size() && (rollout.joint_costs.rows() != steps ||
+                                       rollout.joint_costs.cols() != joints ||
+                                       !rollout.joint_costs.allFinite()))
+      return {};
+    for (const auto& point : rollout.path.points())
+      if (point.positions_size() != joints) return {};
+  }
   for (int i = 1; i + 1 < steps; ++i) {
-    double low = rollouts.front().costs[i], high = low;
-    for (const auto& rollout : rollouts) {
-      low = std::min(low, rollout.costs[i]);
-      high = std::max(high, rollout.costs[i]);
-    }
-    const double span = std::max(1e-9, high - low);
-    double total = 0;
-    for (const auto& rollout : rollouts) {
-      const double weight =
-          std::exp(-sensitivity * ((rollout.costs[i] - low) / span));
-      total += weight;
-      for (int j = 0; j < joints; ++j) {
-        update(i, j) += weight * (rollout.path.points(i).positions(j) -
+    for (int j = 0; j < joints; ++j) {
+      const auto cost = [&](const Rollout& r) {
+        return r.joint_costs.size() ? r.joint_costs(i, j) : r.costs[i];
+      };
+      double low = cost(rollouts.front()), high = low;
+      for (const auto& r : rollouts) {
+        low = std::min(low, cost(r));
+        high = std::max(high, cost(r));
+      }
+      const double span = std::max(1e-9, high - low);
+      double total = 0;
+      for (const auto& r : rollouts) {
+        const double weight = std::exp(-sensitivity * ((cost(r) - low) / span));
+        total += weight;
+        update(i, j) += weight * (r.path.points(i).positions(j) -
                                   reference.points(i).positions(j));
       }
+      update(i, j) /= total;
     }
-    update.row(i) /= total;
   }
   return update;
 }

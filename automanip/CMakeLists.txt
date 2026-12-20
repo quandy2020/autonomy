@@ -329,7 +329,8 @@ add_subdirectory(launch)
 if(AUTOMANIP_WITH_PLANNING)
   install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/automanip/conf/"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/automanip/conf"
-    FILES_MATCHING PATTERN "*.pb.txt" PATTERN "*.plugins" PATTERN "ompl_planning.conf")
+    FILES_MATCHING PATTERN "*.pb.txt" PATTERN "*.plugins" PATTERN "ompl_planning.conf"
+    PATTERN "chomp_planning.conf" PATTERN "stomp_planning.conf")
   install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/automanip/dag/"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/automanip/dag"
     FILES_MATCHING PATTERN "*.dag")

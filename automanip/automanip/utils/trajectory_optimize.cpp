@@ -24,7 +24,8 @@
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/planner/chomp/voxel_distance_field.hpp"
-#include "automanip/motion/scene/collision_object_helpers.hpp"
+#include "automanip/model/pose_math.hpp"
+#include "automanip/motion/collision/link_collision_geometry.hpp"
 #include "automanip/motion/scene/planning_scene.hpp"
 
 namespace automanip {
@@ -37,6 +38,18 @@ using planner::DefaultChompParams;
 using planner::LoadChompParamsFromShare;
 using planner::VoxelDistanceField;
 
+Eigen::Vector3d ChompObstacleGradient(
+    const Eigen::Vector3d& velocity, const Eigen::Vector3d& acceleration,
+    double potential, const Eigen::Vector3d& potential_gradient) {
+  const double speed = velocity.norm();
+  // At a repeated point the unit tangent is undefined. Use local repulsion.
+  if (speed < 1e-8) return potential_gradient;
+  const Eigen::Vector3d tangent = velocity / speed;
+  const Eigen::Vector3d variation =
+      speed * potential_gradient - (potential / speed) * acceleration;
+  return variation - tangent * tangent.dot(variation);
+}
+
 namespace {
 
 
@@ -46,127 +59,8 @@ constexpr double kDerivativeRules[3][7] = {
     {0, -1.0 / 12, 16.0 / 12, -30.0 / 12, 16.0 / 12, -1.0 / 12, 0},
     {0, 1.0 / 12, -17.0 / 12, 46.0 / 12, -46.0 / 12, 17.0 / 12, -1.0 / 12}};
 
-// Thread-local active CHOMP clearance for potential (set in ChompOptimize).
-thread_local double g_min_clearance = 0.05;
-
-/** Randomize free waypoints for CHOMP failure recovery. */
-
-
-bool StateCollides(const MotionPlanRequest& request,
-                   const automsgs::msgs::sensor_msgs::JointState& state) {
-  if (!request.scene) {
-    return false;
-  }
-  return request.scene->CheckCollision(state) ||
-         !request.scene->IsStateValid(state);
-}
-
-/** Signed distance to scene primitives (positive outside). Mesh → AABB. */
-double PrimitiveSdf(const automsgs::msgs::moveit_msgs::CollisionObject& o, double x, double y,
-                    double z) {
-  using SP = automsgs::msgs::shape_msgs::SolidPrimitive;
-  const auto pose = scene::GetObjectPose(o);
-  const double dx = x - pose.position().x();
-  const double dy = y - pose.position().y();
-  const double dz = z - pose.position().z();
-  double sx = 0.0;
-  double sy = 0.0;
-  double sz = 0.0;
-  scene::GetPrimitiveSizes(o, &sx, &sy, &sz);
-  if (scene::GetPrimitiveType(o) == SP::SPHERE) {
-    return std::sqrt(dx * dx + dy * dy + dz * dz) - sx;
-  }
-  if (scene::GetPrimitiveType(o) == SP::CYLINDER) {
-    const double radial = std::sqrt(dx * dx + dy * dy) - sx;
-    const double axial = std::abs(dz) - 0.5 * sz;
-    if (radial > 0.0 && axial > 0.0) {
-      return std::sqrt(radial * radial + axial * axial);
-    }
-    return std::max(radial, axial);
-  }
-  // box / mesh AABB
-  const double qx = std::abs(dx) - 0.5 * sx;
-  const double qy = std::abs(dy) - 0.5 * sy;
-  const double qz = std::abs(dz) - 0.5 * sz;
-  const double outside = std::sqrt(std::max(qx, 0.0) * std::max(qx, 0.0) +
-                                   std::max(qy, 0.0) * std::max(qy, 0.0) +
-                                   std::max(qz, 0.0) * std::max(qz, 0.0));
-  const double inside = std::min({qx, qy, qz});
-  return outside + std::min(inside, 0.0);
-}
-
-double SceneSdf(const MotionPlanRequest& request, double x, double y,
-                double z) {
-  if (!request.scene) {
-    return 1e3;
-  }
-  double d = 1e3;
-  for (const auto& o : request.scene->GetCollisionObjects()) {
-    d = std::min(d, PrimitiveSdf(o, x, y, z));
-  }
-  const double res = std::max(1e-3, request.scene->OccupancyResolution());
-  for (const auto& p : request.scene->OccupiedPoints()) {
-    const double dx = x - p.x;
-    const double dy = y - p.y;
-    const double dz = z - p.z;
-    d = std::min(d, std::sqrt(dx * dx + dy * dy + dz * dz) - 0.5 * res);
-  }
-  return d;
-}
-
-/** Optional voxel DF override for CHOMP (set for duration of optimize). */
-thread_local const VoxelDistanceField* g_voxel_df = nullptr;
-
-void SceneSdfGradient(const MotionPlanRequest& request, double x, double y,
-                      double z, double* gx, double* gy, double* gz);
-
-double QuerySdf(const MotionPlanRequest& request, double x, double y,
-                double z) {
-  if (g_voxel_df && !g_voxel_df->empty()) {
-    return g_voxel_df->Distance(x, y, z);
-  }
-  return SceneSdf(request, x, y, z);
-}
-
-void QuerySdfGradient(const MotionPlanRequest& request, double x, double y,
-                      double z, double* gx, double* gy, double* gz) {
-  if (g_voxel_df && !g_voxel_df->empty()) {
-    g_voxel_df->Gradient(x, y, z, gx, gy, gz);
-    return;
-  }
-  SceneSdfGradient(request, x, y, z, gx, gy, gz);
-}
-
-/** Tip / EE proxy from joint sum (planar) when no kinematics — else FK. */
-bool EstimateTip(const MotionPlanRequest& request, const automsgs::msgs::sensor_msgs::JointState& state,
-                 double* x, double* y, double* z) {
-  if (request.kinematics) {
-    automsgs::msgs::geometry_msgs::Pose tip;
-    if (request.kinematics->GetPositionFK(state, &tip)) {
-      *x = tip.position().x();
-      *y = tip.position().y();
-      *z = tip.position().z();
-      return true;
-    }
-  }
-  double yaw = 0.0;
-  double px = 0.0;
-  double py = 0.0;
-  constexpr double kLink = 0.3;
-  for (double q : state.position()) {
-    yaw += q;
-    px += kLink * std::cos(yaw);
-    py += kLink * std::sin(yaw);
-  }
-  *x = px;
-  *y = py;
-  *z = 0.0;
-  return true;
-}
-
-/** MoveIt CHOMP potential of signed distance d (ε = g_min_clearance). */
-double DistancePotential(double d) {
-  const double eps = g_min_clearance;
+/** MoveIt CHOMP potential of signed distance d (ε = clearance). */
+double DistancePotential(double d, double eps) {
   if (d > eps) {
     return 0.0;
   }
@@ -177,8 +71,7 @@ double DistancePotential(double d) {
 }
 
 /** ∂V/∂d for DistancePotential. */
-double DistancePotentialDeriv(double d) {
-  const double eps = g_min_clearance;
+double DistancePotentialDeriv(double d, double eps) {
   if (d > eps) {
     return 0.0;
   }
@@ -188,189 +81,216 @@ double DistancePotentialDeriv(double d) {
   return -1.0;
 }
 
-/** Workspace gradient of SDF via central differences. */
-void SceneSdfGradient(const MotionPlanRequest& request, double x, double y,
-                      double z, double* gx, double* gy, double* gz) {
-  constexpr double kH = 1e-3;
-  *gx = (SceneSdf(request, x + kH, y, z) - SceneSdf(request, x - kH, y, z)) /
-        (2.0 * kH);
-  *gy = (SceneSdf(request, x, y + kH, z) - SceneSdf(request, x, y - kH, z)) /
-        (2.0 * kH);
-  *gz = (SceneSdf(request, x, y, z + kH) - SceneSdf(request, x, y, z - kH)) /
-        (2.0 * kH);
+using Pose = automsgs::msgs::geometry_msgs::Pose;
+struct LinkSphere {
+  std::string link;
+  Pose origin;
+  double radius;
+};
+
+// Cover elongated collision bodies with overlapping spheres along their long
+// axis. The bounding box of a mesh is computed once per solve, outside FK.
+std::vector<LinkSphere> LinkSpheres(const MotionPlanRequest& request) {
+  std::vector<LinkSphere> spheres;
+  if (!request.link_tree) return {{"", model::IdentityPose(), 0}};
+  if (!request.link_shapes || request.link_shapes->empty()) {
+    for (const auto& link : request.link_tree->LinkNames())
+      spheres.push_back({link, model::IdentityPose(), 0});
+    return spheres;
+  }
+  using Kind = collision::LinkShapeKind;
+  for (const auto& shape : request.link_shapes->Shapes()) {
+    if (shape.kind == Kind::kSphere) {
+      spheres.push_back({shape.link_name, shape.origin, shape.size_x});
+      continue;
+    }
+    Eigen::Vector3d half(shape.size_x / 2, shape.size_y / 2, shape.size_z / 2);
+    Eigen::Vector3d center = Eigen::Vector3d::Zero();
+    if (shape.kind == Kind::kCylinder) {
+      half.x() = half.y() = shape.size_x;
+    } else if (shape.kind == Kind::kMesh || shape.kind == Kind::kConvex) {
+      const auto& vertices = shape.kind == Kind::kMesh ? shape.mesh_vertices
+                                                       : shape.convex_vertices;
+      Eigen::AlignedBox3d bounds;
+      for (const auto& v : vertices)
+        bounds.extend(Eigen::Vector3d(v.x, v.y, v.z));
+      if (bounds.isEmpty()) continue;
+      center = bounds.center();
+      half = bounds.sizes() / 2;
+    }
+    Eigen::Index axis = 2;
+    if (shape.kind != Kind::kCylinder) half.maxCoeff(&axis);
+    const double length = half[axis];
+    half[axis] = 0;
+    const double width =
+        shape.kind == Kind::kCylinder ? shape.size_x : half.norm();
+    const int count = static_cast<int>(
+        std::clamp(std::ceil(length / std::max(0.001, width)), 1.0, 32.0));
+    for (int i = 0; i < count; ++i) {
+      Eigen::Vector3d offset = center;
+      offset[axis] += length * ((2 * i + 1.0) / count - 1);
+      const auto local = model::PoseFromRollPitchYawXyz(0, 0, 0, offset.x(),
+                                                        offset.y(), offset.z());
+      spheres.push_back({shape.link_name,
+                         model::ComposePoses(shape.origin, local),
+                         std::hypot(width, length / count)});
+    }
+  }
+  return spheres;
 }
 
-/**
- * Full-chain obstacle cost: sum DistancePotential over all link tips
- * (or EE proxy when no LinkForwardKinematicsTree).
- */
-double ObstacleCostWaypoint(const MotionPlanRequest& request,
-                            const automsgs::msgs::sensor_msgs::JointState& state) {
-  if (!request.scene) {
-    return 0.0;
+using Points = std::vector<Eigen::Vector3d>;
+using SpherePairs = std::vector<std::pair<std::size_t, std::size_t>>;
+
+SpherePairs SelfCollisionPairs(const MotionPlanRequest& request,
+                               const std::vector<LinkSphere>& spheres) {
+  SpherePairs pairs;
+  if (!request.scene || !request.link_tree || !request.link_shapes)
+    return pairs;
+  const auto& joints = request.link_tree->Joints();
+  for (std::size_t i = 0; i < spheres.size(); ++i) {
+    for (std::size_t j = i + 1; j < spheres.size(); ++j) {
+      const auto& a = spheres[i].link;
+      const auto& b = spheres[j].link;
+      if (a == b || request.scene->IsCollisionAllowed(a, b)) continue;
+      const bool adjacent =
+          std::any_of(joints.begin(), joints.end(), [&](const auto& joint) {
+            return (joint.parent_link() == a && joint.child_link() == b) ||
+                   (joint.parent_link() == b && joint.child_link() == a);
+          });
+      if (!adjacent) pairs.emplace_back(i, j);
+    }
   }
+  return pairs;
+}
+
+using State = automsgs::msgs::sensor_msgs::JointState;
+
+bool CollisionPoints(const MotionPlanRequest& request, const State& state,
+                     const std::vector<LinkSphere>& spheres, Points* points) {
   if (request.link_tree) {
     std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses;
-    if (!request.link_tree->ComputeAllLinkPoses(state, &poses) || poses.empty()) {
-      return StateCollides(request, state) ? 1.0 : 0.0;
+    if (!request.link_tree->ComputeAllLinkPoses(state, &poses)) return false;
+    points->reserve(spheres.size());
+    for (const auto& sphere : spheres) {
+      const auto link = poses.find(sphere.link);
+      if (link == poses.end()) return false;
+      const auto pose = model::ComposePoses(link->second, sphere.origin);
+      const auto& p = pose.position();
+      points->emplace_back(p.x(), p.y(), p.z());
+      if (!points->back().allFinite()) return false;
     }
-    double cost = 0.0;
-    for (const auto& kv : poses) {
-      const double d =
-          QuerySdf(request, kv.second.position().x(), kv.second.position().y(),
-                   kv.second.position().z());
-      cost += DistancePotential(d);
-    }
-    return cost;
+    return !points->empty();
   }
-  double x = 0.0;
-  double y = 0.0;
-  double z = 0.0;
-  if (!EstimateTip(request, state, &x, &y, &z)) {
-    return StateCollides(request, state) ? 1.0 : 0.0;
-  }
-  return DistancePotential(QuerySdf(request, x, y, z));
+  Pose pose;
+  if (!request.kinematics || !request.kinematics->GetPositionFK(state, &pose))
+    return false;
+  const auto& p = pose.position();
+  points->emplace_back(p.x(), p.y(), p.z());
+  return points->back().allFinite();
 }
 
-/**
- * Joint-space obstacle gradient via full-chain Jacobian of the distance field:
- * g_q = Σ_links Jᵀ (∂V/∂d · ∇d).
- */
-std::vector<double> ObstacleGradientJacobian(const MotionPlanRequest& request,
-                                             const automsgs::msgs::sensor_msgs::JointState& state) {
-  const std::size_t dof = static_cast<std::size_t>(state.position_size());
-  std::vector<double> g(dof, 0.0);
-  if (!request.scene || dof == 0) {
-    return g;
+// Evaluate the whole path even in stochastic mode. Only the selected gradient
+// row is sampled, so costs remain comparable across iterations.
+double ChompObstacles(
+    const MotionPlanRequest& request,
+    const automsgs::msgs::trajectory_msgs::JointTrajectory& path,
+    const ChompParams& params, const VoxelDistanceField& field,
+    const std::vector<LinkSphere>& spheres, const SpherePairs& pairs,
+    int selected, Eigen::MatrixXd* gradient) {
+  if (!request.scene || (field.empty() && pairs.empty()) ||
+      params.obstacle_cost_weight == 0)
+    return 0;
+  const int n = path.points_size();
+  const int dof = gradient->cols();
+  const auto reference = request.scene->GetCurrentState();
+  std::vector<State> states(n);
+  std::vector<Points> points(n);
+  constexpr double invalid = std::numeric_limits<double>::infinity();
+  for (int i = 0; i < n; ++i) {
+    if (request.StopRequested()) return invalid;
+    states[i] = MakeJointStateFromPoint(path, i);
+    if (request.link_tree)
+      states[i] = WithOtherJointPositions(states[i], reference);
+    if (!CollisionPoints(request, states[i], spheres, &points[i]))
+      return invalid;
   }
-  constexpr double kQ = 1e-4;
-
-  auto add_point = [&](double x, double y, double z,
-                       const std::function<bool(std::size_t, double*, double*,
-                                                double*)>& jac_col) {
-    const double d = QuerySdf(request, x, y, z);
-    const double dVdd = DistancePotentialDeriv(d);
-    if (std::abs(dVdd) < 1e-12) {
-      return;
-    }
-    double gx = 0.0, gy = 0.0, gz = 0.0;
-    QuerySdfGradient(request, x, y, z, &gx, &gy, &gz);
-    const double wx = dVdd * gx;
-    const double wy = dVdd * gy;
-    const double wz = dVdd * gz;
-    for (std::size_t j = 0; j < dof; ++j) {
-      double jx = 0.0, jy = 0.0, jz = 0.0;
-      if (!jac_col(j, &jx, &jy, &jz)) {
-        continue;
+  double cost = 0;
+  for (int i = 1; i + 1 < n; ++i) {
+    if (request.StopRequested()) return invalid;
+    // Reuse each perturbed full-chain FK across all active links.
+    std::vector<std::pair<Points, Points>> columns(dof);
+    // Self-collision uses the relative center and relative Jacobian. A world
+    // obstacle is the same calculation with the second center fixed at zero.
+    const auto accumulate = [&](std::size_t a, std::size_t b) {
+      const bool self = b < spheres.size();
+      const auto relative = [&](const Points& sample) -> Eigen::Vector3d {
+        if (self) return sample[a] - sample[b];
+        return sample[a];
+      };
+      const Eigen::Vector3d p = relative(points[i]);
+      const auto& link = spheres[a].link;
+      const double d = (self ? p.norm() - spheres[b].radius
+                             : field.Distance(p.x(), p.y(), p.z(),
+                                              request.scene.get(), link)) -
+                       spheres[a].radius;
+      const double potential = DistancePotential(d, params.min_clearance);
+      if (potential == 0) return true;
+      Eigen::Vector3d velocity = Eigen::Vector3d::Zero();
+      Eigen::Vector3d acceleration = Eigen::Vector3d::Zero();
+      for (int k = 0; k < 7; ++k) {
+        const auto& sample = points[std::clamp(i + k - 3, 0, n - 1)];
+        velocity += kDerivativeRules[0][k] * relative(sample);
+        acceleration += kDerivativeRules[1][k] * relative(sample);
       }
-      g[j] += jx * wx + jy * wy + jz * wz;
-    }
-  };
-
-  if (request.link_tree) {
-    std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose> poses0;
-    if (!request.link_tree->ComputeAllLinkPoses(state, &poses0)) {
-      return g;
-    }
-    // A single perturbed FK computes every link. Reuse those poses across
-    // all active obstacle gradients at this waypoint.
-    using Poses = decltype(poses0);
-    std::vector<std::pair<Poses, Poses>> columns(dof);
-    for (const auto& kv : poses0) {
-      add_point(kv.second.position().x(), kv.second.position().y(),
-                kv.second.position().z(),
-                [&](std::size_t j, double* jx, double* jy, double* jz) {
-                  auto& [plus, minus] = columns[j];
-                  if (plus.empty()) {
-                    auto q = state;
-                    q.set_position(j, state.position(j) + kQ);
-                    if (!request.link_tree->ComputeAllLinkPoses(q, &plus))
-                      return false;
-                    q.set_position(j, state.position(j) - kQ);
-                    if (!request.link_tree->ComputeAllLinkPoses(q, &minus))
-                      return false;
-                  }
-                  const auto a = plus.find(kv.first);
-                  const auto b = minus.find(kv.first);
-                  if (a == plus.end() || b == minus.end()) return false;
-                  const auto& high = a->second.position();
-                  const auto& low = b->second.position();
-                  *jx = (high.x() - low.x()) / (2.0 * kQ);
-                  *jy = (high.y() - low.y()) / (2.0 * kQ);
-                  *jz = (high.z() - low.z()) / (2.0 * kQ);
-                  return true;
-                });
-    }
-    return g;
-  }
-
-  double x = 0.0, y = 0.0, z = 0.0;
-  if (!EstimateTip(request, state, &x, &y, &z)) {
-    return g;
-  }
-  Eigen::MatrixXd jacobian;
-  add_point(x, y, z, [&](std::size_t j, double* jx, double* jy, double* jz) {
-    if (request.kinematics) {
-      if (j == 0 &&
-          (!request.kinematics->GetJacobian(state, &jacobian) ||
-           jacobian.rows() != 6 || jacobian.cols() != state.position_size() ||
-           !jacobian.allFinite()))
-        jacobian.resize(0, 0);
-      if (!jacobian.size()) return false;
-      *jx = jacobian(0, j);
-      *jy = jacobian(1, j);
-      *jz = jacobian(2, j);
+      cost += potential * velocity.norm();
+      if (selected >= 0 && selected != i) return true;
+      Eigen::Vector3d normal;
+      if (self)
+        normal = p.normalized();
+      else
+        field.Gradient(p.x(), p.y(), p.z(), &normal.x(), &normal.y(),
+                       &normal.z(), request.scene.get(), link);
+      Eigen::Vector3d force = ChompObstacleGradient(
+          velocity, acceleration, potential,
+          DistancePotentialDeriv(d, params.min_clearance) * normal);
+      Eigen::MatrixXd jacobian;
+      if (!request.link_tree && request.kinematics &&
+          request.kinematics->GetJacobian(states[i], &jacobian) &&
+          jacobian.rows() == 6 && jacobian.cols() == dof &&
+          jacobian.allFinite()) {
+        jacobian.conservativeResize(3, dof);
+      } else {
+        jacobian.resize(3, dof);
+        constexpr double h = 1e-4;
+        for (int j = 0; j < dof; ++j) {
+          auto& [plus, minus] = columns[j];
+          if (plus.empty()) {
+            auto q = states[i];
+            q.set_position(j, states[i].position(j) + h);
+            if (!CollisionPoints(request, q, spheres, &plus)) return false;
+            q.set_position(j, states[i].position(j) - h);
+            if (!CollisionPoints(request, q, spheres, &minus)) return false;
+          }
+          jacobian.col(j) = (relative(plus) - relative(minus)) / (2 * h);
+        }
+      }
+      if (params.use_pseudo_inverse) {
+        Eigen::Matrix3d gram = jacobian * jacobian.transpose();
+        gram.diagonal().array() += params.pseudo_inverse_ridge_factor;
+        force = gram.ldlt().solve(force).eval();
+      }
+      gradient->row(i - 1) +=
+          params.obstacle_cost_weight * force.transpose() * jacobian;
       return true;
-    }
-    automsgs::msgs::sensor_msgs::JointState plus = state;
-    automsgs::msgs::sensor_msgs::JointState minus = state;
-    plus.set_position(static_cast<int>(j), plus.position(static_cast<int>(j)) + kQ);
-    minus.set_position(static_cast<int>(j), minus.position(static_cast<int>(j)) - kQ);
-    double xp, yp, zp, xm, ym, zm;
-    EstimateTip(request, plus, &xp, &yp, &zp);
-    EstimateTip(request, minus, &xm, &ym, &zm);
-    *jx = (xp - xm) / (2.0 * kQ);
-    *jy = (yp - ym) / (2.0 * kQ);
-    *jz = (zp - zm) / (2.0 * kQ);
-    return true;
-  });
-  return g;
-}
-
-double SmoothnessCost(const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
-  if (traj.points_size() < 3) {
-    return 0.0;
+    };
+    if (!field.empty())
+      for (std::size_t a = 0; a < spheres.size(); ++a)
+        if (!accumulate(a, spheres.size())) return invalid;
+    for (const auto& [a, b] : pairs)
+      if (!accumulate(a, b)) return invalid;
   }
-  double cost = 0.0;
-  const int dof = traj.points(0).positions_size();
-  for (int i = 1; i + 1 < traj.points_size(); ++i) {
-    for (int j = 0; j < dof; ++j) {
-      const double acc = traj.points(i - 1).positions(j) -
-                         2.0 * traj.points(i).positions(j) +
-                         traj.points(i + 1).positions(j);
-      cost += acc * acc;
-    }
-  }
-  return cost;
-}
-
-double CollisionCost(const MotionPlanRequest& request,
-                     const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
-  double cost = 0.0;
-  for (int i = 0; i < traj.points_size(); ++i) {
-    cost += ObstacleCostWaypoint(request, MakeJointStateFromPoint(traj, i));
-  }
-  // Midpoint interpolation checks (STOMP-style densification).
-  for (int i = 0; i + 1 < traj.points_size(); ++i) {
-    automsgs::msgs::sensor_msgs::JointState mid = MakeJointStateFromPoint(traj, i);
-    for (int j = 0; j < mid.position_size(); ++j) {
-      mid.set_position(
-          j, 0.5 * (traj.points(i).positions(j) +
-                    traj.points(i + 1).positions(j)));
-    }
-    cost += ObstacleCostWaypoint(request, mid);
-  }
-  return cost;
+  return params.obstacle_cost_weight * cost;
 }
 
 // Build Q = sum w_k D_k^T D_k. Repeated endpoints model rest before
@@ -430,8 +350,8 @@ automsgs::msgs::trajectory_msgs::JointTrajectory InterpolateSeedTrajectory(const
                  request.pb.start_state().name().end());
   }
   const int n = std::max(2, waypoints);
-  const bool cubic = (method == "cubic");
-  const bool quintic = (method == "quintic");
+  const bool cubic = (method == "cubic" || method == "cubic-spline");
+  const bool quintic = (method == "quintic" || method == "quintic-spline");
   for (int i = 0; i < n; ++i) {
     const double t = static_cast<double>(i) / static_cast<double>(n - 1);
     double s = t;
@@ -507,7 +427,9 @@ void CopyStatePositionsToPoint(const automsgs::msgs::sensor_msgs::JointState& st
 bool IsOptimizationPathValid(
     const MotionPlanRequest& request,
     const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
-  if (path.points_size() < 2) return false;
+  if (path.points_size() < 2 || request.pb.start_state().position_size() !=
+                                    request.pb.goal_state().position_size())
+    return false;
   for (const auto& point : path.points()) {
     if (point.positions_size() != request.pb.start_state().position_size() ||
         !std::all_of(point.positions().begin(), point.positions().end(),
@@ -528,17 +450,58 @@ bool IsOptimizationPathValid(
 
 using OptimizerPath = automsgs::msgs::trajectory_msgs::JointTrajectory;
 
+// Both solvers factor dense timestep matrices. Bound externally supplied sizes
+// before allocating any of the quadratic workspaces.
+constexpr int kMaxOptimizerSteps = 2048;
+
+OptimizerPath ReferenceSeed(const MotionPlanRequest& request, int steps) {
+  const auto& input = request.pb.reference_trajectory();
+  const auto& start = request.pb.start_state();
+  const auto& goal = request.pb.goal_state();
+  const auto& names = start.name_size() ? start.name() : goal.name();
+  const int n = input.points_size();
+  if (n < 2 || n > kMaxOptimizerSteps ||
+      names.size() != start.position_size() ||
+      input.joint_names_size() != names.size())
+    return {};
+  const std::vector<std::string> order(names.begin(), names.end());
+  OptimizerPath path;
+  for (int i = 0; i < n; ++i) {
+    if (input.points(i).positions_size() != names.size()) return {};
+    auto state = GroupPositions(MakeJointStateFromPoint(input, i), order);
+    if (state.position_size() != names.size()) return {};
+    if (i == 0) {
+      for (int j = 0; j < names.size(); ++j) {
+        if (model::IsContinuousJoint(request.model.get(), names.Get(j)))
+          state.set_position(
+              j, model::NearestAngle(start.position(j), state.position(j)));
+      }
+    }
+    AddTrajectoryPoint(&path, state, static_cast<double>(i) / (n - 1));
+  }
+  if (!model::UnwindPath(request.model.get(), &path)) return {};
+  for (int j = 0; j < names.size(); ++j) {
+    if (std::abs(path.points(0).positions(j) - start.position(j)) > 1e-10 ||
+        std::abs(path.points(n - 1).positions(j) - goal.position(j)) > 1e-10)
+      return {};
+  }
+  CopyStatePositionsToPoint(start, path.mutable_points(0));
+  CopyStatePositionsToPoint(goal, path.mutable_points(n - 1));
+  // A two-point reference has no free variables. Preserve all knots otherwise.
+  if (n == 2) return InterpolateSeedTrajectory(request, steps);
+  return path;
+}
+
 // Optimizer iterates can leave a feasible region even after convergence.
 struct BestFeasiblePath {
   OptimizerPath path;
   double cost = std::numeric_limits<double>::infinity();
 
   bool Consider(const MotionPlanRequest& request,
-                const OptimizerPath& candidate, double smoothness_cost,
-                double obstacle) {
-    if (!IsOptimizationPathValid(request, candidate)) return false;
-    const double value = smoothness_cost + obstacle * CollisionCost(request, candidate);
-    if (std::isfinite(value) && value < cost) {
+                const OptimizerPath& candidate, double value) {
+    if (!std::isfinite(value) || !IsOptimizationPathValid(request, candidate))
+      return false;
+    if (value < cost) {
       path = candidate;
       cost = value;
     }
@@ -575,25 +538,39 @@ proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
     response.set_error("Optimization interrupted");
     return true;
   };
+  if (interrupted()) return response;
+  const auto initial =
+      request.pb.has_reference_trajectory()
+          ? ReferenceSeed(request, params.num_timesteps)
+          : InterpolateSeedTrajectory(request, params.num_timesteps, method);
+  if (!initial.points_size()) {
+    response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
+    response.set_error(
+        "Invalid optimizer reference trajectory or mismatched endpoints");
+    return response;
+  }
+  const auto timed_out = [started, budget] {
+    return budget > 0 && std::chrono::duration<double>(
+                             std::chrono::steady_clock::now() - started)
+                                 .count() >= budget;
+  };
+  auto solver_request = request;
+  solver_request.stop_requested = [&] {
+    return request.StopRequested() || timed_out();
+  };
   for (int recovery = 0;; ++recovery) {
     if (interrupted()) return response;
-    auto seed =
-        InterpolateSeedTrajectory(request, params.num_timesteps, method);
-    if (recovery > 0) seed = PerturbSeed(seed, &rng);
-    if (budget > 0) {
-      params.planning_time_limit =
-          budget - std::chrono::duration<double>(
-                       std::chrono::steady_clock::now() - started)
-                       .count();
-      if (params.planning_time_limit <= 0) {
-        response.set_error_code(ErrorCode::TIMED_OUT);
-        response.set_error("Optimization deadline exceeded");
-        return response;
-      }
-    }
-    auto path = optimize(request, std::move(seed), params);
+    auto seed = recovery > 0 ? PerturbSeed(initial, &rng) : initial;
+    auto path = optimize(solver_request, std::move(seed), params);
     if (interrupted()) return response;
-    if (IsOptimizationPathValid(request, path)) {
+    const bool valid = IsOptimizationPathValid(request, path);
+    if (interrupted()) return response;
+    if (timed_out()) {
+      response.set_error_code(ErrorCode::TIMED_OUT);
+      response.set_error("Optimization deadline exceeded");
+      return response;
+    }
+    if (valid) {
       response.mutable_trajectory()->Swap(&path);
       response.set_success(true);
       response.set_error_code(ErrorCode::SUCCESS);
@@ -614,7 +591,22 @@ proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
   const auto nonnegative = [](double value) {
     return std::isfinite(value) && value >= 0;
   };
-  if (params.num_timesteps < 3 || params.max_iterations < 1 ||
+  const auto& method = params.trajectory_initialization_method;
+  const bool known_method =
+      method == "linear" || method == "linear-interpolation" ||
+      method == "cubic" || method == "cubic-spline" || method == "quintic" ||
+      method == "quintic-spline" ||
+      (method == "fillTrajectory" && request.pb.has_reference_trajectory());
+  if (!known_method || params.num_timesteps > kMaxOptimizerSteps ||
+      params.max_iterations_after_collision_free < 0 ||
+      params.max_recovery_attempts < 0 || !nonnegative(params.min_clearance) ||
+      params.min_clearance == 0 || !nonnegative(params.voxel_resolution) ||
+      params.voxel_resolution == 0 || !nonnegative(params.voxel_padding) ||
+      !nonnegative(params.voxel_margin) ||
+      !nonnegative(params.collision_threshold) ||
+      !nonnegative(params.pseudo_inverse_ridge_factor) ||
+      (params.use_pseudo_inverse && params.pseudo_inverse_ridge_factor == 0) ||
+      params.num_timesteps < 3 || params.max_iterations < 1 ||
       !nonnegative(params.smoothness_cost_velocity) ||
       !nonnegative(params.smoothness_cost_acceleration) ||
       !nonnegative(params.smoothness_cost_jerk) ||
@@ -633,9 +625,21 @@ proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
 
 proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
                                         StompParams params) {
-  if (params.num_rollouts < 1 || params.max_rollouts < params.num_rollouts ||
-      params.num_timesteps < 3 || params.num_iterations < 1 ||
-      !std::isfinite(params.noise_stddev) || params.noise_stddev < 0 ||
+  const auto& deviations = params.noise_stddev_per_joint;
+  if ((!deviations.empty() &&
+       deviations.size() != static_cast<std::size_t>(
+                                request.pb.start_state().position_size())) ||
+      !std::all_of(deviations.begin(), deviations.end(),
+                   [](double d) { return std::isfinite(d) && d >= 0; }) ||
+      params.num_timesteps > kMaxOptimizerSteps ||
+      params.num_iterations_after_valid < 0 ||
+      params.max_recovery_attempts < 0 || !std::isfinite(params.delta_t) ||
+      params.delta_t <= 0 || !std::isfinite(params.constraint_penalty) ||
+      params.constraint_penalty < 0 || !std::isfinite(params.min_clearance) ||
+      params.min_clearance < 0 || params.num_rollouts < 1 ||
+      params.max_rollouts < params.num_rollouts || params.num_timesteps < 3 ||
+      params.num_iterations < 1 || !std::isfinite(params.noise_stddev) ||
+      params.noise_stddev < 0 ||
       !std::isfinite(params.exponentiated_cost_sensitivity) ||
       params.exponentiated_cost_sensitivity < 0 ||
       !std::isfinite(params.collision_penalty) ||
@@ -655,9 +659,13 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
     automsgs::msgs::trajectory_msgs::JointTrajectory traj,
     const ChompParams& params) {
   const auto t0 = std::chrono::steady_clock::now();
-  if (traj.points_size() < 3) {
-    return traj;
-  }
+  if (request.StopRequested() || traj.points_size() > kMaxOptimizerSteps)
+    return {};
+  if (traj.points_size() < 3)
+    return IsOptimizationPathValid(request, traj) ? traj : OptimizerPath{};
+  for (const auto& point : traj.points())
+    if (point.positions_size() != request.pb.start_state().position_size())
+      return {};
   ClampTrajectory(request, &traj);
   const int T = traj.points_size();
   const int dof = traj.points(0).positions_size();
@@ -673,21 +681,21 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
   Eigen::MatrixXd gradient(free, dof);
   Eigen::MatrixXd previous = Eigen::MatrixXd::Zero(free, dof);
 
+  const auto spheres = LinkSpheres(request);
+  const auto pairs = SelfCollisionPairs(request, spheres);
+  double margin = std::max(params.voxel_margin, params.min_clearance);
+  for (const auto& sphere : spheres)
+    margin = std::max(
+        margin, sphere.radius + params.min_clearance + params.voxel_resolution);
   VoxelDistanceField voxel_df;
   voxel_df.Build(request.scene.get(), params.voxel_resolution,
-                 params.voxel_padding, params.voxel_margin);
-  struct RestoreField {
-    const VoxelDistanceField* field = g_voxel_df;
-    double clearance = g_min_clearance;
-    ~RestoreField() {
-      g_voxel_df = field;
-      g_min_clearance = clearance;
-    }
-  } restore;
-  g_voxel_df = voxel_df.empty() ? nullptr : &voxel_df;
-  g_min_clearance = params.min_clearance > 1e-6 ? params.min_clearance : 0.05;
+                 std::max(params.voxel_padding, margin), margin);
 
+  std::mt19937 random(42);
+  std::uniform_int_distribution<int> sample(1, free);
   BestFeasiblePath feasible;
+  bool evaluation_failed = false;
+  bool below_threshold = false;
   const auto consider = [&] {
     for (int i = 0; i < T; ++i) {
       for (int j = 0; j < dof; ++j)
@@ -696,27 +704,25 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
     const Eigen::MatrixXd product = metric * positions;
     gradient = 2 * params.smoothness_cost_weight * product.middleRows(1, free);
     const double energy = (positions.array() * product.array()).sum();
+    const double obstacle = ChompObstacles(
+        request, traj, params, voxel_df, spheres, pairs,
+        params.use_stochastic_descent ? sample(random) : -1, &gradient);
+    below_threshold =
+        !params.filter_mode && obstacle < params.collision_threshold;
+    evaluation_failed = !std::isfinite(obstacle) || !gradient.allFinite();
     return feasible.Consider(request, traj,
-                             params.smoothness_cost_weight * energy,
-                             params.obstacle_cost_weight);
+                             params.smoothness_cost_weight * energy + obstacle);
   };
   consider();
   int valid_streak = 0;
   for (int iter = 0; iter < params.max_iterations; ++iter) {
-    if (request.StopRequested()) break;
+    if (evaluation_failed || request.StopRequested()) break;
     if (params.planning_time_limit > 0.0) {
       const double elapsed =
           std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
               .count();
       if (elapsed >= params.planning_time_limit) {
         break;
-      }
-    }
-    for (int i = 0; i < free; ++i) {
-      const auto obstacle = ObstacleGradientJacobian(
-          request, MakeJointStateFromPoint(traj, i + 1));
-      for (int j = 0; j < dof; ++j) {
-        gradient(i, j) += params.obstacle_cost_weight * obstacle[j];
       }
     }
     Eigen::MatrixXd update = -params.learning_rate * solver.solve(gradient);
@@ -728,7 +734,33 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
             SmoothKernel(std::vector<double>(col.data(), col.data() + free));
         for (int i = 0; i < free; ++i) update(i, j) = filtered[i];
       }
-      update.col(j) = 0.85 * update.col(j) + 0.15 * previous.col(j);
+      if (params.filter_update)
+        update.col(j) = 0.85 * update.col(j) + 0.15 * previous.col(j);
+      // Correct the largest violation along the minimum-metric-cost direction.
+      const auto* limit =
+          request.model && j < traj.joint_names_size()
+              ? request.model->GetJointLimits(traj.joint_names(j))
+              : nullptr;
+      if (limit && limit->has_position_limits()) {
+        for (int pass = 0; pass < 10; ++pass) {
+          int worst = 0;
+          double correction = 0;
+          for (int i = 0; i < free; ++i) {
+            const double q = positions(i + 1, j) + update(i, j);
+            const double delta =
+                std::clamp(q, limit->min_position(), limit->max_position()) - q;
+            if (std::abs(delta) > std::abs(correction)) {
+              worst = i;
+              correction = delta;
+            }
+          }
+          if (std::abs(correction) < 1e-10) break;
+          const Eigen::VectorXd direction =
+              solver.solve(Eigen::VectorXd::Unit(free, worst));
+          if (!direction.allFinite() || direction[worst] <= 0) return {};
+          update.col(j) += direction * (correction / direction[worst]);
+        }
+      }
       // Bound the whole joint update without distorting its temporal shape.
       const double peak = update.col(j).cwiseAbs().maxCoeff();
       if (peak > params.joint_update_limit)
@@ -746,21 +778,22 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
 
     if (consider()) {
       ++valid_streak;
-      if (valid_streak >= params.max_iterations_after_collision_free) {
+      if (below_threshold ||
+          valid_streak >= params.max_iterations_after_collision_free) {
         break;
       }
     } else {
       valid_streak = 0;
     }
   }
-  if (feasible.path.points_size()) traj.Swap(&feasible.path);
-  return traj;
+  return std::move(feasible.path);
 }
 
 automsgs::msgs::trajectory_msgs::JointTrajectory ChompPolish(const MotionPlanRequest& request,
                                  automsgs::msgs::trajectory_msgs::JointTrajectory traj, int iters) {
   ChompParams params = DefaultChompParams();
-  LoadChompParamsFromShare(&params);
+  std::string error;
+  if (!LoadChompParamsFromShare(&params, &error) && !error.empty()) return {};
   params.max_iterations = std::max(1, iters);
   return ChompOptimize(request, std::move(traj), params);
 }
@@ -770,16 +803,20 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
     automsgs::msgs::trajectory_msgs::JointTrajectory seed,
     const StompParams& params) {
   const auto t0 = std::chrono::steady_clock::now();
+  if (request.StopRequested() || seed.points_size() > kMaxOptimizerSteps)
+    return {};
   ClampTrajectory(request, &seed);
-  if (seed.points_size() < 3) {
-    return seed;
-  }
+  if (seed.points_size() < 3)
+    return IsOptimizationPathValid(request, seed) ? seed : OptimizerPath{};
+  for (const auto& point : seed.points())
+    if (point.positions_size() != request.pb.start_state().position_size())
+      return {};
   automsgs::msgs::trajectory_msgs::JointTrajectory best = seed;
   BestFeasiblePath feasible;
   const auto consider = [&] {
-    return feasible.Consider(request, best,
-                             params.control_cost_weight * SmoothnessCost(best),
-                             params.collision_penalty);
+    const auto costs = planner::stomp::LocalCosts(request, best, params);
+    return costs.size() == best.points_size() &&
+           feasible.Consider(request, best, costs.sum());
   };
   consider();
   int valid_streak = 0;
@@ -792,10 +829,19 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
                    .count() >= params.planning_time_limit;
   };
-  if (expired() || params.noise_stddev == 0) return best;
+  const auto& deviations = params.noise_stddev_per_joint;
+  if (!deviations.empty() &&
+      deviations.size() !=
+          static_cast<std::size_t>(best.points(0).positions_size()))
+    return {};
+  if (expired() ||
+      (deviations.empty() ? params.noise_stddev == 0
+                          : std::all_of(deviations.begin(), deviations.end(),
+                                        [](double x) { return x == 0; })))
+    return std::move(feasible.path);
   const auto transform = planner::stomp::NoiseTransform(best.points_size());
   if (!transform.size()) return {};
-  if (expired()) return best;
+  if (expired()) return std::move(feasible.path);
   const auto smoothing = planner::stomp::SmoothingMatrix(best.points_size());
   if (!smoothing.size()) return {};
   std::vector<planner::stomp::Rollout> rollouts;
@@ -804,27 +850,40 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
     // Re-evaluate retained paths because the planning scene may have changed.
     for (auto& rollout : rollouts) {
       if (expired()) break;
-      rollout.costs = planner::stomp::LocalCosts(request, rollout.path, params);
+      rollout.costs = planner::stomp::LocalCosts(request, rollout.path, params,
+                                                 &rollout.joint_costs);
+      if (rollout.costs.size() != best.points_size() ||
+          !rollout.costs.allFinite())
+        return std::move(feasible.path);
     }
     for (int r = 0; r < params.num_rollouts && !expired(); ++r) {
       auto candidate = best;
       for (int j = 0; j < candidate.points(0).positions_size(); ++j) {
         for (int i = 0; i < white.size(); ++i) white[i] = gauss(rng);
-        const Eigen::VectorXd noise = params.noise_stddev * (transform * white);
+        const double scale =
+            deviations.empty() ? params.noise_stddev : deviations[j];
+        const Eigen::VectorXd noise = scale * (transform * white);
         for (int i = 1; i + 1 < candidate.points_size(); ++i) {
           auto* point = candidate.mutable_points(i);
           point->set_positions(j, point->positions(j) + noise[i]);
         }
       }
       ClampTrajectory(request, &candidate);
-      auto costs = planner::stomp::LocalCosts(request, candidate, params);
-      if (costs.allFinite())
-        rollouts.push_back({std::move(candidate), std::move(costs)});
+      Eigen::MatrixXd joint_costs;
+      auto costs =
+          planner::stomp::LocalCosts(request, candidate, params, &joint_costs);
+      if (costs.size() == best.points_size() && costs.allFinite()) {
+        // A feasible sample may be lost when averaging across obstacle sides.
+        if (costs.sum() < feasible.cost)
+          feasible.Consider(request, candidate, costs.sum());
+        rollouts.push_back(
+            {std::move(candidate), std::move(costs), std::move(joint_costs)});
+      }
     }
     if (rollouts.empty() || expired()) break;
     const auto update = planner::stomp::WeightedUpdate(
         best, rollouts, params.exponentiated_cost_sensitivity);
-    if (!update.allFinite()) break;
+    if (!update.size() || !update.allFinite()) break;
     planner::stomp::RetainHistory(params, &rollouts);
     const Eigen::MatrixXd filtered = smoothing * update;
     if (!filtered.allFinite()) break;
@@ -849,8 +908,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
       valid_streak = 0;
     }
   }
-  if (feasible.path.points_size()) best.Swap(&feasible.path);
-  return best;
+  return std::move(feasible.path);
 }
 
 }  // namespace utils

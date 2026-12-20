@@ -85,7 +85,7 @@ class ManipulationMetrics {
 
   /** @brief Wall time of the last completed plan, in seconds. */
   double GetLastPlanDurationSeconds() const {
-    return last_plan_duration_seconds_;
+    return last_plan_duration_seconds_.load();
   }
 
  private:
@@ -93,8 +93,10 @@ class ManipulationMetrics {
   std::atomic<std::uint64_t> plan_success_count_{0};
   std::atomic<std::uint64_t> inverse_kinematics_attempt_count_{0};
   std::atomic<std::uint64_t> inverse_kinematics_success_count_{0};
-  std::chrono::steady_clock::time_point plan_attempt_start_time_{};
-  double last_plan_duration_seconds_ = 0.0;
+  // Concurrent pipeline attempts finish on their own worker threads.
+  inline static thread_local std::chrono::steady_clock::time_point
+      plan_attempt_start_time_{};
+  std::atomic<double> last_plan_duration_seconds_{0.0};
 };
 
 }  // namespace metrics

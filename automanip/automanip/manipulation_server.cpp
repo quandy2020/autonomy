@@ -83,9 +83,8 @@ bool BuildKinematics(const ManipulationOptions& config,
                      const std::string& urdf_path, const std::string& group,
                      common::KinematicsInterface::SharedPtr& instance,
                      model::SimpleRobotModel* initialize_model) {
-  const std::string kin_id = config.kinematics_solver().empty()
-                                 ? "stub"
-                                 : config.kinematics_solver();
+  const std::string kin_id =
+      config.kinematics_solver().empty() ? "stub" : config.kinematics_solver();
   instance = CreatePlugin<common::KinematicsInterface>(kin_id);
   if (!instance) {
     AERROR << "Unknown kinematics_solver=" << kin_id;
@@ -120,8 +119,7 @@ bool BuildKinematics(const ManipulationOptions& config,
     }
     return true;
   };
-  if (!load_kdl(
-          dynamic_cast<kinematics::KdlKinematics*>(instance.get()))) {
+  if (!load_kdl(dynamic_cast<kinematics::KdlKinematics*>(instance.get()))) {
     return false;
   }
   if (auto* cached =
@@ -182,12 +180,14 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
       detector->SetLinkTree(
           std::make_shared<model::LinkForwardKinematicsTree>(state_->GetLinkForwardKinematicsTree()));
     }
+    link_shapes_.reset();
     if (!urdf_path.empty()) {
       auto shapes = std::make_shared<collision::LinkCollisionModel>();
       std::string shape_err;
       if (shapes->LoadFromUrdf(urdf_path, &shape_err) &&
           (!hardware || !shapes->empty())) {
         detector->SetLinkCollisionModel(shapes);
+        link_shapes_ = shapes;
       } else if (hardware) {
         AERROR << "Hardware collision geometry load failed: " << shape_err;
         return false;
@@ -641,6 +641,7 @@ planner::TaskPlan ManipulationServer::PlanBest(
     failure.error = "Parallel planner is not initialized";
     return failure;
   }
+  const auto started = std::chrono::steady_clock::now();
   const auto generation = cancel_generation_.load();
   const auto config = options();
   auto frozen = scene_->Snapshot();
@@ -648,15 +649,27 @@ planner::TaskPlan ManipulationServer::PlanBest(
     frozen->SetCurrentState(joint_states_->GetStateSince(
         std::chrono::steady_clock::now() - kFeedbackAge));
   }
+  const double budget =
+      timeout_seconds -
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
+          .count();
+  if (timeout_seconds > 0 && budget <= 0) {
+    planner::TaskPlan failure;
+    failure.code = ErrorCode::TIMED_OUT;
+    failure.error = "Deadline exceeded acquiring planning snapshot";
+    return failure;
+  }
   return planner::PlanParallel(
       request, planner_ids, *frozen,
       [this, &config](const auto& req, const auto& branch) {
         return PlanOnScene(req, branch, config, true);
       },
-      timeout_seconds, [&] {
+      budget,
+      [&] {
         return generation != cancel_generation_.load() ||
                (interrupted && interrupted());
-      }, first_success);
+      },
+      first_success);
 }
 
 planner::TaskPlan ManipulationServer::PlanTask(
@@ -866,6 +879,7 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     const planner::MotionPlanRequest& request,
     const std::shared_ptr<scene::SimplePlanningScene>& source,
     const ManipulationOptions& config, bool independent) {
+  const auto attempt_start = std::chrono::steady_clock::now();
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptStart();
   auto fail = [](ErrorCode code, const std::string& message) {
     ::automanip::proto::MotionPlanResponse result;
@@ -880,7 +894,7 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   planner::MotionPlanRequest req = request;
   if (req.pb.group().empty()) {
     req.pb.set_group(config.planning_group().empty() ? "arm"
-                                                       : config.planning_group());
+                                                     : config.planning_group());
   }
   if (!model_ || !model_->HasGroup(req.pb.group())) {
     return fail(ErrorCode::INVALID_GROUP_NAME, "Unknown planning group");
@@ -888,8 +902,10 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   if (req.pb.planner_id().empty()) {
     req.pb.set_planner_id(config.planner_id());
   }
-  if (req.pb.planning_time() <= 0.0 && config.planning_time_milliseconds() > 0) {
-    req.pb.set_planning_time(static_cast<double>(config.planning_time_milliseconds()) / 1000.0);
+  if (req.pb.planning_time() <= 0.0 &&
+      config.planning_time_milliseconds() > 0) {
+    req.pb.set_planning_time(
+        static_cast<double>(config.planning_time_milliseconds()) / 1000.0);
   }
   if (req.pb.max_attempts() <= 0 && config.max_planning_attempts() > 0) {
     req.pb.set_max_attempts(static_cast<int>(config.max_planning_attempts()));
@@ -909,37 +925,49 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   if (config.goal_position_tolerance() > 0) {
     req.pb.set_goal_position_tolerance(config.goal_position_tolerance());
   }
-  if (config.max_translational_velocity() > 0 || config.max_rotational_velocity() > 0) {
+  if (config.max_translational_velocity() > 0 ||
+      config.max_rotational_velocity() > 0) {
     req.pb.mutable_cartesian_limits()->set_configured(true);
     if (config.max_translational_velocity() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_velocity(config.max_translational_velocity());
+      req.pb.mutable_cartesian_limits()->set_max_translational_velocity(
+          config.max_translational_velocity());
     }
     if (config.max_translational_acceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_acceleration(config.max_translational_acceleration());
+      req.pb.mutable_cartesian_limits()->set_max_translational_acceleration(
+          config.max_translational_acceleration());
     }
     if (config.max_translational_deceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(config.max_translational_deceleration());
+      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(
+          config.max_translational_deceleration());
     } else if (config.max_translational_acceleration() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(config.max_translational_acceleration());
+      req.pb.mutable_cartesian_limits()->set_max_translational_deceleration(
+          config.max_translational_acceleration());
     }
     if (config.max_rotational_velocity() > 0) {
-      req.pb.mutable_cartesian_limits()->set_max_rotational_velocity(config.max_rotational_velocity());
+      req.pb.mutable_cartesian_limits()->set_max_rotational_velocity(
+          config.max_rotational_velocity());
     }
   }
   req.scene = source->Snapshot();
   if (independent) {
-    const auto group = config.planning_group().empty() ? "arm" : config.planning_group();
+    const auto group =
+        config.planning_group().empty() ? "arm" : config.planning_group();
     if (!BuildKinematics(config, urdf_path_, group, req.kinematics, nullptr))
-      return fail(ErrorCode::PLANNING_FAILED, "Cannot initialize pipeline kinematics");
+      return fail(ErrorCode::PLANNING_FAILED,
+                  "Cannot initialize pipeline kinematics");
   } else {
     req.kinematics = kinematics_;
   }
   req.dynamics = dynamics_;
   req.model = model_;
+  req.link_shapes = link_shapes_;
   if (state_) {
-    req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(state_->GetLinkForwardKinematicsTree());
-  } else if (model_ && !model_->GetLinkForwardKinematicsTree().LinkNames().empty()) {
-    req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(model_->GetLinkForwardKinematicsTree());
+    req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(
+        state_->GetLinkForwardKinematicsTree());
+  } else if (model_ &&
+             !model_->GetLinkForwardKinematicsTree().LinkNames().empty()) {
+    req.link_tree = std::make_shared<model::LinkForwardKinematicsTree>(
+        model_->GetLinkForwardKinematicsTree());
   }
 
   const auto joints = model_->GetJointNames(req.pb.group());
@@ -996,20 +1024,23 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   if (req.pb.has_goal_pose() && planner_class != "CartesianPlanner" &&
       planner_class != "PilzLinPlanner" && planner_class != "PilzCircPlanner" &&
       planner_class != "PilzSequencePlanner") {
-    const double budget = req.pb.planning_time() > 0
-                              ? req.pb.planning_time() : 5.0;
+    const double budget =
+        req.pb.planning_time() > 0 ? req.pb.planning_time() : 5.0;
     const auto started = std::chrono::steady_clock::now();
     automsgs::msgs::sensor_msgs::JointState ik;
-    const auto code = kinematics::SearchValidIK(
-        req, req.pb.goal_pose(), req.pb.start_state(),
-        std::min(budget, 0.05), &ik);
+    const auto code =
+        kinematics::SearchValidIK(req, req.pb.goal_pose(), req.pb.start_state(),
+                                  std::min(budget, 0.05), &ik);
     metrics::ManipulationMetrics::Instance().RecordInverseKinematicsAttempt(
         code == ErrorCode::SUCCESS);
     if (code != ErrorCode::SUCCESS) {
-      return fail(code, "Pose goal IK failed: " + std::string(ErrorCodeName(code)));
+      return fail(code,
+                  "Pose goal IK failed: " + std::string(ErrorCodeName(code)));
     }
-    const double remaining = budget - std::chrono::duration<double>(
-        std::chrono::steady_clock::now() - started).count();
+    const double remaining =
+        budget - std::chrono::duration<double>(
+                     std::chrono::steady_clock::now() - started)
+                     .count();
     if (remaining <= 0) {
       return fail(ErrorCode::TIMED_OUT, "Pose goal exhausted planning time");
     }
@@ -1023,13 +1054,25 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   planner::PlanningPipeline pipeline;
   if (independent) {
     if (!pipeline.Init(config))
-      return fail(ErrorCode::PLANNING_FAILED, "Cannot initialize pipeline adapters");
+      return fail(ErrorCode::PLANNING_FAILED,
+                  "Cannot initialize pipeline adapters");
   } else {
     pipeline = *pipeline_;
   }
+  if (independent) {
+    const double left = request.pb.planning_time() -
+                        std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - attempt_start)
+                            .count();
+    if (left <= 0)
+      return fail(ErrorCode::TIMED_OUT,
+                  "Pipeline initialization exceeded deadline");
+    req.pb.set_planning_time(std::min(left, req.pb.planning_time()));
+  }
   pipeline.SetPlanner(selected);
   auto response = pipeline.Plan(req);
-  metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(response.success());
+  metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(
+      response.success());
   return response;
 }
 

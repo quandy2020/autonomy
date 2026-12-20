@@ -18,6 +18,9 @@
 
 namespace automanip {
 
+namespace collision {
+class LinkCollisionModel;
+}  // namespace collision
 namespace common {
 class CollisionInterface;
 class KinematicsInterface;
@@ -66,6 +69,7 @@ class MotionPlanRequest {
       payload_inertias;
   std::shared_ptr<const dynamics::DynamicsSolver> dynamics;
   std::shared_ptr<scene::PlanningScene> scene;
+  std::shared_ptr<const collision::LinkCollisionModel> link_shapes;
   std::shared_ptr<common::CollisionInterface> collision;
   std::shared_ptr<common::KinematicsInterface> kinematics;
   std::shared_ptr<model::RobotModel> model;

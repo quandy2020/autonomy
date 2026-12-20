@@ -18,6 +18,8 @@ using Path = automsgs::msgs::trajectory_msgs::JointTrajectory;
 struct Rollout {
   Path path;
   Eigen::VectorXd costs;
+  // Shared state penalty plus only this dimension's control effort.
+  Eigen::MatrixXd joint_costs{};
 };
 
 /** @brief Factor of normalized inverse acceleration energy for Gaussian noise.
@@ -38,7 +40,8 @@ Eigen::VectorXd SpreadPenalties(const Eigen::VectorXd& penalties);
 
 /** @brief Combine smoothed collision and constraint costs with local effort. */
 Eigen::VectorXd LocalCosts(const MotionPlanRequest& request, const Path& path,
-                           const StompParams& params);
+                           const StompParams& params,
+                           Eigen::MatrixXd* joint_costs = nullptr);
 
 /** @brief Compute a weighted displacement for each interior timestep and joint.
  * @param[in] reference Current trajectory, including fixed endpoints.

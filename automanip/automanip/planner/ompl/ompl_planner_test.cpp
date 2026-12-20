@@ -15,6 +15,7 @@
 #include "automanip/planner/ompl/persistent_roadmap.hpp"
 #include "automanip/plugin_ids.hpp"
 
+#include "automanip/model/error_codes.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "gtest/gtest.h"
@@ -234,6 +235,22 @@ TEST(OmplPlannerTest, ContextPreservesSmallerRequestBudgetAndCustomWeights) {
   EXPECT_TRUE(context.Solve(request).success());
   EXPECT_EQ(request.pb.planner_id(), "arm[custom]");
   EXPECT_EQ(request.ompl_config, nullptr);
+}
+
+TEST(OmplPlannerTest, CancellationDiscardsEvenAnUnobstructedGoal) {
+  OmplPlanner planner;
+  ASSERT_TRUE(planner.Init("RRTConnect"));
+  MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"x", "y"}, {0, 0});
+  SetJointState(request.pb.mutable_goal_state(), {"x", "y"}, {0.2, 0});
+  request.scene = std::make_shared<scene::SimplePlanningScene>();
+  request.stop_requested = [] { return true; };
+  for (int attempts : {1, 3}) {
+    request.pb.set_max_attempts(attempts);
+    const auto result = planner.Plan(request);
+    EXPECT_EQ(result.error_code(), ErrorCode::PREEMPTED);
+    EXPECT_FALSE(result.has_trajectory());
+  }
 }
 
 TEST(OmplPlannerTest, PlansJointSpace) {

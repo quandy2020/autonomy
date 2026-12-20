@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <Eigen/Geometry>
+#include <string>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -18,8 +20,7 @@ namespace planner {
 /**
  * @brief Axis-aligned voxel grid storing truncated signed distance.
  *
- * Built by rasterizing scene primitives / occupancy into binary occupancy,
- * then a multi-pass chamfer distance transform (positive outside).
+ * Analytic oriented primitives and mesh bounds, plus a sampled occupancy field.
  */
 class VoxelDistanceField {
  public:
@@ -33,14 +34,17 @@ class VoxelDistanceField {
   void Build(const scene::PlanningScene* scene, double resolution = 0.05,
              double padding = 0.3, double max_distance = 0.5);
 
-  bool empty() const { return nx_ <= 0 || data_.empty(); }
+  bool empty() const { return shapes_.empty() && data_.empty(); }
 
   /** @brief Truncated SDF at world point (positive outside obstacles). */
-  double Distance(double x, double y, double z) const;
+  double Distance(double x, double y, double z,
+                  const scene::PlanningScene* scene = nullptr,
+                  const std::string& link = {}) const;
 
   /** @brief Central-difference gradient of Distance. */
   void Gradient(double x, double y, double z, double* gx, double* gy,
-                double* gz) const;
+                double* gz, const scene::PlanningScene* scene = nullptr,
+                const std::string& link = {}) const;
 
   double resolution() const { return resolution_; }
 
@@ -54,9 +58,15 @@ class VoxelDistanceField {
   void WorldToIndex(double x, double y, double z, int* ix, int* iy,
                     int* iz) const;
   void RasterizeSphere(double cx, double cy, double cz, double r);
-  void RasterizeBox(double cx, double cy, double cz, double sx, double sy,
-                    double sz);
-  void ChamferTransform();
+  struct Shape {
+    std::string id;
+    int type;
+    Eigen::Matrix3d inverse;
+    Eigen::Vector3d center;
+    Eigen::Vector3d half;
+  };
+  std::vector<Shape> shapes_;
+  void EuclideanTransform();
 
   double resolution_ = 0.05;
   double max_distance_ = 0.5;

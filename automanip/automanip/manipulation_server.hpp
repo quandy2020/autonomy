@@ -248,6 +248,7 @@ class ManipulationServer {
   ManipulationOptions options_;
   std::string urdf_path_;
   std::shared_ptr<autolink::Node> node_;
+  std::shared_ptr<const collision::LinkCollisionModel> link_shapes_;
   std::shared_ptr<model::SimpleRobotModel> model_;
   std::shared_ptr<model::SimpleRobotState> state_;
   std::shared_ptr<scene::SimplePlanningScene> scene_;

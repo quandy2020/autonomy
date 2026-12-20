@@ -9,6 +9,8 @@
 #include "automanip/model/simple_robot_model.hpp"
 #include "automanip/motion/kinematics/null_kinematics.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
+#include "automanip/motion/scene/collision_object_helpers.hpp"
+#include "automanip/planner/chomp/voxel_distance_field.hpp"
 #include "automanip/planner/pilz/pilz_ptp_planner.hpp"
 #include "automanip/planner/stomp/stomp_rollout.hpp"
 #include "gtest/gtest.h"
@@ -29,6 +31,158 @@ planner::stomp::Path ScalarPath(std::initializer_list<double> positions) {
   path.add_joint_names("a");
   for (double q : positions) path.add_points()->add_positions(q);
   return path;
+}
+
+TEST(TrajectoryOptimization, CancellationStopsBothSolversBeforeRecovery) {
+  auto request = JointRequest();
+  request.stop_requested = [] { return true; };
+  for (const auto& response :
+       {PlanOptimized(request, planner::ChompParams{}),
+        PlanOptimized(request, planner::StompParams{})}) {
+    EXPECT_EQ(response.error_code(), proto::PREEMPTED);
+    EXPECT_FALSE(response.success());
+    EXPECT_FALSE(response.has_trajectory());
+  }
+}
+
+TEST(ChompGradient, RemovesTangentialMotionAndIncludesNormalCurvature) {
+  const auto gradient =
+      ChompObstacleGradient(Eigen::Vector3d(2, 0, 0), Eigen::Vector3d(3, 4, 0),
+                            0.5, Eigen::Vector3d(7, 3, 1));
+  EXPECT_TRUE(gradient.isApprox(Eigen::Vector3d(0, 5, 2), 1e-12));
+  const auto stationary =
+      ChompObstacleGradient(Eigen::Vector3d::Zero(), Eigen::Vector3d::Ones(), 1,
+                            Eigen::Vector3d::UnitY());
+  EXPECT_TRUE(stationary.isApprox(Eigen::Vector3d::UnitY()));
+}
+
+TEST(ChompDistance, OccupancyDistanceIsSymmetricAcrossMixedSignDiagonals) {
+  scene::SimplePlanningScene world;
+  world.SetOccupiedPoints({{0, 0, 0}}, 0.01);
+  planner::VoxelDistanceField field;
+  field.Build(&world, 0.05, 0.3, 0.5);
+  EXPECT_LT(field.Distance(0, 0, 0), 0);
+  for (double x : {-0.1, 0.1})
+    for (double y : {-0.05, 0.05})
+      EXPECT_NEAR(field.Distance(x, y, 0), 0.05 * (std::sqrt(5.0) - 0.5), 1e-7);
+}
+
+TEST(ChompDistance, RotatedThinBoxUsesNearestFaceAndRespectsAllowedContacts) {
+  scene::SimplePlanningScene world;
+  auto box = scene::MakeBoxObject("wall", 0, 0, 0, 2, 0.2, 1);
+  auto* orientation = box.mutable_primitive_poses(0)->mutable_orientation();
+  orientation->set_w(std::sqrt(0.5));
+  orientation->set_z(std::sqrt(0.5));
+  world.AddCollisionObject(box);
+  planner::VoxelDistanceField field;
+  field.Build(&world);
+  ASSERT_FALSE(field.empty());
+  EXPECT_NEAR(field.Distance(0, 0.3, 0), -0.1, 1e-12);
+  EXPECT_NEAR(field.Distance(0.15, 0, 0), 0.05, 1e-12);
+  double x, y, z;
+  field.Gradient(0.15, 0, 0, &x, &y, &z);
+  EXPECT_NEAR(x, 1, 1e-9);
+  EXPECT_NEAR(y, 0, 1e-9);
+  world.SetAllowedCollision("finger", "wall", true);
+  EXPECT_GT(field.Distance(0, 0, 0, &world, "finger"), 0);
+  EXPECT_LT(field.Distance(0, 0, 0, &world, "arm"), 0);
+}
+
+TEST(TrajectoryOptimization, NamedReferencePreservesBendAndDropsOldVelocities) {
+  auto request = JointRequest();
+  auto* seed = request.pb.mutable_reference_trajectory();
+  seed->add_joint_names("b");
+  seed->add_joint_names("a");
+  for (double a : {0.0, 0.4, 1.0}) {
+    auto* point = seed->add_points();
+    point->add_positions(a == 0.4 ? 0.9 : 1 - a);
+    point->add_positions(a);
+    point->add_velocities(5);
+    point->add_velocities(-5);
+  }
+  planner::ChompParams chomp;
+  chomp.trajectory_initialization_method = "fillTrajectory";
+  chomp.learning_rate = 0;
+  planner::StompParams stomp;
+  stomp.noise_stddev_per_joint = {0, 0};
+  for (const auto& result :
+       {PlanOptimized(request, chomp), PlanOptimized(request, stomp)}) {
+    ASSERT_TRUE(result.success()) << result.error();
+    const auto& path = result.trajectory();
+    ASSERT_EQ(path.points_size(), 3);
+    EXPECT_EQ(path.joint_names(0), "a");
+    EXPECT_DOUBLE_EQ(path.points(1).positions(0), 0.4);
+    EXPECT_DOUBLE_EQ(path.points(1).positions(1), 0.9);
+    EXPECT_EQ(path.points(1).velocities_size(), 0);
+  }
+  seed->mutable_points(2)->set_positions(0, 0.5);
+  for (const auto& result :
+       {PlanOptimized(request, chomp), PlanOptimized(request, stomp)}) {
+    EXPECT_EQ(result.error_code(), proto::INVALID_MOTION_PLAN);
+    EXPECT_FALSE(result.has_trajectory());
+  }
+}
+
+TEST(TrajectoryOptimization,
+     InvalidParametersNeverFallBackToLinearOrScalarNoise) {
+  planner::ChompParams chomp;
+  chomp.trajectory_initialization_method = "fillTrajectory";
+  EXPECT_EQ(PlanOptimized(JointRequest(), chomp).error_code(),
+            proto::INVALID_GOAL_CONSTRAINTS);
+  chomp.trajectory_initialization_method = "linear";
+  chomp.use_pseudo_inverse = true;
+  chomp.pseudo_inverse_ridge_factor = 0;
+  EXPECT_EQ(PlanOptimized(JointRequest(), chomp).error_code(),
+            proto::INVALID_GOAL_CONSTRAINTS);
+  planner::StompParams stomp;
+  stomp.noise_stddev_per_joint = {0.1};
+  EXPECT_EQ(PlanOptimized(JointRequest(), stomp).error_code(),
+            proto::INVALID_GOAL_CONSTRAINTS);
+  stomp.noise_stddev_per_joint.clear();
+  stomp.delta_t = 0;
+  EXPECT_EQ(PlanOptimized(JointRequest(), stomp).error_code(),
+            proto::INVALID_GOAL_CONSTRAINTS);
+}
+
+TEST(StompRollout, EqualTotalEffortDoesNotCoupleIndependentJointUpdates) {
+  auto reference = ScalarPath({0, 0, 0});
+  reference.add_joint_names("b");
+  for (auto& point : *reference.mutable_points()) point.add_positions(0);
+  planner::StompParams params;
+  params.delta_t = 0.5;
+  params.control_cost_weight = 1;
+  std::vector<planner::stomp::Rollout> rollouts(2);
+  for (int j = 0; j < 2; ++j) {
+    auto& r = rollouts[j];
+    r.path = reference;
+    r.path.mutable_points(1)->set_positions(j, 1);
+    r.costs = planner::stomp::LocalCosts(JointRequest(), r.path, params,
+                                         &r.joint_costs);
+    EXPECT_DOUBLE_EQ(r.costs.sum(), 64);
+    EXPECT_DOUBLE_EQ(r.joint_costs(1, j), 64);
+    EXPECT_DOUBLE_EQ(r.joint_costs(1, 1 - j), 0);
+  }
+  const auto update = planner::stomp::WeightedUpdate(reference, rollouts, 10);
+  ASSERT_EQ(update.rows(), 3);
+  EXPECT_LT(update.row(1).norm(), 0.001);
+  rollouts[0].costs.resize(1);
+  EXPECT_EQ(planner::stomp::WeightedUpdate(reference, rollouts, 10).size(), 0);
+}
+
+TEST(StompRollout, SamplesThinObstaclesBetweenQuarterEdgeChecks) {
+  class ThinBarrier : public scene::SimplePlanningScene {
+   public:
+    bool IsStateValid(
+        const automsgs::msgs::sensor_msgs::JointState& state) const override {
+      return std::abs(state.position(0) - 0.125) > 1e-8;
+    }
+  };
+  planner::MotionPlanRequest request;
+  request.scene = std::make_shared<ThinBarrier>();
+  planner::StompParams params;
+  const auto costs =
+      planner::stomp::LocalCosts(request, ScalarPath({0, 1, 2}), params);
+  EXPECT_NEAR(costs.sum(), params.collision_penalty, 1e-10);
 }
 
 TEST(StompRollout, NoiseIsCorrelatedAndCannotMoveEndpoints) {
@@ -291,6 +445,7 @@ TEST(TrajectoryOptimize, RecoveryCannotBypassPathConstraints) {
   planner::ChompParams chomp;
   planner::StompParams stomp;
   chomp.max_iterations = stomp.num_iterations = 1;
+  chomp.enable_failure_recovery = true;
   chomp.max_recovery_attempts = stomp.max_recovery_attempts = 1;
   for (const auto& result :
        {PlanOptimized(request, chomp), PlanOptimized(request, stomp)}) {

@@ -20,7 +20,13 @@ bool StompPlanner::Init(const std::string& planner_id) {
 
 ::automanip::proto::MotionPlanResponse StompPlanner::Plan(const MotionPlanRequest& request) {
   StompParams params = DefaultStompParams();
-  LoadStompParamsFromShare(&params);
+  std::string error;
+  if (!LoadStompParamsFromShare(&params, &error) && !error.empty()) {
+    proto::MotionPlanResponse response;
+    response.set_error_code(proto::FAILURE);
+    response.set_error(error);
+    return response;
+  }
   return trajopt::PlanOptimized(request, params);
 }
 

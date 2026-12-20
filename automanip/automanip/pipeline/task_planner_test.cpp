@@ -1,7 +1,13 @@
 // Copyright 2026 The Openbot Authors
 #include "automanip/pipeline/task_planner.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
 
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/motion/scene/collision_object_helpers.hpp"
@@ -95,6 +101,100 @@ class TaskSearch : public ::testing::Test {
   }
   scene::SimplePlanningScene live;
 };
+
+TEST_F(TaskSearch, ParallelCandidatesOverlapWithoutSharingSceneEdits) {
+  std::mutex mutex;
+  std::condition_variable ready;
+  int arrived = 0;
+  auto solve = [&](const MotionPlanRequest& req, const auto& branch) {
+    const bool slow = req.pb.planner_id() == "slow";
+    if (slow) branch->SetAllowedCollision("tool", "table", true);
+    std::unique_lock<std::mutex> lock(mutex);
+    ++arrived;
+    ready.notify_all();
+    EXPECT_TRUE(ready.wait_for(lock, std::chrono::seconds(2),
+                               [&] { return arrived == 2; }));
+    EXPECT_EQ(branch->IsCollisionAllowed("tool", "table"), slow);
+    EXPECT_EQ(req.pb.start_state().position(0), 0);
+    return Path(req, slow ? 3 : 1);
+  };
+  const auto result = PlanParallel(Goal(1), {"slow", "fast"}, live, solve, 5);
+  ASSERT_EQ(result.code, ErrorCode::SUCCESS) << result.error;
+  EXPECT_EQ(result.choices, (std::vector<std::size_t>{1}));
+  EXPECT_EQ(result.attempts, 2u);
+  EXPECT_EQ(result.duration, 1);
+  EXPECT_FALSE(live.IsCollisionAllowed("tool", "table"));
+  EXPECT_EQ(live.GetCurrentState().position(0), 0);
+}
+
+TEST_F(TaskSearch,
+       ParallelRankingRejectsDisconnectedPathsAndBreaksTiesByIndex) {
+  auto solve = [](const MotionPlanRequest& req, const auto&) {
+    const auto& id = req.pb.planner_id();
+    if (id == "exception") throw std::runtime_error("planner failed");
+    auto result = Path(req, id == "invalid" ? 0.1 : 1);
+    auto* path = result.mutable_trajectory();
+    if (id == "invalid") path->mutable_points(0)->set_positions(0, 0.5);
+    if (id == "detour") {
+      path->mutable_points(1)->set_positions(0, 2);
+      SetDurationSeconds(0.5,
+                         path->mutable_points(1)->mutable_time_from_start());
+      AddTrajectoryPoint(path, req.pb.goal_state(), 1);
+    }
+    return result;
+  };
+  const auto result =
+      PlanParallel(Goal(1), {"invalid", "detour", "first", "exception", "tie"},
+                   live, solve, 5);
+  ASSERT_EQ(result.code, ErrorCode::SUCCESS) << result.error;
+  EXPECT_EQ(result.attempts, 5u);
+  EXPECT_EQ(result.choices, (std::vector<std::size_t>{2}));
+  EXPECT_EQ(result.joint_length, 1);
+}
+
+TEST_F(TaskSearch, FirstSuccessSignalsAndJoinsOtherPipelines) {
+  std::atomic<bool> started{false};
+  std::atomic<bool> stopped{false};
+  auto solve = [&](const MotionPlanRequest& req, const auto&) {
+    if (req.pb.planner_id() == "wait") {
+      started = true;
+      while (!req.StopRequested())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      stopped = true;
+    } else {
+      while (!started && !req.StopRequested())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return Path(req, 1);
+  };
+  const auto result =
+      PlanParallel(Goal(1), {"wait", "winner"}, live, solve, 3, {}, true);
+  ASSERT_EQ(result.code, ErrorCode::SUCCESS) << result.error;
+  EXPECT_TRUE(stopped);
+  EXPECT_EQ(result.choices, (std::vector<std::size_t>{1}));
+}
+
+TEST_F(TaskSearch, ParallelCancellationAndTimeoutDiscardLateSuccess) {
+  const auto owner = std::this_thread::get_id();
+  std::atomic<bool> started{false};
+  auto solve = [&](const MotionPlanRequest& req, const auto&) {
+    started = true;
+    while (!req.StopRequested())
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return Path(req, 1);
+  };
+  auto result = PlanParallel(Goal(1), {"one", "two"}, live, solve, 2, [&] {
+    EXPECT_EQ(std::this_thread::get_id(), owner);
+    return started.load();
+  });
+  EXPECT_EQ(result.code, ErrorCode::PREEMPTED);
+  EXPECT_TRUE(result.stages.empty());
+  EXPECT_TRUE(result.choices.empty());
+  result = PlanParallel(Goal(1), {"late"}, live, solve, 0.02);
+  EXPECT_EQ(result.code, ErrorCode::TIMED_OUT);
+  EXPECT_TRUE(result.stages.empty());
+  EXPECT_TRUE(result.choices.empty());
+}
 
 TEST_F(TaskSearch, BacktracksWithoutLeakingStateOrCollisionPermissions) {
   TaskStage approach, lift;

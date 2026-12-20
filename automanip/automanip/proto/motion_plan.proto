@@ -72,6 +72,8 @@ message MotionPlanRequest {
   repeated SequenceItem sequence = 21;
   automsgs.msgs.moveit_msgs.CartesianPathOptions cartesian_options = 22;
   double goal_orientation_tolerance = 23;  // radians
+  // Optional geometric seed for CHOMP/STOMP. Timing is recomputed downstream.
+  automsgs.msgs.trajectory_msgs.JointTrajectory reference_trajectory = 24;
 }
 
 // Motion planning result (internal).

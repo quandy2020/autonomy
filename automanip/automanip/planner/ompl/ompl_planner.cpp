@@ -711,7 +711,8 @@ bool OmplPlanner::Init(const std::string& planner_id) {
   const auto remaining = [&] {
     if (request.StopRequested()) return 0.0;
     return timeout - std::chrono::duration<double>(
-        std::chrono::steady_clock::now() - started).count();
+                         std::chrono::steady_clock::now() - started)
+                         .count();
   };
   const auto termination = [&](double seconds) {
     auto timer = ob::timedPlannerTerminationCondition(seconds);
@@ -744,7 +745,8 @@ bool OmplPlanner::Init(const std::string& planner_id) {
       for (int i = 0; i < count; ++i) parallel.addPlanner(make_planner(type));
       const double left = remaining();
       if (left <= 0) break;
-      status = parallel.solve(termination(left * count / pending), 1, count, true);
+      status =
+          parallel.solve(termination(left * count / pending), 1, count, true);
       if (status == ob::PlannerStatus::EXACT_SOLUTION) break;
       pending -= count;
     }
