@@ -4,6 +4,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <memory>
+#include <vector>
 
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/model/simple_robot_model.hpp"
@@ -42,6 +43,106 @@ TEST(TrajectoryOptimization, CancellationStopsBothSolversBeforeRecovery) {
     EXPECT_EQ(response.error_code(), proto::PREEMPTED);
     EXPECT_FALSE(response.success());
     EXPECT_FALSE(response.has_trajectory());
+  }
+}
+
+TEST(TrajectoryOptimization,
+     ChompRecoveryRespectsAttemptCapAndPreservesSymmetry) {
+  class Barrier : public scene::SimplePlanningScene {
+   public:
+    bool IsPathValidDense(const planner::stomp::Path& path,
+                          int) const override {
+      // The initial linear seed is blocked. Easing at the ends opens the path.
+      return path.points(1).positions(0) < 0.25 - 1e-8;
+    }
+  };
+  auto request = JointRequest();
+  request.scene = std::make_shared<Barrier>();
+  planner::ChompParams params;
+  params.num_timesteps = 5;
+  params.trajectory_initialization_method = "linear";
+  params.max_iterations = 1;
+  params.learning_rate = 0;
+  params.enable_failure_recovery = true;
+  params.max_recovery_attempts = 1;
+  request.pb.set_max_attempts(1);
+  const auto blocked = PlanOptimized(request, params);
+  EXPECT_EQ(blocked.error_code(), proto::PLANNING_FAILED);
+  EXPECT_FALSE(blocked.has_trajectory());
+  request.pb.set_max_attempts(2);
+  const auto recovered = PlanOptimized(request, params);
+  ASSERT_TRUE(recovered.success()) << recovered.error();
+  EXPECT_LT(recovered.trajectory().points(1).positions(0), 0.25);
+  for (const auto& point : recovered.trajectory().points())
+    EXPECT_NEAR(point.positions(0) + point.positions(1), 1, 1e-10);
+  EXPECT_DOUBLE_EQ(params.learning_rate, 0);
+}
+
+TEST(TrajectoryOptimization, StompRetriesExploreFreshNoiseOnlyOnEnabledAxes) {
+  class Blocked : public scene::SimplePlanningScene {
+   public:
+    bool IsStateValid(
+        const automsgs::msgs::sensor_msgs::JointState&) const override {
+      return true;
+    }
+    bool IsPathValidDense(const planner::stomp::Path& path,
+                          int) const override {
+      EXPECT_DOUBLE_EQ(path.points(1).positions(0), 0.5);
+      const double b = path.points(1).positions(1);
+      if (b != 0.5) candidates.push_back(b);
+      return false;
+    }
+    mutable std::vector<double> candidates;
+  };
+  auto request = JointRequest();
+  auto scene = std::make_shared<Blocked>();
+  request.scene = scene;
+  planner::StompParams params;
+  params.num_timesteps = 3;
+  params.num_iterations = 1;
+  params.num_rollouts = params.max_rollouts = 1;
+  params.noise_stddev_per_joint = {0, 0.05};
+  params.enable_failure_recovery = true;
+  params.max_recovery_attempts = 1;
+  request.pb.set_max_attempts(1);
+  EXPECT_FALSE(PlanOptimized(request, params).success());
+  const auto first = scene->candidates;
+  ASSERT_FALSE(first.empty());
+  scene->candidates.clear();
+  request.pb.set_max_attempts(2);
+  const auto result = PlanOptimized(request, params);
+  EXPECT_EQ(result.error_code(), proto::PLANNING_FAILED);
+  EXPECT_FALSE(result.has_trajectory());
+  ASSERT_GT(scene->candidates.size(), first.size());
+  EXPECT_EQ(scene->candidates.front(), first.front());
+  EXPECT_NE(scene->candidates[first.size()], first.front());
+}
+
+TEST(TrajectoryOptimization, OneShotCancellationDuringValidationDiscardsPath) {
+  class CancelOnCheck : public scene::SimplePlanningScene {
+   public:
+    bool IsPathValidDense(const planner::stomp::Path&, int) const override {
+      ++checks;
+      return true;
+    }
+    mutable int checks = 0;
+  };
+  for (bool chomp : {true, false}) {
+    auto request = JointRequest();
+    auto scene = std::make_shared<CancelOnCheck>();
+    request.scene = scene;
+    bool sent = false;
+    request.stop_requested = [&] {
+      if (!scene->checks || sent) return false;
+      sent = true;
+      return true;
+    };
+    const auto result = chomp ? PlanOptimized(request, planner::ChompParams{})
+                              : PlanOptimized(request, planner::StompParams{});
+    EXPECT_TRUE(sent);
+    EXPECT_EQ(scene->checks, 1);
+    EXPECT_EQ(result.error_code(), proto::PREEMPTED);
+    EXPECT_FALSE(result.has_trajectory());
   }
 }
 
@@ -395,6 +496,21 @@ TEST(TrajectoryOptimize, OptimizersTakeShortArcOnlyForContinuousJoints) {
     EXPECT_NEAR(path.points(2).positions(0), std::acos(-1.0), 1e-9);
     EXPECT_NEAR(path.points(2).positions(1), 0, 1e-9);
     EXPECT_DOUBLE_EQ(path.points(4).positions(1), -3.1);
+  }
+
+  // A joint goal region across the wrap must select the same continuous
+  // branch. The omitted revolute joint keeps its initial position.
+  request.pb.clear_goal_state();
+  auto* goal = request.pb.add_goal_constraints()->add_joint_constraints();
+  goal->set_joint_name("a");
+  goal->set_position(-3.1);
+  for (const auto& result :
+       {PlanOptimized(request, chomp), PlanOptimized(request, stomp)}) {
+    ASSERT_TRUE(result.success()) << result.error();
+    ASSERT_EQ(result.trajectory().points_size(), 5);
+    const auto& end = result.trajectory().points(4);
+    EXPECT_NEAR(end.positions(0), 2 * std::acos(-1.0) - 3.1, 1e-9);
+    EXPECT_DOUBLE_EQ(end.positions(1), 3.1);
   }
 }
 

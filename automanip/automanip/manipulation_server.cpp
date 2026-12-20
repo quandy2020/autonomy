@@ -909,7 +909,10 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     req.pb.set_planning_time(
         static_cast<double>(config.planning_time_milliseconds()) / 1000.0);
   }
-  if (req.pb.max_attempts() <= 0 && config.max_planning_attempts() > 0) {
+  if (req.pb.max_attempts() < 0)
+    return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS,
+                "Invalid planning attempt count");
+  if (req.pb.max_attempts() == 0 && config.max_planning_attempts() > 0) {
     req.pb.set_max_attempts(static_cast<int>(config.max_planning_attempts()));
   }
   if (config.max_velocity() > 0) {
@@ -1023,6 +1026,9 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   }
 
   const auto planner_class = ResolvePluginAlias(req.pb.planner_id());
+  if (req.pb.goal_constraints_size() && req.pb.has_goal_pose())
+    return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS,
+                "Cannot combine a pose goal with joint goal alternatives");
   if (req.pb.has_goal_pose() && planner_class != "CartesianPlanner" &&
       planner_class != "PilzLinPlanner" && planner_class != "PilzCircPlanner" &&
       planner_class != "PilzSequencePlanner") {

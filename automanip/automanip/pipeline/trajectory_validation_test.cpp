@@ -149,6 +149,144 @@ class SlidePlanner : public common::PlannerInterface {
   double duration = 1;
 };
 
+TEST(OptimizerPipeline, WireGoalAlternativesRemainSeparateFromPathConstraints) {
+  automsgs::msgs::moveit_msgs::MotionPlanRequest wire;
+  SetJointState(wire.mutable_start_state(), {"slide", "wrist"}, {0, 0.3});
+  auto* path = wire.mutable_path_constraints()->add_joint_constraints();
+  path->set_joint_name("slide");
+  path->set_tolerance_above(0.1);
+  for (double target : {0.4, 0.15}) {
+    auto* joint = wire.add_goal_constraints()->add_joint_constraints();
+    joint->set_joint_name("slide");
+    joint->set_position(target);
+    joint->set_tolerance_below(0.06);
+    joint->set_tolerance_above(0.01);
+  }
+  const auto request = planner::FromMessage(wire);
+  const auto round_trip = planner::ToMessage(request);
+  ASSERT_EQ(round_trip.goal_constraints_size(), 2);
+  EXPECT_EQ(round_trip.path_constraints().joint_constraints_size(), 1);
+  EXPECT_DOUBLE_EQ(
+      round_trip.goal_constraints(1).joint_constraints(0).tolerance_below(),
+      0.06);
+  planner::ChompParams chomp;
+  chomp.num_timesteps = 3;
+  chomp.learning_rate = 0;
+  planner::StompParams stomp;
+  stomp.num_timesteps = 3;
+  stomp.noise_stddev = 0;
+  for (const auto& result : {utils::PlanOptimized(request, chomp),
+                             utils::PlanOptimized(request, stomp)}) {
+    ASSERT_TRUE(result.success()) << result.error();
+    ASSERT_EQ(result.trajectory().points_size(), 3);
+    const auto& end = result.trajectory().points(2);
+    EXPECT_NEAR(end.positions(0), 0.1, 1e-12);
+    EXPECT_NEAR(end.positions(1), 0.3, 1e-12);
+  }
+  EXPECT_EQ(request.pb.goal_state().position_size(), 0);
+  EXPECT_EQ(request.pb.goal_constraints_size(), 2);
+}
+
+TEST(OptimizerPipeline, EndpointIntervalIsCheckedAfterFinalAdapters) {
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<SlidePlanner>());
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  // The generic endpoint tolerance would accept 0.1 for a goal of 0.1005.
+  // A narrower goal constraint must still reject that endpoint.
+  auto* joint = request.pb.add_goal_constraints()->add_joint_constraints();
+  joint->set_joint_name("slide");
+  joint->set_position(0.1005);
+  joint->set_tolerance_below(0.0001);
+  const auto rejected = pipeline.Plan(request);
+  EXPECT_EQ(rejected.error_code(), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_FALSE(rejected.has_trajectory());
+  joint->set_tolerance_below(0.0006);
+  EXPECT_TRUE(pipeline.Plan(request).success());
+}
+
+TEST(OptimizerPipeline, FailedAlternativeUsesRemainingBudgetForNextGoal) {
+  class FirstBlocked : public SlidePlanner {
+   public:
+    proto::MotionPlanResponse Plan(
+        const planner::MotionPlanRequest& request) override {
+      EXPECT_EQ(request.pb.goal_constraints_size(), 0);
+      EXPECT_EQ(request.pb.max_attempts(), 1);
+      ++calls;
+      if (calls == 1) {
+        EXPECT_DOUBLE_EQ(request.pb.goal_state().position(0), 0.2);
+        EXPECT_LE(request.pb.planning_time(), 2.0);
+        proto::MotionPlanResponse failure;
+        failure.set_error_code(ErrorCode::PLANNING_FAILED);
+        return failure;
+      }
+      EXPECT_DOUBLE_EQ(request.pb.goal_state().position(0), 0.1);
+      return SlidePlanner::Plan(request);
+    }
+    int calls = 0;
+  };
+  auto solver = std::make_shared<FirstBlocked>();
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(solver);
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  request.pb.set_max_attempts(2);
+  request.pb.set_planning_time(4);
+  for (double q : {0.2, 0.1}) {
+    auto* c = request.pb.add_goal_constraints()->add_joint_constraints();
+    c->set_joint_name("slide");
+    c->set_position(q);
+  }
+  const auto result = pipeline.Plan(request);
+  ASSERT_TRUE(result.success()) << result.error();
+  EXPECT_EQ(solver->calls, 2);
+  EXPECT_EQ(request.pb.goal_constraints_size(), 2);
+}
+
+TEST(OptimizerPipeline, ToleranceCanAvoidCollisionWithoutMovingAPinnedGoal) {
+  class Barrier : public scene::SimplePlanningScene {
+   public:
+    bool IsStateValid(const State& state) const override {
+      return state.position(0) < 0.11;
+    }
+  };
+  planner::MotionPlanRequest request;
+  request.scene = std::make_shared<Barrier>();
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  auto* joint = request.pb.add_goal_constraints()->add_joint_constraints();
+  joint->set_joint_name("slide");
+  joint->set_position(0.12);
+  joint->set_tolerance_below(0.02);
+  planner::StompParams params;
+  params.noise_stddev = 0;
+  const auto result = utils::PlanOptimized(request, params);
+  ASSERT_TRUE(result.success()) << result.error();
+  EXPECT_NEAR(result.trajectory().points(params.num_timesteps - 1).positions(0),
+              0.1, 1e-12);
+  *request.pb.mutable_reference_trajectory() = Slide(0.12, 1);
+  const auto blocked = utils::PlanOptimized(request, params);
+  EXPECT_EQ(blocked.error_code(), ErrorCode::GOAL_IN_COLLISION);
+  EXPECT_FALSE(blocked.has_trajectory());
+}
+
+TEST(OptimizerPipeline, InvalidOrUnsupportedGoalCannotBeSilentlyDropped) {
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  SetJointState(request.pb.mutable_goal_state(), {"slide"}, {0.1});
+  auto* goal = request.pb.add_goal_constraints();
+  auto* joint = goal->add_joint_constraints();
+  joint->set_joint_name("slide");
+  joint->set_position(0.1);
+  joint->set_tolerance_above(-0.1);
+  EXPECT_EQ(utils::PlanOptimized(request, planner::ChompParams{}).error_code(),
+            ErrorCode::INVALID_GOAL_CONSTRAINTS);
+  joint->set_tolerance_above(0);
+  goal->add_visibility_constraints();
+  const auto result = utils::PlanOptimized(request, planner::StompParams{});
+  EXPECT_EQ(result.error_code(), ErrorCode::INVALID_GOAL_CONSTRAINTS);
+  EXPECT_FALSE(result.has_trajectory());
+}
+
 TEST(OptimizerPipeline, WireRoundTripPreservesNamedSeedAndStageOrder) {
   planner::MotionPlanRequest request;
   request.pb.set_planner_id("stomp");
@@ -259,6 +397,50 @@ TEST(OptimizerPipeline, OptimizesBeforeRetimingAndKeepsRequestUnmodified) {
   EXPECT_NE(failed.error().find("chomp"), std::string::npos);
   EXPECT_FALSE(failed.has_trajectory());
   EXPECT_EQ(timing->calls, 1);
+}
+
+TEST(OptimizerPipeline,
+     CancellationSeenByPrimaryStopsRefinementAndPublication) {
+  class InterruptingPlanner : public SlidePlanner {
+   public:
+    proto::MotionPlanResponse Plan(
+        const planner::MotionPlanRequest& request) override {
+      running = true;
+      EXPECT_TRUE(request.StopRequested());
+      running = false;
+      // Simulate a planner returning its last feasible solution on
+      // interruption.
+      return SlidePlanner::Plan(request);
+    }
+    bool running = false;
+  };
+  auto primary = std::make_shared<InterruptingPlanner>();
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(primary);
+  pipeline.AddAdapter(
+      std::make_shared<planner::ApplyTimeParameterizationAdapter>());
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  SetJointState(request.pb.mutable_goal_state(), {"slide"}, {0.1});
+  request.pb.add_trajectory_optimizers("chomp");
+  request.stop_requested = [primary] { return primary->running; };
+  const auto result = pipeline.Plan(request);
+  EXPECT_EQ(result.error_code(), ErrorCode::PREEMPTED);
+  EXPECT_FALSE(result.has_trajectory());
+}
+
+TEST(OptimizerPipeline, NegativeWireAttemptCountCannotEnableDefaultRetries) {
+  automsgs::msgs::moveit_msgs::MotionPlanRequest wire;
+  SetJointState(wire.mutable_start_state(), {"slide"}, {0});
+  SetJointState(wire.mutable_goal_state(), {"slide"}, {0.1});
+  wire.set_num_planning_attempts(-1);
+  const auto request = planner::FromMessage(wire);
+  for (const auto& result :
+       {utils::PlanOptimized(request, planner::ChompParams{}),
+        utils::PlanOptimized(request, planner::StompParams{})}) {
+    EXPECT_EQ(result.error_code(), ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    EXPECT_FALSE(result.has_trajectory());
+  }
 }
 
 TEST(OptimizerPipeline, InvalidStageOrExpiredBudgetNeverPublishesSeed) {

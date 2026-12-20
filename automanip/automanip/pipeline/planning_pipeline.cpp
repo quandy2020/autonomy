@@ -5,12 +5,14 @@
 #include "automanip/pipeline/planning_pipeline.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <vector>
 
 #include "autonomy/common/logging.hpp"
 #include "automanip/constraints/constraint_samplers.hpp"
+#include "automanip/constraints/joint_goals.hpp"
 #include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/pipeline/check_path_constraints_adapter.hpp"
 #include "automanip/pipeline/trajectory_validation.hpp"
@@ -122,6 +124,12 @@ void PlanningPipeline::ClearAdapters() {
     return response;
   }
 
+  if (request.pb.goal_constraints_size()) {
+    return constraints::PlanJointGoals(
+        request,
+        [this](const MotionPlanRequest& candidate) { return Plan(candidate); });
+  }
+
   const auto started = std::chrono::steady_clock::now();
   MotionPlanRequest req = request;
   const auto& stages = request.pb.trajectory_optimizers();
@@ -138,18 +146,32 @@ void PlanningPipeline::ClearAdapters() {
                         .count();
   };
   const bool limited = !stages.empty() && budget > 0;
-  if (limited) {
-    req.stop_requested = [cancel = request.stop_requested, remaining] {
-      return (cancel && cancel()) || remaining() <= 0;
+  // All stages, including planner worker threads, must observe the same first
+  // stop reason even when the cancellation callback only fires once.
+  std::shared_ptr<std::atomic<ErrorCode>> reason;
+  if (limited || request.stop_requested) {
+    reason = std::make_shared<std::atomic<ErrorCode>>(ErrorCode::SUCCESS);
+    req.stop_requested = [cancel = request.stop_requested, remaining, limited,
+                          reason] {
+      if (reason->load() != ErrorCode::SUCCESS) return true;
+      ErrorCode code = ErrorCode::SUCCESS;
+      if (cancel && cancel())
+        code = ErrorCode::PREEMPTED;
+      else if (limited && remaining() <= 0)
+        code = ErrorCode::TIMED_OUT;
+      if (code != ErrorCode::SUCCESS) {
+        auto expected = ErrorCode::SUCCESS;
+        reason->compare_exchange_strong(expected, code);
+      }
+      return reason->load() != ErrorCode::SUCCESS;
     };
   }
   const auto stopped = [&] {
     if (!req.StopRequested()) return false;
-    if (limited && remaining() <= 0 && !request.StopRequested())
-      response = fail(ErrorCode::TIMED_OUT,
-                      "Trajectory optimization pipeline timed out");
-    else
-      response = fail(ErrorCode::PREEMPTED, "Planning pipeline interrupted");
+    const auto code = reason ? reason->load() : ErrorCode::PREEMPTED;
+    response = fail(code, code == ErrorCode::TIMED_OUT
+                              ? "Trajectory optimization pipeline timed out"
+                              : "Planning pipeline interrupted");
     return true;
   };
 
@@ -199,7 +221,9 @@ void PlanningPipeline::ClearAdapters() {
   for (const auto& adapter : adapters_) {
     if (stopped()) return response;
     if (IsPrePlanningAdapter(adapter->GetName())) {
-      if (!adapter->Adapt(&req, &pre) || !pre.success()) {
+      const bool adapted = adapter->Adapt(&req, &pre);
+      if (stopped()) return response;
+      if (!adapted || !pre.success()) {
         if (pre.success()) {
           pre.set_success(false);
           pre.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
@@ -261,7 +285,9 @@ void PlanningPipeline::ClearAdapters() {
     if (IsPrePlanningAdapter(adapter->GetName())) {
       continue;
     }
-    if (!adapter->Adapt(&req, &response) || !response.success()) {
+    const bool adapted = adapter->Adapt(&req, &response);
+    if (stopped()) return response;
+    if (!adapted || !response.success()) {
       if (response.success()) {
         response.set_success(false);
         response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);

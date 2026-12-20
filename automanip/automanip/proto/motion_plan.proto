@@ -76,6 +76,8 @@ message MotionPlanRequest {
   automsgs.msgs.trajectory_msgs.JointTrajectory reference_trajectory = 24;
   // Ordered joint-path refinement stages before retiming (chomp, stomp).
   repeated string trajectory_optimizers = 25;
+  // Alternatives are disjunctive. All constraints within a goal must hold.
+  repeated automsgs.msgs.moveit_msgs.Constraints goal_constraints = 26;
 }
 
 // Motion planning result (internal).

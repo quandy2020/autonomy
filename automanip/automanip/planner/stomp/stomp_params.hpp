@@ -30,7 +30,7 @@ struct StompParams {
   double control_cost_weight = 0.1;
   double exponentiated_cost_sensitivity = 10.0;
   double planning_time_limit = 5.0;  // s; 0 = iterations only
-  /** Random mid-waypoint restarts after a failed optimize. */
+  /** Restart from the original seed with fresh correlated rollouts. */
   bool enable_failure_recovery = true;
   int max_recovery_attempts = 2;
 };

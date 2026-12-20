@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "automanip/constraints/constraint_samplers.hpp"
+#include "automanip/constraints/joint_goals.hpp"
 #include "automanip/model/error_codes.hpp"
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/common/kinematics_interface.hpp"
@@ -427,8 +428,9 @@ void CopyStatePositionsToPoint(const automsgs::msgs::sensor_msgs::JointState& st
 bool IsOptimizationPathValid(
     const MotionPlanRequest& request,
     const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
-  if (path.points_size() < 2 || request.pb.start_state().position_size() !=
-                                    request.pb.goal_state().position_size())
+  if (request.StopRequested() || path.points_size() < 2 ||
+      request.pb.start_state().position_size() !=
+          request.pb.goal_state().position_size())
     return false;
   for (const auto& point : path.points()) {
     if (point.positions_size() != request.pb.start_state().position_size() ||
@@ -444,8 +446,11 @@ bool IsOptimizationPathValid(
                  request.pb.goal_state().position(j)) > 1e-10)
       return false;
   }
-  if (!constraints::SatisfiesPathConstraints(request, path)) return false;
-  return !request.scene || request.scene->IsPathValidDense(path, 4);
+  if (!constraints::SatisfiesPathConstraints(request, path) ||
+      request.StopRequested())
+    return false;
+  return (!request.scene || request.scene->IsPathValidDense(path, 4)) &&
+         !request.StopRequested();
 }
 
 using OptimizerPath = automsgs::msgs::trajectory_msgs::JointTrajectory;
@@ -508,17 +513,29 @@ struct BestFeasiblePath {
     return true;
   }
 };
+
+OptimizerPath ChompAttempt(const MotionPlanRequest& request,
+                           OptimizerPath& path, const ChompParams& params,
+                           std::mt19937& rng);
+OptimizerPath StompAttempt(const MotionPlanRequest& request, OptimizerPath seed,
+                           const StompParams& params, std::mt19937& rng);
+
 template <typename Params, typename Optimize>
 proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
                                        const std::string& method,
                                        Optimize optimize) {
   proto::MotionPlanResponse response;
-  if (!model::PrepareJointGoal(request.model.get(), request.pb.start_state(),
-                          request.pb.mutable_goal_state())) {
-    response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
-    response.set_error("Invalid optimizer start or goal joints");
+  const int attempts = request.pb.max_attempts();
+  if (attempts < 0) {
+    response.set_error_code(ErrorCode::INVALID_GOAL_CONSTRAINTS);
+    response.set_error("Invalid optimizer attempt count");
     return response;
   }
+  // max_attempts includes the first solve. A zero value leaves the configured
+  // recovery policy in charge.
+  int retries =
+      params.enable_failure_recovery ? params.max_recovery_attempts : 0;
+  if (attempts > 0) retries = std::min(retries, attempts - 1);
   const double requested = request.pb.planning_time();
   if (!std::isfinite(requested) || requested < 0 ||
       !std::isfinite(params.planning_time_limit) ||
@@ -530,54 +547,67 @@ proto::MotionPlanResponse RunOptimizer(MotionPlanRequest request, Params params,
   const double budget = requested > 0 && params.planning_time_limit > 0
                             ? std::min(requested, params.planning_time_limit)
                             : std::max(requested, params.planning_time_limit);
+  if (request.pb.goal_constraints_size()) {
+    request.pb.set_planning_time(budget);
+    return constraints::PlanJointGoals(
+        request, [&](const MotionPlanRequest& candidate) {
+          return RunOptimizer(candidate, params, method, optimize);
+        });
+  }
+  if (!model::PrepareJointGoal(request.model.get(), request.pb.start_state(),
+                               request.pb.mutable_goal_state())) {
+    response.set_error_code(ErrorCode::INVALID_ROBOT_STATE);
+    response.set_error("Invalid optimizer start or goal joints");
+    return response;
+  }
   const auto started = std::chrono::steady_clock::now();
   std::mt19937 rng(42);
-  const auto interrupted = [&] {
-    if (!request.StopRequested()) return false;
-    response.set_error_code(ErrorCode::PREEMPTED);
-    response.set_error("Optimization interrupted");
-    return true;
+  // All solver callbacks run synchronously. Latch the first stop reason so
+  // a transient cancellation cannot be lost between a rollout and publication.
+  auto cancel = std::move(request.stop_requested);
+  request.stop_requested = [&] {
+    if (response.error_code() == ErrorCode::PREEMPTED ||
+        response.error_code() == ErrorCode::TIMED_OUT)
+      return true;
+    if (cancel && cancel()) {
+      response.set_error_code(ErrorCode::PREEMPTED);
+      response.set_error("Optimization interrupted");
+      return true;
+    }
+    if (budget > 0 && std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - started)
+                              .count() >= budget) {
+      response.set_error_code(ErrorCode::TIMED_OUT);
+      response.set_error("Optimization deadline exceeded");
+      return true;
+    }
+    return false;
   };
-  if (interrupted()) return response;
-  const auto initial =
+  if (request.StopRequested()) return response;
+  auto seed =
       request.pb.has_reference_trajectory()
           ? ReferenceSeed(request, params.num_timesteps)
           : InterpolateSeedTrajectory(request, params.num_timesteps, method);
-  if (!initial.points_size()) {
+  if (request.StopRequested()) return response;
+  if (!seed.points_size()) {
     response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
     response.set_error(
         "Invalid optimizer reference trajectory or mismatched endpoints");
     return response;
   }
-  const auto timed_out = [started, budget] {
-    return budget > 0 && std::chrono::duration<double>(
-                             std::chrono::steady_clock::now() - started)
-                                 .count() >= budget;
-  };
-  auto solver_request = request;
-  solver_request.stop_requested = [&] {
-    return request.StopRequested() || timed_out();
-  };
   for (int recovery = 0;; ++recovery) {
-    if (interrupted()) return response;
-    auto seed = recovery > 0 ? PerturbSeed(initial, &rng) : initial;
-    auto path = optimize(solver_request, std::move(seed), params);
-    if (interrupted()) return response;
+    if (request.StopRequested()) return response;
+    auto path = optimize(request, seed, params, rng, recovery);
+    if (request.StopRequested()) return response;
     const bool valid = IsOptimizationPathValid(request, path);
-    if (interrupted()) return response;
-    if (timed_out()) {
-      response.set_error_code(ErrorCode::TIMED_OUT);
-      response.set_error("Optimization deadline exceeded");
-      return response;
-    }
+    if (request.StopRequested()) return response;
     if (valid) {
       response.mutable_trajectory()->Swap(&path);
       response.set_success(true);
       response.set_error_code(ErrorCode::SUCCESS);
       return response;
     }
-    if (!params.enable_failure_recovery ||
-        recovery >= params.max_recovery_attempts) {
+    if (recovery >= retries) {
       response.set_error_code(ErrorCode::PLANNING_FAILED);
       response.set_error("Optimizer found no feasible trajectory");
       return response;
@@ -619,8 +649,21 @@ proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
     response.set_error("Invalid CHOMP iteration or cost parameters");
     return response;
   }
-  return RunOptimizer(request, params, params.trajectory_initialization_method,
-                      ChompOptimize);
+  return RunOptimizer(request, params, method,
+                      [](const MotionPlanRequest& req, OptimizerPath& seed,
+                         ChompParams attempt, std::mt19937& rng, int recovery) {
+                        // Continue from the last iterate with MoveIt's recovery
+                        // increments. The caller's deadline remains a hard
+                        // upper bound across all attempts.
+                        attempt.learning_rate += 0.02 * recovery;
+                        attempt.ridge_factor += 0.002 * recovery;
+                        attempt.max_iterations +=
+                            50 * std::min(recovery,
+                                          (std::numeric_limits<int>::max() -
+                                           attempt.max_iterations) /
+                                              50);
+                        return ChompAttempt(req, seed, attempt, rng);
+                      });
 }
 
 proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
@@ -651,13 +694,25 @@ proto::MotionPlanResponse PlanOptimized(const MotionPlanRequest& request,
     response.set_error("Invalid STOMP rollout or cost parameters");
     return response;
   }
-  return RunOptimizer(request, params, "linear", StompOptimize);
+  // Retrying a deterministic seed with no exploration cannot improve it.
+  if (deviations.empty() ? params.noise_stddev == 0
+                         : std::all_of(deviations.begin(), deviations.end(),
+                                       [](double d) { return d == 0; }))
+    params.enable_failure_recovery = false;
+  return RunOptimizer(
+      request, params, "linear",
+      [](const MotionPlanRequest& req, const OptimizerPath& seed,
+         const StompParams& attempt, std::mt19937& rng, int) {
+        // Restart from the original geometry with fresh correlated samples.
+        // Reuse the random stream, not the sampled paths or their costs.
+        return StompAttempt(req, seed, attempt, rng);
+      });
 }
 
-automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
-    const MotionPlanRequest& request,
-    automsgs::msgs::trajectory_msgs::JointTrajectory traj,
-    const ChompParams& params) {
+namespace {
+OptimizerPath ChompAttempt(const MotionPlanRequest& request,
+                           OptimizerPath& traj, const ChompParams& params,
+                           std::mt19937& random) {
   const auto t0 = std::chrono::steady_clock::now();
   if (request.StopRequested() || traj.points_size() > kMaxOptimizerSteps)
     return {};
@@ -691,7 +746,6 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
   voxel_df.Build(request.scene.get(), params.voxel_resolution,
                  std::max(params.voxel_padding, margin), margin);
 
-  std::mt19937 random(42);
   std::uniform_int_distribution<int> sample(1, free);
   BestFeasiblePath feasible;
   bool evaluation_failed = false;
@@ -789,19 +843,8 @@ automsgs::msgs::trajectory_msgs::JointTrajectory ChompOptimize(
   return std::move(feasible.path);
 }
 
-automsgs::msgs::trajectory_msgs::JointTrajectory ChompPolish(const MotionPlanRequest& request,
-                                 automsgs::msgs::trajectory_msgs::JointTrajectory traj, int iters) {
-  ChompParams params = DefaultChompParams();
-  std::string error;
-  if (!LoadChompParamsFromShare(&params, &error) && !error.empty()) return {};
-  params.max_iterations = std::max(1, iters);
-  return ChompOptimize(request, std::move(traj), params);
-}
-
-automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
-    const MotionPlanRequest& request,
-    automsgs::msgs::trajectory_msgs::JointTrajectory seed,
-    const StompParams& params) {
+OptimizerPath StompAttempt(const MotionPlanRequest& request, OptimizerPath seed,
+                           const StompParams& params, std::mt19937& rng) {
   const auto t0 = std::chrono::steady_clock::now();
   if (request.StopRequested() || seed.points_size() > kMaxOptimizerSteps)
     return {};
@@ -811,7 +854,7 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
   for (const auto& point : seed.points())
     if (point.positions_size() != request.pb.start_state().position_size())
       return {};
-  automsgs::msgs::trajectory_msgs::JointTrajectory best = seed;
+  auto& best = seed;
   BestFeasiblePath feasible;
   const auto consider = [&] {
     const auto costs = planner::stomp::LocalCosts(request, best, params);
@@ -820,7 +863,6 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
   };
   consider();
   int valid_streak = 0;
-  std::mt19937 rng(42);
   std::normal_distribution<double> gauss(0.0, 1.0);
 
   const auto expired = [&] {
@@ -909,6 +951,34 @@ automsgs::msgs::trajectory_msgs::JointTrajectory StompOptimize(
     }
   }
   return std::move(feasible.path);
+}
+
+}  // namespace
+
+OptimizerPath ChompOptimize(const MotionPlanRequest& request,
+                            OptimizerPath traj, const ChompParams& params) {
+  std::mt19937 rng(42);
+  auto path = ChompAttempt(request, traj, params, rng);
+  if (request.StopRequested()) return {};
+  return path;
+}
+
+automsgs::msgs::trajectory_msgs::JointTrajectory ChompPolish(
+    const MotionPlanRequest& request,
+    automsgs::msgs::trajectory_msgs::JointTrajectory traj, int iters) {
+  ChompParams params = DefaultChompParams();
+  std::string error;
+  if (!LoadChompParamsFromShare(&params, &error) && !error.empty()) return {};
+  params.max_iterations = std::max(1, iters);
+  return ChompOptimize(request, std::move(traj), params);
+}
+
+OptimizerPath StompOptimize(const MotionPlanRequest& request,
+                            OptimizerPath seed, const StompParams& params) {
+  std::mt19937 rng(42);
+  auto path = StompAttempt(request, std::move(seed), params, rng);
+  if (request.StopRequested()) return {};
+  return path;
 }
 
 }  // namespace utils

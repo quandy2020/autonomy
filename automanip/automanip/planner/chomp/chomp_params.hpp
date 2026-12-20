@@ -41,7 +41,7 @@ struct ChompParams {
    * Seed trajectory: linear, cubic, quintic-spline or fillTrajectory.
    */
   std::string trajectory_initialization_method = "quintic-spline";
-  /** Random mid-waypoint restarts after a failed optimize. */
+  /** Continue from the last iterate with stronger regularization. */
   bool enable_failure_recovery = false;
   int max_recovery_attempts = 5;
   /** Wall-clock budget (s); 0 = only max_iterations. */

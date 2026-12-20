@@ -96,6 +96,7 @@ automsgs::msgs::moveit_msgs::MotionPlanRequest ToMessage(
     *msg.mutable_cartesian_options() = request.pb.cartesian_options();
   }
   msg.set_planner_id(request.pb.planner_id());
+  *msg.mutable_goal_constraints() = request.pb.goal_constraints();
   *msg.mutable_trajectory_optimizers() = request.pb.trajectory_optimizers();
   if (request.pb.has_reference_trajectory())
     *msg.add_reference_trajectories()->add_joint_trajectory() =
@@ -132,6 +133,7 @@ MotionPlanRequest FromMessage(
     *request.pb.mutable_cartesian_options() = msg.cartesian_options();
   }
   request.pb.set_planner_id(msg.planner_id());
+  *request.pb.mutable_goal_constraints() = msg.goal_constraints();
   *request.pb.mutable_trajectory_optimizers() = msg.trajectory_optimizers();
   if (msg.reference_trajectories_size() ||
       msg.trajectory_constraints().constraints_size())
@@ -151,7 +153,7 @@ MotionPlanRequest FromMessage(
   if (msg.allowed_planning_time() != 0) {
     request.pb.set_planning_time(msg.allowed_planning_time());
   }
-  if (msg.num_planning_attempts() > 0) {
+  if (msg.num_planning_attempts() != 0) {
     request.pb.set_max_attempts(msg.num_planning_attempts());
   }
   if (msg.max_velocity_scaling_factor() != 0) {
