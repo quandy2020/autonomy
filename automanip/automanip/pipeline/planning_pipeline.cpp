@@ -4,6 +4,8 @@
 
 #include "automanip/pipeline/planning_pipeline.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -120,15 +122,75 @@ void PlanningPipeline::ClearAdapters() {
     return response;
   }
 
+  const auto started = std::chrono::steady_clock::now();
   MotionPlanRequest req = request;
+  const auto& stages = request.pb.trajectory_optimizers();
+  const double budget = request.pb.planning_time();
+  const auto fail = [](ErrorCode code, const std::string& message) {
+    proto::MotionPlanResponse result;
+    result.set_error_code(code);
+    result.set_error(message);
+    return result;
+  };
+  const auto remaining = [started, budget] {
+    return budget - std::chrono::duration<double>(
+                        std::chrono::steady_clock::now() - started)
+                        .count();
+  };
+  const bool limited = !stages.empty() && budget > 0;
+  if (limited) {
+    req.stop_requested = [cancel = request.stop_requested, remaining] {
+      return (cancel && cancel()) || remaining() <= 0;
+    };
+  }
   const auto stopped = [&] {
     if (!req.StopRequested()) return false;
-    response.clear_trajectory();
-    response.set_success(false);
-    response.set_error_code(ErrorCode::PREEMPTED);
-    response.set_error("Planning pipeline interrupted");
+    if (limited && remaining() <= 0 && !request.StopRequested())
+      response = fail(ErrorCode::TIMED_OUT,
+                      "Trajectory optimization pipeline timed out");
+    else
+      response = fail(ErrorCode::PREEMPTED, "Planning pipeline interrupted");
     return true;
   };
+
+  std::vector<common::PlannerInterface::SharedPtr> optimizers;
+  if (stopped()) return response;
+  const auto primary = ResolvePluginAlias(req.pb.planner_id());
+  if (req.pb.has_reference_trajectory() && !primary.empty() &&
+      primary != "ChompPlanner" && primary != "StompPlanner")
+    return fail(
+        ErrorCode::INVALID_MOTION_PLAN,
+        "The primary planner cannot consume an explicit optimizer seed");
+  if (!stages.empty()) {
+    if (!std::isfinite(budget) || budget < 0)
+      return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS, "Invalid planning time");
+    if (req.pb.sequence_size() || req.pb.cartesian_waypoints_size() ||
+        req.pb.has_goal_pose() || !req.pb.goal_state().position_size() ||
+        primary == "CartesianPlanner" || primary == "PilzLinPlanner" ||
+        primary == "PilzCircPlanner" || primary == "PilzSequencePlanner")
+      return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS,
+                  "Trajectory optimization requires a joint-space path");
+    for (const auto& id : stages) {
+      if (stopped()) return response;
+      const auto name = ResolvePluginAlias(id);
+      if (name != "ChompPlanner" && name != "StompPlanner")
+        return fail(ErrorCode::PLANNING_FAILED,
+                    "Unknown trajectory optimizer: " + id);
+      auto optimizer = CreatePlugin<common::PlannerInterface>(id);
+      if (!optimizer || !optimizer->Init(id))
+        return fail(ErrorCode::PLANNING_FAILED,
+                    "Unavailable trajectory optimizer: " + id);
+      optimizers.push_back(std::move(optimizer));
+    }
+    if (std::count_if(adapters_.begin(), adapters_.end(),
+                      [](const auto& adapter) {
+                        return adapter->GetName() == "time_parameterization";
+                      }) != 1)
+      return fail(ErrorCode::INVALID_MOTION_PLAN,
+                  "Optimizer output requires exactly one time_parameterization "
+                  "adapter");
+    req.pb.clear_trajectory_optimizers();
+  }
 
   // Pre-adapters that mutate the request run with an empty response before
   // planning; others expect a successful plan.
@@ -159,11 +221,37 @@ void PlanningPipeline::ClearAdapters() {
   }
 
   if (stopped()) return response;
+  // Optimizing planners can consume their entire allowance. Reserve a share
+  // for each subsequent solve and redistribute unused time at every handoff.
+  if (limited)
+    req.pb.set_planning_time(std::max(0.0, remaining()) /
+                             (1.0 + stages.size()));
   response = planner_->Plan(req);
   if (stopped()) return response;
   if (!response.success()) {
     response.clear_trajectory();
     return response;
+  }
+
+  // Pass geometry directly between planners. Densification, retiming and
+  // final validation must run on the last result, exactly once.
+  for (int i = 0; i < stages.size(); ++i) {
+    if (stopped()) return response;
+    if (response.cartesian_fraction() != 0)
+      return fail(ErrorCode::INVALID_MOTION_PLAN,
+                  "Cannot refine a Cartesian result as a joint-space path");
+    auto stage = req;
+    stage.pb.set_planner_id(stages.Get(i));
+    stage.pb.mutable_reference_trajectory()->Swap(
+        response.mutable_trajectory());
+    if (limited)
+      stage.pb.set_planning_time(std::max(0.0, remaining()) /
+                                 (stages.size() - i));
+    response = optimizers[i]->Plan(stage);
+    if (stopped()) return response;
+    if (!response.success())
+      return fail(response.error_code(),
+                  stages.Get(i) + " failed: " + response.error());
   }
 
   bool scene_checked = false;
@@ -214,6 +302,7 @@ void PlanningPipeline::ClearAdapters() {
         error = "Effort validation failed";
     }
   }
+  if (stopped()) return response;
   if (!error.empty()) {
     response.set_success(false);
     response.set_error_code(code);

@@ -4,6 +4,9 @@
 
 #include "automanip/pipeline/motion_plan_message_conversion.hpp"
 
+#include <cmath>
+#include <vector>
+
 #include "automanip/model/error_codes.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 
@@ -45,6 +48,44 @@ void PoseFromMessage(const automsgs::msgs::geometry_msgs::Pose& msg,
   *out = msg;
 }
 
+// Keep an explicitly empty seed on malformed input. The optimizer rejects
+// it instead of silently replacing a requested path with interpolation.
+automsgs::msgs::trajectory_msgs::JointTrajectory ReadSeed(
+    const automsgs::msgs::moveit_msgs::MotionPlanRequest& msg) {
+  const auto& knots = msg.trajectory_constraints().constraints();
+  if (msg.reference_trajectories_size()) {
+    if (msg.reference_trajectories_size() != 1 || !knots.empty()) return {};
+    const auto& reference = msg.reference_trajectories(0);
+    if (reference.joint_trajectory_size() != 1 ||
+        reference.cartesian_trajectory_size())
+      return {};
+    return reference.joint_trajectory(0);
+  }
+
+  // STOMP also accepts a sequence of named joint constraints, one set per knot.
+  automsgs::msgs::trajectory_msgs::JointTrajectory seed;
+  std::vector<std::string> order;
+  for (const auto& knot : knots) {
+    if (!knot.joint_constraints_size() || knot.position_constraints_size() ||
+        knot.orientation_constraints_size() ||
+        knot.visibility_constraints_size())
+      return {};
+    automsgs::msgs::sensor_msgs::JointState state;
+    for (const auto& joint : knot.joint_constraints()) {
+      if (joint.joint_name().empty() || !std::isfinite(joint.position()))
+        return {};
+      state.add_name(joint.joint_name());
+      state.add_position(joint.position());
+    }
+    if (order.empty()) order.assign(state.name().begin(), state.name().end());
+    if (state.name_size() != static_cast<int>(order.size())) return {};
+    const auto aligned = GroupPositions(state, order);
+    if (!aligned.position_size()) return {};
+    AddTrajectoryPoint(&seed, aligned, seed.points_size());
+  }
+  return seed;
+}
+
 }  // namespace
 
 automsgs::msgs::moveit_msgs::MotionPlanRequest ToMessage(
@@ -55,6 +96,10 @@ automsgs::msgs::moveit_msgs::MotionPlanRequest ToMessage(
     *msg.mutable_cartesian_options() = request.pb.cartesian_options();
   }
   msg.set_planner_id(request.pb.planner_id());
+  *msg.mutable_trajectory_optimizers() = request.pb.trajectory_optimizers();
+  if (request.pb.has_reference_trajectory())
+    *msg.add_reference_trajectories()->add_joint_trajectory() =
+        request.pb.reference_trajectory();
   *msg.mutable_start_state() = scene::ToMessage(request.pb.start_state());
   *msg.mutable_goal_state() = scene::ToMessage(request.pb.goal_state());
   if (request.pb.has_goal_pose()) {
@@ -87,6 +132,10 @@ MotionPlanRequest FromMessage(
     *request.pb.mutable_cartesian_options() = msg.cartesian_options();
   }
   request.pb.set_planner_id(msg.planner_id());
+  *request.pb.mutable_trajectory_optimizers() = msg.trajectory_optimizers();
+  if (msg.reference_trajectories_size() ||
+      msg.trajectory_constraints().constraints_size())
+    *request.pb.mutable_reference_trajectory() = ReadSeed(msg);
   *request.pb.mutable_start_state() = scene::FromMessage(msg.start_state());
   *request.pb.mutable_goal_state() = scene::FromMessage(msg.goal_state());
   if (msg.has_goal_pose()) {
@@ -99,7 +148,7 @@ MotionPlanRequest FromMessage(
     PoseFromMessage(wp.pose(), &pose);
     *request.pb.add_cartesian_waypoints() = pose;
   }
-  if (msg.allowed_planning_time() > 0) {
+  if (msg.allowed_planning_time() != 0) {
     request.pb.set_planning_time(msg.allowed_planning_time());
   }
   if (msg.num_planning_attempts() > 0) {

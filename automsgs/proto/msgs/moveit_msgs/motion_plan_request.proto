@@ -65,4 +65,6 @@ message MotionPlanRequest {
   double max_cartesian_speed = 20;
   double smoothness_level = 21;
   CartesianPathOptions cartesian_options = 22;
+  // Ordered joint-path refinement stages before retiming (chomp, stomp).
+  repeated string trajectory_optimizers = 23;
 }

@@ -74,6 +74,8 @@ message MotionPlanRequest {
   double goal_orientation_tolerance = 23;  // radians
   // Optional geometric seed for CHOMP/STOMP. Timing is recomputed downstream.
   automsgs.msgs.trajectory_msgs.JointTrajectory reference_trajectory = 24;
+  // Ordered joint-path refinement stages before retiming (chomp, stomp).
+  repeated string trajectory_optimizers = 25;
 }
 
 // Motion planning result (internal).

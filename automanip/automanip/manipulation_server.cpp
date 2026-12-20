@@ -902,7 +902,9 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   if (req.pb.planner_id().empty()) {
     req.pb.set_planner_id(config.planner_id());
   }
-  if (req.pb.planning_time() <= 0.0 &&
+  if (!std::isfinite(req.pb.planning_time()) || req.pb.planning_time() < 0)
+    return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS, "Invalid planning time");
+  if (req.pb.planning_time() == 0.0 &&
       config.planning_time_milliseconds() > 0) {
     req.pb.set_planning_time(
         static_cast<double>(config.planning_time_milliseconds()) / 1000.0);
@@ -1059,7 +1061,8 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   } else {
     pipeline = *pipeline_;
   }
-  if (independent) {
+  if (independent ||
+      (req.pb.trajectory_optimizers_size() && request.pb.planning_time() > 0)) {
     const double left = request.pb.planning_time() -
                         std::chrono::duration<double>(
                             std::chrono::steady_clock::now() - attempt_start)

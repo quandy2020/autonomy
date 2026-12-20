@@ -12,9 +12,11 @@
 #include "automanip/motion/dynamics/dynamics_solver_factory.hpp"
 #include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
+#include "automanip/pipeline/apply_time_parameterization_adapter.hpp"
 #include "automanip/pipeline/motion_plan_message_conversion.hpp"
 #include "automanip/pipeline/planning_pipeline.hpp"
 #include "automanip/pipeline/validate_trajectory_path_adapter.hpp"
+#include "automanip/utils/trajectory_optimize.hpp"
 #include "gtest/gtest.h"
 
 namespace automanip {
@@ -146,6 +148,150 @@ class SlidePlanner : public common::PlannerInterface {
   }
   double duration = 1;
 };
+
+TEST(OptimizerPipeline, WireRoundTripPreservesNamedSeedAndStageOrder) {
+  planner::MotionPlanRequest request;
+  request.pb.set_planner_id("stomp");
+  *request.pb.mutable_reference_trajectory() = Slide(0.1, 1);
+  request.pb.add_trajectory_optimizers("chomp");
+  request.pb.add_trajectory_optimizers("stomp");
+  const auto wire = planner::ToMessage(request);
+  ASSERT_EQ(wire.reference_trajectories_size(), 1);
+  const auto restored = planner::FromMessage(wire);
+  EXPECT_EQ(restored.pb.reference_trajectory().SerializeAsString(),
+            request.pb.reference_trajectory().SerializeAsString());
+  ASSERT_EQ(restored.pb.trajectory_optimizers_size(), 2);
+  EXPECT_EQ(restored.pb.trajectory_optimizers(0), "chomp");
+  EXPECT_EQ(restored.pb.trajectory_optimizers(1), "stomp");
+}
+
+TEST(OptimizerPipeline, ConstraintSeedAlignsJointNamesAtEveryKnot) {
+  automsgs::msgs::moveit_msgs::MotionPlanRequest wire;
+  wire.set_planner_id("stomp");
+  auto* knots = wire.mutable_trajectory_constraints();
+  for (int i = 0; i < 3; ++i) {
+    auto* knot = knots->add_constraints();
+    for (int j = 0; j < 2; ++j) {
+      const bool first = (i + j) % 2 == 0;
+      auto* joint = knot->add_joint_constraints();
+      joint->set_joint_name(first ? "a" : "b");
+      joint->set_position(first ? i : -i);
+    }
+  }
+  const auto request = planner::FromMessage(wire);
+  const auto& seed = request.pb.reference_trajectory();
+  ASSERT_EQ(seed.points_size(), 3);
+  ASSERT_EQ(seed.joint_names_size(), 2);
+  EXPECT_EQ(seed.joint_names(0), "a");
+  EXPECT_DOUBLE_EQ(seed.points(1).positions(0), 1);
+  EXPECT_DOUBLE_EQ(seed.points(1).positions(1), -1);
+
+  knots->mutable_constraints(1)->mutable_joint_constraints(0)->set_joint_name(
+      "a");
+  const auto duplicate = planner::FromMessage(wire);
+  EXPECT_TRUE(duplicate.pb.has_reference_trajectory());
+  EXPECT_EQ(duplicate.pb.reference_trajectory().points_size(), 0);
+}
+
+TEST(OptimizerPipeline, AmbiguousSeedCannotFallBackToDirectInterpolation) {
+  automsgs::msgs::moveit_msgs::MotionPlanRequest wire;
+  wire.set_planner_id("chomp");
+  SetJointState(wire.mutable_start_state(), {"slide"}, {0});
+  SetJointState(wire.mutable_goal_state(), {"slide"}, {0.1});
+  for (int i = 0; i < 2; ++i)
+    *wire.add_reference_trajectories()->add_joint_trajectory() = Slide(0.1, 1);
+  const auto request = planner::FromMessage(wire);
+  ASSERT_TRUE(request.pb.has_reference_trajectory());
+  EXPECT_EQ(request.pb.reference_trajectory().points_size(), 0);
+  for (const auto& result :
+       {utils::PlanOptimized(request, planner::ChompParams{}),
+        utils::PlanOptimized(request, planner::StompParams{})}) {
+    EXPECT_EQ(result.error_code(), ErrorCode::INVALID_MOTION_PLAN);
+    EXPECT_FALSE(result.has_trajectory());
+  }
+}
+
+TEST(OptimizerPipeline, OptimizesBeforeRetimingAndKeepsRequestUnmodified) {
+  class CaptureSeed : public SlidePlanner {
+   public:
+    proto::MotionPlanResponse Plan(
+        const planner::MotionPlanRequest& request) override {
+      EXPECT_EQ(request.pb.trajectory_optimizers_size(), 0);
+      EXPECT_GT(request.pb.planning_time(), 0);
+      EXPECT_LE(request.pb.planning_time(), 2);
+      return SlidePlanner::Plan(request);
+    }
+  };
+  class CountTiming : public planner::ApplyTimeParameterizationAdapter {
+   public:
+    bool Adapt(planner::MotionPlanRequest* request,
+               proto::MotionPlanResponse* result) const override {
+      ++calls;
+      // The two-point input must have gained free knots before retiming.
+      EXPECT_GT(result->trajectory().points_size(), 2);
+      EXPECT_EQ(request->pb.planner_id(), "ompl");
+      return ApplyTimeParameterizationAdapter::Adapt(request, result);
+    }
+    mutable int calls = 0;
+  };
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<CaptureSeed>());
+  auto timing = std::make_shared<CountTiming>();
+  pipeline.AddAdapter(timing);
+  planner::MotionPlanRequest request;
+  request.pb.set_planner_id("ompl");
+  request.pb.set_planning_time(6);
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  SetJointState(request.pb.mutable_goal_state(), {"slide"}, {0.1});
+  request.pb.add_trajectory_optimizers("chomp");
+  request.pb.add_trajectory_optimizers("stomp");
+  const auto before = request.pb.SerializeAsString();
+  const auto result = pipeline.Plan(request);
+  ASSERT_TRUE(result.success()) << result.error();
+  EXPECT_EQ(timing->calls, 1);
+  EXPECT_TRUE(ValidateTimedTrajectory(result.trajectory(), &request));
+  EXPECT_EQ(request.pb.SerializeAsString(), before);
+
+  // A failed refinement must never leak the primary planner's valid path.
+  request.pb.mutable_goal_state()->set_position(0, 0.2);
+  const auto failed = pipeline.Plan(request);
+  EXPECT_EQ(failed.error_code(), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_NE(failed.error().find("chomp"), std::string::npos);
+  EXPECT_FALSE(failed.has_trajectory());
+  EXPECT_EQ(timing->calls, 1);
+}
+
+TEST(OptimizerPipeline, InvalidStageOrExpiredBudgetNeverPublishesSeed) {
+  planner::PlanningPipeline pipeline;
+  pipeline.SetPlanner(std::make_shared<SlidePlanner>());
+  pipeline.AddAdapter(
+      std::make_shared<planner::ApplyTimeParameterizationAdapter>());
+  planner::MotionPlanRequest request;
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {0});
+  SetJointState(request.pb.mutable_goal_state(), {"slide"}, {0.1});
+  request.pb.add_trajectory_optimizers("ompl");
+  const auto invalid = pipeline.Plan(request);
+  EXPECT_EQ(invalid.error_code(), ErrorCode::PLANNING_FAILED);
+  EXPECT_FALSE(invalid.has_trajectory());
+  request.pb.set_trajectory_optimizers(0, "stomp");
+  request.pb.add_cartesian_waypoints();
+  const auto cartesian = pipeline.Plan(request);
+  EXPECT_EQ(cartesian.error_code(), ErrorCode::INVALID_GOAL_CONSTRAINTS);
+  EXPECT_FALSE(cartesian.has_trajectory());
+  request.pb.clear_cartesian_waypoints();
+  pipeline.ClearAdapters();
+  const auto untimed = pipeline.Plan(request);
+  EXPECT_EQ(untimed.error_code(), ErrorCode::INVALID_MOTION_PLAN);
+  EXPECT_FALSE(untimed.has_trajectory());
+  pipeline.AddAdapter(
+      std::make_shared<planner::ApplyTimeParameterizationAdapter>());
+  request.pb.set_planning_time(1e-12);
+  const auto expired = pipeline.Plan(request);
+  EXPECT_EQ(expired.error_code(), ErrorCode::TIMED_OUT);
+  EXPECT_FALSE(expired.has_trajectory());
+  request.stop_requested = [] { return true; };
+  EXPECT_EQ(pipeline.Plan(request).error_code(), ErrorCode::PREEMPTED);
+}
 
 TEST(TrajectoryValidation,
      AValidTimedPathMustAlsoConnectTheRequestedEndpoints) {
