@@ -6,7 +6,7 @@
 三类情况要分清：字段根本不存在；字段存在但没人读；字段被读了但结果没被使用。前者是拼写问题，
 中间那类是本页的对象，后者要看读到的值流向了哪里。
 
-## 十三个已确认的死参数
+## 十九个已确认的死参数
 
 | 字段 | 定义位置 | 谁不读 | 改它会怎样 | 替代做法 |
 |---|---|---|---|---|
@@ -23,9 +23,20 @@
 | `default_goal_checker_id` | `navigator_options.proto:38` | `ControllerServer` | 无变化：硬编码 `goal_checker` | 改 `controller_server.cpp` |
 | `goal_reached_tolerance` | `navigator_options.proto:40` | `NavigationTask` | 无变化：真正生效的是控制器 `xy_goal_tolerance` | 改控制器配置 |
 | `enable_autolink_action_servers` | `navigator_options.proto:45` | `NavigationTask` | 无变化：两个入口始终注册 | 改 `navigator.cpp` |
+| `auto_smooth_after_plan` | `planning_options.proto:83` | `PlannerServer` | 无变化：没有读取点，自动平滑不会触发 | 显式调 `/smooth_path` |
+| `auto_smooth_duration` | `planning_options.proto:84` | `PlannerServer` | 无变化：没有读取点 | 同上 |
+| `path_simplify_epsilon` | `planning_options.proto:82` | `PlannerServer` | 无变化：路径不会被简化 | 在下游减点，或补后处理 |
+| `smoother_plugins` | `planning_options.proto:77` | `PlannerServer` | 无变化：平滑器固定为 SimpleSmoother | 改实现要动代码 |
+| `require_signature` | `ota_options.proto:27` | `OtaAgent` | 无变化：没有读取点，不会校验签名 | 补签名校验代码 |
+| `behavior_tree_file` | `navigator_options.proto:22` | `NavigationTask` | 无变化：树名由 `BtDefaults` 固定 | 改 `bt_defaults.cpp` |
 
-表中十三条与下一节的两条共十五条，都由 `docs/tools/audit_inert_claims.py` 反向核对：脚本记下字段名、作用域与页面措辞，
+表中十九条与下一节的两条共二十一条，都由 `docs/tools/audit_inert_claims.py` 反向核对：脚本记下字段名、作用域与页面措辞，
 源码里一旦出现 getter 调用就报错。这样代码补上接线时，页面会先于读者被指出过期。
+
+整块失效的还有 `PerceptionOptions` 的探索字段：除 `engine` 外的 23 个字段
+（`enable_rgbd_exploration`、`depth_topic`、`planner_hz`、`waypoint_topic` 等）
+在源码里都没有 getter，`exploration.pb.txt` 里的值改变不了行为。原生 RGB-D 探索从 YAML 与
+`exploration_options_json` 取配置，见[探索的感知侧](../10_Perception/12_exploration.md)。
 
 ## 第二类：读到了但没用
 

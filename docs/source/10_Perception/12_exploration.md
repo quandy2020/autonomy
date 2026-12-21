@@ -46,6 +46,14 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 
 ## 预设：`perception_exploration.pb.txt`
 
+:::{warning}
+这份预设的探索字段当前没有消费者：`PerceptionOptions` 只有 `engine` 块被
+`engine_component.cpp` 读取，`enable_rgbd_exploration`、`depth_topic`、
+`planner_hz` 等在源码里没有 getter。原生 RGB-D 平台的入口是 YAML（`native_rgbd_platform.cpp`
+读 `depth_topic` 与 `camera_info_topic`）加 `exploration_options_json`，改这份 .pb.txt
+不会改变探索行为。
+:::
+
 `autonomy/task/exploration/conf/perception_exploration.pb.txt` 是探索专用的感知预设：
 
 | 字段 | 值 | 含义 |
@@ -61,9 +69,11 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 | `planner_hz` | 2 | 规划频率 |
 | `enable_exploration_nav_bridge` | true | 是否把观测点交给导航执行 |
 
-同一份文件被 `system/conf/exploration.pb.txt` 引用，也可以用 `--conf=exploration.pb.txt` 直接指定。
+同一份文件被 `system/conf/exploration.pb.txt` 引用，但引用不等于生效：该块没有读取点。启动原生平台要用 YAML 指定深度、内参与 `exploration_options_json`。
 
 ## 参数
+
+下表只描述预设字段，当前都不生效；真正可调的输入在 YAML 与 `ExplorationOptions` 里。
 
 | 参数 | 类型与取值 | 作用 | 调错的后果 |
 |---|---|---|---|
@@ -80,7 +90,7 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 
 ## 数据流与接口
 
-输入是深度、内参与位姿，输出是地形、观测点与路径；九条通道就是这套接口的全部。
+输入是深度、内参与位姿，输出是地形、观测点与路径。下表是旧感知节点的默认话题名；原生平台的实际通道以配置为准。
 
 | 话题 | 内容 | 谁消费 |
 |---|---|---|

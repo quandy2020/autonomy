@@ -193,7 +193,7 @@ default_planner_id: "navfn_planner"   # 可改为 dijkstra_planner / theta_star_
 | 路径绕远、走到地图边缘 | `allow_unknown` 打开且未知区代价低 | 关闭 `allow_unknown` |
 | 终点姿态对不上 | 未启用 `use_final_approach_orientation` | 打开该参数，并接受末段绕行 |
 | 规划耗时超过 200 ms | 可通行格数过多或分辨率过细 | 缩小 `width`/`height`，或放大 `resolution` |
-| 路径在障碍后突然折回 | 势场在窄通道里出现等值面脊线 | 打开 `auto_smooth_after_plan`，或改用 Theta* |
+| 路径在障碍后突然折回 | 势场在窄通道里出现等值面脊线 | 调用 `/smooth_path` 平滑，或改用 Theta* |
 | 窄门口永远无路 | 膨胀半径大于门半宽，门口全被 253 填满 | 降 `inflation_radius`，或放大 `resolution` 让门口留出 252 |
 
 ## 小结

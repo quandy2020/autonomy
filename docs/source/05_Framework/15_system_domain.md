@@ -137,6 +137,7 @@ $$
 | `OtaOptions.health_gate_sec` | int，45 | 记录在状态里的门控时长 | 当前实现不按它等待，设大也不会更稳 |
 | `OtaOptions.delta_fallback_to_full` | bool，true | 增量包失败时回落全量 | 关掉后增量包一旦失败即整体失败 |
 | `OtaOptions.allow_start_when_hazard` | bool，false | 允许在急停或 `ERROR` 时开始升级 | 打开后可能在故障车上换版本 |
+| `OtaOptions.require_signature` | bool，false | 是否校验升级包签名 | **没有读取点**：打开也不校验 |
 
 `enable_prometheus` 这一行值得单独说：配置里是 `true`，但 `BUILD_PROMETHEUS` 编译开关默认 `OFF`，
 所以默认构建出来的二进制里指标注册是空实现（`#if defined(USE_PROMETHEUS)` 整段被跳过）。

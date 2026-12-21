@@ -30,7 +30,7 @@
 
 ## 一次导航的七步
 
-![一次导航的七个步骤](images/fig_nav_datapath.png)
+![一次导航的七个步骤：目标从 gRPC 进，速度从 control 出，第 6 步锁在 20 Hz](images/fig_nav_datapath.png)
 
 | 步 | 动作 | 产出 |
 |---|---|---|

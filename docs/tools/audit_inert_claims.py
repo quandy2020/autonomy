@@ -174,6 +174,63 @@ CLAIMS = [
         'phrase': '始终注册',
         'reader': r'\.enable_autolink_action_servers\(\)',
     },
+    {
+        # Present in planning_options.proto, never queried by PlannerServer.
+        'field': 'auto_smooth_after_plan',
+        'scope': ('autonomy/planning',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '没有读取点',
+        'reader': r'\.auto_smooth_after_plan\(\)',
+    },
+
+    {
+        # Present in planning_options.proto, never queried by PlannerServer.
+        'field': 'auto_smooth_duration',
+        'scope': ('autonomy/planning',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '没有读取点',
+        'reader': r'\.auto_smooth_duration\(\)',
+    },
+
+    {
+        # Present in planning_options.proto, never queried by PlannerServer.
+        'field': 'path_simplify_epsilon',
+        'scope': ('autonomy/planning',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '路径不会被简化',
+        'reader': r'\.path_simplify_epsilon\(\)',
+    },
+
+    {
+        # Present in planning_options.proto, never queried by PlannerServer.
+        'field': 'smoother_plugins',
+        'scope': ('autonomy/planning',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '固定为 SimpleSmoother',
+        'reader': r'\.smoother_plugins\(\)',
+    },
+    {
+        # OTA option promises package signing but no code reads it.
+        'field': 'require_signature',
+        'scope': ('autonomy/system/ota',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '没有读取点',
+        'reader': r'\.require_signature\(\)',
+    },
+    {
+        # Nested BT file names in navigator.pb.txt; the runtime tree comes from BtDefaults.
+        'field': 'behavior_tree_file',
+        'scope': ('autonomy/task/navigation',),
+        'exclude': (),
+        'page': '20_Other/09_inert_settings.md',
+        'phrase': '树名由',
+        'reader': r'\.behavior_tree_file\(\)',
+    },
 ]
 
 SUFFIX = ('.cpp', '.hpp', '.h', '.cc')

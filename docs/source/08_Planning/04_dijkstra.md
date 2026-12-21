@@ -100,7 +100,7 @@ autolink action send_goal /compute_path_to_pose \\
 |---|---|---|
 | 规划耗时随地图面积线性上升 | 无启发式，扩展覆盖全可达区 | 缩小地图，或改用 NavFn 并打开 `use_astar` |
 | 路径在门口折返 | 膨胀层把门洞判为致命 | 检查 `inflation_radius` 与 `lethal_cost_threshold` |
-| 路径拐点密集、控制器抖动 | 八连通路径只有 45° 方向 | 开启 `auto_smooth_after_plan`，或换 Theta* |
+| 路径拐点密集、控制器抖动 | 八连通路径只有 45° 方向 | 调用 `/smooth_path`（SimpleSmoother），或换 Theta* |
 | 目标明明可达却返回失败 | 目标格代价 ≥ 致命阈值 | 把目标移到低代价格，或降低膨胀半径 |
 | 与 NavFn 结果不一致 | NavFn 打开了 `use_astar` | 关闭该开关后重测 |
 

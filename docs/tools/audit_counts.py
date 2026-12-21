@@ -982,7 +982,7 @@ FACTS = [
      '15_Bridge/rpcs/03_common_types.md', r'上排 (\d+) 个薄码'),
     ('status.fine', 110, derive_status_fine,
      '15_Bridge/rpcs/03_common_types.md', r'下排 (\d+) 个细码'),
-    ('params.names', 905, derive_param_names,
+    ('params.names', 906, derive_param_names,
      '20_Other/02_contributing.md', r'(\d+) 个名字'),
     ('autoviz.displays_default', 14, lambda p='default': derive_autoviz_displays(p),
      '13_Visualization/04_configuration.md', r'\| `default\.autoviz` \| 通用 \| (\d+) \|'),

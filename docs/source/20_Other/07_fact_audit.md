@@ -148,7 +148,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `mppi.active` | 8 | `09_Control/controller/02_mppi_controller.md` |
 | `status.thin` | 79 | `15_Bridge/rpcs/03_common_types.md` |
 | `status.fine` | 110 | `15_Bridge/rpcs/03_common_types.md` |
-| `params.names` | 905 | `20_Other/02_contributing.md` |
+| `params.names` | 906 | `20_Other/02_contributing.md` |
 | `autoviz.displays_default` | 14 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_navigation` | 22 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_atlas` | 11 | `13_Visualization/04_configuration.md` |

@@ -199,14 +199,14 @@ $$
 
 ## 参数
 
-配置来自 `BtProfile`，由 `task_options` 的 `TaskBehaviorTreeProfile` 填充，最终来自
-`task/conf/navigator.pb.txt`。
+配置来自 `BtProfile`：`BtDefaults` 按任务类型把默认树、备用树与周期写进
+`task_options.behavior_trees`；`navigator.pb.txt` 里的同名字段运行期不读。
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
 | `default_tree_file` | string | 主树 XML | 路径错时 `Run` 直接返回 `missing file` |
 | `alternate_tree_file` | string | 备用树 XML | 不存在时不报错，仅在切换时失败 |
-| `loop_period_ms` | uint32，10 | tick 周期，毫秒 | 调大降低 CPU，但条件响应变慢；调小会增加空转 |
+| `loop_period_ms` | uint32，按树：导航 10、跟踪 20、遥操 50、建图与定位 100 | tick 周期，毫秒 | 调大降低 CPU，但条件响应变慢；调小会增加空转 |
 | `server_timeout_ms` | uint32，20000 | 单个 action 的超时 | 过小则规划稍慢即失败 |
 | `plugin_libraries` | string[] | 需要加载的节点库 | 漏填时节点类型未注册，建树报 `Node not found` |
 | `plugin_lib_path` | string | 库搜索目录，空表示安装目录 | 指向错误目录时插件全部加载失败 |

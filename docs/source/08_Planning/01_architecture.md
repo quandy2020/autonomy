@@ -10,15 +10,14 @@ autonomy.planning
  ├── 规划服务器      接收请求、校验、选择插件
  ├── 全局代价地图    静态层 + 障碍层 + 膨胀层 + 降噪层
  ├── 规划插件        按 id 选择（NavFn / Dijkstra / Theta* / TARE / FAR）
- ├── 平滑器          简单平滑（可选自动触发）
- └── 路径简化        按 Douglas–Peucker 阈值稀疏化
+ └── 平滑动作        /smooth_path 显式触发，GetPlan 不调用
 ```
 
-五个部件的顺序即处理顺序：请求进来先查地图，再调规划器，最后平滑与简化。
+前三个部件的顺序即处理顺序：请求进来先查地图，再调规划器；平滑不在 GetPlan 链上。
 
-![一次 GetPlan 的完整路径](images/fig_plan_datapath.png)
+![一次 GetPlan 的完整路径：五步都止于插件返回，平滑走独立动作](images/fig_plan_datapath.png)
 
-左边五步就是上表展开后的样子。注意第四步「返回」的语义：失败时抛 `PlannerException`，
+左边五步就是上表展开后的样子。注意第五步「返回」的语义：失败时抛 `PlannerException`，
 不会返回一条空路径——调用方不需要自己判断「空等于失败」。
 
 ## 请求路径
@@ -28,10 +27,9 @@ autonomy.planning
 | 校验 | 起点终点是否在地图内 | 立即返回失败 |
 | 取快照 | 复制代价地图 | 地图更新时仍可规划 |
 | 调插件 | 交给选定的规划器 | 超时或返回空路径 |
-| 平滑 | 曲率连续化 | 路径可通行但抖动 |
-| 简化 | 按阈值稀疏化 | 路径点变少，控制精度下降 |
+| 返回 | 输出插件原始路径 | 失败抛 `PlannerException` |
 
-第三步是唯一可能耗时的步骤。其余四步都是常数时间或线性扫描。
+第三步是唯一可能耗时的步骤，其余都是常数时间或线性扫描。
 
 ## 插件选择
 
@@ -63,15 +61,14 @@ autonomy.planning
 
 除这四层外，`map/costmap_2d/layers/` 下还有 `voxel_layer` 与 `range_sensor_layer`：前者
 处理三维点云的体素占据，后者把超声波或红外测距转成代价。它们按需挂载，不在这条默认链上。
-## 平滑与简化
 
-| 处理 | 参数 | 作用 | 过度的后果 |
-|---|---|---|---|
-| 平滑 | 平滑权重、迭代次数 | 曲率连续 | 路径被推向障碍 |
-| 简化 | 阈值，0 表示不简化 | 减少路径点 | 控制精度下降 |
+## 平滑与简化不在 GetPlan 里
 
-默认关闭自动平滑，简化阈值为零（保留稠密路径）。原因很实际：稠密路径对控制器更友好，
-平滑与简化在需要时再开。
+GetPlan 只返回插件搜出的原始路径。`auto_smooth_after_plan`、`auto_smooth_duration` 与
+`path_simplify_epsilon` 都没有读取点：写进配置不会触发平滑或简化。
+
+需要平滑时调 `/smooth_path`，实现固定为 `SimpleSmoother`，可调 `w_data`、
+`w_smooth`、`max_iterations` 与 `refinement_num`。`smoother_plugins` 也不参与加载。
 
 ## 与代价地图的关系
 

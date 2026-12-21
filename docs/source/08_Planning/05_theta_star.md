@@ -102,12 +102,16 @@ autolink node info planner_server     # 已注册的规划器插件
 ```
 
 路径拿到后不要直接交给控制器。直线段之间存在尖角，曲率在这里是无穷大，控制器会在拐点处
-减速到零再转向。开启后处理平滑可消除尖角：
+减速到零再转向。平滑要显式调 `/smooth_path`：`auto_smooth_after_plan` 没有读取点，
+写进配置也不会自动执行。
 
 ```text
 # autonomy/planning/conf/planner.pb.txt
-auto_smooth_after_plan: true
-default_smoother_id: "simple_smoother"
+simple_smoother {
+  w_data: 0.2
+  w_smooth: 0.3
+  refinement_num: 2
+}
 ```
 
 `simple_smoother` 用迭代优化同时约束「贴近原路径」与「曲率平滑」，两个权重分别是

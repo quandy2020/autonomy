@@ -123,13 +123,13 @@ flowchart TD
 
 ## 参数
 
-树内联值来自 XML，其余来自 `task/conf/navigator.pb.txt`；「类型与默认值」列同时标明来源：
+树内联值来自 XML；插件 id 与插件库清单来自 `task/conf/navigator.pb.txt`；容差、周期与超时由常量或 `BtDefaults` 决定。
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
 | `number_of_retries` | int，XML 3 | 最多三轮恢复 | 调 0 等于没有恢复，一次失败就整段中止 |
 | `RateController.hz` | double，XML 0.25 | 每 4 秒重规划一次 | 调高会持续重规划，算力与路径抖动都上升 |
-| `GoalReached.goal_reached_tol` | double，XML `{goal_reached_tol}` → conf 0.20 | 位置容差，米 | 小于控制器实际收敛半径时永远判不到点 |
+| `GoalReached.goal_reached_tol` | double，XML `{goal_reached_tol}` → 常量 0.10 | 位置容差，米 | 小于控制器实际收敛半径时永远判不到点 |
 | `GoalReached.goal_reached_yaw_tol` | double，XML 3.15 | 朝向容差，弧度 | 3.15 约等于 π，实际等于不判朝向 |
 | `GoalReached.transform_tolerance` | double，XML 1.0 | 查 TF 的容忍时间，秒 | 过小在 TF 抖动时判失败 |
 | `SmoothPath.max_smoothing_duration` | double，XML 1.0 | 平滑时间上限，秒 | 过小平滑被截断，路径仍带锯齿 |

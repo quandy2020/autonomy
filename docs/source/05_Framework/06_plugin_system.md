@@ -81,7 +81,7 @@ controller_plugins: "mppi_controller:MppiController"
 | `ClassName` | 传给 `CreateInstance` 的类名 | 插件管理器 |
 
 两者分开的好处是同一份实现可以有多个实例名（不同参数）。`planner_plugins`、
-`smoother_plugins`、地图层的 `plugins` 都遵循这套写法。
+`controller_plugins`、地图层的 `plugins` 都遵循这套写法；`smoother_plugins` 不参与加载。
 
 ## 数据流与接口
 
@@ -115,7 +115,7 @@ flowchart LR
 |---|---|---|---|
 | `controller_plugins` | repeated string，`controller.pb.txt` 已登记 5 个 | 可用控制器列表，每项形如 `id:Class` | 漏登记时 `CreateInstance` 返回空 |
 | `planner_plugins` | repeated string，见 `planner.pb.txt` | 可用规划器列表 | 同上 |
-| `smoother_plugins` | repeated string，见 `planner.pb.txt` | 可用平滑器列表 | 同上 |
+| `smoother_plugins` | repeated string（不生效） | 列表不被读取；平滑器固定为 SimpleSmoother | 填了也不会换实现 |
 | `controller_plugin_libraries` | repeated string，空 | 外部 `.so` 描述文件 | 路径错时外部插件全部加载失败 |
 | `default_controller_id` | string，`navigator.pb.txt` 等 | 默认用哪个 id | 指向未登记的 id 时每次请求都失败 |
 

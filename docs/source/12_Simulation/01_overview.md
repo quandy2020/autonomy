@@ -3,7 +3,7 @@
 `autosim` 是多后端的**传感器–执行器桥**：把仿真世界里的传感数据发到 autolink，订阅 `/cmd_vel`
 推进机器人，并同步 TF 与时钟。它不实现定位、导航与地图 RPC——这些仍由 `autonomy` 负责。
 
-![三个后端与同一条桥](images/fig_autosim_bridge.png)
+![三个后端与同一条桥：上半是唯一回路，下半是各后端的能力位](images/fig_autosim_bridge.png)
 
 上半部分是唯一的回路：传感出、指令进。下半部分三张卡片是三个后端的真实能力位，取自
 `autosim/backends/capabilities.py`，后端只声明能力，调用方不按后端名字分支。

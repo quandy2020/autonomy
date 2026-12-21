@@ -70,7 +70,7 @@ FAR 与 TARE 改用可见性图，代价取到已探索边界的测地距离，�
 起点 + 目标（map 系） + 代价地图
   → PlannerServer::createPlan → 插件（navfn / dijkstra / theta* / far / tare）
   → Path{header.frame_id="map", poses[]}
-  → 可选平滑（auto_smooth_after_plan）
+  → 显式调用 /smooth_path 时才平滑
   → 控制器或行为树
 ```
 
@@ -156,20 +156,21 @@ TARE 在这套栈里不是一个独立自足的规划器，理解它要分清三
 
 ## 平滑与简化
 
-规划器输出的是稠密折线，控制器需要的是曲率可用的序列。两者之间有两道处理，都由
-`planning_options` 控制：
+规划器输出的是稠密折线，控制器需要的是曲率可用的序列。`planning_options` 里与平滑相关的字段
+分为两组：`simple_smoother` 的权重会被读取；`auto_smooth_after_plan` 与
+`path_simplify_epsilon` 没有读取点。
 
 | 项 | 缺省 | 作用 |
 |---|---|---|
-| `auto_smooth_after_plan` | false | 规划完成后是否自动跑一次平滑 |
-| `default_smoother_id` | `simple_smoother` | 用哪个平滑器 |
+| `auto_smooth_after_plan` | false（不生效） | 规划完成后是否自动跑一次平滑 |
+| `default_smoother_id` | `simple_smoother` | 登记名；实现固定为 SimpleSmoother |
 | `simple_smoother.w_data` | 0.2 | 与原路径的贴合权重 |
 | `simple_smoother.w_smooth` | 0.3 | 平滑项权重 |
 | `simple_smoother.max_iterations` | 1000 | 迭代上限 |
-| `path_simplify_epsilon` | 0 | Douglas–Peucker 阈值；0 表示不简化 |
+| `path_simplify_epsilon` | 0（不生效） | Douglas–Peucker 阈值；没有读取点 |
 
-`path_simplify_epsilon` 保持 0 是有意的：控制器要连续前视点，简化会把这些点删掉。只有在
-带宽或下游接口对点数敏感时才调大它。
+当前实现不读 `path_simplify_epsilon`，调大也不会简化路径。需要减点只能在下游做，
+或者给 `PlannerServer` 补上这段后处理。
 
 ## 使用指南
 
@@ -207,7 +208,7 @@ autolink channel echo /plan | head -c 400
 | 请求返回「未知 planner」 | id 拼错或用了别名却未归一 | 核对 `PlannerClassAliases()` 与配置 |
 | 路径贴墙 | 代价地图未膨胀 | 查膨胀层半径，而不是换规划器 |
 | 路径绕远 | `allow_unknown` 为假，未知区按禁行处理 | 按场景决定是否放行未知格 |
-| 有路径但车走不动 | 曲率为折线、控制器跟不动 | 打开 `auto_smooth_after_plan` |
+| 有路径但车走不动 | 曲率为折线、控制器跟不动 | 调用 `/smooth_path`（SimpleSmoother） |
 | 规划超时 | 大图上可通行格太多 | 降分辨率、开 `use_astar`，或换 Theta* |
 
 ## 小结
