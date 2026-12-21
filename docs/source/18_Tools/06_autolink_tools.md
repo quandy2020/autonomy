@@ -1,6 +1,6 @@
 # autolink 工具
 
-命令行工具是与运行系统对话的最短路径。一个二进制 `autolink` 带 11 个子命令，覆盖观测、触发
+命令行工具是与运行系统对话的最短路径。一个二进制 `autolink` 带 12 个子命令，覆盖观测、触发
 与状态改变三类动作。本页按「先看、再调、最后发」的顺序给出真实命令与参数。
 
 ## 问题与适用场景
@@ -9,11 +9,11 @@
 改。前四个是只读操作，可以随意重复；第五个会改变系统状态，需要先确认对象。命令行的分组正
 对应这个顺序，从左到右风险递增。
 
-![子命令分组与各自的风险等级](images/fig_cli_tree.png)
+![十二个子命令按风险分三组：观测可随意重复，触发只做一次，改变会留状态](images/fig_cli_tree.png)
 
 | 类别 | 命令 | 风险 |
 |---|---|---|
-| 观测 | `channel`、`node`、`service`、`action`、`doctor` | 只读，可重复 |
+| 观测 | `channel`、`node`、`service`、`action`、`doctor`、`performance` | 只读，可重复 |
 | 触发 | `param`、`service call`、`action send_goal` | 单次副作用 |
 | 改变 | `launch`、`recorder`、`bridge`、`monitor`、`completion` | 影响进程或文件 |
 
@@ -85,6 +85,37 @@ eval "$(autolink completion bash)"        # 当前 shell 生效
 ```
 
 装上之后 `autolink channel <TAB>` 会列出所有正在发布的通道名，比手敲快得多。
+
+## 采样：performance
+
+前 11 个子命令看拓扑与消息流，`performance` 看主机负载：CPU、GPU、内存、块设备、网卡与逐进程
+占用。它只读 Linux 的 `/proc` 与 `/sys`，不创建 autolink 节点，机器人没启动也能采；非 Linux 直接报错退出。
+
+| 采样项 | 来源 | 说明 |
+|---|---|---|
+| CPU | `/proc/stat` | 全核占用百分比 |
+| 内存 | `/proc/meminfo` | 已用 MB |
+| GPU | `/sys/devices/gpu.0/load` 或 `nvidia-smi` | 占用百分比；没有设备时记 0 |
+| 块设备 | `/proc/diskstats` | 每盘 `r/s`、`w/s`、`rkB/s`、`wkB/s`、`r_await`、`w_await`、`aqu-sz` |
+| 网络 | `/proc/net/dev` | 每网卡 `rxkB/s`、`txkB/s`、`%ifutil` |
+| 进程 | `/proc/<pid>` | 单核 CPU、内存、读写、GPU 显存、网络收发 |
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `-i/--interval` | double，5.0 秒 | 采样周期 | 小于 1 秒时差值噪声变大；非正数被 CLI 拒绝 |
+| `-n/--count` | int，0 | 采样次数；0 表示一直采到 Ctrl-C | 负数被 CLI 拒绝 |
+| `-t/--top` | int，8 | 热进程条数；0 关闭进程表 | 条数过大时每拍刷屏 |
+| `--json` | 开关，关 | 打印最近 20 个样本的滚动窗口 JSON | 是整窗 JSON，不是逐行输出 |
+| `-o/--dump` | 路径，空 | 每个窗口追加一行 JSON | 追加打开，重跑会接在旧文件后面 |
+| `--png` | 路径，空 | 每个样本覆盖写一张仪表盘 PNG；以目录结尾时写 `performance.png` | 目录不存在不会创建，写失败即退出 |
+| `--dumps` | 目录，空 | `*.system.data` 进程 dump 所在目录 | 缺省依次取 `AUTOLINK_PERF_DUMPS`、`/apollo/dumps`、当前目录 `dumps`；都没有就不看 dump |
+| `-p/--process` | 字符串，可重复 | 按进程名（comm 或 cmdline）子串过滤 | 只影响进程表，整机指标仍按全机算 |
+
+示例：每 2 秒采一次，共 12 次，只看 `autonomy` 进程，同时落一份 JSON 行。
+
+```bash
+autolink performance -i 2 -n 12 -p autonomy --json -o /tmp/perf.jsonl
+```
 
 ## 常用参数速查
 
@@ -171,7 +202,7 @@ autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
 
 ## 小结
 
-11 个子命令按风险分成三组：观测、触发、改变。日常排查的主力是 `channel` 这一组，七个
+12 个子命令按风险分成三组：观测、触发、改变。日常排查的主力是 `channel` 这一组，七个
 子命令分别回答「有没有、是什么、谁在用、什么内容、多快、多大、能不能塞一条」。`param set`
 只改内存、`launch` 才是起停进程，这两条边界要分清。
 

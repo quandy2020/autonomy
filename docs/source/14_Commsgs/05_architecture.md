@@ -6,7 +6,7 @@
 
 ```text
 automsgs/proto
- ├── msgs/       295 个文件 · 319 message · 50 enum
+ ├── msgs/       295 个文件 · 320 message · 50 enum
  ├── srvs/       18 个文件 · 0 service，只有请求与响应体
  ├── actions/    1 个文件 · 13 action · 53 message
  ├── task/       13 个文件 · 48 message · 23 enum

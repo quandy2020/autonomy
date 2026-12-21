@@ -39,6 +39,20 @@ autonomy.control
 六步按固定顺序执行，没有平滑环节：控制器算出的速度直接进入发布。第五步失败不终止任务，
 而是在容忍窗内重试；窗满才放弃。
 
+## 数据流
+
+控制域每拍读三样、写一样：
+
+| 方向 | 通道或接口 | 类型 | 用途 |
+|---|---|---|---|
+| 入 | `/odom` | `nav_msgs::Odometry` | 当前速度，用于检查器与平滑 |
+| 入 | `/follow_path` | `FollowPathAction` | 待跟踪路径；目标里带控制器 id |
+| 入 | `/local_costmap` + TF | `nav_msgs::Costmap` | 控制器评分与碰撞判定 |
+| 出 | `/cmd_vel` | `geometry_msgs::TwistStamped` | 每拍一条；停止时显式发零速 |
+| 出 | `/navigation/cmd_vel_candidate` | `geometry_msgs::TwistStamped` | `publish_navigation_candidate=true` 时改写这条，替代 `/cmd_vel` |
+
+`/cmd_vel` 与候选通道二选一，由 `publish_navigation_candidate` 决定。任务层通过独占槽决定谁在用控制域，指令门只判单条能不能发。
+
 ## 三个关键量
 
 | 量 | 默认 | 作用 |

@@ -471,11 +471,12 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 10 | `motion_plan` | [`automsgs.msgs.moveit_msgs.MotionPlanRequest`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionplanrequest) | — | Prefer this when set (overrides joint_positions / pose / planner fields). |
 | 11 | `replace_execution` | `bool` | — | If true, preempt an in-flight trajectory before executing. |
 | 12 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
+| 13 | `replan_attempts` | `uint32` | — | Additional attempts after scene invalidation. Zero disables replanning. |
 
 (msg-autonomy-task-proto-manipulationaction-feedback)=
 ### Feedback
 
-完整名 `autonomy.task.proto.ManipulationAction.Feedback`；定义于 `task/manipulation.proto:44`。
+完整名 `autonomy.task.proto.ManipulationAction.Feedback`；定义于 `task/manipulation.proto:46`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -485,7 +486,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 (msg-autonomy-task-proto-manipulationaction-result)=
 ### Result
 
-完整名 `autonomy.task.proto.ManipulationAction.Result`；定义于 `task/manipulation.proto:48`。
+完整名 `autonomy.task.proto.ManipulationAction.Result`；定义于 `task/manipulation.proto:50`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -493,6 +494,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 2 | `error` | `string` | — | 错误说明 † |
 | 3 | `error_code` | `int32` | — | 错误码 † |
 | 4 | `trajectory` | [`automsgs.msgs.moveit_msgs.RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | — | 求解出的机器人轨迹 † |
+| 5 | `cartesian_fraction` | `double` | — | — |
 
 ## `task/mapping.proto`
 
@@ -1096,7 +1098,7 @@ voice — Bridge VoiceService → single GoalChannel → domain tasks.
 
 ## 小结
 
-本页共 48 个消息、23 个枚举（149 个枚举值）、281 个字段；12 个字段在 proto 里有注释，另有 269 个字段的说明来自 notes 登记，合计 281 个有说明，占 100%。
+本页共 48 个消息、23 个枚举（149 个枚举值）、283 个字段；13 个字段在 proto 里有注释，另有 269 个字段的说明来自 notes 登记，合计 282 个有说明，占 100%。
 
 ## 延伸阅读
 

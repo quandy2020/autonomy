@@ -25,16 +25,16 @@
 
 ```cpp
 #include "autolink/autolink.hpp"
-#include "automsgs/proto/msgs/geometry_msgs/twist.pb.h"
+#include "automsgs/proto/msgs/geometry_msgs/twist_stamped.pb.h"
 
 int main(int argc, char** argv) {
   autolink::Init("demo");
   auto node = autolink::CreateNode("demo_node");
 
-  auto writer = node->CreateWriter<automsgs::msgs::geometry_msgs::Twist>("/cmd_vel");
-  auto reader = node->CreateReader<automsgs::msgs::geometry_msgs::Twist>(
+  auto writer = node->CreateWriter<automsgs::msgs::geometry_msgs::TwistStamped>("/cmd_vel");
+  auto reader = node->CreateReader<automsgs::msgs::geometry_msgs::TwistStamped>(
       "/cmd_vel",
-      [](const std::shared_ptr<automsgs::msgs::geometry_msgs::Twist>& msg) {
+      [](const std::shared_ptr<automsgs::msgs::geometry_msgs::TwistStamped>& msg) {
         // 回调在分发线程上运行，保持短小
       });
 
@@ -45,6 +45,8 @@ int main(int argc, char** argv) {
 ```
 
 编译时需要链接 `autolink` 与 `automsgs`，并让生成的头文件目录在包含路径中。
+
+`/cmd_vel` 的契约是 `TwistStamped`，带采集时间戳与坐标系；控制域与底盘按同一个类型收发。
 
 ## 命名
 

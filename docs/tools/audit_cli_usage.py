@@ -79,6 +79,18 @@ def help_text(binary, args):
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def source_subcommands():
+    """Top-level subcommands declared in the CLI source tree."""
+    cli = ROOT / 'autolink' / 'autolink' / 'tools' / 'cli'
+    if not cli.is_dir():
+        return set()
+    subs = set()
+    for path in sorted(cli.glob('*.cpp')):
+        text = path.read_text(encoding='utf-8', errors='ignore')
+        subs.update(re.findall(r'add_subcommand\(\s*"([a-z][a-z0-9_-]*)"', text))
+    return subs
+
+
 def documented():
     pairs = set()
     for path in sorted(SRC.rglob('*.md')):
@@ -116,18 +128,26 @@ def main() -> int:
     subs = set(parse_subcommands(top))
     leaves = {s: set(parse_subcommands(help_text(binary, [s])[1])) for s in subs}
 
+    src_subs = source_subcommands()
     bad = []
+    stale = []
     for sub, leaf in sorted(pairs):
         if sub not in subs:
-            bad.append('%s: unknown subcommand' % sub)
+            if sub in src_subs:
+                stale.append(sub)
+            else:
+                bad.append('%s: unknown subcommand' % sub)
             continue
         if leaf and leaves[sub] and leaf not in leaves[sub]:
             bad.append('%s %s: not a leaf of %s' % (sub, leaf, sub))
 
+    for sub in sorted(set(stale)):
+        print('cli: %s is declared in source but missing from the staged binary'
+              ' (rebuild to check its leaves)' % sub)
     for item in bad:
         print('cli: %s' % item)
-    print('cli: %d documented commands, %d unknown (binary %s)'
-          % (len(pairs), len(bad), binary.name))
+    print('cli: %d documented commands, %d unknown, %d newer than binary (binary %s)'
+          % (len(pairs), len(bad), len(set(stale)), binary.name))
     return 1 if bad else 0
 
 

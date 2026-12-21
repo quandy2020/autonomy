@@ -125,7 +125,7 @@ CHANNEL_IDENT = re.compile(r'`(/[a-z0-9_/]+)`')
 
 
 def channel_names():
-    """Yield (page, channel) from tables under a 通道 / 话题 heading."""
+    """Yield (page, channel) from tables under a 通道 / 话题 / 数据流 heading."""
     for dirpath, _dirs, files in os.walk(SRC):
         for name in sorted(files):
             if not name.endswith('.md'):
@@ -135,7 +135,7 @@ def channel_names():
             in_section = False
             for line in lines:
                 if line.startswith('## '):
-                    in_section = ('通道' in line) or ('话题' in line)
+                    in_section = any(k in line for k in ('通道', '话题', '数据流'))
                 if in_section and line.lstrip().startswith('|'):
                     for token in CHANNEL_IDENT.findall(line):
                         yield os.path.relpath(path, SRC), token

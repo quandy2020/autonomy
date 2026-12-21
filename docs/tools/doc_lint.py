@@ -288,7 +288,7 @@ def known_autolink_subcommands(root):
         if not name.endswith('.cpp'):
             continue
         text = read(os.path.join(cli, name))
-        subs.update(re.findall(r'add_subcommand\("([a-z_]+)"', text))
+        subs.update(re.findall(r'add_subcommand\(\s*"([a-z_]+)"', text))
     return subs or None
 
 

@@ -255,6 +255,11 @@ if(AUTOMANIP_WITH_PLANNING)
   endif()
 endif()
 
+# Root CMake keeps BUILD_TESTING cached OFF even when BUILD_TEST=ON.
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+
 if(AUTOMANIP_BUILD_TEST)
   autocmake_test(test_automanip_config
     SOURCES test/test_config_loader.cpp

@@ -31,17 +31,13 @@
 
 ## 命令行工具
 
-| 命令组 | 用途 |
-|---|---|
-| 通道 | 列出、查看、回放数据 |
-| 节点 | 查看拓扑 |
-| 服务 | 调用与查询 |
-| 动作 | 下发目标 |
-| 参数 | 读写运行参数 |
-| 录制 | 记录与重放 |
-| 监控 | 交互式面板 |
+| 组 | 命令 | 用途 |
+|---|---|---|
+| 观测 | `channel`、`node`、`service`、`action`、`doctor`、`performance` | 只读，可重复执行 |
+| 触发 | `param`、`service call`、`action send_goal` | 单次副作用 |
+| 改变 | `launch`、`recorder`、`bridge`、`monitor`、`completion` | 影响进程、文件或对外接口 |
 
-七组命令对应七类调试需求。
+十二个子命令按风险分三组，逐条说明见 [autolink 工具](06_autolink_tools.md)。
 
 ## Python 工具的实际状态
 

@@ -47,7 +47,7 @@ CHAPTER_BLURBS = {
     '11_Prediction': '运动模型、外推误差与评估口径。',
     '12_Simulation': 'Habitat、Isaac、Gazebo 三个后端与场景、机器人舞台。',
     '13_Visualization': 'autoviz 的插件体系、数据面板与 ROS 可视化对照。',
-    '14_Commsgs': 'protobuf 契约与逐字段参考，2092 个字段全部成表。',
+    '14_Commsgs': 'protobuf 契约与逐字段参考，2105 个字段全部成表。',
     '15_Bridge': 'gRPC 入口、十个服务、准入闸门与处理器模板。',
     '16_Navigator': '行为树、导航树、插件与故障恢复。',
     '17_Tasks': '导航任务、探索、跟随便携与执行模式。',

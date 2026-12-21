@@ -488,12 +488,30 @@ Link identity and its parent joint name.
 
 ## `msgs/moveit_msgs/motion_plan_request.proto`
 
-包：`automsgs.msgs.moveit_msgs`。1 个消息、0 个枚举。
+包：`automsgs.msgs.moveit_msgs`。2 个消息、0 个枚举。
+
+(msg-automsgs-msgs-moveit-msgs-cartesianpathoptions)=
+### CartesianPathOptions
+
+完整名 `automsgs.msgs.moveit_msgs.CartesianPathOptions`；定义于 `msgs/moveit_msgs/motion_plan_request.proto:29`。
+
+Cartesian interpolation in the planning group's base frame. Zero steps use planner defaults. Zero thresholds disable the respective checks.
+
+| 号 | 字段 | 类型 | 标签 | 说明 |
+|---|---|---|---|---|
+| 1 | `max_step` | `double` | — | meters |
+| 2 | `max_rotation_step` | `double` | — | radians |
+| 3 | `jump_threshold` | `double` | — | multiple of mean joint-space step |
+| 4 | `revolute_jump_threshold` | `double` | — | radians |
+| 5 | `prismatic_jump_threshold` | `double` | — | meters |
+| 6 | `translational_precision` | `double` | — | Zero selects the default Cartesian midpoint precision. meters, default 0.001 |
+| 7 | `rotational_precision` | `double` | — | radians, default 0.01 |
+| 8 | `max_resolution` | `double` | — | fraction of one waypoint segment, default 1e-5 |
 
 (msg-automsgs-msgs-moveit-msgs-motionplanrequest)=
 ### MotionPlanRequest
 
-完整名 `automsgs.msgs.moveit_msgs.MotionPlanRequest`；定义于 `msgs/moveit_msgs/motion_plan_request.proto:30`。
+完整名 `automsgs.msgs.moveit_msgs.MotionPlanRequest`；定义于 `msgs/moveit_msgs/motion_plan_request.proto:44`。
 
 Motion plan request. Fields 1-12 keep the existing automsgs layout used by motion_plan_message_conversion; 13+ match ROS MotionPlanRequest extras.
 
@@ -519,6 +537,8 @@ Motion plan request. Fields 1-12 keep the existing automsgs layout used by motio
 | 19 | `cartesian_speed_limited_link` | `string` | — | 笛卡尔限速参考连杆 † |
 | 20 | `max_cartesian_speed` | `double` | — | 最大笛卡尔速度 † |
 | 21 | `smoothness_level` | `double` | — | 平滑等级 † |
+| 22 | `cartesian_options` | [`CartesianPathOptions`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesianpathoptions) | — | — |
+| 23 | `trajectory_optimizers` | `string` | repeated | Ordered joint-path refinement stages before retiming (chomp, stomp). |
 
 保留字段：`6`, `"has_goal_pose"`。
 
@@ -542,6 +562,7 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 | 5 | `planning_time` | `double` | — | 规划耗时 † |
 | 6 | `trajectory_start` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 规划起点状态 † |
 | 7 | `group_name` | `string` | — | 规划组 † |
+| 8 | `cartesian_fraction` | `double` | — | completed waypoint segments / requested segments |
 
 ## `msgs/moveit_msgs/motion_sequence_item.proto`
 
@@ -1047,7 +1068,7 @@ SRDF <end_effector> entry.
 
 ## 小结
 
-本页共 52 个消息、7 个枚举（65 个枚举值）、250 个字段；1 个字段在 proto 里有注释，另有 249 个字段的说明来自 notes 登记，合计 250 个有说明，占 100%。
+本页共 53 个消息、7 个枚举（65 个枚举值）、261 个字段；11 个字段在 proto 里有注释，另有 249 个字段的说明来自 notes 登记，合计 260 个有说明，占 100%。
 
 ## 延伸阅读
 

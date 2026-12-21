@@ -103,6 +103,30 @@ $$
 `Permit` 还有三条约束：查询必须有界（不能阻塞）、不可重入门控、不可调用任务的控制或准入接口。
 违反时返回 false 或抛异常都会永久撤销本次调用。
 
+## 数据流
+
+一次单点导航的数据只在三层之间走：调用方 → 编排 → 规划/控制。编排自己不产生路径，也不发速度。
+
+```text
+客户端 / Bridge
+  → /navigate_to_pose (automsgs.actions.NavigateToPoseAction)
+  → 准入：RequestActivation + MotionAdmission
+  → 行为树 navigate_to_pose.xml
+      → /compute_path_to_pose → /plan
+      → /follow_path → /cmd_vel
+  → feedback（剩余距离、恢复次数）与 result（错误码）
+```
+
+| 方向 | 接口 | 类型 | 说明 |
+|---|---|---|---|
+| 入 | `/navigate_to_pose` | `NavigateToPoseAction` | 目标位姿与行为树名；反馈按周期回传 |
+| 内部 | `/compute_path_to_pose` | `ComputePathToPoseAction` | 由树里的规划节点发起，结果写回黑板 |
+| 内部 | `/follow_path` | `FollowPathAction` | 把路径交给控制器，直到到达或失败 |
+| 出 | `/cmd_vel` | `geometry_msgs::TwistStamped` | 由控制域发布，编排不直接写 |
+| 出 | action result | `StatusCode` + `error_msg` | 取消、超时、准入失败各有独立码 |
+
+数据流的两个断点值得记住：路径由规划域发布到 `/plan`，树内经黑板交给 `/follow_path`；速度只由控制域发布，编排只持有许可。
+
 ## 与各域的关系
 
 | 域 | 编排如何使用 | 依赖的通道 |

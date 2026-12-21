@@ -55,7 +55,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `domains.switches` | 14 | `01_Instructions/01_overview.md` |
 | `proto.files.total` | 338 | `14_Commsgs/03_schema.md` |
 | `proto.msgs.files` | 295 | `14_Commsgs/05_architecture.md` |
-| `proto.msgs.messages` | 319 | `14_Commsgs/05_architecture.md` |
+| `proto.msgs.messages` | 320 | `14_Commsgs/05_architecture.md` |
 | `proto.msgs.enums` | 50 | `14_Commsgs/05_architecture.md` |
 | `proto.actions.files` | 1 | `14_Commsgs/05_architecture.md` |
 | `proto.actions.actions` | 13 | `14_Commsgs/05_architecture.md` |
@@ -100,7 +100,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `config.gates` | 5 | `05_Framework/04_configuration.md` |
 | `config.roots` | 3 | `05_Framework/04_configuration.md` |
 | `config.layouts` | 2 | `05_Framework/04_configuration.md` |
-| `autolink.subcommands` | 11 | `18_Tools/06_autolink_tools.md` |
+| `autolink.subcommands` | 12 | `18_Tools/06_autolink_tools.md` |
 | `autolink.channel_subcommands` | 7 | `18_Tools/06_autolink_tools.md` |
 | `autolink.param_subcommands` | 3 | `18_Tools/06_autolink_tools.md` |
 | `autosim.scene_files` | 10 | `12_Simulation/04_usage.md` |
