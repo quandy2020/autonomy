@@ -117,8 +117,8 @@ def test_load_default_yaml():
     assert settings["habitat"]["sensors"]["imu"]["enabled"] is True
     assert settings["habitat"]["sensors"]["odom"]["enabled"] is True
     assert settings["habitat"]["map"]["enabled"] is True
-    assert settings["habitat"]["map"]["publish"] is True
-    assert settings["habitat"]["mode"] == "nav"
+    assert settings["habitat"]["map"]["publish"] is False
+    assert settings["habitat"]["mode"] == "slam"
     assert settings["habitat"]["map"]["ply"]["channel"] == "/overall/map"
     assert settings["habitat"]["map"]["grid"]["channel"] == "/map"
     assert settings["habitat"]["robot"]["tf"]["enabled"] is True

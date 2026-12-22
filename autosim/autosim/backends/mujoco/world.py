@@ -204,6 +204,7 @@ class MujocoWorld:
             )
         )
         self._traffic_mocap = self._index_traffic_mocap()
+        self._object_mocap, self._object_pose = self._index_object_mocap()
         self.renderer = None
         self.renderer_ok = False
         self._aux_renderers: dict[tuple[int, int], Any] = {}
@@ -272,6 +273,41 @@ class MujocoWorld:
                 if mocap >= 0:
                     slots.append((name, mocap))
         return slots
+
+    def _index_object_mocap(
+        self,
+    ) -> tuple[list[tuple[str, int]], dict[str, tuple[float, float, float]]]:
+        slots: list[tuple[str, int]] = []
+        poses: dict[str, tuple[float, float, float]] = {}
+        nbody = int(self.model.nbody)
+        for body in range(nbody):
+            name = self.mujoco.mj_id2name(
+                self.model, self.mujoco.mjtObj.mjOBJ_BODY, body
+            )
+            if not name or not str(name).startswith("obj_"):
+                continue
+            mocap = int(self.model.body_mocapid[body])
+            if mocap < 0:
+                continue
+            slots.append((str(name), mocap))
+            xyz = self.data.mocap_pos[mocap]
+            poses[str(name)] = (float(xyz[0]), float(xyz[1]), float(xyz[2]))
+        return slots, poses
+
+    def set_mocap_pose(
+        self, name: str, xyz: tuple[float, float, float]
+    ) -> None:
+        """Set a named mocap object pose in the world frame (panda_link0)."""
+        if name not in {item[0] for item in self._object_mocap}:
+            raise ValueError(f"unknown mocap object: {name}")
+        self._object_pose[name] = (float(xyz[0]), float(xyz[1]), float(xyz[2]))
+
+    def _sync_object_mocap(self) -> None:
+        for name, mocap in self._object_mocap:
+            xyz = self._object_pose.get(name)
+            if xyz is None:
+                continue
+            self.data.mocap_pos[mocap] = xyz
 
     def _try_renderer(self) -> None:
         try:
@@ -400,6 +436,7 @@ class MujocoWorld:
             self.data.mocap_pos[self.mocap_id] = (self.x, self.y, 0.0)
             self.data.mocap_quat[self.mocap_id] = quat
         self._sync_traffic()
+        self._sync_object_mocap()
         self.mujoco.mj_forward(self.model, self.data)
 
     def _sync_traffic(self) -> None:
@@ -607,6 +644,28 @@ class MujocoWorld:
             return np.asarray(self.data.cam_xpos[self.camera_id], dtype=np.float64)
         return np.array([self.x, self.y, self.eye_height()], dtype=np.float64)
 
+    def _camera_axes(self) -> np.ndarray:
+        """World-from-MuJoCo-camera rotation (columns = camera X/Y/Z)."""
+        if self.camera_id >= 0:
+            return np.asarray(
+                self.data.cam_xmat[self.camera_id], dtype=np.float64
+            ).reshape(3, 3)
+        cosine = math.cos(self.yaw)
+        sine = math.sin(self.yaw)
+        return np.array(
+            [[cosine, -sine, 0.0], [sine, cosine, 0.0], [0.0, 0.0, 1.0]],
+            dtype=np.float64,
+        )
+
+    def _optical_world_dirs(self, optical: np.ndarray) -> np.ndarray:
+        """OpenCV optical rays → world using the wrist/onboard camera pose."""
+        rays = np.asarray(optical, dtype=np.float64)
+        if rays.ndim == 1:
+            rays = rays.reshape(1, 3)
+        # MuJoCo camera looks along −Z, Y up; OpenCV looks +Z, Y down.
+        cam = np.stack([rays[:, 0], -rays[:, 1], -rays[:, 2]], axis=1)
+        return cam @ self._camera_axes().T
+
     def _fuse_traffic_depth(self, depth: np.ndarray) -> np.ndarray:
         """Take the nearer of rendered Z-depth and Traffic hits, stored as Z."""
         if self.traffic is None or not hasattr(self.traffic, "nearest_batch"):
@@ -618,8 +677,6 @@ class MujocoWorld:
         if fx <= 0.0 or fy <= 0.0:
             return depth
         origin = self._camera_origin()
-        cosine = math.cos(self.yaw)
-        sine = math.sin(self.yaw)
         rmax = float(self.ray_sensor.range_max)
         stride = max(1, int(self.ray_sensor.stride))
         fused = np.array(depth, dtype=np.float32, copy=True)
@@ -632,15 +689,7 @@ class MujocoWorld:
         ).reshape(-1, 3)
         norms = np.linalg.norm(optical, axis=1, keepdims=True)
         optical = optical / np.maximum(norms, 1e-12)
-        cam = np.stack([optical[:, 2], -optical[:, 0], -optical[:, 1]], axis=1)
-        dirs = np.stack(
-            [
-                cosine * cam[:, 0] - sine * cam[:, 1],
-                sine * cam[:, 0] + cosine * cam[:, 1],
-                cam[:, 2],
-            ],
-            axis=1,
-        )
+        dirs = self._optical_world_dirs(optical)
         dynamic = self.traffic.nearest_batch(origin, dirs, rmax)
         z_hit = dynamic * optical[:, 2]
         for index, (u, v) in enumerate(zip(uu.reshape(-1), vv.reshape(-1))):
@@ -688,8 +737,6 @@ class MujocoWorld:
         if fx <= 0.0 or fy <= 0.0:
             return color, depth
         origin = self._camera_origin()
-        cosine = math.cos(self.yaw)
-        sine = math.sin(self.yaw)
         rmin = float(self.ray_sensor.range_min)
         rmax = float(self.ray_sensor.range_max)
         stride = max(1, int(self.ray_sensor.stride))
@@ -700,17 +747,7 @@ class MujocoWorld:
                     dtype=np.float64,
                 )
                 optical /= max(float(np.linalg.norm(optical)), 1e-12)
-                cam = np.array(
-                    [optical[2], -optical[0], -optical[1]], dtype=np.float64
-                )
-                direction = np.array(
-                    [
-                        cosine * cam[0] - sine * cam[1],
-                        sine * cam[0] + cosine * cam[1],
-                        cam[2],
-                    ],
-                    dtype=np.float64,
-                )
+                direction = self._optical_world_dirs(optical)[0]
                 hit = self._ray(origin, direction)
                 if math.isfinite(hit) and rmin < hit < rmax:
                     # ROS / Runner depth is camera Z, not Euclidean range.
@@ -782,31 +819,94 @@ class MujocoWorld:
             elevation=-89.0,
         )
 
-    def sample_depth_points(self) -> np.ndarray:
-        """RGBD FoV cloud in ``camera_link``."""
-        color, depth = self.color_depth()
-        del color
-        stride = max(1, int(self.ray_sensor.stride))
-        sampled = np.asarray(depth[::stride, ::stride], dtype=np.float64)
-        uu, vv = np.meshgrid(
-            np.arange(sampled.shape[1], dtype=np.float64) * stride + 0.5,
-            np.arange(sampled.shape[0], dtype=np.float64) * stride + 0.5,
-            indexing="xy",
-        )
+    def depth_to_world_points(
+        self,
+        depth: np.ndarray,
+        *,
+        stride: int = 1,
+        min_depth: float = 0.08,
+        max_depth: float = 1.6,
+    ) -> np.ndarray:
+        """Unproject a depth image into ``panda_link0`` / world using cam_xmat."""
+        array = np.asarray(depth, dtype=np.float64)
+        if array.ndim != 2:
+            return np.zeros((0, 3), dtype=np.float32)
+        step = max(1, int(stride))
         fx = float(self.ray_sensor.matrix[0])
         fy = float(self.ray_sensor.matrix[4])
         cx = float(self.ray_sensor.matrix[2])
         cy = float(self.ray_sensor.matrix[5])
-        valid = np.isfinite(sampled)
-        if not np.any(valid) or fx <= 0.0 or fy <= 0.0:
+        if fx <= 0.0 or fy <= 0.0:
+            return np.zeros((0, 3), dtype=np.float32)
+        height, width = array.shape[:2]
+        us = np.arange(0, width, step, dtype=np.float64) + 0.5
+        vs = np.arange(0, height, step, dtype=np.float64) + 0.5
+        uu, vv = np.meshgrid(us, vs, indexing="xy")
+        sampled = array[vv.astype(int), uu.astype(int)]
+        valid = (
+            np.isfinite(sampled)
+            & (sampled > float(min_depth))
+            & (sampled < float(max_depth))
+        )
+        if not np.any(valid):
             return np.zeros((0, 3), dtype=np.float32)
         z = sampled[valid]
         u = uu[valid]
         v = vv[valid]
         optical = np.stack([(u - cx) * z / fx, (v - cy) * z / fy, z], axis=1)
-        from autosim.bridge.messages import Messages
+        origin = self._camera_origin()
+        world = origin + self._optical_world_dirs(optical)
+        return np.asarray(world, dtype=np.float32)
 
-        return Messages.optical_to_camera_link(optical.astype(np.float32))
+    def camera_fov_world_edges(
+        self,
+        hfov_deg: float,
+        vfov_deg: float,
+        range_min: float,
+        range_max: float,
+    ) -> np.ndarray:
+        """LINE_LIST endpoints of the pinhole FoV in world (Nx3)."""
+        near = max(1e-3, float(range_min))
+        far = max(near + 1e-3, float(range_max))
+        half_h = math.tan(0.5 * math.radians(float(hfov_deg)))
+        half_v = math.tan(0.5 * math.radians(float(vfov_deg)))
+
+        def optical_corners(depth: float) -> np.ndarray:
+            y = depth * half_v
+            x = depth * half_h
+            return np.array(
+                [
+                    [x, y, depth],
+                    [-x, y, depth],
+                    [-x, -y, depth],
+                    [x, -y, depth],
+                ],
+                dtype=np.float64,
+            )
+
+        origin = self._camera_origin()
+        near_c = origin + self._optical_world_dirs(optical_corners(near))
+        far_c = origin + self._optical_world_dirs(optical_corners(far))
+        edges = []
+        for ring in (near_c, far_c):
+            for i in range(4):
+                edges.append(ring[i])
+                edges.append(ring[(i + 1) % 4])
+        for i in range(4):
+            edges.append(near_c[i])
+            edges.append(far_c[i])
+        return np.asarray(edges, dtype=np.float32)
+
+    def sample_depth_points(self) -> np.ndarray:
+        """RGBD FoV cloud in world (``panda_link0``)."""
+        color, depth = self.color_depth()
+        del color
+        return self.depth_to_world_points(
+            depth,
+            stride=max(1, int(self.ray_sensor.stride)),
+            min_depth=float(self.ray_sensor.range_min),
+            max_depth=float(self.ray_sensor.range_max),
+        )
 
     def _index_hinge_joints(self) -> None:
         """Map hinge/slide joint names to qpos / qvel addresses."""
@@ -847,6 +947,13 @@ class MujocoWorld:
         unknown = [name for name in positions if name not in self._qpos_adr]
         if unknown:
             raise ValueError(f"unknown MuJoCo joints: {unknown}")
+        if (
+            "panda_finger_joint1" in positions
+            and "panda_finger_joint2" not in positions
+            and "panda_finger_joint2" in self._qpos_adr
+        ):
+            positions = dict(positions)
+            positions["panda_finger_joint2"] = float(positions["panda_finger_joint1"])
         for name, value in positions.items():
             number = float(value)
             if not math.isfinite(number):

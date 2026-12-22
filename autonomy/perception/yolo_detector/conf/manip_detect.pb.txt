@@ -1,0 +1,27 @@
+# Detect-only YOLO26 on AutoSim wrist RGB (cwd = data/perception_onnx).
+engine {
+  backend: BACKEND_ONNX
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.20
+  nms_iou_threshold: 0.7
+  max_detections: 20
+  camera_frame: "camera_link"
+
+  models {
+    id: "detect"
+    family: MODEL_FAMILY_YOLO
+    path: "models/yolo26n.onnx"
+    input_width: 640
+    input_height: 640
+    class_names_file: "labels/yolo26n.txt"
+  }
+
+  tasks {
+    kind: TASK_DETECT
+    enable: true
+    model_id: "detect"
+    topic: "/perception/onnx/detect"
+    preview_topic: "/perception/onnx/detect/preview"
+  }
+}

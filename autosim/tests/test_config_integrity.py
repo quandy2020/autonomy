@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from autosim.bridge.cameras import camera_rig
+from autosim.bridge.cameras import camera_rig, resolve_surround
 from autosim.robot.joints import load_joints
 from autosim.robot.profiles import apply_profile, resolve_path
 from autosim.robot.urdf import UrdfModel
@@ -103,9 +103,8 @@ def test_sensor_frames_exist_in_urdf(path: Path):
     if ranges.get("enabled"):
         for frame in ranges.get("sensors") or {}:
             frames.append((f"sensors.range.{frame}", frame))
-    for name, spec in (camera_rig(sensors) or {}).items():
-        if spec.get("enabled", True) and spec.get("frame"):
-            frames.append((f"sensors.cameras.{name}.frame", spec["frame"]))
+    for camera in resolve_surround(camera_rig(sensors), urdf=None):
+        frames.append((f"sensors.cameras.{camera.name}.frame", camera.frame))
     missing = [f"{label}={frame}" for label, frame in frames if frame not in links]
     assert missing == [], f"{path.name}: {missing} not in {urdf}"
 

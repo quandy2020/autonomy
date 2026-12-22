@@ -30,7 +30,15 @@ habitat:
     odom:
       child_frame: panda_link0
     camera:
-      enabled: false
+      enabled: true
+      width: 640
+      height: 480
+      hfov_deg: 72.7
+      vfov_deg: 58.0
+      frame: camera_link
+      rate_hz: 8.0
+      range_min: 0.05
+      range_max: 2.5
     imu:
       enabled: false
     joint_states:

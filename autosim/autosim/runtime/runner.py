@@ -84,6 +84,7 @@ from automsgs.msgs.sensor_msgs.point_cloud2_pb2 import PointCloud2
 from automsgs.msgs.sensor_msgs.range_pb2 import Range
 from automsgs.msgs.std_msgs.string_pb2 import String
 from automsgs.msgs.tf2_msgs.tf_message_pb2 import TFMessage
+from automsgs.msgs.geometry_msgs.transform_stamped_pb2 import TransformStamped
 from automsgs.msgs.visualization_msgs.marker_pb2 import Marker
 
 # Autolink /tf_static is volatile. Atlas subscribes after AutoSim starts and
@@ -561,6 +562,7 @@ class Runner:
             types["joint_trajectory"] = JointTrajectory
         if (self.robot_cfg.get("gripper_trajectory") or {}).get("enabled", False):
             types["gripper_trajectory"] = JointTrajectory
+        types["object_pose"] = TransformStamped
         if self.robot_cfg["truth"]["enabled"]:
             types["gt_pose"] = PoseStamped
             if str(
@@ -827,6 +829,7 @@ class Runner:
         self.poll_joint_command()
         self.poll_joint_trajectory()
         self.poll_gripper_trajectory()
+        self.poll_object_pose()
         self.update_grounding(dt)
         infer_sensors = self.heavy_sample_pending(dt)
         drive_wheels = getattr(self.simulator, "drive_wheels", None)
@@ -1288,6 +1291,24 @@ class Runner:
             float(self.camera.get("range_min", 0.1)),
             0.5 * marker_far,
         )
+        world_fov = getattr(self.simulator, "camera_fov_world_edges", None)
+        if callable(world_fov):
+            edges = world_fov(
+                float(self.camera.get("hfov_deg", 90.0)),
+                float(vfov),
+                marker_near,
+                marker_far,
+            )
+            world_frame = str(
+                self.odom.get("child_frame") or "panda_link0"
+            )
+            self.bridge.publish(
+                "fov_marker",
+                Messages.encode_line_list_marker(
+                    stamp, world_frame, edges
+                ),
+            )
+            return
         self.bridge.publish(
             "fov_marker",
             Messages.encode_camera_fov_marker(
@@ -1452,21 +1473,32 @@ class Runner:
         ).strip()
         if depth_points_channel and "depth_points" in self.bridge.writers:
             stride = int(self.camera.get("depth_points_stride", 1))
-            points = Messages.project_depth_to_points(
-                depth_hw,
-                camera_matrix,
-                stride=stride,
-                min_depth=0.15,
-                max_depth=3.5,
-            )
+            min_depth = float(self.camera.get("range_min", 0.08))
+            max_depth = float(self.camera.get("range_max", 1.6))
+            world_unproject = getattr(self.simulator, "depth_to_world_points", None)
+            if callable(world_unproject):
+                points = world_unproject(
+                    depth_hw,
+                    stride=stride,
+                    min_depth=min_depth,
+                    max_depth=max_depth,
+                )
+                cloud_frame = str(self.odom.get("child_frame") or "panda_link0")
+            else:
+                points = Messages.optical_to_camera_link(
+                    Messages.project_depth_to_points(
+                        depth_hw,
+                        camera_matrix,
+                        stride=stride,
+                        min_depth=min_depth,
+                        max_depth=max_depth,
+                    )
+                )
+                cloud_frame = frame
             if points.shape[0] > 0:
                 self.publish(
                     "depth_points",
-                    Messages.encode_point_cloud2(
-                        Messages.optical_to_camera_link(points),
-                        stamp,
-                        frame,
-                    ),
+                    Messages.encode_point_cloud2(points, stamp, cloud_frame),
                     sensor="camera",
                     delay=delay,
                 )
@@ -1834,7 +1866,9 @@ class Runner:
         reader = getattr(self.bridge, reader_attr, None)
         if reader is None:
             return
-        now = self.clock.now()
+        # Wall time: camera EGL overruns stall Clock.tick, which froze the
+        # arm/gripper relative to Autoviz and the demo's grasp pauses.
+        now = time.time()
         if reader.has_msg():
             message = reader.get_msg()
             names = list(getattr(message, "joint_names", []) or [])
@@ -1842,8 +1876,11 @@ class Runner:
             if not names or not points:
                 logger.warning("joint trajectory rejected: empty names or points")
                 return
+            active = getattr(self, message_attr) is not None
             setattr(self, message_attr, message)
-            setattr(self, start_attr, now)
+            # A 1-point hold from the controller must not restart the clock.
+            if not active or len(points) > 1:
+                setattr(self, start_attr, now)
             if clear_hold:
                 self.joint_targets = {}
                 self.joint_command_stamp = None
@@ -1886,6 +1923,26 @@ class Runner:
             "gripper_trajectory_start",
             clear_hold=False,
         )
+
+    def poll_object_pose(self) -> None:
+        """Apply world-frame mocap object poses (``header.frame_id=panda_link0``)."""
+        reader = getattr(self.bridge, "object_pose_reader", None)
+        setter = getattr(self.simulator, "set_mocap_pose", None)
+        if reader is None or not callable(setter):
+            return
+        while reader.has_msg():
+            message = reader.get_msg()
+            name = str(getattr(message, "child_frame_id", "") or "")
+            if not name:
+                continue
+            translation = message.transform.translation
+            try:
+                setter(
+                    name,
+                    (float(translation.x), float(translation.y), float(translation.z)),
+                )
+            except (ValueError, RuntimeError) as exc:
+                logger.warning("object pose rejected: %s", exc)
 
     def update_grounding(self, dt: float) -> None:
         """Keep the lowest rendered vertex on the floor after joint changes.

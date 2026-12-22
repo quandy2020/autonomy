@@ -2,20 +2,164 @@
   <compiler angle="radian" autolimits="true"/>
   <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast"/>
   <visual>
-    <global offwidth="1280" offheight="960"/>
+    <global offwidth="640" offheight="480"/>
+    <quality numslices="48" numstacks="24" numquads="12" offsamples="4" shadowsize="2048"/>
+    <headlight ambient="0.28 0.28 0.30" diffuse="0.45 0.45 0.46" specular="0.18 0.18 0.18"/>
+    <map znear="0.02" zfar="8"/>
   </visual>
   <asset>
-    <texture name="grid" type="2d" builtin="checker" rgb1="0.25 0.28 0.30"
-             rgb2="0.18 0.20 0.22" width="512" height="512"/>
-    <material name="floor" texture="grid" texrepeat="8 8" reflectance="0.05"/>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.18 0.20 0.24"
+             rgb2="0.62 0.68 0.74" width="256" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.38 0.36 0.33"
+             rgb2="0.30 0.28 0.26" width="512" height="512"/>
+    <texture name="woodtex" type="2d" builtin="checker" rgb1="0.66 0.46 0.26"
+             rgb2="0.48 0.30 0.16" width="256" height="256"/>
+    <texture name="oaktex" type="2d" builtin="checker" rgb1="0.72 0.56 0.36"
+             rgb2="0.58 0.40 0.24" width="256" height="256"/>
+    <texture name="walltex" type="2d" builtin="flat" rgb1="0.82 0.81 0.78"
+             rgb2="0.82 0.81 0.78" width="64" height="64"/>
+    <material name="floor" texture="grid" texrepeat="10 10" reflectance="0.08"
+              shininess="0.05"/>
+    <material name="wood" texture="woodtex" texrepeat="3 8" reflectance="0.18"
+              shininess="0.12" specular="0.25"/>
+    <material name="wood_dark" texture="oaktex" texrepeat="2 6" reflectance="0.12"
+              shininess="0.08" specular="0.18" rgba="0.72 0.52 0.32 1"/>
+    <material name="wood_light" texture="oaktex" texrepeat="4 4" reflectance="0.22"
+              shininess="0.2" specular="0.3"/>
+    <material name="wall" texture="walltex" reflectance="0.04"/>
     <material name="panda_white" rgba="0.92 0.92 0.92 1"/>
     <material name="panda_black" rgba="0.12 0.12 0.12 1"/>
     <material name="panda_finger" rgba="0.86 0.69 0.24 1"/>
+    <material name="glass_green" rgba="0.12 0.42 0.26 0.62" reflectance="0.45"
+              shininess="0.85" specular="0.7"/>
+    <material name="label_cream" rgba="0.93 0.88 0.72 1"/>
+    <material name="cap_metal" rgba="0.72 0.58 0.18 1" shininess="0.9" specular="0.8"
+              reflectance="0.35"/>
+    <material name="apple_red" rgba="0.78 0.12 0.10 1" shininess="0.55" specular="0.45"
+              reflectance="0.2"/>
+    <material name="stem_brown" rgba="0.28 0.16 0.08 1"/>
+    <material name="leaf_green" rgba="0.22 0.52 0.18 1"/>
+    <material name="cup_white" rgba="0.94 0.94 0.96 1" shininess="0.4" specular="0.35"/>
+    <material name="cup_inner" rgba="0.78 0.80 0.84 1"/>
+    <material name="book_blue" rgba="0.14 0.30 0.58 1"/>
+    <material name="book_page" rgba="0.93 0.90 0.82 1"/>
+    <material name="banana_yellow" rgba="0.94 0.78 0.12 1" shininess="0.25"/>
+    <material name="vase_purple" rgba="0.46 0.16 0.40 1" shininess="0.65" specular="0.5"
+              reflectance="0.25"/>
+    <material name="vase_neck" rgba="0.38 0.12 0.34 1" shininess="0.7" specular="0.55"/>
+    <material name="camera_body" rgba="0.08 0.08 0.10 1"/>
   </asset>
   <worldbody>
-    <light name="sun" pos="0 0 6" dir="0 0 -1" diffuse="0.8 0.8 0.8"/>
+    <light name="key" pos="1.4 0.9 2.0" dir="-0.45 -0.25 -1" diffuse="0.72 0.70 0.64"
+           specular="0.28 0.28 0.26" castshadow="true"/>
+    <light name="fill" pos="-1.0 -0.7 1.6" dir="0.35 0.2 -1" diffuse="0.32 0.34 0.38"/>
+    <light name="rim" pos="0.2 -1.4 1.4" dir="0 0.55 -0.6" diffuse="0.22 0.22 0.26"/>
     <geom name="floor" type="plane" size="4 4 0.1" material="floor"
           contype="1" conaffinity="1"/>
+    <geom name="wall_posx" type="box" size="0.02 1.15 0.72" pos="1.08 0 0.72"
+          material="wall" contype="0" conaffinity="0"/>
+    <geom name="wall_negx" type="box" size="0.02 1.15 0.72" pos="-1.08 0 0.72"
+          material="wall" contype="0" conaffinity="0"/>
+    <geom name="wall_posy" type="box" size="1.10 0.02 0.72" pos="0 1.15 0.72"
+          material="wall" contype="0" conaffinity="0"/>
+    <geom name="wall_negy" type="box" size="1.10 0.02 0.72" pos="0 -1.15 0.72"
+          material="wall" contype="0" conaffinity="0"/>
+    <!-- Open cabinet facing the arm (−X opening). -->
+    <body name="cabinet" pos="0.74 0 0">
+      <geom name="cab_left" type="box" size="0.16 0.012 0.40" pos="0  0.228 0.40"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="cab_right" type="box" size="0.16 0.012 0.40" pos="0 -0.228 0.40"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="cab_back" type="box" size="0.010 0.216 0.40" pos="0.150 0 0.40"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="cab_bottom" type="box" size="0.155 0.216 0.014" pos="0 0 0.014"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="cab_plinth" type="box" size="0.150 0.210 0.018" pos="0.01 0 0.018"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="cab_top" type="box" size="0.168 0.236 0.012" pos="0 0 0.800"
+            material="wood_light" contype="0" conaffinity="0"/>
+      <geom name="cab_crown" type="box" size="0.172 0.242 0.008" pos="0 0 0.818"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="cab_shelf_lo" type="box" size="0.148 0.210 0.008" pos="-0.004 0 0.30"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="cab_shelf_hi" type="box" size="0.148 0.210 0.008" pos="-0.004 0 0.56"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="cab_stile_l" type="box" size="0.012 0.014 0.39" pos="-0.148  0.214 0.40"
+            material="wood_light" contype="0" conaffinity="0"/>
+      <geom name="cab_stile_r" type="box" size="0.012 0.014 0.39" pos="-0.148 -0.214 0.40"
+            material="wood_light" contype="0" conaffinity="0"/>
+      <geom name="cab_rail_mid" type="box" size="0.012 0.200 0.010" pos="-0.148 0 0.56"
+            material="wood_light" contype="0" conaffinity="0"/>
+    </body>
+    <!-- Dining table behind the arm (−X). -->
+    <body name="table" pos="-0.64 0 0">
+      <geom name="table_top" type="box" size="0.30 0.24 0.018" pos="0 0 0.422"
+            material="wood_light" contype="0" conaffinity="0"/>
+      <geom name="table_edge" type="box" size="0.304 0.244 0.006" pos="0 0 0.400"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="table_apron_f" type="box" size="0.012 0.16 0.022" pos=" 0.22 0 0.368"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_apron_b" type="box" size="0.012 0.16 0.022" pos="-0.22 0 0.368"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_apron_l" type="box" size="0.22 0.012 0.022" pos="0  0.18 0.368"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_apron_r" type="box" size="0.22 0.012 0.022" pos="0 -0.18 0.368"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_leg_fl" type="cylinder" size="0.022 0.191" pos=" 0.24  0.18 0.191"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="table_leg_fr" type="cylinder" size="0.022 0.191" pos=" 0.24 -0.18 0.191"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="table_leg_bl" type="cylinder" size="0.022 0.191" pos="-0.24  0.18 0.191"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="table_leg_br" type="cylinder" size="0.022 0.191" pos="-0.24 -0.18 0.191"
+            material="wood" contype="0" conaffinity="0"/>
+      <geom name="table_foot_fl" type="cylinder" size="0.028 0.010" pos=" 0.24  0.18 0.010"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_foot_fr" type="cylinder" size="0.028 0.010" pos=" 0.24 -0.18 0.010"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_foot_bl" type="cylinder" size="0.028 0.010" pos="-0.24  0.18 0.010"
+            material="wood_dark" contype="0" conaffinity="0"/>
+      <geom name="table_foot_br" type="cylinder" size="0.028 0.010" pos="-0.24 -0.18 0.010"
+            material="wood_dark" contype="0" conaffinity="0"/>
+    </body>
+    <!-- Movable objects: mocap poses are world (panda_link0). -->
+    <body name="obj_bottle" mocap="true" pos="0.68 0.12 0.644">
+      <geom type="cylinder" size="0.027 0.068" material="glass_green" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.028 0.020" pos="0 0 -0.006" material="label_cream" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.012 0.028" pos="0 0 0.094" material="glass_green" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.014 0.010" pos="0 0 0.130" material="cap_metal" contype="0" conaffinity="0"/>
+    </body>
+    <body name="obj_apple" mocap="true" pos="0.68 -0.12 0.600">
+      <geom type="ellipsoid" size="0.036 0.034 0.032" material="apple_red" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.0035 0.012" pos="0 0 0.040" euler="0.15 0.2 0"
+            material="stem_brown" contype="0" conaffinity="0"/>
+      <geom type="ellipsoid" size="0.014 0.007 0.002" pos="0.012 0.008 0.046"
+            euler="0.4 0.6 0.3" material="leaf_green" contype="0" conaffinity="0"/>
+    </body>
+    <body name="obj_cup" mocap="true" pos="0.68 0 0.606">
+      <geom type="cylinder" size="0.031 0.038" material="cup_white" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.024 0.030" pos="0 0 0.012" material="cup_inner" contype="0" conaffinity="0"/>
+      <geom type="capsule" size="0.007 0.018" pos="0 0.048 0.002" euler="1.5708 0 0"
+            material="cup_white" contype="0" conaffinity="0"/>
+    </body>
+    <body name="obj_book" mocap="true" pos="-0.56 0.10 0.456">
+      <geom type="box" size="0.082 0.058 0.016" material="book_blue" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.076 0.054 0.013" pos="-0.002 0 0" material="book_page" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.008 0.058 0.016" pos="-0.074 0 0" material="book_blue" contype="0" conaffinity="0"/>
+    </body>
+    <body name="obj_banana" mocap="true" pos="-0.74 0.04 0.458">
+      <geom type="capsule" size="0.016 0.038" euler="0 1.15 0.35" material="banana_yellow" contype="0" conaffinity="0"/>
+      <geom type="capsule" size="0.015 0.032" pos="0.030 0.015 0.002" euler="0 0.85 0.55"
+            material="banana_yellow" contype="0" conaffinity="0"/>
+      <geom type="capsule" size="0.012 0.024" pos="0.055 0.032 0.004" euler="0 0.45 0.75"
+            material="banana_yellow" contype="0" conaffinity="0"/>
+    </body>
+    <body name="obj_vase" mocap="true" pos="-0.62 -0.12 0.512">
+      <geom type="cylinder" size="0.034 0.010" pos="0 0 -0.062" material="vase_purple" contype="0" conaffinity="0"/>
+      <geom type="ellipsoid" size="0.038 0.038 0.055" material="vase_purple" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.014 0.032" pos="0 0 0.080" material="vase_neck" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.020 0.006" pos="0 0 0.116" material="vase_purple" contype="0" conaffinity="0"/>
+    </body>
     <body name="panda_link0" pos="0 0 0">
       <geom type="cylinder" size="0.09 0.015" pos="-0.075 0 0.06" euler="0 1.5708 0"
             material="panda_white" contype="0" conaffinity="0"/>
@@ -49,6 +193,12 @@
                       <body name="panda_hand" pos="0 0 0" euler="0 0 -0.7854">
                         <geom type="cylinder" size="0.07 0.05" pos="0 0 0.04" euler="0 1.5708 1.5708"
                               material="panda_black" contype="0" conaffinity="0"/>
+                        <!-- camera_link +X = gripper +Z. MuJoCo camera −Z looks along +X. -->
+                        <body name="camera_link" pos="0.05 0.0 0.02" euler="0 -1.5708 0">
+                          <camera name="onboard" pos="0 0 0" euler="0 -1.5708 0" fovy="38"/>
+                          <geom type="box" size="0.012 0.022 0.010" material="camera_body"
+                                contype="0" conaffinity="0"/>
+                        </body>
                         <body name="panda_hand_tcp" pos="0 0 0.1034"/>
                         <body name="panda_leftfinger" pos="0 0 0.0584">
                           <joint name="panda_finger_joint1" type="slide" axis="0 1 0"

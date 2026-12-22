@@ -19,6 +19,7 @@ import pytest
 
 from autosim.bridge.cameras import (
     COMMODITY_HFOV_DEG,
+    camera_rig,
     covers_full_circle,
     layout_names,
     projection_height,
@@ -219,13 +220,16 @@ def test_ros_mount_forward_is_habitat_minus_z():
 def test_bev_yaml_loads_six_cameras():
     root = Path(__file__).resolve().parents[1]
     settings = compose_config(backend_config_path("habitat"), sensors="surround", mode="nav")
-    cameras = resolve_surround(settings["habitat"]["sensors"]["cameras"])
+    cameras = resolve_surround(camera_rig(settings["habitat"]["sensors"]))
     channels = settings.channel_map()
     assert len(cameras) == 6
     front = {cam.name: cam for cam in cameras}["front"]
     assert front.model == "pinhole"
     assert abs(front.hfov_deg - 120.0) < 1e-9
-    assert abs(front.vfov_deg - 88.53) < 1e-9
+    expected_vfov = math.degrees(
+        2.0 * math.atan(math.tan(math.radians(120.0) * 0.5) * 360.0 / 640.0)
+    )
+    assert front.vfov_deg == pytest.approx(expected_vfov, abs=1e-9)
     assert front.frame == "cam_front"
     assert abs(front.x - 0.40) < 1e-6 and abs(front.z - 1.20) < 1e-6
     assert abs(front.yaw) < 1e-9

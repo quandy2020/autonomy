@@ -890,6 +890,38 @@ class Messages:
         return message
 
     @classmethod
+    def encode_line_list_marker(
+        cls,
+        stamp: Tuple[int, int],
+        frame_id: str,
+        points: np.ndarray,
+        *,
+        ns: str = "camera_fov",
+        marker_id: int = 0,
+        rgba: Sequence[float] = (0.1, 0.85, 1.0, 0.85),
+        line_width: float = 0.02,
+    ) -> Marker:
+        """LINE_LIST marker from packed start/end XYZ rows (already in ``frame_id``)."""
+        array = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        message = Marker()
+        cls.set_header(message.header, stamp, frame_id)
+        message.ns = str(ns)
+        message.id = int(marker_id)
+        message.type = Marker.LINE_LIST
+        message.action = Marker.ADD
+        message.pose.orientation.w = 1.0
+        message.scale.x = float(line_width)
+        message.color.r = float(rgba[0])
+        message.color.g = float(rgba[1])
+        message.color.b = float(rgba[2])
+        message.color.a = float(rgba[3]) if len(rgba) > 3 else 1.0
+        message.frame_locked = True
+        for xyz in array:
+            point = message.points.add()
+            point.x, point.y, point.z = (float(xyz[0]), float(xyz[1]), float(xyz[2]))
+        return message
+
+    @classmethod
     def encode_occupancy_grid(
         cls,
         grid: np.ndarray,

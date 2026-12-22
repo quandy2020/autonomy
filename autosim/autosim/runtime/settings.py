@@ -126,6 +126,7 @@ class Config:
             channels["gripper_trajectory"] = gripper_trajectory.get(
                 "channel", "/gripper_controller/joint_trajectory"
             )
+        channels["object_pose"] = "/autosim/object_pose"
         status_cfg = robot.get("status") or {}
         if isinstance(status_cfg, Mapping) and status_cfg.get("enabled", False):
             channels["status"] = str(
@@ -705,6 +706,10 @@ class Config:
             return
         if not isinstance(block, Mapping):
             raise ValueError("habitat.sensors.cameras must be a mapping")
+        # A legacy ``surround`` block may ship disabled; only validate a rig
+        # that is actually enabled.
+        if "enabled" in block and not bool(block.get("enabled", False)):
+            return
         model = UrdfModel.load(str(urdf or "")) if str(urdf or "").strip() else None
         cameras = resolve_surround(block, urdf=model)
         if len(cameras) not in (4, 6):
@@ -1049,9 +1054,12 @@ class Config:
             if isinstance(sensors.get(key), Mapping)
             and sensors[key].get("enabled", False)
         ]
-        # ``fill_omitted_sensors`` inserts an empty ``cameras`` stub; only a
-        # non-empty rig (or legacy surround block) is an enabled stream.
-        if camera_rig(sensors):
+        # ``fill_omitted_sensors`` inserts an empty ``cameras`` stub; a legacy
+        # ``surround`` block may ship disabled. Only a rig that normalizes to
+        # an active table counts as an enabled stream.
+        from autosim.bridge.cameras import normalize_camera_rig
+
+        if normalize_camera_rig(camera_rig(sensors)):
             enabled.append("cameras")
         lines.append("ok: sensors=" + (", ".join(enabled) or "(none)"))
         return lines

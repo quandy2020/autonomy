@@ -86,6 +86,8 @@ automanip
 
 | 文档 | 内容 |
 |---|---|
+| [automanip/docs/README.md](automanip/docs/README.md) | 规划栈文档索引 |
+| [automanip/docs/mujoco_panda_demo.md](automanip/docs/mujoco_panda_demo.md) | MuJoCo Panda 柜桌抓取、腕部 RGB-D、Autoviz |
 | [examples/README.md](examples/README.md) | 编译 / 运行参数、autoviz 话题与改目标方式 |
 | [bolza/README.md](bolza/README.md) | `libbolza` 最小用法 |
 | [bolza/docs/README.md](bolza/docs/README.md) | OCP 模块、求解器、机器人教程 |

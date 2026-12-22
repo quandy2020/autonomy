@@ -1,5 +1,7 @@
 # Manipulation Archify 图集
 
+上级索引：[../README.md](../README.md)。MuJoCo Panda 柜桌演示：[../mujoco_panda_demo.md](../mujoco_panda_demo.md)。
+
 机械臂（Autonomy Manipulation）架构与流程的 Archify 交付物。每张图含：
 
 - `*.json`：IR 源

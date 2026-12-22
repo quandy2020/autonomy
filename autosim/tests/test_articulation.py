@@ -244,7 +244,8 @@ def test_sample_joint_trajectory_lerp():
     assert end['joint2'] == pytest.approx(-0.25)
 
 
-def test_runner_joint_trajectory_consumed_on_cycle_thread():
+def test_runner_joint_trajectory_consumed_on_cycle_thread(monkeypatch):
+    from autosim.runtime import runner as runner_mod
     from autosim.runtime.runner import Runner
 
     class Reader:
@@ -280,6 +281,7 @@ def test_runner_joint_trajectory_consumed_on_cycle_thread():
     runner.joint_trajectory = None
     runner.joint_trajectory_start = None
     runner.clock = SimpleNamespace(now=lambda: now[0])
+    monkeypatch.setattr(runner_mod.time, "time", lambda: now[0])
     runner.poll_joint_trajectory()
     assert calls[-1] == {'arm': 0.0}
     assert runner.joint_targets == {}

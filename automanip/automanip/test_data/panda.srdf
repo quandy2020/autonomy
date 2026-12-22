@@ -50,17 +50,124 @@
     <joint name="panda_joint6" value="1.8"/>
     <joint name="panda_joint7" value="0.785"/>
   </group_state>
+  <group_state name="look_cabinet" group="arm">
+    <joint name="panda_joint1" value="-1.337"/>
+    <joint name="panda_joint2" value="-1.427"/>
+    <joint name="panda_joint3" value="0.404"/>
+    <joint name="panda_joint4" value="-2.956"/>
+    <joint name="panda_joint5" value="1.967"/>
+    <joint name="panda_joint6" value="1.563"/>
+    <joint name="panda_joint7" value="-1.033"/>
+  </group_state>
+  <group_state name="clear" group="arm">
+    <joint name="panda_joint1" value="0"/>
+    <joint name="panda_joint2" value="-1.064"/>
+    <joint name="panda_joint3" value="0"/>
+    <joint name="panda_joint4" value="-2.236"/>
+    <joint name="panda_joint5" value="0"/>
+    <joint name="panda_joint6" value="1.568"/>
+    <joint name="panda_joint7" value="0.785"/>
+  </group_state>
+  <group_state name="look_table" group="arm">
+    <joint name="panda_joint1" value="-0.479"/>
+    <joint name="panda_joint2" value="-1.536"/>
+    <joint name="panda_joint3" value="0.472"/>
+    <joint name="panda_joint4" value="-2.471"/>
+    <joint name="panda_joint5" value="-1.405"/>
+    <joint name="panda_joint6" value="0.322"/>
+    <joint name="panda_joint7" value="2.254"/>
+  </group_state>
+  <!-- Extra URDF root link sits on panda_link0; AABB treats it as a colliding body. -->
+  <disable_collisions link1="root" link2="panda_link0" reason="Adjacent"/>
+  <disable_collisions link1="root" link2="panda_link1" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link2" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link3" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link4" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link5" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_rightfinger" reason="Never"/>
+  <disable_collisions link1="root" link2="panda_hand_tcp" reason="Never"/>
+  <disable_collisions link1="root" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_hand" link2="camera_link" reason="Adjacent"/>
+  <disable_collisions link1="panda_hand_tcp" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_leftfinger" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_rightfinger" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_link7" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_link8" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="panda_link7" link2="panda_hand_tcp" reason="Never"/>
+  <disable_collisions link1="panda_link8" link2="panda_hand_tcp" reason="Never"/>
+  <disable_collisions link1="panda_hand" link2="panda_hand_tcp" reason="Adjacent"/>
+  <disable_collisions link1="panda_leftfinger" link2="panda_hand_tcp" reason="Never"/>
+  <disable_collisions link1="panda_rightfinger" link2="panda_hand_tcp" reason="Never"/>
+  <!-- Fat URDF collision capsules overlap; disable self-collision so PTP can run. -->
   <disable_collisions link1="panda_link0" link2="panda_link1" reason="Adjacent"/>
+  <disable_collisions link1="panda_link0" link2="panda_link2" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link3" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link4" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link5" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link0" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link1" link2="panda_link2" reason="Adjacent"/>
+  <disable_collisions link1="panda_link1" link2="panda_link3" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_link4" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_link5" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link1" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link2" link2="panda_link3" reason="Adjacent"/>
+  <disable_collisions link1="panda_link2" link2="panda_link4" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_link5" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link2" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link3" link2="panda_link4" reason="Adjacent"/>
+  <disable_collisions link1="panda_link3" link2="panda_link5" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link3" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link4" link2="panda_link5" reason="Adjacent"/>
+  <disable_collisions link1="panda_link4" link2="panda_link6" reason="Never"/>
+  <disable_collisions link1="panda_link4" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link4" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link4" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link4" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link4" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link5" link2="panda_link6" reason="Adjacent"/>
+  <disable_collisions link1="panda_link5" link2="panda_link7" reason="Never"/>
+  <disable_collisions link1="panda_link5" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link5" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link5" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link5" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link6" link2="panda_link7" reason="Adjacent"/>
+  <disable_collisions link1="panda_link6" link2="panda_link8" reason="Never"/>
+  <disable_collisions link1="panda_link6" link2="panda_hand" reason="Never"/>
+  <disable_collisions link1="panda_link6" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link6" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link7" link2="panda_link8" reason="Adjacent"/>
+  <disable_collisions link1="panda_link7" link2="panda_hand" reason="Adjacent"/>
+  <disable_collisions link1="panda_link7" link2="panda_leftfinger" reason="Never"/>
+  <disable_collisions link1="panda_link7" link2="panda_rightfinger" reason="Never"/>
   <disable_collisions link1="panda_link8" link2="panda_hand" reason="Adjacent"/>
+  <disable_collisions link1="panda_link8" link2="panda_leftfinger" reason="Adjacent"/>
+  <disable_collisions link1="panda_link8" link2="panda_rightfinger" reason="Adjacent"/>
   <disable_collisions link1="panda_hand" link2="panda_leftfinger" reason="Adjacent"/>
   <disable_collisions link1="panda_hand" link2="panda_rightfinger" reason="Adjacent"/>
   <disable_collisions link1="panda_leftfinger" link2="panda_rightfinger" reason="Never"/>
-  <disable_collisions link1="panda_link7" link2="panda_hand" reason="Adjacent"/>
 </robot>

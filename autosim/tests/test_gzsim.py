@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,8 +30,26 @@ from autosim.runtime import Config
 from autosim.runtime.presets import backend_config_path, compose_config
 
 ROOT = Path(__file__).resolve().parents[1]
-if shutil.which("ign") is None and shutil.which("gz") is None:
-    pytest.skip("ign/gz CLI not found", allow_module_level=True)
+
+
+def _gzsim_cli_ready() -> bool:
+    """True only when this machine has a working ``gz sim`` / ``ign gazebo``."""
+    exe = shutil.which("gz") or shutil.which("ign")
+    if exe is None:
+        return False
+    verb = "sim" if Path(exe).name == "gz" else "gazebo"
+    try:
+        probe = subprocess.run(
+            [exe, verb, "--help"], capture_output=True, text=True, timeout=15
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    text = (probe.stdout or "") + (probe.stderr or "")
+    return probe.returncode == 0 and "Invalid arguments" not in text
+
+
+if not _gzsim_cli_ready():
+    pytest.skip("gz sim CLI not available", allow_module_level=True)
 
 
 def test_occupancy_boxes_merges_row_runs():

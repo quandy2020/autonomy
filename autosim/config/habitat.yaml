@@ -144,6 +144,33 @@ habitat:
       noise:
         depth: 0.0         # Gaussian σ on valid depth (m); 0 = clean sim image
 
+    # 6-camera BEV ring (Fast-BEV names: front, front_left, rear_left, rear,
+    # rear_right, front_right). Disabled by default: on CPU-only Habitat each
+    # 640x360 RGB frame costs ~2 s, so enable it explicitly by flipping
+    # `enabled: true` here (or programmatically via `sensors="surround"`).
+    # Poses mirror robot/turtlebot3_burger/turtlebot3_burger_bev.urdf:
+    # 0.4 m radius, 1.2 m height, 60 deg spacing.
+    surround:
+      enabled: false
+      count: 6
+      hfov_deg: 120.0
+      width: 640
+      height: 360
+      rate_hz: 5.0
+      radius_m: 0.4
+      sensor_height: 1.2
+      frame: base_link
+      topic_prefix: /surround
+
+    # Equirectangular panorama stitched from the surround rig.
+    panorama:
+      enabled: false
+      channel: /surround/panorama
+      frame: base_link
+      width: 1920
+      height: 960
+      xyz: [0.0, 0.0, 1.2]
+
     imu:
       enabled: true
       channel: /imu

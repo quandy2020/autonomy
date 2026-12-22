@@ -236,32 +236,32 @@ def test_load_manip_mujoco_yaml():
     settings = Config.load(ROOT / "config" / "manip_mujoco.yaml")
     habitat = settings["habitat"]
     assert habitat["backend"] == "mujoco"
-    assert habitat["robot"]["profile"] == "test_arm"
+    assert habitat["robot"]["profile"] == "panda"
     channels = settings.channel_map()
     assert channels["joint_states"] == "/joint_states"
     assert channels["joint_trajectory"] == "/arm_controller/joint_trajectory"
 
 
-def test_mujoco_test_arm_kinematic_joints():
+def test_mujoco_panda_kinematic_joints():
     from autosim.backends.mujoco.world import MujocoWorld
 
     settings = Config.load(ROOT / "config" / "manip_mujoco.yaml")
     world = MujocoWorld.from_settings(settings.data)
     try:
         names = set(world.joint_states())
-        assert names >= {"joint1", "joint2"}
-        world.set_joint_positions({"joint1": 0.5, "joint2": -0.25})
+        assert names >= {"panda_joint1", "panda_joint2"}
+        world.set_joint_positions({"panda_joint1": 0.5, "panda_joint2": -0.25})
         world.step()
         now = world.joint_states()
-        assert now["joint1"] == pytest.approx(0.5)
-        assert now["joint2"] == pytest.approx(-0.25)
+        assert now["panda_joint1"] == pytest.approx(0.5)
+        assert now["panda_joint2"] == pytest.approx(-0.25)
         with pytest.raises(ValueError, match="unknown"):
             world.set_joint_positions({"missing": 0.0})
     finally:
         world.close()
 
 
-def test_mujoco_test_arm_runner_joint_states(monkeypatch):
+def test_mujoco_panda_runner_joint_states(monkeypatch):
     import autosim.runtime.runner as runner_module
     from autosim.runtime import Runner
     from tests.test_runner_smoke import FakeLink
@@ -275,5 +275,5 @@ def test_mujoco_test_arm_runner_joint_states(monkeypatch):
     assert "/joint_states" in writers
     assert "/robot_description" in writers
     msg = writers["/joint_states"].msgs[-1]
-    assert set(msg.name) >= {"joint1", "joint2"}
+    assert set(msg.name) >= {"panda_joint1", "panda_joint2"}
     assert "/arm_controller/joint_trajectory" in runner.link.node.readers

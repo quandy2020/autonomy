@@ -209,12 +209,18 @@ def camera_pose(
     frame: str,
     urdf: Any,
 ) -> Tuple[float, float, float, float]:
-    """Pose in ``base_link``. URDF joint origin wins over any yaml xyz/yaw."""
-    if urdf is not None:
+    """Pose in ``base_link``.
+
+    An explicit yaml ``xyz``/``yaw`` wins; otherwise a URDF frame with that
+    name wins; a rig whose URDF lacks the frame falls back to the configured
+    ring, so a plain chassis URDF can still run the optional BEV rig.
+    """
+    explicit = "xyz" in spec or "yaw" in spec or "yaw_deg" in spec
+    if urdf is not None and not explicit:
         try:
             return urdf.link_pose(frame)
-        except ValueError as exc:
-            raise ValueError(f"camera frame {frame!r} is missing from the URDF") from exc
+        except ValueError:
+            pass
     return layout_pose(spec, default_yaw, radius, eye)
 
 

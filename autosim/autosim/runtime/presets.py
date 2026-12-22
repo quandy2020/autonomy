@@ -418,6 +418,37 @@ def _parse_people(value: Any) -> bool:
     raise ValueError("--people must be 0/1 (or true/false)")
 
 
+def _apply_backend_limits(data: dict) -> None:
+    """Disable actuator / sensor blocks the selected backend cannot honour.
+
+    ``fake`` and ``gzsim`` drive a kinematic chassis and have no articulated
+    plant, so joint inputs and ``/joint_states`` are turned off instead of
+    failing startup: the whole robot directory still answers ``/cmd_vel``.
+    ``stereo`` and ``range`` are Habitat-only rigs; other backends drop them.
+    """
+    habitat = data.get("habitat")
+    if not isinstance(habitat, dict):
+        return
+    backend = str(habitat.get("backend") or "habitat").strip().lower()
+    robot = habitat.get("robot")
+    sensors = habitat.get("sensors")
+    if backend in ("fake", "gzsim"):
+        if isinstance(robot, dict):
+            for key in ("joint_command", "joint_trajectory", "gripper_trajectory"):
+                block = robot.get(key)
+                if isinstance(block, dict) and block.get("enabled"):
+                    block["enabled"] = False
+        if isinstance(sensors, dict):
+            block = sensors.get("joint_states")
+            if isinstance(block, dict) and block.get("enabled"):
+                block["enabled"] = False
+    if backend != "habitat" and isinstance(sensors, dict):
+        for key in ("stereo", "range"):
+            block = sensors.get(key)
+            if isinstance(block, dict) and block.get("enabled"):
+                block["enabled"] = False
+
+
 def compose_config(
     base: str | Path | Mapping[str, Any],
     *,
@@ -507,5 +538,6 @@ def compose_config(
     if people is not None:
         _apply_people_patch(data, _parse_people(people))
 
+    _apply_backend_limits(data)
     Config.validate(data)
     return Config(data)

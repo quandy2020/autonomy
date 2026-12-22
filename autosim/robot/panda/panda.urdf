@@ -389,4 +389,19 @@
     <limit effort="100" lower="0.0" upper="0.04" velocity="0.2"/>
     <mimic joint="panda_finger_joint1"/>
   </joint>
+  <link name="camera_link">
+    <visual>
+      <geometry>
+        <box size="0.024 0.044 0.020"/>
+      </geometry>
+      <material name="camera_body">
+        <color rgba="0.08 0.08 0.10 1"/>
+      </material>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <origin rpy="0 -1.5708 0" xyz="0.05 0 0.02"/>
+    <parent link="panda_hand"/>
+    <child link="camera_link"/>
+  </joint>
 </robot>

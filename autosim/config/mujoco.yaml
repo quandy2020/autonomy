@@ -92,7 +92,7 @@ habitat:
     max_linear_accel: 0.8
     max_linear_decel: 1.2
     max_angular_accel: 2.0
-    wheel_separation: 0.55
+    wheel_separation: 0.160  # m; TurtleBot3 Burger (default profile)
     map_frame: map
     base_link_height: 0.01
     watchdog_sec: 0.5

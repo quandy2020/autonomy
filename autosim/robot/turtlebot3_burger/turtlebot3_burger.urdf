@@ -212,4 +212,46 @@
     <origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
   </joint>
 
+
+  <!-- 6-camera BEV ring, radius 0.4 m, height 1.2 m, 60 deg spacing.
+       Kept as empty fixed frames: the optional surround rig needs TF edges
+       even when only the RGB-D camera is enabled. Poses mirror
+       turtlebot3_burger_bev.urdf. -->
+  <link name="cam_front"/>
+  <link name="cam_front_left"/>
+  <link name="cam_rear_left"/>
+  <link name="cam_rear"/>
+  <link name="cam_rear_right"/>
+  <link name="cam_front_right"/>
+
+  <joint name="cam_front_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_front"/>
+    <origin xyz="0.40 0 1.20" rpy="0 0 0"/>
+  </joint>
+  <joint name="cam_front_left_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_front_left"/>
+    <origin xyz="0.20 0.34641016151 1.20" rpy="0 0 1.0471975512"/>
+  </joint>
+  <joint name="cam_rear_left_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_rear_left"/>
+    <origin xyz="-0.20 0.34641016151 1.20" rpy="0 0 2.09439510239"/>
+  </joint>
+  <joint name="cam_rear_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_rear"/>
+    <origin xyz="-0.40 0 1.20" rpy="0 0 3.14159265359"/>
+  </joint>
+  <joint name="cam_rear_right_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_rear_right"/>
+    <origin xyz="-0.20 -0.34641016151 1.20" rpy="0 0 4.18879020479"/>
+  </joint>
+  <joint name="cam_front_right_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cam_front_right"/>
+    <origin xyz="0.20 -0.34641016151 1.20" rpy="0 0 5.23598775598"/>
+  </joint>
 </robot>

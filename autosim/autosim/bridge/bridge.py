@@ -22,11 +22,18 @@ from typing import Any, Dict
 class CommandReader:
     """Poll the latest ``cmd_vel`` message from an autolink callback reader."""
 
-    def __init__(self, node: Any, channel: str, dtype: Any) -> None:
+    def __init__(
+        self, node: Any, channel: str, dtype: Any, *, queue: bool = False
+    ) -> None:
         self.pending_message: Any = None
         self.has_message = False
+        self._queue = bool(queue)
+        self._pending: list[Any] = []
 
         def on_message(message: Any) -> None:
+            if self._queue:
+                self._pending.append(message)
+                return
             self.pending_message = message
             self.has_message = True
 
@@ -34,10 +41,14 @@ class CommandReader:
 
     def has_msg(self) -> bool:
         """Return True when a new command is waiting."""
+        if self._queue:
+            return bool(self._pending)
         return self.has_message
 
     def get_msg(self) -> Any:
         """Consume and return the pending command message."""
+        if self._queue:
+            return self._pending.pop(0)
         self.has_message = False
         return self.pending_message
 
@@ -66,6 +77,7 @@ class Bridge:
                 "joint_command",
                 "joint_trajectory",
                 "gripper_trajectory",
+                "object_pose",
             )
         }
         self.command_reader = CommandReader(
@@ -85,6 +97,14 @@ class Bridge:
         if "gripper_trajectory" in channels and "gripper_trajectory" in types:
             self.gripper_trajectory_reader = CommandReader(
                 node, channels["gripper_trajectory"], types["gripper_trajectory"]
+            )
+        self.object_pose_reader = None
+        if "object_pose" in channels and "object_pose" in types:
+            self.object_pose_reader = CommandReader(
+                node,
+                channels["object_pose"],
+                types["object_pose"],
+                queue=True,
             )
 
     def publish(self, key: str, message: Any) -> None:

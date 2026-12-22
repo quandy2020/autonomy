@@ -6,6 +6,7 @@ import pytest
 
 from autosim.runtime import Config
 from autosim.runtime.presets import (
+    backend_config_path,
     compose_config,
     format_catalog,
     robot_names,
@@ -120,3 +121,28 @@ def test_compose_people_enables_humanoids():
     habitat = settings["habitat"]
     assert habitat["scenario"]["pedestrian"]["enabled"] is True
     assert habitat["humanoids"]["enabled"] is True
+
+
+def test_backend_limits_keep_cmd_vel_and_drop_unsupported_blocks():
+    for backend in ("fake", "gzsim"):
+        settings = compose_config(backend_config_path(backend), robot="panda")
+        robot = settings["habitat"]["robot"]
+        assert robot["cmd_vel"] == "/cmd_vel"
+        assert robot["joint_command"]["enabled"] is False
+        assert robot["joint_trajectory"]["enabled"] is False
+        assert robot["gripper_trajectory"]["enabled"] is False
+        assert settings["habitat"]["sensors"]["joint_states"]["enabled"] is False
+
+
+def test_backend_limits_drop_habitat_only_rigs_elsewhere():
+    for backend in ("fake", "mujoco", "gzsim"):
+        sensors = compose_config(backend_config_path(backend), robot="turtlebot3_burger")["habitat"][
+            "sensors"
+        ]
+        assert sensors["stereo"]["enabled"] is False
+        assert sensors["range"]["enabled"] is False
+    habitat_sensors = compose_config(backend_config_path("habitat"), robot="google_robot")[
+        "habitat"
+    ]["sensors"]
+    assert habitat_sensors["stereo"]["enabled"] is True
+    assert habitat_sensors["range"]["enabled"] is True

@@ -104,22 +104,44 @@ AUTOSIM = SCRIPT.parent.parent
 AUTONOMY = AUTOSIM.parent
 
 
+def _has_built_python(root: Path) -> bool:
+    """True when ``root`` holds an autolink Python build or install tree."""
+    for rel in (
+        "install/autonomy/python/autolink",
+        "install/autoviz/python/autolink",
+        "build/autoviz/python/autolink",
+        "build/autolink-python/python/autolink",
+        "build/autonomy/python/autolink",
+        "build/python/autolink",
+    ):
+        if (root / rel).is_dir():
+            return True
+    return False
+
+
 def _workspace_root() -> Path:
-    """Repo root that contains ``build/`` / ``autosim/``.
+    """Repo root that contains ``build/`` / ``install/``.
 
     Current tree: ``<repo>/autosim/scripts/run.py``.
     Legacy colcon: ``<ws>/src/autonomy/autosim/scripts/run.py``.
+    ``src/autonomy`` is itself a CMake project in the legacy layout, so a
+    CMakeLists.txt alone cannot identify the workspace; prefer the candidate
+    that actually contains the built autolink Python package.
     """
     env = os.environ.get("AUTONOMY_ROOT", "").strip()
     if env:
         return Path(env)
-    if (AUTONOMY / "autosim").is_dir() and (
-        (AUTONOMY / "CMakeLists.txt").is_file() or (AUTONOMY / "build").is_dir()
-    ):
-        return AUTONOMY
+    candidates: list[Path] = []
+    if (AUTONOMY / "autosim").is_dir():
+        candidates.append(AUTONOMY)
     legacy = AUTONOMY.parent.parent
     if (legacy / "src" / "autonomy" / "autosim").is_dir():
-        return legacy
+        candidates.append(legacy)
+    for candidate in candidates:
+        if _has_built_python(candidate):
+            return candidate
+    if candidates:
+        return candidates[0]
     return AUTONOMY
 
 
