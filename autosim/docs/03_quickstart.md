@@ -18,6 +18,8 @@
 | 必需 | `numpy`、`PyYAML`、`protobuf`、`autolink` / `automsgs` Python |
 | Fake | 无额外引擎 |
 | Habitat | `pip install -e ".[habitat]"`（`habitat-sim`） |
+| MuJoCo | `pip install -e ".[mujoco]"`（`mujoco>=3.1`） |
+| Gazebo Sim | 系统包 `ignition-fortress`（`ign gazebo`） |
 | Isaac | 容器内 `/workspace/isaaclab` + Omniverse；`pip install -e ".[isaac]"` 仅文档化 extras |
 
 构建包（可选）：
@@ -47,7 +49,46 @@ src/autonomy/autosim/scripts/teleop.py
 
 ---
 
-## 3. Habitat
+## 3. MuJoCo
+
+```bash
+cd /workspace/autonomy
+src/autonomy/autosim/scripts/run.py -b mujoco -m nav
+```
+
+默认使用 `config/mujoco.yaml` 的 procedural scenario。自定义 MJCF：
+
+```bash
+src/autonomy/autosim/scripts/run.py -b mujoco -m nav \
+  -s src/autonomy/autosim/config/mujoco/room.xml
+```
+
+机械臂植物（`test_arm`，关节轨迹 → `/joint_states`）：
+
+```bash
+python3 src/autonomy/autosim/scripts/run_manip_demo.py
+# Autoviz：Panels → Manipulation；Fixed Frame = base_link；RobotModel 订阅 /robot_description 与 /joint_states
+```
+
+---
+
+## 4. Gazebo Sim
+
+```bash
+cd /workspace/autonomy
+src/autonomy/autosim/scripts/run.py -b gzsim -m nav
+```
+
+默认使用 `config/gzsim.yaml` 的 procedural scenario。自定义 SDF：
+
+```bash
+src/autonomy/autosim/scripts/run.py -b gzsim -m nav \
+  -s src/autonomy/autosim/config/gzsim/room.sdf
+```
+
+---
+
+## 5. Habitat
 
 ```bash
 # 选择场景和机器人
@@ -69,3 +110,17 @@ SCENE=empty ROBOT=google_robot \
 ```bash
 src/autonomy/autosim/scripts/run.py \
   --scene 17DRP5sb8fy --robot unitree_go2
+```
+
+完整场景、机器人组合和遥控说明见 [16](16_usage.md)。
+
+---
+
+## 6. Isaac
+
+```bash
+ISAACLAB_PATH=/workspace/isaaclab \
+  src/autonomy/autosim/scripts/run.py -b isaac -m nav
+```
+
+Isaac 必须用 Kit / Isaac Lab Python；`scripts/run.py` 会自动切换。细节见 [07](07_isaac.md)。

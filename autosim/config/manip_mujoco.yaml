@@ -1,0 +1,70 @@
+# Automanip plant: MuJoCo Franka Panda + gripper.
+#
+#   python3 src/autonomy/autosim/scripts/run.py -c src/autonomy/autosim/config/manip_mujoco.yaml
+#   automanip.manipulation --flagfile=src/autonomy/automanip/automanip/conf/manipulation_mujoco.pb.txt
+# Autoviz: File → Open src/autonomy/autoviz/config/manip.autoviz
+
+extends: mujoco.yaml
+habitat:
+  backend: mujoco
+  mode: nav
+  path: config/mujoco/panda.xml
+  spawn: [0.0, 0.0, 0.0]
+  scenario:
+    enabled: false
+  map:
+    enabled: false
+    publish: false
+  robot:
+    profile: panda
+    urdf: robot/panda/panda.urdf
+    instance: true
+    fixed_base: true
+    cmd_vel: /cmd_vel
+    joint_positions:
+      panda_joint1: 0.0
+      panda_joint2: 0.0
+      panda_joint3: 0.0
+      panda_joint4: -1.5708
+      panda_joint5: 0.0
+      panda_joint6: 1.5708
+      panda_joint7: 0.7854
+      panda_finger_joint1: 0.04
+    joint_command:
+      enabled: true
+      channel: /joint_commands
+      timeout_sec: 0.0
+      mode: hold
+      max_step: 0.0
+    joint_trajectory:
+      enabled: true
+      channel: /arm_controller/joint_trajectory
+    gripper_trajectory:
+      enabled: true
+      channel: /gripper_controller/joint_trajectory
+    description_channel: /robot_description
+    tf:
+      enabled: true
+      channel: /tf
+      static_channel: /tf_static
+      publish_map_odom: true
+  sensors:
+    lidar_2d:
+      enabled: false
+    lidar_3d:
+      enabled: false
+    camera:
+      enabled: false
+    imu:
+      enabled: false
+    odom:
+      enabled: true
+      channel: /odom
+      frame: odom
+      child_frame: panda_link0
+    joint_states:
+      enabled: true
+      channel: /joint_states
+      frame: panda_link0
+    chase:
+      enabled: false

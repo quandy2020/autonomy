@@ -17,7 +17,7 @@
 Package layout::
 
     runtime/   Runner · Config · paths
-    backends/  WorldBackend protocol · registry · habitat|fake|isaac
+    backends/  WorldBackend protocol · registry · habitat|fake|isaac|mujoco|gzsim
     scene/     Map · World · Traffic · gen/ · agents/
     bridge/    Bridge · Messages · Clock · Teleop · Sensors
     robot/     plant · urdf · profiles · policy/

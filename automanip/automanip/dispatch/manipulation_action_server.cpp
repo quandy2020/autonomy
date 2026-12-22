@@ -6,6 +6,7 @@
 
 #include "automanip/plugin_ids.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -15,7 +16,9 @@
 #include "automanip/constants.hpp"
 #include "automanip/model/error_codes.hpp"
 #include "automanip/pipeline/plan_conversion.hpp"
+#include "automanip/dispatch/capability/apply_planning_scene_capability.hpp"
 #include "automanip/motion/scene/scene_message_conversion.hpp"
+#include "automanip/motion/scene/scene_monitor.hpp"
 
 namespace automanip {
 namespace dispatch {
@@ -59,6 +62,29 @@ void FillTrajectory(
     return;
   }
   *result->mutable_trajectory() = scene::ToMessage(traj);
+}
+
+void FillStatus(ManipulationServer* server,
+                ManipulationActionServer::ActionT::Result* result) {
+  if (!server || !result) return;
+  const auto snap = server->GetOperatorStatus();
+  result->set_ready(snap.ready);
+  result->set_executing(snap.executing);
+  result->set_loopback(snap.loopback);
+  result->set_motion_stopped(snap.motion_stopped);
+  result->set_group(snap.group);
+  result->set_planner_id(snap.planner_id);
+  result->set_last_plan_duration_seconds(snap.last_plan_duration_seconds);
+  *result->mutable_joints() = snap.joints;
+  result->clear_named_states();
+  for (const auto& name : snap.named_states) result->add_named_states(name);
+  result->clear_object_ids();
+  for (const auto& id : snap.object_ids) result->add_object_ids(id);
+  result->clear_pipelines();
+  for (const auto& id : snap.pipelines) result->add_pipelines(id);
+  if (result->detail().empty() && !snap.detail.empty()) {
+    result->set_detail(snap.detail);
+  }
 }
 
 }  // namespace
@@ -112,9 +138,16 @@ void ManipulationActionServer::ExecuteCallback() {
 
   if (goal->cmd() == ::autonomy::task::proto::CANCEL) {
     server_->CancelExecution();
+    const bool stopped =
+        server_->WaitUntilMotionStopped(std::chrono::milliseconds(1000));
     auto result = std::make_shared<ActionT::Result>();
+    result->set_protocol_version(kProtocolVersion);
+    FillStatus(server_, result.get());
+    result->set_motion_stopped(stopped);
     result->set_status(::autonomy::task::proto::CANCELED);
     result->set_error_code(static_cast<int32_t>(ErrorCode::PREEMPTED));
+    result->set_detail(stopped ? "commands_stopped (not e-stop)"
+                               : "cancel sent, still executing");
     action_server_->SucceededCurrent(result);
     return;
   }
@@ -126,11 +159,63 @@ void ManipulationActionServer::ExecuteCallback() {
     return pending && (pending->cmd() == ::autonomy::task::proto::CANCEL ||
                        pending->replace_execution());
   };
+  const auto options = server_->options();
+  auto result = std::make_shared<ActionT::Result>();
+  result->set_protocol_version(kProtocolVersion);
+  FillStatus(server_, result.get());
+  if (goal->capability() == "query_ready" || goal->capability() == "ready" ||
+      goal->capability() == "query_status" || goal->capability() == "status") {
+    result->set_status(::autonomy::task::proto::SUCCEEDED);
+    result->set_error_code(static_cast<int32_t>(ErrorCode::SUCCESS));
+    action_server_->SucceededCurrent(result);
+    return;
+  }
+  if (goal->has_collision_object()) {
+    scene::SceneDiff diff;
+    const auto& object = goal->collision_object();
+    if (object.operation() ==
+        automsgs::msgs::moveit_msgs::CollisionObject::REMOVE) {
+      diff.remove.push_back(object.id());
+    } else {
+      diff.add.push_back(object);
+    }
+    auto* cap = dynamic_cast<ApplyPlanningSceneCapability*>(
+        server_->GetCapability("apply_planning_scene"));
+    if (!cap || !cap->Apply(diff)) {
+      result->set_status(::autonomy::task::proto::FAILED);
+      result->set_error("apply_planning_scene failed");
+      result->set_error_code(static_cast<int32_t>(ErrorCode::INVALID_PLANNING_SCENE));
+      action_server_->TerminateCurrent(result);
+      return;
+    }
+    result->set_status(::autonomy::task::proto::SUCCEEDED);
+    result->set_error_code(static_cast<int32_t>(ErrorCode::SUCCESS));
+    action_server_->SucceededCurrent(result);
+    return;
+  }
+
   auto request = ToRequest(*goal);
+  if (!goal->named_state().empty() && request.pb.goal_state().name_size() == 0) {
+    const std::string group = request.pb.group().empty()
+                                  ? options.planning_group()
+                                  : request.pb.group();
+    const auto* named =
+        server_->model() ? server_->model()->GetGroupState(group, goal->named_state())
+                         : nullptr;
+    if (!named) {
+      result->set_status(::autonomy::task::proto::FAILED);
+      result->set_error("unknown named_state");
+      result->set_detail(goal->named_state());
+      result->set_error_code(static_cast<int32_t>(ErrorCode::INVALID_GOAL_CONSTRAINTS));
+      action_server_->TerminateCurrent(result);
+      return;
+    }
+    SetJointState(request.pb.mutable_goal_state(), named->joint_names,
+                  named->positions);
+  }
   if (goal->capability() == "cartesian_path" || goal->capability() == "cartesian") {
     request.pb.set_planner_id("cartesian");
   }
-  const auto options = server_->options();
   const auto& id = request.pb.planner_id().empty() ? options.planner_id()
                                                    : request.pb.planner_id();
   if (ResolvePluginAlias(id) == "CartesianPlanner") {
@@ -145,7 +230,6 @@ void ManipulationActionServer::ExecuteCallback() {
       valid = valid && frame_ok(waypoint);
     }
     if (!valid) {
-      auto result = std::make_shared<ActionT::Result>();
       result->set_status(::autonomy::task::proto::FAILED);
       result->set_error("Cartesian poses must use the group base frame");
       result->set_error_code(static_cast<int32_t>(ErrorCode::FRAME_TRANSFORM_FAILURE));
@@ -153,7 +237,6 @@ void ManipulationActionServer::ExecuteCallback() {
       return;
     }
   }
-  auto result = std::make_shared<ActionT::Result>();
   if (goal->execute() && goal->replan_attempts() &&
       (!options.use_joint_trajectory_controller() ||
        request.pb.cartesian_waypoints_size() || request.pb.sequence_size())) {
@@ -167,6 +250,10 @@ void ManipulationActionServer::ExecuteCallback() {
   }
   auto plan = server_->Plan(request);
   result->set_cartesian_fraction(plan.cartesian_fraction());
+  result->set_protocol_version(plan.protocol_version()
+                                   ? plan.protocol_version()
+                                   : kProtocolVersion);
+  if (!plan.detail().empty()) result->set_detail(plan.detail());
   if (interrupted()) {
     result->set_status(::autonomy::task::proto::CANCELED);
     result->set_error_code(static_cast<int32_t>(ErrorCode::PREEMPTED));
@@ -176,12 +263,17 @@ void ManipulationActionServer::ExecuteCallback() {
   if (!plan.success()) {
     result->set_status(::autonomy::task::proto::FAILED);
     result->set_error(plan.error());
+    if (result->detail().empty() && !plan.detail().empty()) {
+      result->set_detail(plan.detail());
+    }
     result->set_error_code(static_cast<int32_t>(plan.error_code()));
     action_server_->TerminateCurrent(result);
     return;
   }
 
   feedback->set_progress(0.5f);
+  feedback->set_executing(goal->execute());
+  feedback->set_phase(goal->execute() ? "execute" : "plan");
   action_server_->PublishFeedback(feedback);
 
   if (goal->execute()) {
@@ -218,6 +310,7 @@ void ManipulationActionServer::ExecuteCallback() {
   result->set_status(::autonomy::task::proto::SUCCEEDED);
   result->set_error_code(static_cast<int32_t>(ErrorCode::SUCCESS));
   FillTrajectory(plan.trajectory(), result.get());
+  FillStatus(server_, result.get());
   action_server_->SucceededCurrent(result);
 }
 

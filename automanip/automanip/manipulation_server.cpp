@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
+#include <thread>
 #include <vector>
 
 #include "autolink/autolink.hpp"
@@ -18,6 +20,7 @@
 #include "automanip/constants.hpp"
 #include "automanip/motion/execution/joint_trajectory_controller.hpp"
 #include "automanip/motion/execution/effort_tracking_controller.hpp"
+#include "automanip/motion/execution/loopback_joint_driver.hpp"
 #include "automanip/motion/execution/logging_trajectory_controller.hpp"
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
@@ -33,10 +36,12 @@
 #include "automanip/motion/scene/simple_planning_scene.hpp"
 #include "automanip/pipeline/trajectory_validation.hpp"
 #include "automanip/dispatch/manipulation_action_server.hpp"
+#include "automanip/setup/options_validation.hpp"
 
 #include <automsgs/msgs/control_msgs/joint_jog.pb.h>
 #include <automsgs/msgs/geometry_msgs/pose_stamped.pb.h>
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
+#include <automsgs/msgs/std_msgs/bool.pb.h>
 #include <automsgs/msgs/std_msgs/float64_multi_array.pb.h>
 #include <automsgs/msgs/std_msgs/int32.pb.h>
 #include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
@@ -173,8 +178,15 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
                                             : options_.collision_detector();
   auto detector = CreatePlugin<common::CollisionInterface>(col_id);
   if (!detector || !detector->Init(col_id)) {
-    AERROR << "Cannot initialize collision detector " << col_id;
-    return false;
+    if (col_id != "aabb") {
+      AWARN << "Collision detector " << col_id
+            << " unavailable, falling back to aabb";
+      detector = CreatePlugin<common::CollisionInterface>("aabb");
+    }
+    if (!detector || !detector->Init("aabb")) {
+      AERROR << "Cannot initialize collision detector " << col_id;
+      return false;
+    }
   }
   {
     if (state_) {
@@ -217,6 +229,14 @@ bool ManipulationServer::SetupPlugins(const std::string& urdf_path,
                                        : options_.trajectory_topic();
     c->SetTopic(traj_topic);
     c->SetNode(node_);
+    if (options_.enable_loopback()) {
+      c->SetCommandListener([this](const auto& traj) {
+        if (loopback_) loopback_->HandleTrajectory(traj);
+      });
+      c->SetCancelListener([this] {
+        if (loopback_) loopback_->HandleCancel();
+      });
+    }
     if (!c->Init(ctrl_id)) return false;
     controller = c;
   } else {
@@ -274,8 +294,34 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
   ResolveUrdfPath(&urdf_path);
   urdf_path_ = urdf_path;
   if (!model_->Load(urdf_path, options_.robot_description_semantic())) {
-    AERROR << "ManipulationServer: robot model load failed";
+    AERROR << "ManipulationServer: robot model load failed urdf=" << urdf_path;
     return false;
+  }
+  if (options_.enable_loopback()) {
+    options_.set_use_joint_trajectory_controller(true);
+    if (options_.controller_id().empty()) {
+      options_.set_controller_id("arm_controller");
+    }
+    if (options_.trajectory_topic().empty()) {
+      options_.set_trajectory_topic(kJointTrajectoryTopic);
+    }
+    if (options_.joint_states_topic().empty()) {
+      options_.set_joint_states_topic(kJointStatesTopic);
+    }
+  }
+  const auto conf_error =
+      setup::ValidateManipulationOptions(options_, model_.get());
+  if (!conf_error.empty()) {
+    AERROR << "ManipulationServer: invalid conf: " << conf_error;
+    return false;
+  }
+  if (options_.protocol_version() == 0) {
+    options_.set_protocol_version(kProtocolVersion);
+  }
+  if (options_.use_joint_trajectory_controller() &&
+      options_.execution_deviation_tolerance() <= 0) {
+    options_.set_execution_deviation_tolerance(0.05);
+    AINFO << "Hardware execution_deviation_tolerance defaulted to 0.05";
   }
 
   const std::string group = options_.planning_group().empty()
@@ -328,6 +374,30 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
   if (!joint_states_->Init(node_, options_.joint_states_topic()) &&
       (options_.use_joint_trajectory_controller() || options_.enable_servo()))
     return false;
+  if (options_.enable_loopback()) {
+    loopback_ = std::make_unique<execution::LoopbackJointDriver>();
+    const auto joints = model_->GetJointNames(group);
+    loopback_->SetJointNames(joints);
+    if (const auto* home = model_->GetGroupState(group, "home")) {
+      loopback_->SetPositions(home->positions);
+    }
+    loopback_->SetSink([this](const auto& state) {
+      if (joint_states_) joint_states_->Update(state);
+    });
+    if (!loopback_->Init(node_, options_.trajectory_topic(),
+                         options_.joint_states_topic())) {
+      return false;
+    }
+    loopback_->Start();
+    AINFO << "Loopback joint driver enabled (fake hardware)";
+  }
+  ready_writer_ =
+      node_->CreateWriter<automsgs::msgs::std_msgs::Bool>(kReadyTopic);
+  joint_states_->SetCallback(
+      [this](const automsgs::msgs::sensor_msgs::JointState&) {
+        PublishReady(IsHardwareReady());
+      });
+  PublishReady(IsHardwareReady());
   if (options_.enable_scene_monitor() ||
       options_.use_joint_trajectory_controller()) {
     scene_monitor_->SetJointStateSubscriber(
@@ -339,6 +409,33 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
     return false;
   }
   pipeline_->SetPlanner(planner_);
+  pipelines_.clear();
+  for (const auto& spec : options_.pipelines()) {
+    if (spec.id().empty() || spec.id() == pipeline_->Id()) continue;
+    auto extra_options = options_;
+    extra_options.set_pipeline_id(spec.id());
+    if (!spec.planner_id().empty()) extra_options.set_planner_id(spec.planner_id());
+    extra_options.clear_adapters();
+    for (const auto& adapter : spec.adapters()) extra_options.add_adapters(adapter);
+    auto extra = std::make_unique<planner::PlanningPipeline>();
+    if (!extra->Init(extra_options)) {
+      AWARN << "Skipping named pipeline " << spec.id() << " (adapters)";
+      continue;
+    }
+    const std::string extra_planner_id =
+        extra_options.planner_id().empty()
+            ? (options_.planner_id().empty() ? "pilz_ptp"
+                                             : options_.planner_id())
+            : extra_options.planner_id();
+    auto extra_planner = CreatePlugin<common::PlannerInterface>(extra_planner_id);
+    if (!extra_planner || !extra_planner->Init(extra_planner_id)) {
+      AWARN << "Skipping named pipeline " << spec.id()
+            << " planner=" << extra_planner_id;
+      continue;
+    }
+    extra->SetPlanner(extra_planner);
+    pipelines_[spec.id()] = std::move(extra);
+  }
   if (node_) {
     display_path_writer_ =
         node_->CreateWriter<automsgs::msgs::trajectory_msgs::JointTrajectory>(
@@ -578,7 +675,7 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
     }
   }
 
-  if (options_.enable_scene_monitor() && scene_monitor_ && node_) {
+  if (options_.occupancy_from_point_cloud() && scene_monitor_ && node_) {
     occupancy_monitor_ = std::make_unique<scene::OccupancyMapMonitor>();
     occupancy_monitor_->SetSceneMonitor(scene_monitor_);
     occupancy_monitor_->SetRobotModel(model_);
@@ -586,7 +683,11 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
       occupancy_monitor_->SetSelfFilterPadding(
           options_.occupancy_self_filter_padding());
     }
-    occupancy_monitor_->Start(node_, kPointCloudTopic, kOctomapTopic);
+    const std::string cloud = options_.occupancy_point_cloud_topic().empty()
+                                  ? kPointCloudTopic
+                                  : options_.occupancy_point_cloud_topic();
+    occupancy_monitor_->Start(node_, cloud, kOctomapTopic);
+    AINFO << "OccupancyMapMonitor cloud=" << cloud;
   }
 
   action_server_ = std::make_unique<dispatch::ManipulationActionServer>(this);
@@ -615,6 +716,9 @@ bool ManipulationServer::Start() {
 void ManipulationServer::Stop() {
   running_ = false;
   CancelExecution();
+  if (loopback_) loopback_->Stop();
+  loopback_.reset();
+  ready_writer_.reset();
   if (action_server_) action_server_->Shutdown();
   if (servo_node_) {
     servo_node_->Stop();
@@ -637,7 +741,39 @@ void ManipulationServer::Stop() {
 ::automanip::proto::MotionPlanResponse ManipulationServer::Plan(
     const planner::MotionPlanRequest& request) {
   std::lock_guard<std::mutex> lock(planning_mutex_);
-  return PlanOnScene(request, scene_, options_, false);
+  auto response = PlanOnScene(request, scene_, options_, false);
+  if (response.success() || !request.look_around) return response;
+  const std::uint32_t attempts =
+      std::max<std::uint32_t>(1, request.look_around_attempts);
+  for (std::uint32_t i = 0; i < attempts; ++i) {
+    bool swept = false;
+    if (request.look_around_sweep) {
+      swept = request.look_around_sweep();
+    } else if (request.pb.look_poses_size() && kinematics_ && scene_) {
+      planner::MotionPlanRequest look = request;
+      look.kinematics = kinematics_;
+      look.scene = scene_;
+      look.model = model_;
+      look.link_tree = scene_->GetLinkTree();
+      automsgs::msgs::sensor_msgs::JointState seed = scene_->GetCurrentState();
+      const auto& pose =
+          request.pb.look_poses(static_cast<int>(i % request.pb.look_poses_size()));
+      automsgs::msgs::sensor_msgs::JointState ik;
+      if (kinematics::SearchValidIK(look, pose, seed, 0.05, &ik) ==
+          ErrorCode::SUCCESS) {
+        scene_->SetCurrentState(ik);
+        swept = true;
+      }
+    } else if (scene_ && joint_states_) {
+      scene_->SetCurrentState(joint_states_->GetStateSince(
+          std::chrono::steady_clock::now() - kFeedbackAge));
+      swept = true;
+    }
+    if (!swept) break;
+    response = PlanOnScene(request, scene_, options_, false);
+    if (response.success()) return response;
+  }
+  return response;
 }
 
 planner::TaskPlan ManipulationServer::PlanBest(
@@ -890,10 +1026,18 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     const ManipulationOptions& config, bool independent) {
   const auto attempt_start = std::chrono::steady_clock::now();
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptStart();
-  auto fail = [](ErrorCode code, const std::string& message) {
+  auto fail = [&](ErrorCode code, const std::string& message,
+                  const std::string& detail = {}) {
     ::automanip::proto::MotionPlanResponse result;
     result.set_error_code(code);
     result.set_error(message);
+    if (!detail.empty()) result.set_detail(detail);
+    result.set_protocol_version(kProtocolVersion);
+    const auto pid = request.pb.pipeline_id().empty()
+                         ? (config.pipeline_id().empty() ? "manipulation"
+                                                         : config.pipeline_id())
+                         : request.pb.pipeline_id();
+    result.set_pipeline_id(pid);
     metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(false);
     return result;
   };
@@ -901,6 +1045,12 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     return fail(ErrorCode::PLANNING_FAILED, "No planning pipeline");
   }
   planner::MotionPlanRequest req = request;
+  {
+    std::lock_guard<std::mutex> frames(frames_mutex_);
+    for (const auto& [frame, pose] : frame_poses_) {
+      if (!req.frame_poses.count(frame)) req.frame_poses[frame] = pose;
+    }
+  }
   if (req.pb.group().empty()) {
     req.pb.set_group(config.planning_group().empty() ? "arm"
                                                      : config.planning_group());
@@ -1035,10 +1185,19 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
   }
 
   const auto planner_class = ResolvePluginAlias(req.pb.planner_id());
-  if (req.pb.goal_constraints_size() && req.pb.has_goal_pose())
+  bool cartesian_goals = false;
+  for (const auto& goal : req.pb.goal_constraints()) {
+    if (goal.position_constraints_size() || goal.orientation_constraints_size()) {
+      cartesian_goals = true;
+      break;
+    }
+  }
+  if (req.pb.goal_constraints_size() && req.pb.has_goal_pose() &&
+      !cartesian_goals)
     return fail(ErrorCode::INVALID_GOAL_CONSTRAINTS,
                 "Cannot combine a pose goal with joint goal alternatives");
-  if (req.pb.has_goal_pose() && planner_class != "CartesianPlanner" &&
+  if (req.pb.has_goal_pose() && !cartesian_goals &&
+      planner_class != "CartesianPlanner" &&
       planner_class != "PilzLinPlanner" && planner_class != "PilzCircPlanner" &&
       planner_class != "PilzSequencePlanner") {
     const double budget =
@@ -1051,8 +1210,11 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     metrics::ManipulationMetrics::Instance().RecordInverseKinematicsAttempt(
         code == ErrorCode::SUCCESS);
     if (code != ErrorCode::SUCCESS) {
+      const auto& p = req.pb.goal_pose().position();
       return fail(code,
-                  "Pose goal IK failed: " + std::string(ErrorCodeName(code)));
+                  "Pose goal IK failed: " + std::string(ErrorCodeName(code)),
+                  "xyz=[" + std::to_string(p.x()) + ", " + std::to_string(p.y()) +
+                      ", " + std::to_string(p.z()) + "]");
     }
     const double remaining =
         budget - std::chrono::duration<double>(
@@ -1074,7 +1236,20 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
       return fail(ErrorCode::PLANNING_FAILED,
                   "Cannot initialize pipeline adapters");
   } else {
-    pipeline = *pipeline_;
+    const auto& pipeline_id = req.pb.pipeline_id();
+    if (!pipeline_id.empty() && pipeline_id != pipeline_->Id()) {
+      const auto named = pipelines_.find(pipeline_id);
+      if (named == pipelines_.end() || !named->second) {
+        return fail(ErrorCode::PLANNING_FAILED,
+                    "Unknown planning pipeline: " + pipeline_id);
+      }
+      pipeline = *named->second;
+      if (request.pb.planner_id().empty() && named->second->GetPlanner()) {
+        selected = named->second->GetPlanner();
+      }
+    } else {
+      pipeline = *pipeline_;
+    }
   }
   if (independent ||
       (req.pb.trajectory_optimizers_size() && request.pb.planning_time() > 0)) {
@@ -1099,6 +1274,12 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
         };
   }
   auto response = pipeline.Plan(req);
+  response.set_protocol_version(kProtocolVersion);
+  if (response.pipeline_id().empty()) {
+    response.set_pipeline_id(req.pb.pipeline_id().empty()
+                                 ? pipeline.Id()
+                                 : req.pb.pipeline_id());
+  }
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(
       response.success());
   return response;
@@ -1113,6 +1294,26 @@ planner::MotionPlanRequest ManipulationServer::ExecutionLimits() const {
   return limits;
 }
 
+bool ManipulationServer::IsHardwareReady() const {
+  return HardwareReadinessError().empty();
+}
+
+std::string ManipulationServer::HardwareReadinessError() const {
+  if (!options_.use_joint_trajectory_controller()) return {};
+  if (!joint_states_) return "joint_states subscriber missing";
+  if (!joint_states_->HasFreshState(kFeedbackAge)) {
+    return "joint_states stale or incomplete (need group joints within 250 ms)";
+  }
+  return {};
+}
+
+void ManipulationServer::PublishReady(bool ready) {
+  if (!ready_writer_) return;
+  automsgs::msgs::std_msgs::Bool msg;
+  msg.set_data(ready);
+  ready_writer_->Write(msg);
+}
+
 ErrorCode ManipulationServer::ExecuteTrajectory(
     const automsgs::msgs::trajectory_msgs::JointTrajectory& trajectory,
     bool replace, const std::function<bool()>& interrupted,
@@ -1120,6 +1321,15 @@ ErrorCode ManipulationServer::ExecuteTrajectory(
     const execution::TrajectoryExecutionManager::Replan& replan) {
   if (!execution_) {
     return ErrorCode::CONTROL_FAILED;
+  }
+  const auto ready_error = HardwareReadinessError();
+  if (!ready_error.empty()) {
+    AERROR << "Execute refused: " << ready_error;
+    return ErrorCode::ROBOT_STATE_STALE;
+  }
+  if (servo_publisher_) {
+    servo_publisher_->Cancel();
+    AINFO << "Paused servo commands for trajectory execution";
   }
   automsgs::msgs::trajectory_msgs::JointTrajectory traj = trajectory;
   ApplyFeedforward(traj);
@@ -1204,8 +1414,74 @@ void ManipulationServer::CancelExecution() {
   }
 }
 
+bool ManipulationServer::WaitUntilMotionStopped(
+    std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (execution_ && execution_->IsExecuting() &&
+         std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return !execution_ || !execution_->IsExecuting();
+}
+
+ManipulationServer::OperatorStatus ManipulationServer::GetOperatorStatus()
+    const {
+  OperatorStatus status;
+  status.ready = IsHardwareReady();
+  status.detail = HardwareReadinessError();
+  status.executing = execution_ && execution_->IsExecuting();
+  status.motion_stopped = !status.executing;
+  status.loopback = options_.enable_loopback();
+  status.group = options_.planning_group().empty() ? "arm"
+                                                   : options_.planning_group();
+  status.planner_id = options_.planner_id();
+  status.pipeline_id = options_.pipeline_id();
+  status.pipelines = PipelineIds();
+  status.last_plan_duration_seconds =
+      metrics::ManipulationMetrics::Instance().GetLastPlanDurationSeconds();
+  if (joint_states_) status.joints = joint_states_->GetLatestJointState();
+  if (model_) {
+    for (const auto& named : model_->GroupStates()) {
+      if (named.group == status.group) status.named_states.push_back(named.name);
+    }
+  }
+  if (scene_) {
+    for (const auto& object : scene_->GetCollisionObjects()) {
+      status.object_ids.push_back(object.id());
+    }
+  }
+  return status;
+}
+
+void ManipulationServer::SetFramePose(
+    const std::string& frame, const automsgs::msgs::geometry_msgs::Pose& pose) {
+  if (frame.empty()) return;
+  std::lock_guard<std::mutex> lock(frames_mutex_);
+  frame_poses_[frame] = pose;
+}
+
+void ManipulationServer::ClearFramePoses() {
+  std::lock_guard<std::mutex> lock(frames_mutex_);
+  frame_poses_.clear();
+}
+
 planner::PlanningPipeline* ManipulationServer::pipeline() {
   return pipeline_.get();
+}
+
+planner::PlanningPipeline* ManipulationServer::pipeline(const std::string& id) {
+  if (!pipeline_ || id.empty() || id == pipeline_->Id()) return pipeline_.get();
+  const auto named = pipelines_.find(id);
+  return named == pipelines_.end() ? nullptr : named->second.get();
+}
+
+std::vector<std::string> ManipulationServer::PipelineIds() const {
+  std::vector<std::string> ids;
+  if (pipeline_) ids.push_back(pipeline_->Id());
+  for (const auto& [id, extra] : pipelines_) {
+    if (extra) ids.push_back(id);
+  }
+  return ids;
 }
 
 scene::PlanningScene* ManipulationServer::scene() {

@@ -18,6 +18,12 @@ package automanip.proto;
 
 // Runtime options for automanip.manipulation (MoveIt2 move_group analogue).
 
+message PlanningPipelineSpec {
+  string id = 1;
+  string planner_id = 2;
+  repeated string adapters = 3;
+}
+
 message ManipulationOptions {
   string robot_description = 1;
   string robot_description_semantic = 2;
@@ -75,4 +81,16 @@ message ManipulationOptions {
   // Required with gripper_controller_id. The SRDF group defaults to gripper.
   string gripper_trajectory_topic = 37;
   string gripper_group = 38;
+  // Extra named pipelines (MoveIt planning_pipelines). The default chain is
+  // still adapters + planner_id; these are selected with MotionPlanRequest.pipeline_id.
+  repeated PlanningPipelineSpec pipelines = 39;
+  // Id of the default pipeline. Empty means "manipulation".
+  string pipeline_id = 40;
+  // Wire/protocol revision advertised on plan responses (0 = current).
+  uint32 protocol_version = 41;
+  // Subscribe to a depth cloud and maintain an occupancy map.
+  bool occupancy_from_point_cloud = 42;
+  string occupancy_point_cloud_topic = 43;
+  // Subscribe to trajectory_topic and publish joint_states (fake hardware).
+  bool enable_loopback = 44;
 }

@@ -400,6 +400,12 @@ void VisualizationFrame::setupUi() {
   layout_->addSidebarDock(panels_->navigation_dock_, Qt::RightDockWidgetArea);
   panels_->navigation_dock_->hide();
 
+  // Manipulation wizard — default hidden on right sidebar; Panels menu / Add Panel.
+  panels_->manipulation_dock_ =
+      panels_->createManipulationWizardDock(QStringLiteral("ManipulationDock"));
+  layout_->addSidebarDock(panels_->manipulation_dock_, Qt::RightDockWidgetArea);
+  panels_->manipulation_dock_->hide();
+
   panels_->tf_dock_ = panels_->createTfTreePanelDock(QStringLiteral("TfTreeDock"));
   panels_->tf_tree_panel_ = qobject_cast<TfTreePanel*>(panels_->tf_dock_->widget());
   layout_->addMainPanelDock(panels_->tf_dock_, Qt::LeftDockWidgetArea);
@@ -476,6 +482,7 @@ void VisualizationFrame::setupUi() {
         panels_->panelTypeId(dock) == QLatin1String("ImageDock") ||
         panels_->panelTypeId(dock) == QLatin1String("TeleopDock") ||
         panels_->panelTypeId(dock) == QLatin1String("NavigationDock") ||
+        panels_->panelTypeId(dock) == QLatin1String("ManipulationDock") ||
         panels_->panelTypeId(dock) == QLatin1String("TfTreeDock") ||
         panels_->panelTypeId(dock) == QLatin1String("PublishDock") ||
         panels_->panelTypeId(dock) == QLatin1String("MapDock") ||

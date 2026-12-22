@@ -36,7 +36,7 @@ def test_fake_simulator_is_world_backend():
 
 def test_registry_builtins():
     ensure_builtins()
-    assert set(BACKENDS) >= {"habitat", "fake", "isaac"}
+    assert set(BACKENDS) >= {"habitat", "fake", "isaac", "mujoco", "gzsim"}
 
 
 def test_create_fake_backend():

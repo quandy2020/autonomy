@@ -307,6 +307,8 @@ _ROBOT = _merge(
         "joint_command": _block(
             "enabled", "channel", "timeout_sec", "max_step", "mode"
         ),
+        "joint_trajectory": _block("enabled", "channel"),
+        "gripper_trajectory": _block("enabled", "channel"),
         "truth": _block("enabled", "channel", "odometry_channel"),
         "tf": _block(
             "enabled", "channel", "static_channel", "publish_map_odom"
@@ -538,6 +540,8 @@ HABITAT_SCHEMA: dict = {
     "hunav": _HUNAV,
     "humanoids": _HUMANOIDS,
     "isaac": _ISAAC,
+    "mujoco": _block("timestep", "block_motion"),
+    "gzsim": _block("timestep", "block_motion"),
     "physics": _ISAAC_PHYSICS,
     "usd": _block("world", "robot", "robot_prim", "usd_root"),
     "policy": _POLICY,

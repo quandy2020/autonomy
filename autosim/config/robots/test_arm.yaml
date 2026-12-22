@@ -1,0 +1,33 @@
+# Fixed-base 2-DOF arm for automanip + MuJoCo + Autoviz bring-up.
+# Matches automanip test_arm named states home=(0,0) ready=(0.5,-0.25).
+extends: _base.yaml
+habitat:
+  robot:
+    profile: test_arm
+    joint_positions:
+      joint1: 0.0
+      joint2: 0.0
+    joint_command:
+      enabled: true
+      channel: /joint_commands
+      timeout_sec: 0.0
+      mode: hold
+      max_step: 0.0
+    joint_trajectory:
+      enabled: true
+      channel: /arm_controller/joint_trajectory
+  sensors:
+    lidar_2d:
+      enabled: false
+    odom:
+      child_frame: base_link
+    camera:
+      enabled: false
+    imu:
+      enabled: false
+    joint_states:
+      enabled: true
+      channel: /joint_states
+      frame: base_link
+    chase:
+      enabled: false

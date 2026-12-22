@@ -31,6 +31,7 @@
 | 出 | `range_0` … `range_n` | `/tof/*`、`/cliff/*` | Range（顺序同 `sensors.range.sensors`） |
 | 出 | `joint_states` | `/joint_states` | JointState（可选） |
 | 入 | `joint_command` | `/joint_commands` | JointState（可选） |
+| 入 | `joint_trajectory` | `/arm_controller/joint_trajectory` | JointTrajectory（可选，automanip） |
 | 出 | `status` | `/autosim/status` | DiagnosticArray（可选） |
 | 出 | `tf` / `tf_static` | `/tf` `/tf_static` | TFMessage |
 | 出 | `clock` | `/clock` | Time |
@@ -54,9 +55,12 @@
 
 | 配置 | 与 `habitat.yaml` 的差异 |
 |------|--------------------------|
-| `fake.yaml` | `fov_marker=/camera/depth/fov`（新增）、`semantic`（缺）、`semantic_ids`（缺） |
+| `fake.yaml` | `fov_marker=/camera/depth/fov`（新增） |
+| `gzsim.yaml` | `fov_marker=/camera/depth/fov`（新增） |
 | `habitat.yaml` | 基线 |
-| `isaac.yaml` | `semantic`（缺）、`semantic_ids`（缺） |
+| `isaac.yaml` | 同 `habitat.yaml` |
+| `manip_mujoco.yaml` | `joint_command=/joint_commands`（新增）、`joint_trajectory=/arm_controller/joint_trajectory`（新增）、`joint_states=/joint_states`（新增）、`fov_marker=/camera/depth/fov`（新增） |
+| `mujoco.yaml` | `fov_marker=/camera/depth/fov`（新增） |
 
 ### 机器人档案
 
@@ -66,6 +70,7 @@
 |------|--------------------------|
 | `google_robot.yaml` | `imu=/imu/data`、`stereo_left_rgb=/camera/left/image_raw`（新增）、`stereo_left_info=/camera/left/camera_info`（新增）、`stereo_right_rgb=/camera/right/image_raw`（新增）、`stereo_right_info=/camera/right/camera_info`（新增）、`range_0=/tof/right_1`（新增）、`range_1=/tof/right_2`（新增）、`range_2=/tof/right_back_1`（新增）、`range_3=/tof/right_back_2`（新增）、`range_4=/tof/left_1`（新增）、`range_5=/tof/left_2`（新增）、`range_6=/tof/left_back_1`（新增）、`range_7=/tof/left_back_2`（新增）、`range_8=/cliff/rear_right`（新增）、`range_9=/cliff/rear_left`（新增）、`joint_command=/joint_commands`（新增）、`status=/autosim/status`（新增）、`joint_states=/joint_states`（新增）、`chase_rgb=/camera/chase/image_raw`（新增）、`chase_info=/camera/chase/camera_info`（新增） |
 | `husky.yaml` | `imu=/imu/data`、`status=/autosim/status`（新增）、`chase_rgb=/camera/chase/image_raw`（新增）、`chase_info=/camera/chase/camera_info`（新增） |
+| `test_arm.yaml` | `imu=/imu/data`、`joint_command=/joint_commands`（新增）、`joint_trajectory=/arm_controller/joint_trajectory`（新增）、`status=/autosim/status`（新增）、`joint_states=/joint_states`（新增） |
 | `turtlebot3_burger.yaml` | `imu=/imu/data`、`status=/autosim/status`（新增）、`chase_rgb=/camera/chase/image_raw`（新增）、`chase_info=/camera/chase/camera_info`（新增） |
 | `unitree_g1.yaml` | `imu=/imu/data`、`joint_command=/joint_commands`（新增）、`status=/autosim/status`（新增）、`joint_states=/joint_states`（新增）、`chase_rgb=/camera/chase/image_raw`（新增）、`chase_info=/camera/chase/camera_info`（新增） |
 | `unitree_go2.yaml` | `imu=/imu/data`、`joint_command=/joint_commands`（新增）、`status=/autosim/status`（新增）、`joint_states=/joint_states`（新增）、`chase_rgb=/camera/chase/image_raw`（新增）、`chase_info=/camera/chase/camera_info`（新增） |
@@ -105,7 +110,7 @@
 
 `sensors.range.enabled` 按 `sensors.range.sensors` 的书写顺序建 `range_0` … `range_n`，每个键对应一条 `sensor_msgs/Range`。Habitat-Sim 没有测距传感器，后端沿该坐标系 URDF `+x` 轴投射单条射线并跳过机器人自身碰撞体；无回波按 ROS 惯例报 `inf`。所有光束共用同一时间戳，按最慢的 `rate_hz` 节流。
 
-`robot.joint_command.enabled` 建 `joint_command` 读端，`sensors.joint_states.enabled` 建 `joint_states` 写端。活动关节走 `/tf`，固定关节走 `/tf_static`，`/robot_description` 发布带相对 mesh 路径的 URDF XML。
+`robot.joint_command.enabled` 建 `joint_command` 读端，`robot.joint_trajectory.enabled` 建 `joint_trajectory` 读端（automanip `/arm_controller/joint_trajectory`），`sensors.joint_states.enabled` 建 `joint_states` 写端。活动关节走 `/tf`，固定关节走 `/tf_static`，`/robot_description` 发布带相对 mesh 路径的 URDF XML。
 
 `robot.status.enabled` 建 `status` 写端，默认发布 `/autosim/status`。消息包含每个数据流的
 发布频率、丢帧、编码延迟和控制循环超时计数；当前 Autolink 缺少 `diagnostic_msgs` 时

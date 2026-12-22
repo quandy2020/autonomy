@@ -218,3 +218,110 @@ def test_robot_root_and_moving_joint_tf_are_connected(monkeypatch):
     xyz,q=joint_transform(model.parents[child][1],model.joint_rpy[child],model.joint_axis[child],'revolute',.5)
     rotation=t.transform.rotation
     np.testing.assert_allclose([rotation.x,rotation.y,rotation.z,rotation.w],q,atol=1e-6)
+
+
+def test_sample_joint_trajectory_lerp():
+    from autosim.robot.trajectory import sample_joint_trajectory
+
+    message = SimpleNamespace(
+        joint_names=['joint1', 'joint2'],
+        points=[
+            SimpleNamespace(
+                positions=[0.0, 0.0],
+                time_from_start=SimpleNamespace(sec=0, nanosec=0),
+            ),
+            SimpleNamespace(
+                positions=[0.5, -0.25],
+                time_from_start=SimpleNamespace(sec=1, nanosec=0),
+            ),
+        ],
+    )
+    mid = sample_joint_trajectory(message, 0.5)
+    assert mid['joint1'] == pytest.approx(0.25)
+    assert mid['joint2'] == pytest.approx(-0.125)
+    end = sample_joint_trajectory(message, 2.0)
+    assert end['joint1'] == pytest.approx(0.5)
+    assert end['joint2'] == pytest.approx(-0.25)
+
+
+def test_runner_joint_trajectory_consumed_on_cycle_thread():
+    from autosim.runtime.runner import Runner
+
+    class Reader:
+        def __init__(self):
+            self.pending = True
+
+        def has_msg(self):
+            return self.pending
+
+        def get_msg(self):
+            self.pending = False
+            return SimpleNamespace(
+                joint_names=['arm'],
+                points=[
+                    SimpleNamespace(
+                        positions=[0.0],
+                        time_from_start=SimpleNamespace(sec=0, nanosec=0),
+                    ),
+                    SimpleNamespace(
+                        positions=[1.0],
+                        time_from_start=SimpleNamespace(sec=1, nanosec=0),
+                    ),
+                ],
+            )
+
+    calls = []
+    now = [0.0]
+    runner = object.__new__(Runner)
+    runner.bridge = SimpleNamespace(joint_trajectory_reader=Reader())
+    runner.simulator = SimpleNamespace(set_joint_positions=calls.append)
+    runner.joint_targets = {'arm': 9.0}
+    runner.joint_command_stamp = 1.0
+    runner.joint_trajectory = None
+    runner.joint_trajectory_start = None
+    runner.clock = SimpleNamespace(now=lambda: now[0])
+    runner.poll_joint_trajectory()
+    assert calls[-1] == {'arm': 0.0}
+    assert runner.joint_targets == {}
+    now[0] = 0.5
+    runner.poll_joint_trajectory()
+    assert calls[-1]['arm'] == pytest.approx(0.5)
+    now[0] = 1.0
+    runner.poll_joint_trajectory()
+    assert calls[-1] == {'arm': 1.0}
+    now[0] = 1.01
+    runner.poll_joint_trajectory()
+    assert runner.joint_trajectory is None
+
+
+def test_bridge_creates_joint_trajectory_reader_not_writer():
+    from autosim.bridge.bridge import Bridge
+
+    class Node:
+        def __init__(self):
+            self.readers = {}
+            self.writers = {}
+
+        def create_reader(self, channel, callback, dtype):
+            self.readers[channel] = callback
+
+        def create_writer(self, channel, dtype, qos_depth):
+            self.writers[channel] = object()
+            return self.writers[channel]
+
+    node = Node()
+    Bridge(
+        node,
+        {
+            'cmd_vel': '/cmd_vel',
+            'joint_trajectory': '/arm_controller/joint_trajectory',
+            'joint_states': '/joint_states',
+        },
+        {
+            'cmd_vel': object,
+            'joint_trajectory': object,
+            'joint_states': object,
+        },
+    )
+    assert '/arm_controller/joint_trajectory' in node.readers
+    assert '/arm_controller/joint_trajectory' not in node.writers

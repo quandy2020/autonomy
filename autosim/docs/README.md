@@ -1,6 +1,6 @@
 # AutoSim 文档
 
-多后端传感器–执行器桥（Habitat / Fake / Isaac）的维护文档。  
+多后端传感器–执行器桥（Habitat / Fake / Isaac / MuJoCo / Gazebo Sim）的维护文档。  
 包级快速入口见 [`../README.md`](../README.md)；演示动图见 [`../images/`](../images/)。
 
 ## 阅读顺序
@@ -23,8 +23,8 @@
 | 00 | [00_guide.md](00_guide.md) | 文档地图、边界、术语 |
 | 01 | [01_overview.md](01_overview.md) | 目标、能力、非目标 |
 | 02 | [02_architecture.md](02_architecture.md) | 包树 / Runner / Backend / 数据流 |
-| 03 | [03_quickstart.md](03_quickstart.md) | 安装与三种后端启动 |
-| 04 | [04_backends.md](04_backends.md) | Habitat · Fake · Isaac 对照 |
+| 03 | [03_quickstart.md](03_quickstart.md) | 安装与各后端启动 |
+| 04 | [04_backends.md](04_backends.md) | Habitat · Fake · Isaac · MuJoCo · Gazebo Sim 对照 |
 | 05 | [05_configuration.md](05_configuration.md) | YAML、mode、噪声、档案 |
 | 06 | [06_topics.md](06_topics.md) | Autolink 通道一览 |
 | 07 | [07_isaac.md](07_isaac.md) | USD、PhysX、相机、真值地图 |

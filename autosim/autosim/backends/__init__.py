@@ -20,7 +20,7 @@ Root modules (no engine deps)::
 
 Engine packages (must not import each other)::
 
-    habitat/ · fake/ · isaac/
+    habitat/ · fake/ · isaac/ · mujoco/ · gzsim/
 """
 
 from autosim.backends.capabilities import capability

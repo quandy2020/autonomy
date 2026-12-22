@@ -68,6 +68,9 @@ class JointStateSubscriber {
   automsgs::msgs::sensor_msgs::JointState GetStateSince(
       std::chrono::steady_clock::time_point since) const;
 
+  /** @brief True when a complete sample arrived within @p max_age. */
+  bool HasFreshState(std::chrono::steady_clock::duration max_age) const;
+
  private:
   std::chrono::steady_clock::time_point received_{};
   std::shared_ptr<autolink::Node> node_;

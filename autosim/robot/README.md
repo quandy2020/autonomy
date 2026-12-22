@@ -8,7 +8,7 @@ robot/<profile>/meshes/
 robot/<profile>/source.json
 ```
 
-Existing models: TurtleBot3 Burger and Husky. New articulated models: Google Robot and Unitree G1 humanoid (29 DOF) and Go2 quadruped (12 DOF). See `docs/15_robot_articulation.md` for the full profile list and usage.
+Existing models: TurtleBot3 Burger and Husky. New articulated models: Google Robot, Unitree G1 (29 DOF), Go2 (12 DOF), and `test_arm` (2-DOF bring-up arm for automanip + MuJoCo). See `docs/15_robot_articulation.md` for the full profile list and usage.
 
 URDF mesh paths are relative to the robot directory. Imported assets retain their upstream geometry, actuated joint definitions, source revision and licenses. `source.json` records file hashes and upstream paths.
 

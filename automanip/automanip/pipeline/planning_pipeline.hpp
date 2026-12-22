@@ -48,6 +48,12 @@ class PlanningPipeline {
    */
   void SetPlanner(common::PlannerInterface::SharedPtr planner);
 
+  /** @brief Planner used by Plan(), or nullptr. */
+  common::PlannerInterface::SharedPtr GetPlanner() const { return planner_; }
+
+  void SetId(std::string id) { id_ = std::move(id); }
+  const std::string& Id() const { return id_; }
+
   /**
    * @brief Append a request / response adapter.
    * @param[in] adapter Adapter to run in registration order.
@@ -59,6 +65,7 @@ class PlanningPipeline {
 
  private:
   proto::ManipulationOptions options_;
+  std::string id_ = "manipulation";
   common::PlannerInterface::SharedPtr planner_;
   std::vector<std::shared_ptr<PlanningRequestAdapter>> adapters_;
 };

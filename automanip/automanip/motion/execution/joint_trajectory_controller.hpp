@@ -9,6 +9,7 @@
 #include <atomic>
 #include <automsgs/msgs/std_msgs/bool.pb.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -62,6 +63,16 @@ class JointTrajectoryController : public common::ControllerInterface {
    */
   void SetTopic(const std::string& topic);
 
+  using CommandListener = std::function<void(
+      const automsgs::msgs::trajectory_msgs::JointTrajectory&)>;
+  using CancelListener = std::function<void()>;
+  void SetCommandListener(CommandListener listener) {
+    command_listener_ = std::move(listener);
+  }
+  void SetCancelListener(CancelListener listener) {
+    cancel_listener_ = std::move(listener);
+  }
+
  private:
   std::string controller_id_;
   std::string topic_;
@@ -70,6 +81,8 @@ class JointTrajectoryController : public common::ControllerInterface {
       autolink::Writer<automsgs::msgs::trajectory_msgs::JointTrajectory>>
       writer_;
   std::shared_ptr<autolink::Writer<automsgs::msgs::std_msgs::Bool>> cancel_writer_;
+  CommandListener command_listener_;
+  CancelListener cancel_listener_;
   std::atomic<bool> active_{false};
 };
 

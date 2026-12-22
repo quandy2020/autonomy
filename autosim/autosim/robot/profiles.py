@@ -76,6 +76,8 @@ _ARTICULATED = {
     "google_robot": 0.1975,
     "unitree_g1": 0.7162,
     "unitree_go2": 0.3848,
+    "test_arm": 0.0,
+    "panda": 0.0,
 }
 
 for _name, _height in _ARTICULATED.items():

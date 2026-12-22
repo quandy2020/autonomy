@@ -78,17 +78,25 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
       {"CheckConstraintsAdapter", "CheckPathConstraintsAdapter"},
       {"CheckPathConstraintsAdapter", "CheckPathConstraintsAdapter"},
       {"fix_start_state_bounds", "FixStartStateBoundsAdapter"},
-      {"check_start_state_bounds", "FixStartStateBoundsAdapter"},
+      {"check_start_state_bounds", "CheckStartStateBoundsAdapter"},
+      {"CheckStartStateBoundsAdapter", "CheckStartStateBoundsAdapter"},
       {"fix_start_state_collision", "FixStartStateCollisionAdapter"},
-      {"check_start_state_collision", "FixStartStateCollisionAdapter"},
+      {"check_start_state_collision", "CheckStartStateCollisionAdapter"},
+      {"CheckStartStateCollisionAdapter", "CheckStartStateCollisionAdapter"},
       {"FixStartStateCollisionAdapter", "FixStartStateCollisionAdapter"},
       {"fix_start_state_path_constraints",
        "FixStartStatePathConstraintsAdapter"},
+      {"check_start_state_path_constraints",
+       "CheckStartStatePathConstraintsAdapter"},
+      {"CheckStartStatePathConstraintsAdapter",
+       "CheckStartStatePathConstraintsAdapter"},
       {"resolve_constraint_frames", "ResolveConstraintFramesAdapter"},
       {"ResolveConstraintFramesAdapter", "ResolveConstraintFramesAdapter"},
       {"fix_workspace_bounds", "FixWorkspaceBoundsAdapter"},
       {"FixWorkspaceBoundsAdapter", "FixWorkspaceBoundsAdapter"},
       {"validate_workspace_bounds", "FixWorkspaceBoundsAdapter"},
+      {"check_workspace_bounds", "CheckWorkspaceBoundsAdapter"},
+      {"CheckWorkspaceBoundsAdapter", "CheckWorkspaceBoundsAdapter"},
       {"check_stacked_constraints", "CheckForStackedConstraintsAdapter"},
       {"CheckForStackedConstraintsAdapter",
        "CheckForStackedConstraintsAdapter"},
@@ -193,13 +201,21 @@ void RegisterManipulationPlugins() {
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixStartStateBoundsAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "CheckStartStateBoundsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixStartStateCollisionAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "CheckStartStateCollisionAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixStartStatePathConstraintsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "CheckStartStatePathConstraintsAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "ResolveConstraintFramesAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixWorkspaceBoundsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "CheckWorkspaceBoundsAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "CheckForStackedConstraintsAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(

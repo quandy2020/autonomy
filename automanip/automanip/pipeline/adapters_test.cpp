@@ -55,6 +55,15 @@ TEST(FixWorkspaceBounds, FillsDefaultCubeWhenEmpty) {
   EXPECT_DOUBLE_EQ(request.pb.workspace_parameters().max_corner().z(), 10.0);
 }
 
+TEST(CheckWorkspaceBounds, RejectsEmptyWorkspace) {
+  MotionPlanRequest request;
+  proto::MotionPlanResponse response;
+  response.set_success(true);
+  EXPECT_FALSE(CheckWorkspaceBoundsAdapter().Adapt(&request, &response));
+  EXPECT_FALSE(response.success());
+  EXPECT_EQ(response.error_code(), ErrorCode::INVALID_GOAL_CONSTRAINTS);
+}
+
 TEST(FixWorkspaceBounds, LeavesUsableWorkspace) {
   MotionPlanRequest request;
   auto* ws = request.pb.mutable_workspace_parameters();
@@ -154,6 +163,17 @@ TEST(PlanningPipeline, DefaultChainLoadsMoveIt2Adapters) {
   proto::ManipulationOptions options;
   PlanningPipeline pipeline;
   ASSERT_TRUE(pipeline.Init(options));
+  EXPECT_EQ(pipeline.Id(), "manipulation");
+}
+
+TEST(PlanningPipeline, NamedPipelineIdFromOptions) {
+  RegisterManipulationPlugins();
+  proto::ManipulationOptions options;
+  options.set_pipeline_id("ompl");
+  options.add_adapters("validate_path");
+  PlanningPipeline pipeline;
+  ASSERT_TRUE(pipeline.Init(options));
+  EXPECT_EQ(pipeline.Id(), "ompl");
 }
 
 }  // namespace

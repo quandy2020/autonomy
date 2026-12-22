@@ -15,6 +15,10 @@
 | 症状 | 处理 |
 |------|------|
 | `No module named omni` / `isaacsim` | 必须用 `scripts/run.sh` 或 `isaaclab.sh -p`，不要用系统 `python3` 跑 Isaac |
+| MuJoCo `ImportError` | `pip install 'autosim[mujoco]'`（`mujoco>=3.1`） |
+| MuJoCo RGB-D 全黑 / Renderer 失败 | 设 `MUJOCO_GL=egl`；无 EGL 时后端回退针孔 `mj_ray` |
+| gzsim `ImportError` / 找不到 `ign` | 安装 `ignition-fortress`，确认 `ign gazebo` 可用 |
+| gzsim `did not advertise .../set_pose` | `ign service -l` 发现大约 2s；确认无残留 `ign gazebo` 占分区，并用足够长的列举超时 |
 | `autolink` 缺 311 `.so` | 用 Isaac Python 重编 pybind，拷到 `install/autonomy/python/autolink/` |
 | `USD world not found` | 检查 `habitat.path`；InteriorAgent 需本地下载；可改 `simple_room.usd` |
 | Config `ValueError` | 见 [05](05_configuration.md)；查重复 / 空通道 |

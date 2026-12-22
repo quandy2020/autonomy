@@ -107,5 +107,15 @@ automsgs::msgs::sensor_msgs::JointState JointStateSubscriber::GetStateSince(
   return latest_;
 }
 
+bool JointStateSubscriber::HasFreshState(
+    std::chrono::steady_clock::duration max_age) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (latest_.name_size() == 0 ||
+      received_ == std::chrono::steady_clock::time_point{}) {
+    return false;
+  }
+  return std::chrono::steady_clock::now() - received_ <= max_age;
+}
+
 }  // namespace execution
 }  // namespace automanip

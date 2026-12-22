@@ -1,0 +1,41 @@
+# Franka Panda + parallel-jaw gripper (MuJoCo kinematic plant).
+extends: _base.yaml
+habitat:
+  robot:
+    profile: panda
+    joint_positions:
+      panda_joint1: 0.0
+      panda_joint2: 0.0
+      panda_joint3: 0.0
+      panda_joint4: -1.5708
+      panda_joint5: 0.0
+      panda_joint6: 1.5708
+      panda_joint7: 0.7854
+      panda_finger_joint1: 0.04
+    joint_command:
+      enabled: true
+      channel: /joint_commands
+      timeout_sec: 0.0
+      mode: hold
+      max_step: 0.0
+    joint_trajectory:
+      enabled: true
+      channel: /arm_controller/joint_trajectory
+    gripper_trajectory:
+      enabled: true
+      channel: /gripper_controller/joint_trajectory
+  sensors:
+    lidar_2d:
+      enabled: false
+    odom:
+      child_frame: panda_link0
+    camera:
+      enabled: false
+    imu:
+      enabled: false
+    joint_states:
+      enabled: true
+      channel: /joint_states
+      frame: panda_link0
+    chase:
+      enabled: false

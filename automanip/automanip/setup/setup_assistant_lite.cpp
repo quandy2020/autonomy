@@ -256,9 +256,22 @@ SetupResult GenerateSetup(const SetupRequest& req) {
     out << "adapters: \"display_motion_path\"\n";
     out << "max_planning_attempts: 3\n";
     out << "enable_scene_monitor: true\n";
+    out << "use_joint_trajectory_controller: true\n";
+    out << "trajectory_topic: \"/arm_controller/joint_trajectory\"\n";
+    out << "joint_states_topic: \"/joint_states\"\n";
+    out << "action_name: \"/automanip/move\"\n";
+    out << "enable_loopback: true\n";
+    out << "occupancy_from_point_cloud: false\n";
+    out << "occupancy_point_cloud_topic: \"/camera/depth/points\"\n";
     out << "occupancy_self_filter_padding: 0.08\n";
-    out << "execution_deviation_tolerance: 0.0\n";
-    out << "execution_effort_tolerance: 0.0\n";
+    out << "execution_deviation_tolerance: 0.05\n";
+    out << "execution_effort_tolerance: 5.0\n";
+    out << "protocol_version: 1\n";
+    out << "pipeline_id: \"pilz\"\n";
+    out << "pipelines {\n";
+    out << "  id: \"ompl\"\n";
+    out << "  planner_id: \"ompl\"\n";
+    out << "}\n";
     for (const auto& jn : model.GetJointNames(req.planning_group)) {
       out << "default_joints: \"" << jn << "\"\n";
     }

@@ -24,6 +24,8 @@
 | 适配器链、OMPL/CHOMP/STOMP/Pilz/Cartesian | 同构插件 | 无 rclcpp / TF，约束坐标用 `frame_poses` |
 | `MoveGroupInterface` / `PlanningSceneInterface` | 进程内同类 API | 跨进程走 `/automanip/move` |
 | SRDF `<group_state>`、笛卡尔 `max_step`、执行重规划 | 已对齐 | `AllowReplanning` 走执行器 retries |
+| 多末端 pose、`Check*` 适配器、轨迹约束、近似 IK、look-around | 已对齐 | Check 只拒绝不修复；扫视用 `look_poses` 或 `look_around_sweep` |
+| `pipeline_id`、进程内命名路径约束、Pick/Place | 已对齐 | 额外流水线写 `ManipulationOptions.pipelines` |
 | hybrid planning、warehouse、RViz、ros2_control、Python | 不做 | 都绑在 ROS 上 |
 
 ## 规划流水线
@@ -141,26 +143,52 @@ DDP 用 Riccati 回传近似二次代价，IPM 与 SQP 处理硬约束，MPC 在
 | `goal_joint_tolerance` | double，0.01 rad | 关节目标容差 | 过松时到位姿态偏 |
 | `goal_position_tolerance` | double，0.001 m | 末端位置容差 | 过松时抓取点偏移 |
 | `max_velocity` / `max_acceleration` | double，1.0 / 2.0 | 关节速度与加速度上限 | 超过驱动器能力时轨迹不可执行 |
-| `collision_detector` | string，`aabb` | 碰撞检测后端 | 换后端未编译时启动报错 |
+| `collision_detector` | string，`fcl` | 碰撞检测后端 | 未编译时回退 `aabb` |
+| `pipeline_id` | string，`pilz` | 默认规划流水线 | 未知 id 时规划失败 |
+| `execution_deviation_tolerance` | double，0.05 | 执行到位窗口 | 0 在硬件模式会默认成 0.05 |
 | `execution_timeout_seconds` | int，30 | 执行超时 | 过短时长轨迹被判失败 |
+| `enable_loopback` | bool，true（产品 conf） | 假硬件回放关节 | 真机必须设 false |
 
 时间参数化的结果还要满足 `max_translational_velocity`（0.5 m/s）与旋转限值，这两个是末端空间的
 约束，与关节限值共同决定轨迹快慢。
 
 ## 使用指南
 
-先编译示例，再起 autoviz，最后跑对应 demo：
+机械臂产品路径与 bolza 的 cartpole 示例分开。先生成或核对准 `manipulation.pb.txt`，再起规划进程：
 
 ```bash
-cmake --build build/autonomy -j"$(nproc)" --target \
-  cartpole_demo ballbot_demo quadrotor_demo legged_robot_demo mobile_manipulator_demo
-export PATH=$PWD/build/autonomy/bin:$PATH
-export LD_LIBRARY_PATH=$PWD/build/autonomy/lib:$LD_LIBRARY_PATH
-cartpole_demo
+# 从 URDF/SRDF 写出 conf（校验组名、base/tip、控制器话题）
+automanip.manipulation.setup --urdf=share/automanip/test_data/test_arm.urdf \
+  --srdf=share/automanip/test_data/test_arm.srdf --out=share/automanip/conf
+
+# 规划执行进程（默认 enable_loopback，假硬件回放 /joint_states）
+automanip.manipulation --flagfile=share/automanip/conf/manipulation.pb.txt
+
+# 开箱动作：SRDF named pose home→ready
+automanip.cli status
+automanip.cli list-poses
+automanip.cli move-named ready
+automanip.cli stop   # 确认指令停发，不是急停
+automanip.cli checklist --urdf=share/automanip/test_data/test_arm.urdf \
+  --srdf=share/automanip/test_data/test_arm.srdf
 ```
 
-autoviz 里的三步固定：固定坐标系选 `map`，添加 RobotModel 并把描述话题设为 `/robot_description`，
-再确认 `/joint_states` 有数据。三步齐了还看不到模型，先查 URDF 路径而不是查渲染。
+动作入口 `/automanip/move`。请求可设 `pipeline_id` 为 `pilz` 或 `ompl`，或 `named_state`（如 `ready`）。规划失败时 `error` 是短因，`detail` 带适配器名或 IK 位姿。没有新鲜 `/joint_states` 时执行返回 `ROBOT_STATE_STALE`。`/automanip/ready` 为 Bool。真机关闭 `enable_loopback`。`automanip.cli add-box` 往场景加障碍。
+
+autoviz：**Panels → Manipulation**，布局对齐 MoveIt2 RViz MotionPlanning 插件：Planning（当前关节为起点、SRDF named state 为目标、Plan / Execute / Plan & Execute / Stop）、Scene（碰撞盒增删）、Context（pipeline / planner / 固定坐标系与 RobotModel）。`/automanip/display_planned_path` 是关节轨迹，臂姿走 `/joint_states`。看不到模型时先查 URDF。
+
+MuJoCo 植物（不要和 loopback 同时写 `/joint_states`）：
+
+```bash
+python3 src/autonomy/autosim/scripts/run.py \
+  -c src/autonomy/autosim/config/manip_mujoco.yaml
+automanip.manipulation --flagfile=src/autonomy/automanip/automanip/conf/manipulation_mujoco.pb.txt
+automanip.cli move-named ready
+```
+
+`manipulation_mujoco.pb.txt` 里 `enable_loopback: false`。Autoviz **Fixed Frame** = `base_link`（或 `odom`），显示 RobotModel。
+
+点云占据默认关闭（`occupancy_from_point_cloud`）。有深度相机时打开，并设 `occupancy_point_cloud_topic`。碰撞配置写 `fcl`，未编译时进程回退 `aabb`。
 
 ## 失败模式
 

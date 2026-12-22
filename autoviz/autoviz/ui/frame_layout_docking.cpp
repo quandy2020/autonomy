@@ -190,7 +190,8 @@ void FrameLayout::configureSidebarDock(PanelDockWidget* dock,
   dock->setProperty("panelRole", PanelRoleSidebar());
   // Teleop / Navigation: default right, but allow drag/snap to either sidebar.
   if (frame_->panels_->panelTypeId(dock) == QLatin1String("TeleopDock") ||
-      frame_->panels_->panelTypeId(dock) == QLatin1String("NavigationDock")) {
+      frame_->panels_->panelTypeId(dock) == QLatin1String("NavigationDock") ||
+      frame_->panels_->panelTypeId(dock) == QLatin1String("ManipulationDock")) {
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   } else {
     dock->setAllowedAreas(area);
@@ -276,7 +277,8 @@ Qt::DockWidgetArea FrameLayout::defaultSidebarArea(
   if (dock == frame_->panels_->record_dock_ ||
       frame_->panels_->panelTypeId(dock) == QLatin1String("RecordDock") ||
       frame_->panels_->panelTypeId(dock) == QLatin1String("TeleopDock") ||
-      frame_->panels_->panelTypeId(dock) == QLatin1String("NavigationDock")) {
+      frame_->panels_->panelTypeId(dock) == QLatin1String("NavigationDock") ||
+      frame_->panels_->panelTypeId(dock) == QLatin1String("ManipulationDock")) {
     return Qt::RightDockWidgetArea;
   }
   return Qt::RightDockWidgetArea;
@@ -299,10 +301,12 @@ void FrameLayout::ensureSidebarDockAttached(PanelDockWidget* dock) {
   const bool is_teleop = frame_->panels_->panelTypeId(dock) == QLatin1String("TeleopDock");
   const bool is_navigation =
       frame_->panels_->panelTypeId(dock) == QLatin1String("NavigationDock");
+  const bool is_manipulation =
+      frame_->panels_->panelTypeId(dock) == QLatin1String("ManipulationDock");
   Qt::DockWidgetArea area = frame_->dockWidgetArea(dock);
-  // Teleop / Navigation always open on the right (Views / Selection peers).
+  // Teleop / Navigation / Manipulation always open on the right.
   // Saved window state or a prior left-side session must not keep them left.
-  if (is_teleop || is_navigation) {
+  if (is_teleop || is_navigation || is_manipulation) {
     area = Qt::RightDockWidgetArea;
   } else if (area == Qt::NoDockWidgetArea) {
     area = defaultSidebarArea(dock);

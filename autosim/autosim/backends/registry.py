@@ -48,7 +48,7 @@ def create_backend(settings: Mapping[str, Any]) -> Any:
     name = str(habitat.get("backend", "habitat")).strip().lower()
     factory = BACKENDS.get(name)
     if factory is None:
-        known = ", ".join(sorted(BACKENDS) or ("habitat", "fake", "isaac"))
+        known = ", ".join(sorted(BACKENDS) or ("habitat", "fake", "isaac", "mujoco", "gzsim"))
         raise ValueError(f"habitat.backend must be one of: {known} (got {name!r})")
     return factory(settings if "habitat" in settings else {"habitat": habitat})
 
@@ -61,5 +61,7 @@ def ensure_builtins() -> None:
     from autosim.backends import fake as fake_backend  # noqa: F401
     from autosim.backends import habitat as habitat_backend  # noqa: F401
     from autosim.backends import isaac as isaac_backend  # noqa: F401
+    from autosim.backends import mujoco as mujoco_backend  # noqa: F401
+    from autosim.backends import gzsim as gzsim_backend  # noqa: F401
 
     builtins_loaded = True

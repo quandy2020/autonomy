@@ -180,7 +180,8 @@ void ChangePanelMenuWidget::populate() {
       continue;
     }
     if (QLatin1String(entry.object_name) == QLatin1String("TeleopDock") ||
-        QLatin1String(entry.object_name) == QLatin1String("NavigationDock")) {
+        QLatin1String(entry.object_name) == QLatin1String("NavigationDock") ||
+        QLatin1String(entry.object_name) == QLatin1String("ManipulationDock")) {
       continue;
     }
 

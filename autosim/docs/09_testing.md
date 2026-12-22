@@ -20,6 +20,9 @@ python3 -m pytest tests -v
 |------|------|
 | 配置 / 通道 | `test_config.py` |
 | Fake 联调 | `test_fake.py` · `test_runner_smoke.py`（需 automsgs） |
+| MuJoCo | `test_mujoco.py`（需 `mujoco` 包） |
+| 机械臂植物 | `test_articulation.py` 轨迹插值；`test_mujoco.py` 中 `test_arm` kinematic joints |
+| Gazebo Sim | `test_gzsim.py`（需 `ign gazebo`） |
 | Isaac 无 Kit | `test_backend.py`：传感器布局、floorplan、PhysX block_motion mock |
 | Traffic / Policy | `test_isaac_traffic_policy.py`（Arena、激光融合、PolicyDriver 配置） |
 | Habitat humanoids | `test_habitat_humanoids.py`（资产发现、gait、config；无需 Kit） |
@@ -57,6 +60,7 @@ ISAACLAB_PATH=/workspace/isaaclab \
 | `/camera/chase/image_raw` | 身后跟随；机身朝向与运动一致、距离合适 |
 | 穿墙 | `block_motion: true` 时位姿停在障碍外 |
 | `mode: slam` | 无 GT OccupancyGrid `/map`、无 `map→odom`；`publish: true` 时仍可有 `/overall/map` |
+| MuJoCo test_arm + automanip | Autoviz RobotModel 随 `move-named ready` 动（`enable_loopback: false`） |
 
 ---
 

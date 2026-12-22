@@ -43,13 +43,17 @@ bool IsPrePlanningAdapter(const std::string& name) {
          name == "fix_start_state_bounds" ||
          name == "FixStartStateBoundsAdapter" ||
          name == "check_start_state_bounds" ||
-         name == "CheckStartStateBounds" ||
+         name == "CheckStartStateBoundsAdapter" ||
          name == "fix_start_state_collision" ||
          name == "FixStartStateCollisionAdapter" ||
          name == "check_start_state_collision" ||
-         name == "CheckStartStateCollision" ||
+         name == "CheckStartStateCollisionAdapter" ||
          name == "fix_start_state_path_constraints" ||
-         name == "FixStartStatePathConstraintsAdapter";
+         name == "FixStartStatePathConstraintsAdapter" ||
+         name == "check_start_state_path_constraints" ||
+         name == "CheckStartStatePathConstraintsAdapter" ||
+         name == "check_workspace_bounds" ||
+         name == "CheckWorkspaceBoundsAdapter";
 }
 
 // Validate the final samples after all trajectory-changing adapters. The
@@ -111,6 +115,7 @@ std::string CheckJointEndpoints(
 
 bool PlanningPipeline::Init(const proto::ManipulationOptions& options) {
   options_ = options;
+  id_ = options.pipeline_id().empty() ? "manipulation" : options.pipeline_id();
   adapters_.clear();
   RegisterManipulationPlugins();
 
@@ -161,9 +166,27 @@ void PlanningPipeline::ClearAdapters() {
   }
 
   if (request.pb.goal_constraints_size()) {
-    return constraints::PlanJointGoals(
-        request,
-        [this](const MotionPlanRequest& candidate) { return Plan(candidate); });
+    bool cartesian = false;
+    bool joints = false;
+    for (const auto& goal : request.pb.goal_constraints()) {
+      if (goal.position_constraints_size() ||
+          goal.orientation_constraints_size()) {
+        cartesian = true;
+      }
+      if (goal.joint_constraints_size() && !goal.position_constraints_size() &&
+          !goal.orientation_constraints_size() &&
+          !goal.visibility_constraints_size()) {
+        joints = true;
+      }
+    }
+    const auto solve = [this](const MotionPlanRequest& candidate) {
+      return Plan(candidate);
+    };
+    if (cartesian && joints) {
+      return constraints::PlanGoalAlternatives(request, solve);
+    }
+    return cartesian ? constraints::PlanCartesianGoals(request, solve)
+                     : constraints::PlanJointGoals(request, solve);
   }
 
   const auto started = std::chrono::steady_clock::now();
@@ -264,6 +287,8 @@ void PlanningPipeline::ClearAdapters() {
           pre.set_success(false);
           pre.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
           pre.set_error("Preprocessing failed: " + adapter->GetName());
+        } else if (pre.detail().empty()) {
+          pre.set_detail("adapter=" + adapter->GetName());
         }
         pre.clear_trajectory();
         return pre;
@@ -339,6 +364,8 @@ void PlanningPipeline::ClearAdapters() {
         response.set_success(false);
         response.set_error_code(ErrorCode::INVALID_MOTION_PLAN);
         response.set_error("Postprocessing failed: " + adapter->GetName());
+      } else if (response.detail().empty()) {
+        response.set_detail("adapter=" + adapter->GetName());
       }
       response.clear_trajectory();
       return response;

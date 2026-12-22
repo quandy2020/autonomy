@@ -26,6 +26,8 @@ def test_catalog_lists_shipped_selectors():
     catalog = format_catalog()
     assert "empty" in catalog
     assert "backends:" in catalog
+    assert "mujoco" in catalog
+    assert "gzsim" in catalog
     assert "edit config/" in catalog
 
 

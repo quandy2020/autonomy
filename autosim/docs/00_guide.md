@@ -12,7 +12,7 @@ AutoSim 文档入口：先分清**做什么 / 不做什么**，再按角色选�
 
 ## 1. 一句话
 
-AutoSim 把仿真世界（Habitat / Fake / Isaac）接到 **Autolink**：订阅 `/cmd_vel`，发布传感、TF、时钟与可选真值地图。  
+AutoSim 把仿真世界（Habitat / Fake / Isaac / MuJoCo / Gazebo Sim）接到 **Autolink**：订阅 `/cmd_vel`，发布传感、TF、时钟与可选真值地图。  
 **不实现** MapService / NavigationService / LocalizationService；SLAM 建图由 Cartographer 等外部节点完成。
 
 ---
@@ -21,7 +21,7 @@ AutoSim 把仿真世界（Habitat / Fake / Isaac）接到 **Autolink**：订阅 
 
 | 术语 | 含义 |
 |------|------|
-| `habitat.*` | 配置根键（历史命名）；三种 backend 共用 |
+| `habitat.*` | 配置根键（历史命名）；五种 backend 共用 |
 | `WorldBackend` | 引擎无关协议：`pose` / `step` / `color_depth` / `laser_ranges` … |
 | `nav` / `slam` | `habitat.mode`：`slam` 不发 GT `map→odom` 与 OccupancyGrid `/map`；`/overall/map` 仍可由 `map.publish` 控制 |
 | 真值地图 | 仿真侧 OccupancyGrid / 点云，非 SLAM 结果 |

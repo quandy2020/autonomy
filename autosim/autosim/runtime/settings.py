@@ -112,6 +112,20 @@ class Config:
         joint_command = robot.get("joint_command") or {}
         if isinstance(joint_command, Mapping) and joint_command.get("enabled", False):
             channels["joint_command"] = joint_command.get("channel", "/joint_commands")
+        joint_trajectory = robot.get("joint_trajectory") or {}
+        if isinstance(joint_trajectory, Mapping) and joint_trajectory.get(
+            "enabled", False
+        ):
+            channels["joint_trajectory"] = joint_trajectory.get(
+                "channel", "/arm_controller/joint_trajectory"
+            )
+        gripper_trajectory = robot.get("gripper_trajectory") or {}
+        if isinstance(gripper_trajectory, Mapping) and gripper_trajectory.get(
+            "enabled", False
+        ):
+            channels["gripper_trajectory"] = gripper_trajectory.get(
+                "channel", "/gripper_controller/joint_trajectory"
+            )
         status_cfg = robot.get("status") or {}
         if isinstance(status_cfg, Mapping) and status_cfg.get("enabled", False):
             channels["status"] = str(
@@ -733,8 +747,10 @@ class Config:
                 raise ValueError("habitat.mode must be 'slam' or 'nav'")
 
         backend = str(habitat.get("backend", "habitat")).strip().lower()
-        if backend not in ("fake", "habitat", "isaac"):
-            raise ValueError("habitat.backend must be 'fake', 'habitat', or 'isaac'")
+        if backend not in ("fake", "habitat", "isaac", "mujoco", "gzsim"):
+            raise ValueError(
+                "habitat.backend must be 'fake', 'habitat', 'isaac', 'mujoco', or 'gzsim'"
+            )
 
         robot = habitat.get("robot")
         if not isinstance(robot, Mapping):
@@ -817,6 +833,21 @@ class Config:
         scenario_on = cls.validate_scenario(habitat.get("scenario"))
         if backend == "fake" and not scenario_on:
             raise ValueError("habitat.backend=fake requires habitat.scenario.enabled")
+        if backend == "mujoco":
+            xml_path = str(habitat.get("path") or "").strip().lower().endswith(".xml")
+            if not scenario_on and not xml_path:
+                raise ValueError(
+                    "habitat.backend=mujoco requires habitat.scenario.enabled "
+                    "or habitat.path ending in .xml"
+                )
+        if backend == "gzsim":
+            scene = str(habitat.get("path") or "").strip().lower()
+            sdf_path = scene.endswith(".sdf") or scene.endswith(".world")
+            if not scenario_on and not sdf_path:
+                raise ValueError(
+                    "habitat.backend=gzsim requires habitat.scenario.enabled "
+                    "or habitat.path ending in .sdf/.world"
+                )
         if backend == "isaac":
             cls.validate_isaac_usd(habitat)
             if profile_name and get_profile(profile_name).articulated and not robot.get("usd_robot"):
@@ -844,6 +875,18 @@ class Config:
         joint_command = robot.get("joint_command") or {}
         if joint_command.get("enabled", False):
             names.append(joint_command.get("channel", "/joint_commands"))
+        joint_trajectory = robot.get("joint_trajectory") or {}
+        if joint_trajectory.get("enabled", False):
+            names.append(
+                joint_trajectory.get("channel", "/arm_controller/joint_trajectory")
+            )
+        gripper_trajectory = robot.get("gripper_trajectory") or {}
+        if gripper_trajectory.get("enabled", False):
+            names.append(
+                gripper_trajectory.get(
+                    "channel", "/gripper_controller/joint_trajectory"
+                )
+            )
         status_cfg = robot.get("status") or {}
         if isinstance(status_cfg, Mapping) and status_cfg.get("enabled", False):
             names.append(str(status_cfg.get("channel") or "/autosim/status"))
@@ -950,14 +993,31 @@ class Config:
             if scene_id:
                 lines.append(f"ok: scene_id={scene_id}")
         if scene:
-            scene_path = resolve_path(scene)
-            if scene_path.exists():
-                lines.append(f"ok: scene={scene_path}")
-            elif scene_id or dataset_config:
-                # MP3D scene ids resolve through the dataset config, not cwd.
-                lines.append(f"ok: scene={scene} (resolved by dataset_config)")
+            xml_scene = backend == "mujoco" and scene.lower().endswith(".xml")
+            sdf_scene = backend == "gzsim" and (
+                scene.lower().endswith(".sdf") or scene.lower().endswith(".world")
+            )
+            if backend == "mujoco" and not xml_scene:
+                scenario = habitat.get("scenario") or {}
+                kind = str(scenario.get("type") or "studio")
+                lines.append(
+                    f"ok: scene=mujoco scenario ({kind}); ignored path={scene}"
+                )
+            elif backend == "gzsim" and not sdf_scene:
+                scenario = habitat.get("scenario") or {}
+                kind = str(scenario.get("type") or "studio")
+                lines.append(
+                    f"ok: scene=gzsim scenario ({kind}); ignored path={scene}"
+                )
             else:
-                raise ValueError(f"habitat.path not found: {scene_path}")
+                scene_path = resolve_path(scene)
+                if scene_path.exists():
+                    lines.append(f"ok: scene={scene_path}")
+                elif scene_id or dataset_config:
+                    # MP3D scene ids resolve through the dataset config, not cwd.
+                    lines.append(f"ok: scene={scene} (resolved by dataset_config)")
+                else:
+                    raise ValueError(f"habitat.path not found: {scene_path}")
         else:
             scenario = habitat.get("scenario") or {}
             kind = str(scenario.get("type") or "studio")
@@ -1004,21 +1064,27 @@ class Config:
         profile_name = str(robot.get("profile") or "").strip()
         articulated = bool(profile_name) and get_profile(profile_name).articulated
 
-        for name in ("joint_command",):
+        plant_ok = backend in ("habitat", "mujoco") and bool(
+            robot.get("instance", False)
+        )
+        for name in ("joint_command", "joint_trajectory", "gripper_trajectory"):
             block = robot.get(name)
             if block is not None:
                 if not isinstance(block, Mapping):
                     raise ValueError(f"habitat.robot.{name} must be a mapping")
                 cls.require_bool(block, f"habitat.robot.{name}")
                 if block.get("enabled", False):
-                    if backend != "habitat" or not robot.get("instance", False):
-                        raise ValueError("joint_command requires habitat backend and robot.instance=true")
+                    if not plant_ok:
+                        raise ValueError(
+                            f"{name} requires habitat or mujoco backend and "
+                            "robot.instance=true"
+                        )
                     if not articulated:
                         raise ValueError(
-                            f"habitat.robot.joint_command requires an articulated "
+                            f"habitat.robot.{name} requires an articulated "
                             f"robot profile, got {profile_name or '(none)'}"
                         )
-                    if "timeout_sec" in block:
+                    if name == "joint_command" and "timeout_sec" in block:
                         cls.require_nonneg(
                             block["timeout_sec"],
                             "habitat.robot.joint_command.timeout_sec",

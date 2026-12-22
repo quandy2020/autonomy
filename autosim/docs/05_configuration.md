@@ -12,13 +12,16 @@
 
 ## 1. 平台基座 + 选择器
 
-根目录只留三个平台 YAML；其余用 CLI / 环境变量选。
+根目录只留平台 YAML；其余用 CLI / 环境变量选。
 
 | 文件 | 用途 |
 |------|------|
 | `habitat.yaml` | Habitat-Sim 基座 |
 | `fake.yaml` | 无引擎联调基座 |
 | `isaac.yaml` | Isaac + USD 基座 |
+| `mujoco.yaml` | MuJoCo + scenario / MJCF 基座 |
+| `manip_mujoco.yaml` | MuJoCo `test_arm` 植物（关节轨迹） |
+| `gzsim.yaml` | Gazebo Sim + scenario / SDF 基座 |
 | `robots/<profile>.yaml` | 机器人档案；公共块在 `robots/_base.yaml` |
 | `scenes/<scene>.yaml` | 场景路径片段；可用 `AUTOSIM_SCENE_ROOT` 覆盖 |
 | `scenarios/coverage/*.yaml` | fake 全覆盖世界（extends fake） |
@@ -79,7 +82,7 @@ habitat:
 
 ```yaml
 habitat:
-  backend: habitat          # habitat | fake | isaac
+  backend: habitat          # habitat | fake | isaac | mujoco | gzsim
   mode: nav                 # nav | slam
   path: ...                 # 场景路径
   spawn: [x, y, yaw]
@@ -89,6 +92,8 @@ habitat:
   scenario: { enabled, pedestrian, ... }
   humanoids: { enabled, ... }
   isaac: { headless, physics }  # 仅 Isaac
+  mujoco: { timestep, block_motion }  # 仅 MuJoCo
+  gzsim: { timestep, block_motion }  # 仅 Gazebo Sim
 ```
 
 路径相对 **autosim 工程根**（含 `config/`、`usd/` 的那一层）。

@@ -1,0 +1,55 @@
+# ManipulationOptions — AutoSim MuJoCo Franka Panda + gripper (no loopback).
+robot_description: "share/automanip/test_data/panda.urdf"
+robot_description_semantic: "share/automanip/test_data/panda.srdf"
+planning_group: "arm"
+planner_id: "pilz_ptp"
+kinematics_solver: "kdl"
+controller_id: "arm_controller"
+gripper_controller_id: "gripper_controller"
+gripper_trajectory_topic: "/gripper_controller/joint_trajectory"
+gripper_group: "gripper"
+enable_servo: false
+planning_time_milliseconds: 8000
+goal_joint_tolerance: 0.01
+goal_position_tolerance: 0.005
+goal_orientation_tolerance: 0.05
+default_joints: "panda_joint1"
+default_joints: "panda_joint2"
+default_joints: "panda_joint3"
+default_joints: "panda_joint4"
+default_joints: "panda_joint5"
+default_joints: "panda_joint6"
+default_joints: "panda_joint7"
+base_frame: "panda_link0"
+tip_frame: "panda_hand_tcp"
+use_joint_trajectory_controller: true
+trajectory_topic: "/arm_controller/joint_trajectory"
+action_name: "/automanip/move"
+adapters: "resolve_constraint_frames"
+adapters: "fix_workspace_bounds"
+adapters: "check_stacked_constraints"
+adapters: "fix_start_state_bounds"
+adapters: "fix_start_state_collision"
+adapters: "fix_start_state_path_constraints"
+adapters: "dense_sample"
+adapters: "time_parameterization"
+adapters: "limit_max_cartesian_speed"
+adapters: "validate_path"
+adapters: "check_constraints"
+adapters: "display_motion_path"
+collision_detector: "fcl"
+joint_states_topic: "/joint_states"
+execution_timeout_seconds: 45
+max_velocity: 1.0
+max_acceleration: 2.0
+max_translational_velocity: 0.5
+max_translational_acceleration: 1.0
+max_translational_deceleration: 1.0
+max_rotational_velocity: 1.0
+enable_scene_monitor: true
+enable_loopback: false
+pipeline_id: "pilz"
+pipelines {
+  id: "ompl"
+  planner_id: "ompl"
+}

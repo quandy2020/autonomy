@@ -1094,6 +1094,14 @@ PanelDockWidget* FramePanels::duplicatePanelDock(
     }
     return dock;
   }
+  if (type == QLatin1String("NavigationDock")) {
+    return navigation_dock_ != nullptr ? navigation_dock_
+                                       : createNavigationPanelDock();
+  }
+  if (type == QLatin1String("ManipulationDock")) {
+    return manipulation_dock_ != nullptr ? manipulation_dock_
+                                         : createManipulationWizardDock();
+  }
   if (type == QLatin1String("TeleopDock")) {
     PanelDockWidget* dock = createTeleopPanelDock();
     auto* src_panel = qobject_cast<teleop::TeleopPanel*>(source->widget());

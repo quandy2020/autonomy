@@ -21,8 +21,10 @@ autosim/
 │   ├── capabilities.py
 │   ├── habitat/
 │   ├── fake/
-│   └── isaac/
-│       └── hunav/        # HuNav_isaac_wrapper 移植（manager / world_builder）
+│   ├── isaac/
+│   │   └── hunav/        # HuNav_isaac_wrapper 移植（manager / world_builder）
+│   ├── mujoco/
+│   └── gzsim/
 ├── scene/                # 与引擎无关的几何与动态体
 │   ├── map.py · floorplan.py  # OccupancyGrid / PLY · rooms.json
 │   ├── world.py · traffic.py · arena.py · field.py · cast.py
@@ -39,7 +41,7 @@ autosim/
 | 易混 | 含义 |
 |------|------|
 | `backends/` 根模块 | 抽象契约（protocol / registry） |
-| `backends/{habitat,fake,isaac}/` | 具体引擎 |
+| `backends/{habitat,fake,isaac,mujoco,gzsim}/` | 具体引擎 |
 | `scene/gen/` | 程序化静态场景生成 |
 | `scene/map.py` · `floorplan.py` | 真值 OccupancyGrid / PLY；InteriorAgent rooms.json |
 
@@ -60,7 +62,7 @@ teleop /cmd_vel / PolicyDriver
 ┌───────────────────────────────────────┐
 │  WorldBackend + capability(...)       │
 ├──────────┬──────────┬─────────────────┤
-│ habitat  │  fake    │  isaac          │
+│ habitat  │  fake    │  isaac │ mujoco │ gzsim │
 └──────────┴──────────┴─────────────────┘
                 │
                 ▼

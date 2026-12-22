@@ -8,5 +8,6 @@
         <name>manipulation</name>
         <type>binary</type>
         <process_name>manipulation --conf=manipulation.pb.txt</process_name>
+        <!-- enable_loopback in conf starts fake hardware; then automanip.cli move-named ready -->
     </module>
 </autolink>

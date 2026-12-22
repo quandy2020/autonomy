@@ -65,7 +65,7 @@ def support_matrix(
 
     Args:
         robot_cfg: ``habitat.robot`` mapping (profile defaults are applied).
-        backend: ``habitat``, ``fake``, or ``isaac``.
+        backend: ``habitat``, ``fake``, ``isaac``, ``mujoco``, or ``gzsim``.
         urdf_model: Loaded :class:`~autosim.robot.urdf.UrdfModel`, if any.
 
     Returns:
@@ -82,6 +82,7 @@ def support_matrix(
     has_urdf = urdf_model is not None
     links = _frames(urdf_model)
     render_backend = backend in ("habitat", "isaac")
+    mujoco_backend = backend == "mujoco"
 
     matrix: dict[str, SensorSupport] = {
         "camera": _ok(),
@@ -97,6 +98,13 @@ def support_matrix(
         matrix["joint_states"] = _no(
             f"robot {profile_name or '(unnamed)'} has no articulated joints"
         )
+
+    if mujoco_backend:
+        for key in ("stereo", "range", "cameras", "panorama"):
+            matrix[key] = _no(f"backend {backend} does not provide this camera rig")
+        matrix["topdown"] = _ok()
+        matrix["chase"] = _ok()
+        return matrix
 
     if not render_backend:
         for key in ("stereo", "range", "cameras", "topdown", "chase", "panorama"):

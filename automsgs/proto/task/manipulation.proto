@@ -17,8 +17,10 @@ syntax = "proto3";
 package autonomy.task.proto;
 
 import "automsgs/msgs/geometry_msgs/pose_stamped.proto";
+import "automsgs/msgs/moveit_msgs/collision_object.proto";
 import "automsgs/msgs/moveit_msgs/motion_plan.proto";
 import "automsgs/msgs/moveit_msgs/robot_trajectory.proto";
+import "automsgs/msgs/sensor_msgs/joint_state.proto";
 import "automsgs/task/common.proto";
 import "automsgs/task/task_common.proto";
 
@@ -42,10 +44,16 @@ message ManipulationAction {
     TaskHeader header = 12;
     // Additional attempts after scene invalidation. Zero disables replanning.
     uint32 replan_attempts = 13;
+    // SRDF <group_state> name; fills joint goal when joint_positions is empty.
+    string named_state = 14;
+    // If set, apply to the planning scene and return (no motion plan).
+    automsgs.msgs.moveit_msgs.CollisionObject collision_object = 15;
   }
   message Feedback {
     Status status = 1;
     float progress = 2;
+    bool executing = 3;
+    string phase = 4;
   }
   message Result {
     Status status = 1;
@@ -53,5 +61,19 @@ message ManipulationAction {
     int32 error_code = 3;
     automsgs.msgs.moveit_msgs.RobotTrajectory trajectory = 4;
     double cartesian_fraction = 5;
+    string detail = 6;
+    uint32 protocol_version = 7;
+    bool ready = 8;
+    bool executing = 9;
+    bool loopback = 10;
+    // True after cancel once Execute is idle. Not a certified e-stop.
+    bool motion_stopped = 11;
+    automsgs.msgs.sensor_msgs.JointState joints = 12;
+    repeated string named_states = 13;
+    repeated string object_ids = 14;
+    repeated string pipelines = 15;
+    string planner_id = 16;
+    string group = 17;
+    double last_plan_duration_seconds = 18;
   }
 }

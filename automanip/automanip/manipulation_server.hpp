@@ -7,12 +7,14 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "autolink/node/node.hpp"
 #include "autolink/node/writer.hpp"
@@ -20,6 +22,7 @@
 #include "automanip/motion/execution/joint_trajectory_controller.hpp"
 #include "automanip/motion/execution/effort_tracking_controller.hpp"
 #include "automanip/motion/execution/joint_state_subscriber.hpp"
+#include "automanip/motion/execution/loopback_joint_driver.hpp"
 #include "automanip/motion/execution/trajectory_execution_manager.hpp"
 #include "automanip/model/simple_robot_model.hpp"
 #include "automanip/model/simple_robot_state.hpp"
@@ -35,8 +38,12 @@
 #include "automanip/motion/scene/scene_monitor.hpp"
 #include "automanip/dispatch/capability/capability.hpp"
 #include "automanip/manipulation_options.hpp"
+#include "automanip/model/manipulation_metrics.hpp"
 #include "automanip/motion/servo/cartesian_servo.hpp"
 
+#include <automsgs/msgs/geometry_msgs/pose.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
+#include <automsgs/msgs/std_msgs/bool.pb.h>
 #include <automsgs/msgs/std_msgs/float64_multi_array.pb.h>
 #include <automsgs/msgs/std_msgs/int32.pb.h>
 #include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
@@ -161,8 +168,44 @@ class ManipulationServer {
   /** @brief Cancel in-flight trajectory execution. */
   void CancelExecution();
 
-  /** @brief Planning pipeline, or nullptr if not initialized. */
+  /** @brief True when Execute is idle after cancel (not a certified e-stop). */
+  bool WaitUntilMotionStopped(std::chrono::milliseconds timeout);
+
+  /**
+   * @brief Hardware (or loopback) joint feedback is complete and younger than
+   * 250 ms. Offline logging controllers are always ready.
+   */
+  bool IsHardwareReady() const;
+
+  /** @brief Empty when ready; otherwise a short reason. */
+  std::string HardwareReadinessError() const;
+
+  struct OperatorStatus {
+    bool ready = false;
+    bool executing = false;
+    bool loopback = false;
+    bool motion_stopped = true;
+    std::string detail;
+    std::string group;
+    std::string planner_id;
+    std::string pipeline_id;
+    std::vector<std::string> named_states;
+    std::vector<std::string> object_ids;
+    std::vector<std::string> pipelines;
+    automsgs::msgs::sensor_msgs::JointState joints;
+    double last_plan_duration_seconds = 0;
+  };
+
+  OperatorStatus GetOperatorStatus() const;
+
+  /** @brief Default planning pipeline, or nullptr if not initialized. */
   planner::PlanningPipeline* pipeline();
+
+  /** @brief Named pipeline, or the default when @p id is empty. */
+  planner::PlanningPipeline* pipeline(const std::string& id);
+
+  /** @brief Registered pipeline ids, default first. */
+  std::vector<std::string> PipelineIds() const;
 
   /** @brief Planning scene, or nullptr if not initialized. */
   scene::PlanningScene* scene();
@@ -198,6 +241,15 @@ class ManipulationServer {
   ManipulationOptions options() const {
     std::lock_guard<std::mutex> lock(planning_mutex_);
     return options_;
+  }
+
+  /** @brief TF stand-in: pose of @p frame in the planning / base frame. */
+  void SetFramePose(const std::string& frame,
+                    const automsgs::msgs::geometry_msgs::Pose& pose);
+  void ClearFramePoses();
+
+  metrics::ManipulationMetrics::Snapshot GetMetrics() const {
+    return metrics::ManipulationMetrics::Instance().GetSnapshot();
   }
 
   /**
@@ -243,9 +295,11 @@ class ManipulationServer {
   bool ApplyFeedforward(
       automsgs::msgs::trajectory_msgs::JointTrajectory& traj,
       const planner::MotionPlanRequest* measured = nullptr);
+  void PublishReady(bool ready);
 
   std::atomic<std::uint64_t> cancel_generation_{0};
   mutable std::mutex planning_mutex_;
+  mutable std::mutex frames_mutex_;
   ManipulationOptions options_;
   std::string urdf_path_;
   std::shared_ptr<autolink::Node> node_;
@@ -259,8 +313,13 @@ class ManipulationServer {
   common::PlannerInterface::SharedPtr planner_;
   dynamics::DynamicsSolver::SharedPtr dynamics_;
   std::unique_ptr<planner::PlanningPipeline> pipeline_;
+  std::unordered_map<std::string, std::unique_ptr<planner::PlanningPipeline>>
+      pipelines_;
   std::unique_ptr<execution::TrajectoryExecutionManager> execution_;
   std::shared_ptr<execution::JointStateSubscriber> joint_states_;
+  std::unique_ptr<execution::LoopbackJointDriver> loopback_;
+  std::shared_ptr<autolink::Writer<automsgs::msgs::std_msgs::Bool>>
+      ready_writer_;
   std::unique_ptr<dispatch::ManipulationActionServer> action_server_;
   std::shared_ptr<servo::DampedLeastSquaresCartesianServo> servo_;
   std::unique_ptr<servo::CartesianServoNode> servo_node_;
@@ -278,6 +337,8 @@ class ManipulationServer {
       autolink::Writer<automsgs::msgs::trajectory_msgs::JointTrajectory>>
       display_path_writer_;
   std::unique_ptr<execution::EffortTrackingController> effort_tracker_;
+  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose>
+      frame_poses_;
   std::unordered_map<std::string, dispatch::Capability::SharedPtr>
       capabilities_;
   std::atomic<bool> running_{false};

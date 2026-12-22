@@ -29,7 +29,7 @@ adapters: "limit_max_cartesian_speed"
 adapters: "validate_path"
 adapters: "check_constraints"
 adapters: "display_motion_path"
-collision_detector: "aabb"
+collision_detector: "fcl"
 joint_states_topic: "/joint_states"
 execution_timeout_seconds: 30
 max_velocity: 1.0
@@ -39,9 +39,18 @@ max_translational_acceleration: 1.0
 max_translational_deceleration: 1.0
 max_rotational_velocity: 1.0
 enable_scene_monitor: true
-execution_deviation_tolerance: 0.0
-execution_effort_tolerance: 0.0
+occupancy_from_point_cloud: false
+occupancy_point_cloud_topic: "/camera/depth/points"
+enable_loopback: true
+execution_deviation_tolerance: 0.05
+execution_effort_tolerance: 5.0
 effort_tracking_proportional_gain: 0.0
 maximum_effort_command: 50.0
 occupancy_self_filter_padding: 0.08
 max_planning_attempts: 3
+protocol_version: 1
+pipeline_id: "pilz"
+pipelines {
+  id: "ompl"
+  planner_id: "ompl"
+}

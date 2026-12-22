@@ -49,5 +49,7 @@ AutoSim 是 Autonomy 的**仿真桥**：统一差速动力学、传感采样与 
 | CI / 无 GPU 烟测 | `fake` |
 | MP3D / HM3D 数据集 | `habitat` |
 | 酷家乐 / Omniverse USD、PhysX、逼真 RGB-D | `isaac` |
+| MJCF 物理 + `mj_ray` / 离屏 RGB-D | `mujoco` |
+| Gazebo Sim SDF 世界 | `gzsim` |
 
 细节见 [04 后端](04_backends.md)。

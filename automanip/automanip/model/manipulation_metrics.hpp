@@ -88,6 +88,24 @@ class ManipulationMetrics {
     return last_plan_duration_seconds_.load();
   }
 
+  struct Snapshot {
+    std::uint64_t plan_attempts = 0;
+    std::uint64_t plan_successes = 0;
+    std::uint64_t ik_attempts = 0;
+    std::uint64_t ik_successes = 0;
+    double last_plan_duration_seconds = 0;
+  };
+
+  Snapshot GetSnapshot() const {
+    Snapshot snap;
+    snap.plan_attempts = plan_attempt_count_.load();
+    snap.plan_successes = plan_success_count_.load();
+    snap.ik_attempts = inverse_kinematics_attempt_count_.load();
+    snap.ik_successes = inverse_kinematics_success_count_.load();
+    snap.last_plan_duration_seconds = last_plan_duration_seconds_.load();
+    return snap;
+  }
+
  private:
   std::atomic<std::uint64_t> plan_attempt_count_{0};
   std::atomic<std::uint64_t> plan_success_count_{0};

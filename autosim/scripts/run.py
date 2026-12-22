@@ -421,12 +421,20 @@ def build_autosim_argv(args: argparse.Namespace) -> tuple[list[str], str, Path]:
     mode = args.mode or os.environ.get("MODE", DEFAULT_MODE)
     if mode in ("nav", "slam"):
         argv.extend(["--mode", mode])
-    scene = args.scene or os.environ.get("SCENE", DEFAULT_SCENE)
+    scene = args.scene or os.environ.get("SCENE")
+    if not scene and backend not in ("mujoco", "gzsim"):
+        scene = DEFAULT_SCENE
     if scene:
         argv.extend(["--scene", scene])
-    robot = normalize_robot(
-        args.robot or os.environ.get("ROBOT", DEFAULT_ROBOT)
-    )
+    if args.robot:
+        robot = normalize_robot(args.robot)
+    elif os.environ.get("ROBOT"):
+        robot = normalize_robot(os.environ.get("ROBOT"))
+    elif args.config or os.environ.get("CONFIG"):
+        # Custom base YAML already names the plant; do not overlay turtlebot3.
+        robot = None
+    else:
+        robot = normalize_robot(DEFAULT_ROBOT)
     if robot:
         argv.extend(["--robot", robot])
     people = args.people if args.people is not None else os.environ.get("PEOPLE")
@@ -448,6 +456,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
             "  python3 scripts/run.py -b fake\n"
             "  python3 scripts/run.py -m nav -s empty -r google_robot\n"
             "  python3 scripts/run.py -b isaac -m nav\n"
+            "  python3 scripts/run.py -b mujoco -m nav\n"
+            "  python3 scripts/run.py -b gzsim -m nav\n"
             "  python3 scripts/teleop.py -b habitat\n"
             "  python3 scripts/stop.py\n"
             "\n"
@@ -457,7 +467,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "-b",
         "--backend",
-        choices=("habitat", "fake", "isaac"),
+        choices=("habitat", "fake", "isaac", "mujoco", "gzsim"),
         default=None,
         help=f"platform base (default: {DEFAULT_BACKEND} or $BACKEND)",
     )

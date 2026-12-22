@@ -169,7 +169,8 @@ PanelMenuGroup PanelMenuGroupForType(const QString& type_id) {
       type_id == QLatin1String("TfTreeDock") ||
       type_id == QLatin1String("OperatorToolsDock") ||
       type_id == QLatin1String("TeleopDock") ||
-      type_id == QLatin1String("NavigationDock")) {
+      type_id == QLatin1String("NavigationDock") ||
+      type_id == QLatin1String("ManipulationDock")) {
     return PanelMenuGroup::kToolsFrames;
   }
   return PanelMenuGroup::kOther;
@@ -183,7 +184,7 @@ int PanelMenuPreferredOrder(const QString& type_id) {
                                 "EvidenceDock", "TimeDock"};
   static const char* kTools[] = {"SelectionDock", "Tools", "ToolPropertiesDock",
                                  "TfTreeDock", "OperatorToolsDock", "TeleopDock",
-                                 "NavigationDock"};
+                                 "NavigationDock", "ManipulationDock"};
   const auto find = [&](const char* const* list, int n) {
     for (int i = 0; i < n; ++i) {
       if (type_id == QLatin1String(list[i])) {
@@ -198,7 +199,7 @@ int PanelMenuPreferredOrder(const QString& type_id) {
     case PanelMenuGroup::kDataObserve:
       return find(kData, 8);
     case PanelMenuGroup::kToolsFrames:
-      return find(kTools, 7);
+      return find(kTools, 8);
     case PanelMenuGroup::kOther:
     default:
       return 100;
@@ -919,6 +920,10 @@ QString detail::PanelsMenuDisplayTitle(const QString& type_id, const QString& fa
   if (type_id == QLatin1String("NavigationDock")) {
     return QCoreApplication::translate("autoviz::VisualizationFrame",
                                        "Navigation");
+  }
+  if (type_id == QLatin1String("ManipulationDock")) {
+    return QCoreApplication::translate("autoviz::VisualizationFrame",
+                                       "Manipulation");
   }
   if (type_id == QLatin1String("ChannelGraphDock")) {
     return QCoreApplication::translate("autoviz::VisualizationFrame",

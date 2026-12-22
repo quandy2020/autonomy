@@ -85,7 +85,7 @@ Isaac 默认用 `rooms.json` 挤出的密高墙点云（实心、启动快）。
 | Map | `/map`（全局占用栅格俯视；`slam` 下通常由 Atlas 发） |
 | PointCloud2 | `/overall/map`（全局场景点云俯视） |
 | LaserScan | `/scan` |
-| RobotModel | `/robot_description`（autosim 发布 URDF **文件绝对路径**，Autoviz 按目录解析 `meshes/`） |
+| RobotModel | `/robot_description` + `/joint_states`（autosim 发布 URDF；机械臂位姿走关节状态） |
 | TF | `/tf` `/tf_static`（`chase_link` 在 `/tf` 上随底盘动态发布；`topdown_link` 在 `/tf_static`） |
 
 全局俯视优先用 **Map `/map`** + **PointCloud2 `/overall/map`**（Fixed Frame=`map`）。

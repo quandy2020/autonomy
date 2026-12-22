@@ -14,4 +14,16 @@ proto::MotionPlanResponse PlanJointGoals(
     const std::function<
         proto::MotionPlanResponse(const planner::MotionPlanRequest&)>& solve);
 
+// Disjunctive Cartesian pose goals (MoveIt multi-EE / multi-pose targets).
+proto::MotionPlanResponse PlanCartesianGoals(
+    const planner::MotionPlanRequest& request,
+    const std::function<
+        proto::MotionPlanResponse(const planner::MotionPlanRequest&)>& solve);
+
+// Mixed joint and Cartesian goal alternatives.
+proto::MotionPlanResponse PlanGoalAlternatives(
+    const planner::MotionPlanRequest& request,
+    const std::function<
+        proto::MotionPlanResponse(const planner::MotionPlanRequest&)>& solve);
+
 }  // namespace automanip::constraints

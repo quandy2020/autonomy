@@ -83,8 +83,12 @@ ctest --test-dir <build-dir> --output-on-failure -R 'automanip[.](trajectory_exe
 
 ## 进程
 
-- `automanip.manipulation` · `/automanip/move`
+- `automanip.manipulation` · `/automanip/move` · 协议版本 `kProtocolVersion` · `/automanip/ready`
 - `automanip.manipulation.setup`
+- `automanip.loopback` · 独立假硬件（默认 conf 已 `enable_loopback: true`，不必另起）
+- `automanip.cli` · `status` / `list-poses` / `list-objects` / `move-named ready` / `stop` / `add-box` / `checklist`
+
+黄金 bring-up：`ctest -R automanip.bringup_demo_test`。开箱：`automanip.manipulation`（loopback 回放 `/joint_states`）→ `automanip.cli move-named ready` 或 Autoviz **Panels → Manipulation** 向导。真机或 AutoSim MuJoCo 植物把 `enable_loopback` 设为 false（`manipulation_mujoco.pb.txt`）。默认流水线 `pilz`，备选 `ompl`。
 
 ## 非本模块职责
 

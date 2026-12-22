@@ -16,6 +16,9 @@ dependencies = [
 
 [project.optional-dependencies]
 habitat = ["habitat-sim>=0.3.0"]
+mujoco = ["mujoco>=3.1.0"]
+# Gazebo Sim is provided by the system (ignition-fortress / gz-fortress).
+gzsim = []
 viewer = ["opencv-python-headless>=4.8"]
 # Isaac Sim is typically provided by the Omniverse / Isaac Kit Python env.
 # The extra documents the intended install; omni.* packages are not on PyPI.
@@ -41,8 +44,14 @@ include = ["autosim*"]
 
 [tool.setuptools.data-files]
 "share/autosim/config" = ["config/*.yaml", "config/*.json"]
+"share/autosim/config/mujoco" = ["config/mujoco/*.xml"]
+"share/autosim/config/gzsim" = ["config/gzsim/*.sdf"]
 "share/autosim/scripts" = ["scripts/*.py", "scripts/*.sh"]
 "share/autosim/robot" = ["robot/README.md"]
+"share/autosim/robot/test_arm" = [
+  "robot/test_arm/*.urdf",
+  "robot/test_arm/*.json",
+]
 "share/autosim/robot/turtlebot3_burger" = [
   "robot/turtlebot3_burger/*.urdf",
 ]

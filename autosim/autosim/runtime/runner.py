@@ -78,6 +78,7 @@ from automsgs.msgs.sensor_msgs.camera_info_pb2 import CameraInfo
 from automsgs.msgs.sensor_msgs.image_pb2 import Image
 from automsgs.msgs.sensor_msgs.imu_pb2 import Imu
 from automsgs.msgs.sensor_msgs.joint_state_pb2 import JointState
+from automsgs.msgs.trajectory_msgs.joint_trajectory_pb2 import JointTrajectory
 from automsgs.msgs.sensor_msgs.laser_scan_pb2 import LaserScan
 from automsgs.msgs.sensor_msgs.point_cloud2_pb2 import PointCloud2
 from automsgs.msgs.sensor_msgs.range_pb2 import Range
@@ -186,6 +187,10 @@ class Runner:
         # a dropped publisher can be released instead of holding a pose forever.
         self.joint_targets: Dict[str, float] = {}
         self.joint_command_stamp: Optional[float] = None
+        self.joint_trajectory: Any = None
+        self.joint_trajectory_start: Optional[float] = None
+        self.gripper_trajectory: Any = None
+        self.gripper_trajectory_start: Optional[float] = None
         # Auto-grounding re-measures the rendered bounding box after joint
         # changes; ``None`` means the configured ``root_height`` still applies.
         self.grounding_cfg = dict(self.robot_cfg.get("grounding") or {})
@@ -382,6 +387,13 @@ class Runner:
         bind_nav = getattr(self.simulator, "bind_traffic_navmesh", None)
         if callable(bind_nav):
             bind_nav(self.traffic)
+        home = self.robot_cfg.get("joint_positions") or {}
+        setter = getattr(self.simulator, "set_joint_positions", None)
+        if home and callable(setter):
+            try:
+                setter({str(name): float(value) for name, value in home.items()})
+            except (TypeError, ValueError, RuntimeError) as exc:
+                logger.warning("initial joint_positions rejected: %s", exc)
         ped = self.traffic.pedestrian
         if ped is not None and int(getattr(ped, "position", np.zeros((0, 2))).shape[0]) > 0:
             field = self.world.field
@@ -545,6 +557,10 @@ class Runner:
             types["joint_states"] = JointState
         if (self.robot_cfg.get("joint_command") or {}).get("enabled", False):
             types["joint_command"] = JointState
+        if (self.robot_cfg.get("joint_trajectory") or {}).get("enabled", False):
+            types["joint_trajectory"] = JointTrajectory
+        if (self.robot_cfg.get("gripper_trajectory") or {}).get("enabled", False):
+            types["gripper_trajectory"] = JointTrajectory
         if self.robot_cfg["truth"]["enabled"]:
             types["gt_pose"] = PoseStamped
             if str(
@@ -809,6 +825,8 @@ class Runner:
         """
         self.poll_command(dt)
         self.poll_joint_command()
+        self.poll_joint_trajectory()
+        self.poll_gripper_trajectory()
         self.update_grounding(dt)
         infer_sensors = self.heavy_sample_pending(dt)
         drive_wheels = getattr(self.simulator, "drive_wheels", None)
@@ -1805,6 +1823,70 @@ class Runner:
         except (ValueError, RuntimeError) as exc:
             logger.warning("joint command rejected: %s", exc)
 
+    def _follow_named_trajectory(
+        self,
+        reader_attr: str,
+        message_attr: str,
+        start_attr: str,
+        *,
+        clear_hold: bool,
+    ) -> None:
+        reader = getattr(self.bridge, reader_attr, None)
+        if reader is None:
+            return
+        now = self.clock.now()
+        if reader.has_msg():
+            message = reader.get_msg()
+            names = list(getattr(message, "joint_names", []) or [])
+            points = list(getattr(message, "points", []) or [])
+            if not names or not points:
+                logger.warning("joint trajectory rejected: empty names or points")
+                return
+            setattr(self, message_attr, message)
+            setattr(self, start_attr, now)
+            if clear_hold:
+                self.joint_targets = {}
+                self.joint_command_stamp = None
+        message = getattr(self, message_attr)
+        if message is None:
+            return
+        from autosim.robot.trajectory import sample_joint_trajectory, trajectory_duration
+
+        start = getattr(self, start_attr)
+        elapsed = now - (0.0 if start is None else float(start))
+        targets = sample_joint_trajectory(message, elapsed)
+        if not targets:
+            return
+        try:
+            self.simulator.set_joint_positions(targets)
+        except (ValueError, RuntimeError) as exc:
+            logger.warning("joint trajectory rejected: %s", exc)
+            setattr(self, message_attr, None)
+            setattr(self, start_attr, None)
+            return
+        last = trajectory_duration(message)
+        if elapsed > last:
+            setattr(self, message_attr, None)
+            setattr(self, start_attr, None)
+
+    def poll_joint_trajectory(self) -> None:
+        """Follow arm ``JointTrajectory`` on the simulation thread."""
+        self._follow_named_trajectory(
+            "joint_trajectory_reader",
+            "joint_trajectory",
+            "joint_trajectory_start",
+            clear_hold=True,
+        )
+
+    def poll_gripper_trajectory(self) -> None:
+        """Follow gripper ``JointTrajectory`` without clearing the arm path."""
+        self._follow_named_trajectory(
+            "gripper_trajectory_reader",
+            "gripper_trajectory",
+            "gripper_trajectory_start",
+            clear_hold=False,
+        )
+
     def update_grounding(self, dt: float) -> None:
         """Keep the lowest rendered vertex on the floor after joint changes.
 
@@ -2665,14 +2747,16 @@ class Runner:
                 "examples:\n"
                 "  autosim -b habitat -m slam -s kEZ7cmS4wCh -r turtlebot3\n"
                 "  autosim -m nav -s empty -r google_robot\n"
-                "  autosim -b fake"
+                "  autosim -b fake\n"
+                "  autosim -b mujoco -m nav\n"
+                "  autosim -b gzsim -m nav"
             ),
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         parser.add_argument(
             "-b",
             "--backend",
-            choices=("habitat", "fake", "isaac"),
+            choices=("habitat", "fake", "isaac", "mujoco", "gzsim"),
             help="platform base config (config/{backend}.yaml); ignored if --config set",
         )
         parser.add_argument(

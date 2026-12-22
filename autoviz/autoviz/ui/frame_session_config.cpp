@@ -514,6 +514,10 @@ void FrameSession::restoreWindowLayout() {
   if (frame_->panels_->navigation_dock_ != nullptr) {
     frame_->layout_->ensureSidebarDockAttached(frame_->panels_->navigation_dock_);
   }
+  if (frame_->panels_->manipulation_dock_ != nullptr) {
+    frame_->layout_->ensureSidebarDockAttached(
+        frame_->panels_->manipulation_dock_);
+  }
   // Do not attach every main dock here. addPanel() always show()s, which
   // undoes applyDefaultDockLayout and grids Messages/Channels/Image/Plot
   // when the session has no mosaic / VisiblePanels (e.g. radar.autoviz).

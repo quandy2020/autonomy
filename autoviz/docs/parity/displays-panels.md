@@ -51,6 +51,7 @@
 | Selection | Selection | ✅ |
 | Tool Properties | 工具属性 | ✅ |
 | Time | Time / Playback | ✅ `.record` |
+| （无 MoveIt RViz 插件） | Manipulation 向导 | ✅ `ui/manipulation/` · `/automanip/move` |
 | Transformation | Transformation | ✅ `common/transformation/` + `plugins/transformation/` |
 
 ## 工具

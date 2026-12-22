@@ -1,0 +1,59 @@
+# 2-DoF plant for unit tests. The Autoviz demo uses manip_mujoco.yaml (Panda).
+#
+#   python3 src/autonomy/autosim/scripts/run.py -c src/autonomy/autosim/config/test_arm_mujoco.yaml
+
+extends: mujoco.yaml
+habitat:
+  backend: mujoco
+  mode: nav
+  path: config/mujoco/test_arm.xml
+  spawn: [0.0, 0.0, 0.0]
+  scenario:
+    enabled: false
+  map:
+    enabled: false
+    publish: false
+  robot:
+    profile: test_arm
+    urdf: robot/test_arm/test_arm.urdf
+    instance: true
+    fixed_base: true
+    cmd_vel: /cmd_vel
+    joint_positions:
+      joint1: 0.0
+      joint2: 0.0
+    joint_command:
+      enabled: true
+      channel: /joint_commands
+      timeout_sec: 0.0
+      mode: hold
+      max_step: 0.0
+    joint_trajectory:
+      enabled: true
+      channel: /arm_controller/joint_trajectory
+    description_channel: /robot_description
+    tf:
+      enabled: true
+      channel: /tf
+      static_channel: /tf_static
+      publish_map_odom: true
+  sensors:
+    lidar_2d:
+      enabled: false
+    lidar_3d:
+      enabled: false
+    camera:
+      enabled: false
+    imu:
+      enabled: false
+    odom:
+      enabled: true
+      channel: /odom
+      frame: odom
+      child_frame: base_link
+    joint_states:
+      enabled: true
+      channel: /joint_states
+      frame: base_link
+    chase:
+      enabled: false

@@ -41,13 +41,18 @@ std::vector<PlannerInterfaceInfo> QueryPlannersCapability::ListPlanners()
       {"bolza", "Bolza SLQ joint-space double integrator"},
 #endif
   };
+  std::vector<std::string> pipelines;
+  if (server_) pipelines = server_->PipelineIds();
+  if (pipelines.empty()) pipelines.push_back("manipulation");
   std::vector<PlannerInterfaceInfo> out;
   for (const auto& e : kIds) {
-    PlannerInterfaceInfo info;
-    info.set_name(e.id);
-    info.set_pipeline_id("manipulation");
-    info.set_description(e.desc);
-    out.push_back(info);
+    for (const auto& pipeline : pipelines) {
+      PlannerInterfaceInfo info;
+      info.set_name(e.id);
+      info.set_pipeline_id(pipeline);
+      info.set_description(e.desc);
+      out.push_back(info);
+    }
   }
   return out;
 }

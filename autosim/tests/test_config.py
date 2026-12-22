@@ -150,6 +150,20 @@ def test_reject_duplicate_truth_odometry_channel():
         Config.load(bad)
 
 
+def test_load_mujoco_yaml():
+    settings = Config.load(ROOT / "config" / "mujoco.yaml")
+    assert settings["habitat"]["backend"] == "mujoco"
+    assert settings["habitat"]["scenario"]["enabled"] is True
+    assert settings.channel_map()["scan"] == "/scan"
+
+
+def test_load_gzsim_yaml():
+    settings = Config.load(ROOT / "config" / "gzsim.yaml")
+    assert settings["habitat"]["backend"] == "gzsim"
+    assert settings["habitat"]["scenario"]["enabled"] is True
+    assert settings.channel_map()["scan"] == "/scan"
+
+
 def test_load_fake_yaml():
     settings = Config.load(ROOT / "config" / "fake.yaml")
     assert settings["habitat"]["backend"] == "fake"

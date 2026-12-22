@@ -90,6 +90,10 @@ message MotionPlanRequest {
   double max_cartesian_speed = 30;
   // Waypoint constraints along the path (MoveIt trajectory_constraints).
   automsgs.msgs.moveit_msgs.TrajectoryConstraints trajectory_constraints = 31;
+  // Named planning pipeline (MoveIt pipeline_id). Empty uses the default.
+  string pipeline_id = 32;
+  // Look-around camera / tip poses tried after a failed plan (MoveIt looking).
+  repeated automsgs.msgs.geometry_msgs.Pose look_poses = 33;
 }
 
 // Motion planning result (internal).
@@ -99,4 +103,8 @@ message MotionPlanResponse {
   string error = 3;
   automsgs.msgs.trajectory_msgs.JointTrajectory trajectory = 4;
   double cartesian_fraction = 5;
+  // Operator-facing extra (link, pose, adapter). error stays a short code phrase.
+  string detail = 6;
+  string pipeline_id = 7;
+  uint32 protocol_version = 8;
 }

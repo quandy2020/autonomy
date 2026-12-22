@@ -43,7 +43,7 @@ TEST(PluginsTest, ResolveAliasAndClassName) {
   EXPECT_EQ(ResolvePluginAlias("fix_start_state_bounds"),
             "FixStartStateBoundsAdapter");
   EXPECT_EQ(ResolvePluginAlias("check_start_state_bounds"),
-            "FixStartStateBoundsAdapter");
+            "CheckStartStateBoundsAdapter");
   EXPECT_EQ(ResolvePluginAlias("fix_start_state_collision"),
             "FixStartStateCollisionAdapter");
   EXPECT_EQ(ResolvePluginAlias("fix_start_state_path_constraints"),
@@ -81,7 +81,13 @@ TEST(PluginsTest, CreateAdapters) {
       CreatePlugin<planner::PlanningRequestAdapter>("check_constraints"),
       nullptr);
   EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "check_start_state_bounds"),
+            nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
                 "fix_start_state_collision"),
+            nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "check_start_state_collision"),
             nullptr);
   EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
                 "fix_start_state_path_constraints"),

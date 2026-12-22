@@ -1,0 +1,58 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="autosim">
+    <physics name="step" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>0</real_time_factor>
+    </physics>
+    <plugin filename="ignition-gazebo-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="ignition-gazebo-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="ignition-gazebo-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <model name="ground_plane">
+      <static>true</static>
+      <pose>0 0 -0.05 0 0 0</pose>
+      <link name="link">
+        <collision name="c">
+          <geometry><box><size>20 20 0.1</size></box></geometry>
+        </collision>
+      </link>
+    </model>
+    <model name="wall_px">
+      <static>true</static>
+      <pose>5 0 1 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.2 10.2 2</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="wall_nx">
+      <static>true</static>
+      <pose>-5 0 1 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.2 10.2 2</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="wall_py">
+      <static>true</static>
+      <pose>0 5 1 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>10.2 0.2 2</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="wall_ny">
+      <static>true</static>
+      <pose>0 -5 1 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>10.2 0.2 2</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="robot">
+      <static>true</static>
+      <pose>0 0 0.08 0 0 0</pose>
+      <link name="base">
+        <collision name="c">
+          <geometry><cylinder><radius>0.105</radius><length>0.16</length></cylinder></geometry>
+        </collision>
+      </link>
+    </model>
+  </world>
+</sdf>

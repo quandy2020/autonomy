@@ -74,6 +74,8 @@ src/autonomy/autosim/scripts/run.py --print-config
 
 ```bash
 src/autonomy/autosim/scripts/run.py -b fake
+src/autonomy/autosim/scripts/run.py -b mujoco -m nav
+src/autonomy/autosim/scripts/run.py -b gzsim -m nav
 src/autonomy/autosim/scripts/run.py -m nav -s empty -r google_robot
 src/autonomy/autosim/scripts/run.py -m nav -p 1
 ```

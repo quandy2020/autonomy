@@ -563,6 +563,19 @@ TEST(FixStartStateBounds, DensifyKeepsAllPrefixesUntouched) {
   EXPECT_DOUBLE_EQ(dense.points(dense.points_size() - 1).positions(0), 0.9);
 }
 
+TEST(CheckStartStateBounds, RejectsOutOfRangeWithoutClamping) {
+  MotionPlanRequest request;
+  request.model = std::make_shared<SlideModel>();
+  SetJointState(request.pb.mutable_start_state(), {"slide"}, {1.03});
+  proto::MotionPlanResponse response;
+  response.set_success(true);
+  EXPECT_FALSE(CheckStartStateBoundsAdapter().Adapt(&request, &response));
+  EXPECT_FALSE(response.success());
+  EXPECT_EQ(response.error_code(), ErrorCode::INVALID_ROBOT_STATE);
+  EXPECT_DOUBLE_EQ(request.pb.start_state().position(0), 1.03);
+  EXPECT_TRUE(request.start_state_prefixes.empty());
+}
+
 }  // namespace
 }  // namespace planner
 }  // namespace automanip

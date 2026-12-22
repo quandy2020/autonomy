@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Mapping, Optional, Tuple
@@ -420,6 +421,23 @@ class UrdfModel:
         return self.footprint
 
 
+def _bolza_asset_roots() -> list[Path]:
+    """Bolza / OCS2 mesh roots (env, then in-tree examples/assets)."""
+    roots: list[Path] = []
+    for key in (
+        "BOLZA_ROBOTIC_ASSETS",
+        "AUTOMANIP_ROBOTIC_ASSETS",
+        "OCS2_ROBOTIC_ASSETS",
+    ):
+        value = os.environ.get(key, "").strip()
+        if value:
+            roots.append(Path(value))
+    roots.append(
+        UrdfModel.package_root() / ".." / "automanip/bolza/examples/assets"
+    )
+    return roots
+
+
 def resolve_mesh_path(urdf_path: Path, filename: str) -> Path:
     """Resolve one URDF ``<mesh filename>`` against the URDF location.
 
@@ -438,7 +456,15 @@ def resolve_mesh_path(urdf_path: Path, filename: str) -> Path:
         # the autosim project root, so drop the package name.
         parts = raw[len("package://") :].split("/", 1)
         rest = parts[1] if len(parts) > 1 else ""
-        return (UrdfModel.package_root() / rest).resolve()
+        primary = (UrdfModel.package_root() / rest).resolve()
+        if primary.is_file():
+            return primary
+        rel = rest[len("resources/") :] if rest.startswith("resources/") else rest
+        for root in _bolza_asset_roots():
+            candidate = (root / rel).resolve()
+            if candidate.is_file():
+                return candidate
+        return primary
     path = Path(raw).expanduser()
     if path.is_absolute():
         return path

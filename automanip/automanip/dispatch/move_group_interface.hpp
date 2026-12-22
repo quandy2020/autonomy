@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -17,12 +18,14 @@
 #include <automsgs/msgs/geometry_msgs/pose.pb.h>
 #include <automsgs/msgs/moveit_msgs/attached_collision_object.pb.h>
 #include <automsgs/msgs/moveit_msgs/constraints.pb.h>
+#include <automsgs/msgs/moveit_msgs/trajectory_constraints.pb.h>
 #include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
 
 #include "autonomy/common/macros.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/manipulation_server.hpp"
+#include "automanip/pipeline/pick_place.hpp"
 
 namespace automanip {
 namespace dispatch {
@@ -79,14 +82,23 @@ class MoveGroupInterface {
   void SetStartState(const automsgs::msgs::sensor_msgs::JointState& start);
   void SetStartStateToCurrentState();
 
-  void SetPoseTarget(const automsgs::msgs::geometry_msgs::Pose& goal);
-  bool SetPositionTarget(double x, double y, double z);
-  bool SetRPYTarget(double roll, double pitch, double yaw);
-  bool SetOrientationTarget(double x, double y, double z, double w);
+  void SetPoseTarget(const automsgs::msgs::geometry_msgs::Pose& goal,
+                     const std::string& link = "");
+  bool SetPositionTarget(double x, double y, double z,
+                         const std::string& link = "");
+  bool SetRPYTarget(double roll, double pitch, double yaw,
+                    const std::string& link = "");
+  bool SetOrientationTarget(double x, double y, double z, double w,
+                            const std::string& link = "");
   bool SetPoseTargets(
-      const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses);
+      const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses,
+      const std::string& link = "");
+  void ClearPoseTarget(const std::string& link = "");
   void ClearPoseTargets();
-  automsgs::msgs::geometry_msgs::Pose GetPoseTarget() const;
+  automsgs::msgs::geometry_msgs::Pose GetPoseTarget(
+      const std::string& link = "") const;
+  std::vector<automsgs::msgs::geometry_msgs::Pose> GetPoseTargets(
+      const std::string& link = "") const;
 
   void SetPoseReferenceFrame(const std::string& frame);
   const std::string& GetPoseReferenceFrame() const { return pose_frame_; }
@@ -99,6 +111,8 @@ class MoveGroupInterface {
   bool SetJointValueTarget(const std::vector<double>& values);
   bool SetJointValueTarget(const std::string& joint_name, double value);
   bool SetJointValueTarget(const automsgs::msgs::geometry_msgs::Pose& pose);
+  bool SetApproximateJointValueTarget(
+      const automsgs::msgs::geometry_msgs::Pose& pose);
   bool SetNamedTarget(const std::string& name);
   void RememberJointValues(const std::string& name);
   void RememberJointValues(
@@ -113,11 +127,32 @@ class MoveGroupInterface {
 
   void SetPathConstraints(
       const automsgs::msgs::moveit_msgs::Constraints& constraints);
+  bool SetPathConstraints(const std::string& name);
+  void RememberPathConstraints(const std::string& name);
+  void RememberPathConstraints(
+      const std::string& name,
+      const automsgs::msgs::moveit_msgs::Constraints& constraints);
+  void ForgetPathConstraints(const std::string& name);
+  std::vector<std::string> GetKnownConstraints() const;
   automsgs::msgs::moveit_msgs::Constraints GetPathConstraints() const;
   void ClearPathConstraints();
 
+  void SetPlanningPipelineId(const std::string& pipeline_id);
+  const std::string& GetPlanningPipelineId() const;
+
+  void SetTrajectoryConstraints(
+      const automsgs::msgs::moveit_msgs::TrajectoryConstraints& constraints);
+  automsgs::msgs::moveit_msgs::TrajectoryConstraints GetTrajectoryConstraints()
+      const;
+  void ClearTrajectoryConstraints();
+
   void AllowReplanning(bool flag);
   void SetReplanAttempts(std::uint32_t attempts);
+  void AllowLooking(bool flag);
+  void SetLookAroundAttempts(std::uint32_t attempts);
+  void SetLookAroundSweep(std::function<bool()> sweep);
+  void SetLookAroundPoses(
+      const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses);
 
   bool AttachObject(
       const automsgs::msgs::moveit_msgs::AttachedCollisionObject& object);
@@ -151,6 +186,15 @@ class MoveGroupInterface {
   ::automanip::proto::MotionPlanResponse PlanAndExecute(
       const planner::MotionPlanRequest& request);
 
+  planner::TaskPlan PlanPickPlace(const planner::PickPlaceRequest& request,
+                                  double timeout_seconds);
+  ErrorCode Pick(const planner::PickPlaceRequest& request,
+                 double timeout_seconds,
+                 const ManipulationServer::ConfirmGrasp& confirm = {});
+  ErrorCode Place(const planner::PickPlaceRequest& request,
+                  double timeout_seconds,
+                  const ManipulationServer::ConfirmGrasp& confirm = {});
+
   void Stop();
   automsgs::msgs::sensor_msgs::JointState GetCurrentState() const;
 
@@ -159,6 +203,11 @@ class MoveGroupInterface {
   bool ApplyNamedState(const model::SrdfGroupState& state);
   automsgs::msgs::sensor_msgs::JointState MergeJointTarget(
       const std::map<std::string, double>& values) const;
+  std::string PoseTargetLink(const std::string& link) const;
+  void StorePoseTarget(const automsgs::msgs::geometry_msgs::Pose& pose,
+                       const std::string& link, bool replace);
+  bool SetIkJointTarget(const automsgs::msgs::geometry_msgs::Pose& pose,
+                        bool approximate);
 
   ManipulationServer* server_ = nullptr;
   std::string planner_id_;
@@ -166,7 +215,11 @@ class MoveGroupInterface {
   std::string pose_frame_;
   std::string eef_link_;
   planner::MotionPlanRequest pending_;
+  std::map<std::string, std::vector<automsgs::msgs::geometry_msgs::Pose>>
+      pose_targets_;
   std::map<std::string, automsgs::msgs::sensor_msgs::JointState> remembered_;
+  std::map<std::string, automsgs::msgs::moveit_msgs::Constraints>
+      named_constraints_;
   std::atomic<bool> stop_{false};
 };
 

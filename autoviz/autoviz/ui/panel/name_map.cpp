@@ -46,6 +46,8 @@ std::string MapPanelClassToObjectName(const std::string& class_or_name) {
       {"Evidence", "EvidenceDock"},
       {"OperatorTools", "OperatorToolsDock"},
       {"OperatorTools", "OperatorToolsDock"},
+      {"Manipulation", "ManipulationDock"},
+      {"ManipulationWizard", "ManipulationDock"},
   };
   const std::string short_name = PanelClassShortName(class_or_name);
   for (const auto& entry : kMap) {

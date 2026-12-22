@@ -169,6 +169,11 @@ void FrameLayout::changePanelInDock(PanelDockWidget* source,
                    ? frame_->panels_->navigation_dock_
                    : frame_->panels_->createNavigationPanelDock();
       frame_->panels_->navigation_dock_ = target;
+    } else if (target_object_name == QLatin1String("ManipulationDock")) {
+      target = frame_->panels_->manipulation_dock_ != nullptr
+                   ? frame_->panels_->manipulation_dock_
+                   : frame_->panels_->createManipulationWizardDock();
+      frame_->panels_->manipulation_dock_ = target;
     } else if (target_object_name == QLatin1String("TfTreeDock")) {
       target = frame_->panels_->createTfTreePanelDock();
     } else if (target_object_name == QLatin1String("EvidenceDock")) {
@@ -270,7 +275,8 @@ void FrameLayout::changePanelInDock(PanelDockWidget* source,
     source->hide();
     Qt::DockWidgetArea area = defaultSidebarArea(target);
     if (frame_->panels_->panelTypeId(target) == QLatin1String("TeleopDock") ||
-        frame_->panels_->panelTypeId(target) == QLatin1String("NavigationDock")) {
+        frame_->panels_->panelTypeId(target) == QLatin1String("NavigationDock") ||
+        frame_->panels_->panelTypeId(target) == QLatin1String("ManipulationDock")) {
       area = Qt::RightDockWidgetArea;
     } else if (!source_in_main &&
                (source_area == Qt::LeftDockWidgetArea ||
@@ -486,6 +492,14 @@ void FrameLayout::showPanelByObjectName(const QString& object_name) {
     if (dock == nullptr) {
       dock = frame_->panels_->createNavigationPanelDock(object_name);
       frame_->panels_->navigation_dock_ = dock;
+      addSidebarDock(dock, Qt::RightDockWidgetArea);
+    }
+  }
+  if (dock == nullptr && object_name == QLatin1String("ManipulationDock")) {
+    dock = frame_->panels_->manipulation_dock_;
+    if (dock == nullptr) {
+      dock = frame_->panels_->createManipulationWizardDock(object_name);
+      frame_->panels_->manipulation_dock_ = dock;
       addSidebarDock(dock, Qt::RightDockWidgetArea);
     }
   }

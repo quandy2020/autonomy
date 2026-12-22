@@ -4,10 +4,18 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace automanip {
 
 /** @brief Default topic for arm joint-trajectory commands. */
 constexpr char kJointTrajectoryTopic[] = "/arm_controller/joint_trajectory";
+
+/** @brief Default measured joint-state topic. */
+constexpr char kJointStatesTopic[] = "/joint_states";
+
+/** @brief Bool: hardware (or loopback) joint feedback is fresh. */
+constexpr char kReadyTopic[] = "/automanip/ready";
 
 /** @brief Default action name for manipulation move goals. */
 constexpr char kManipulationAction[] = "/automanip/move";
@@ -41,5 +49,8 @@ constexpr char kEffortCommandTopic[] = "/arm_controller/effort_command";
 
 /** @brief JointTrajectory display topic (MoveIt DisplayMotionPath analogue). */
 constexpr char kDisplayMotionPathTopic[] = "/automanip/display_planned_path";
+
+/** @brief Action / MotionPlanResponse protocol revision. */
+constexpr std::uint32_t kProtocolVersion = 1;
 
 }  // namespace automanip

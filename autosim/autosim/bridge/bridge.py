@@ -59,7 +59,14 @@ class Bridge:
         self.writers = {
             key: node.create_writer(channels[key], types[key], qos_depth=10)
             for key in types
-            if key in channels and key not in ("cmd_vel", "joint_command")
+            if key in channels
+            and key
+            not in (
+                "cmd_vel",
+                "joint_command",
+                "joint_trajectory",
+                "gripper_trajectory",
+            )
         }
         self.command_reader = CommandReader(
             node, channels["cmd_vel"], types["cmd_vel"]
@@ -68,6 +75,16 @@ class Bridge:
         if "joint_command" in channels and "joint_command" in types:
             self.joint_command_reader = CommandReader(
                 node, channels["joint_command"], types["joint_command"]
+            )
+        self.joint_trajectory_reader = None
+        if "joint_trajectory" in channels and "joint_trajectory" in types:
+            self.joint_trajectory_reader = CommandReader(
+                node, channels["joint_trajectory"], types["joint_trajectory"]
+            )
+        self.gripper_trajectory_reader = None
+        if "gripper_trajectory" in channels and "gripper_trajectory" in types:
+            self.gripper_trajectory_reader = CommandReader(
+                node, channels["gripper_trajectory"], types["gripper_trajectory"]
             )
 
     def publish(self, key: str, message: Any) -> None:

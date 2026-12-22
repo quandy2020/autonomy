@@ -214,5 +214,19 @@ bool FixStartStatePathConstraintsAdapter::Adapt(
 AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(FixStartStatePathConstraintsAdapter,
                                         PlanningRequestAdapter);
 
+bool CheckStartStatePathConstraintsAdapter::Adapt(
+    MotionPlanRequest* request,
+    ::automanip::proto::MotionPlanResponse* response) const {
+  if (!request) return true;
+  const auto start = OverlayStartState(*request);
+  if (start.position_size() == 0) return true;
+  if (SatisfiesStartStateConstraints(*request, start)) return true;
+  return FailPre(response, ErrorCode::START_STATE_VIOLATES_PATH_CONSTRAINTS,
+                 "Start state violates path constraints");
+}
+
+AUTOLINK_PLUGIN_MANAGER_REGISTER_PLUGIN(CheckStartStatePathConstraintsAdapter,
+                                        PlanningRequestAdapter);
+
 }  // namespace planner
 }  // namespace automanip

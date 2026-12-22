@@ -79,6 +79,7 @@ namespace plot { class PlotPanel; }
 namespace image { class ImagePanel; }
 namespace teleop { class TeleopPanel; }
 namespace navigation { class NavigationPanel; }
+namespace manipulation { class ManipulationWizardPanel; }
 namespace publish_panel { class PublishPanel; }
 namespace map { class MapPanel; }
 namespace service_panel { class ServicePanel; }
@@ -349,6 +350,13 @@ class FramePanels {
    * @return Singleton right-sidebar Navigation dock.
    */
   PanelDockWidget* createNavigationPanelDock(const QString& object_name = QString());
+
+  /**
+   * @brief Creates a Manipulation wizard dock (automanip Connect / View / Move).
+   * @param object_name Optional fixed @c objectName; empty → @c ManipulationDock.
+   * @return Singleton right-sidebar Manipulation dock.
+   */
+  PanelDockWidget* createManipulationWizardDock(const QString& object_name = QString());
 
   /**
    * @brief Creates a TF Tree panel dock.
@@ -728,6 +736,9 @@ class FramePanels {
 
   /** Primary Navigation dock (Nav2-style). */
   PanelDockWidget* navigation_dock_ = nullptr;
+
+  /** Primary Manipulation wizard dock. */
+  PanelDockWidget* manipulation_dock_ = nullptr;
 
   /** Primary Image dock. */
   PanelDockWidget* image_dock_ = nullptr;

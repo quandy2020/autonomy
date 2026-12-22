@@ -25,7 +25,7 @@ from autosim.runtime.settings import Config
 
 
 EMPTY_SCENES = frozenset({"empty", "none", "studio"})
-BACKENDS = ("habitat", "fake", "isaac")
+BACKENDS = ("habitat", "fake", "isaac", "mujoco", "gzsim")
 MODES = ("nav", "slam")
 
 SENSOR_KEYS = (
@@ -184,10 +184,10 @@ def _resolve_scene(value: str | Path) -> Tuple[Dict[str, Any], bool]:
     path = _existing_path(text)
     if path is not None:
         return {"habitat": {"path": str(path)}}, False
-    if suffix in (".glb", ".usd", ".usda", ".usdc"):
+    if suffix in (".glb", ".usd", ".usda", ".usdc", ".xml", ".sdf", ".world"):
         return {"habitat": {"path": text}}, False
     raise ValueError(
-        f"unknown scene {text!r}; use a name from --list or a .glb/.usd/.yaml path"
+        f"unknown scene {text!r}; use a name from --list or a .glb/.usd/.sdf/.yaml path"
     )
 
 

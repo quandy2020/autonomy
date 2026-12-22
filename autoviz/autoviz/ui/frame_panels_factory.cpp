@@ -93,6 +93,7 @@
 #include "autoviz/ui/table/table_panel.hpp"
 #include "autoviz/ui/teleop/teleop_panel.hpp"
 #include "autoviz/ui/navigation/navigation_panel.hpp"
+#include "autoviz/ui/manipulation/manipulation_wizard_panel.hpp"
 #include "autoviz/ui/raw/panel.hpp"
 #include "autoviz/ui/channels/channels_panel.hpp"
 #include "autoviz/ui/record/record_panel.hpp"
@@ -220,6 +221,32 @@ PanelDockWidget* FramePanels::createNavigationPanelDock(
   registerPanelDock(dock);
   if (dock_name == QLatin1String("NavigationDock")) {
     navigation_dock_ = dock;
+  }
+  return dock;
+}
+
+PanelDockWidget* FramePanels::createManipulationWizardDock(
+    const QString& object_name) {
+  if (manipulation_dock_ != nullptr &&
+      (object_name.isEmpty() ||
+       object_name == QLatin1String("ManipulationDock"))) {
+    return manipulation_dock_;
+  }
+  const QString dock_name = object_name.isEmpty()
+                                ? QStringLiteral("ManipulationDock")
+                                : object_name;
+  auto* dock = new PanelDockWidget(frame_->tr("Manipulation"), frame_);
+  dock->setObjectName(dock_name);
+  dock->setProperty("panelTypeId", QStringLiteral("ManipulationDock"));
+  dock->setPanelIcon(IconLoader::panelIcon(QStringLiteral("PanelManipulation")));
+  auto* panel =
+      new manipulation::ManipulationWizardPanel(frame_->manager_.get(), dock);
+  panel->installTitleBarTools(dock);
+  dock->setContentWidget(panel);
+  frame_->layout_->configureSidebarDock(dock, Qt::RightDockWidgetArea);
+  registerPanelDock(dock);
+  if (dock_name == QLatin1String("ManipulationDock")) {
+    manipulation_dock_ = dock;
   }
   return dock;
 }

@@ -383,7 +383,8 @@ bool FrameLayout::sidebarAreaHasVisibleDock(Qt::DockWidgetArea area) const {
       panels->views_dock_,         panels->tool_props_dock_,
       panels->selection_dock_,     panels->tf_dock_,
       panels->channel_graph_dock_, panels->teleop_dock_,
-      panels->navigation_dock_,    panels->image_dock_,
+      panels->navigation_dock_,    panels->manipulation_dock_,
+      panels->image_dock_,
       panels->plot_dock_,
       panels->channel_dock_,       panels->channels_dock_,
       panels->record_dock_,
@@ -937,6 +938,7 @@ QList<PanelDockWidget*> FrameLayout::orderedDockWidgets() const {
                                    frame_->panels_->tf_dock_, frame_->panels_->image_dock_,
                                    frame_->panels_->plot_dock_,       frame_->panels_->teleop_dock_,
                                    frame_->panels_->navigation_dock_,
+                                   frame_->panels_->manipulation_dock_,
                                    frame_->panels_->channel_graph_dock_};
   docks.removeAll(nullptr);
   const auto add = [&](PanelDockWidget* dock) {

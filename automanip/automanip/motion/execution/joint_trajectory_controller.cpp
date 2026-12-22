@@ -68,6 +68,7 @@ bool JointTrajectoryController::FollowJointTrajectory(
   AINFO << "JointTrajectoryController published points="
         << joint_trajectory.points_size() << " with_effort=" << n_effort
         << " topic=" << topic_;
+  if (command_listener_) command_listener_(joint_trajectory);
   active_ = false;
   return true;
 }
@@ -81,6 +82,7 @@ bool JointTrajectoryController::CancelForReplan() {
   if (!sent) {
     AERROR << "Failed to publish trajectory cancellation on " << topic_;
   }
+  if (cancel_listener_) cancel_listener_();
   active_ = false;
   return sent;
 }

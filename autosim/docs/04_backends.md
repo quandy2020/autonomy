@@ -1,6 +1,6 @@
 # 04 · 后端
 
-三种 `habitat.backend` 实现同一 `WorldBackend` 契约；差异在场景表示与传感实现。
+五种 `habitat.backend` 实现同一 `WorldBackend` 契约；差异在场景表示与传感实现。
 
 | 相关 | 链接 |
 |------|------|
@@ -11,16 +11,16 @@
 
 ## 1. 对照
 
-| | Habitat | Fake | Isaac |
-|--|---------|------|-------|
-| 配置 | `config/habitat.yaml` 等 | `config/fake.yaml` | `config/isaac.yaml` |
-| 场景 | GLB / MP3D / scenario OBJ | scenario 体素 | USD（`usd/`） |
-| 步进 | Habitat 物理 / 渲染 | 逻辑步进 | Kit + 可选 PhysX |
-| RGB-D | Habitat 传感器 | 针孔 raycast | Replicator Camera |
-| 激光 | `cast_ray` | 栅格 / 几何命中 | 标注器或占位 |
-| 真值地图 | navmesh / 环视 PLY | FakeMap | `rooms.json` + USD 点云 |
-| 包路径 | `backends/habitat/simulator.py` | `backends/fake/{world,map,sensor}` | `backends/isaac/*` |
-| capabilities | 默认（surround/navmesh） | `FAKE_CAPABILITIES` | 默认 + PhysX/USD 私有 |
+| | Habitat | Fake | Isaac | MuJoCo | Gazebo Sim |
+|--|---------|------|-------|--------|------------|
+| 配置 | `config/habitat.yaml` 等 | `config/fake.yaml` | `config/isaac.yaml` | `config/mujoco.yaml` | `config/gzsim.yaml` |
+| 场景 | GLB / MP3D / scenario OBJ | scenario 体素 | USD（`usd/`） | scenario → MJCF 墙盒，或 `.xml` | scenario → SDF 墙盒，或 `.sdf` |
+| 步进 | Habitat 物理 / 渲染 | 逻辑步进 | Kit + 可选 PhysX | `mj_step` + mocap 位姿 | `ign gazebo` server + `set_pose` |
+| RGB-D | Habitat 传感器 | 针孔 raycast | Replicator Camera | Renderer（EGL）/ `mj_ray` 回退 | SDF 墙盒针孔 raycast |
+| 激光 | `cast_ray` | 栅格 / 几何命中 | 标注器或占位 | `mj_ray` | SDF 墙盒射线 |
+| 真值地图 | navmesh / 环视 PLY | FakeMap | `rooms.json` + USD 点云 | FakeMap（scenario） | FakeMap（scenario） |
+| 包路径 | `backends/habitat/simulator.py` | `backends/fake/{world,map,sensor}` | `backends/isaac/*` | `backends/mujoco/{world,scene}` | `backends/gzsim/{world,scene}` |
+| capabilities | 默认（surround/navmesh） | `FAKE_CAPABILITIES` | 默认 + PhysX/USD 私有 | `MUJOCO_CAPABILITIES` | `GZSIM_CAPABILITIES` |
 
 后端之间 **禁止** 互相 import；共享逻辑放在 `scene/`、`bridge/`。
 
@@ -80,7 +80,33 @@
 
 ---
 
-## 5. 扩展检查清单
+## 5. MuJoCo
+
+- 依赖：`pip install -e ".[mujoco]"`（`mujoco>=3.1`）。
+- 默认把 `habitat.scenario` 占据栅格合并成 MJCF 墙盒；`habitat.path` 指向 `.xml` 时直接加载该 MJCF。
+- 轮式机器人用 mocap body，位姿由 Runner 的差速植物写入（与 Fake 相同契约）。
+- 关节臂（`config/manip_mujoco.yaml`）：MJCF hinge 运动学保持，订阅 `JointTrajectory`，发布 `/joint_states`（Autoviz RobotModel）。
+- 2D/3D 激光走 `mj_ray`；RGB-D 优先 `mujoco.Renderer`（`MUJOCO_GL=egl`），失败则回退针孔 `mj_ray`。深度为相机 Z，与 Runner 反投影一致。
+- `render_chase` / `render_topdown` 用自由相机出第三人称和俯视 RGB。
+- 动态障碍 / 行人写入 mocap 圆柱，并与 `Traffic.nearest_batch` 融合。
+- `habitat.path` 为 `.xml` 时，`/map` 由该 MJCF 墙盒栅格化，不再沿用 posts 占据图。
+- YAML spawn 若落在占据格，会挪到最近空闲格（`ensure_lidar_spawn`），避免射线从墙体内发出。
+- 启动：`python3 src/autonomy/autosim/scripts/run.py -b mujoco -m nav`
+
+---
+
+## 6. Gazebo Sim
+
+- 依赖：系统包 `ignition-fortress`（`ign gazebo`）。Python 扩展 `autosim[gzsim]` 仅文档化。
+- 默认把 `habitat.scenario` 占据栅格合并成 SDF 墙盒；`habitat.path` 指向 `.sdf` / `.world` 时加载该世界。
+- 无头 server：`ign gazebo -s -r`；位姿经 `/world/<name>/set_pose` 写入名为 `robot` 的模型。
+- 2D/3D 激光与 RGB-D 对同一套 SDF 墙盒做针孔 / 平面射线（本环境 Fortress GPU 传感器不稳定）。
+- YAML spawn 若落在占据格，会挪到最近空闲格（`ensure_lidar_spawn`）。
+- 启动：`python3 src/autonomy/autosim/scripts/run.py -b gzsim -m nav`
+
+---
+
+## 7. 扩展检查清单
 
 1. 在 `backends/<name>/` 实现 `WorldBackend`（按需声明 `capabilities`）。  
 2. `register("name", create)` — **不要**改 Runner 按名字分支。  

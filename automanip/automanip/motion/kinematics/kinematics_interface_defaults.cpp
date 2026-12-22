@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <utility>
 #include <vector>
@@ -117,6 +118,31 @@ ErrorCode KinematicsInterface::SearchPositionIK(
            std::all_of(state.position().begin(), state.position().end(),
                        [](double q) { return std::isfinite(q); });
   };
+  JointState best_approx = seed;
+  double best_error = std::numeric_limits<double>::infinity();
+  const auto consider_approx = [&](const JointState& state) {
+    if (!options.return_approximate_solution() || !valid_positions(state))
+      return;
+    Pose actual;
+    if (!GetPositionFK(state, &actual)) return;
+    const Eigen::Vector3d dp(actual.position().x() - tip_pose.position().x(),
+                             actual.position().y() - tip_pose.position().y(),
+                             actual.position().z() - tip_pose.position().z());
+    const Eigen::Quaterniond a(actual.orientation().w(), actual.orientation().x(),
+                               actual.orientation().y(), actual.orientation().z());
+    const Eigen::Quaterniond b(tip_pose.orientation().w(),
+                               tip_pose.orientation().x(),
+                               tip_pose.orientation().y(),
+                               tip_pose.orientation().z());
+    if (a.norm() < 1e-12 || b.norm() < 1e-12) return;
+    const double error =
+        dp.norm() + a.normalized().angularDistance(b.normalized());
+    if (error < best_error) {
+      best_error = error;
+      best_approx = state;
+    }
+  };
+  consider_approx(seed);
   // Bound both storage and preference comparisons for high attempt counts.
   const std::size_t capacity = alternatives ? 17 : (alternate ? 2 : 1);
   std::vector<JointState> ranked;
@@ -135,12 +161,16 @@ ErrorCode KinematicsInterface::SearchPositionIK(
     JointState candidate;
     last = GetPositionIK(tip_pose, initial, single, &candidate);
     if (remaining() <= 0) break;
-    if (last != ErrorCode::SUCCESS) continue;
+    if (last != ErrorCode::SUCCESS) {
+      consider_approx(valid_positions(candidate) ? candidate : initial);
+      continue;
+    }
     if (!names.empty()) candidate = GroupPositions(candidate, names);
     if (!valid_positions(candidate)) {
       rejection = ErrorCode::INVALID_ROBOT_STATE;
       continue;
     }
+    consider_approx(candidate);
     const auto code = validate ? validate(&candidate) : ErrorCode::SUCCESS;
     if (remaining() <= 0) break;
     if (code != ErrorCode::SUCCESS) {
@@ -194,6 +224,11 @@ ErrorCode KinematicsInterface::SearchPositionIK(
       ranked.erase(ranked.begin());
       alternatives->swap(ranked);
     }
+    return ErrorCode::SUCCESS;
+  }
+  if (options.return_approximate_solution() &&
+      std::isfinite(best_error)) {
+    *solution = best_approx;
     return ErrorCode::SUCCESS;
   }
   if (remaining() <= 0) return ErrorCode::TIMED_OUT;

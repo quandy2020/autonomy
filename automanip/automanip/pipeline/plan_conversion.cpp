@@ -96,7 +96,11 @@ automsgs::msgs::moveit_msgs::MotionPlanRequest ToMessage(
     *msg.mutable_cartesian_options() = request.pb.cartesian_options();
   }
   msg.set_planner_id(request.pb.planner_id());
+  msg.set_pipeline_id(request.pb.pipeline_id());
   *msg.mutable_goal_constraints() = request.pb.goal_constraints();
+  if (request.pb.has_trajectory_constraints()) {
+    *msg.mutable_trajectory_constraints() = request.pb.trajectory_constraints();
+  }
   *msg.mutable_trajectory_optimizers() = request.pb.trajectory_optimizers();
   if (request.pb.has_reference_trajectory())
     *msg.add_reference_trajectories()->add_joint_trajectory() =
@@ -139,7 +143,11 @@ MotionPlanRequest FromMessage(
     *request.pb.mutable_cartesian_options() = msg.cartesian_options();
   }
   request.pb.set_planner_id(msg.planner_id());
+  request.pb.set_pipeline_id(msg.pipeline_id());
   *request.pb.mutable_goal_constraints() = msg.goal_constraints();
+  if (msg.has_trajectory_constraints()) {
+    *request.pb.mutable_trajectory_constraints() = msg.trajectory_constraints();
+  }
   *request.pb.mutable_trajectory_optimizers() = msg.trajectory_optimizers();
   if (msg.reference_trajectories_size() ||
       msg.trajectory_constraints().constraints_size())

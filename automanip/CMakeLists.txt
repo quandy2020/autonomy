@@ -79,6 +79,8 @@ file(GLOB_RECURSE AUTOMANIP_SOURCES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/automanip/*.cpp")
 list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "/automanip/main\\.cpp$")
 list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "/manipulation_main\\.cpp$")
+list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "/loopback_main\\.cpp$")
+list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "/cli/cli_main\\.cpp$")
 list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "/setup/setup_main\\.cpp$")
 list(FILTER AUTOMANIP_SOURCES EXCLUDE REGEX "_test\\.cpp$")
 
@@ -253,6 +255,28 @@ if(AUTOMANIP_WITH_PLANNING)
   elseif(TARGET autonomy)
     target_link_libraries(automanip.manipulation.setup PRIVATE autonomy)
   endif()
+
+  autocmake_binary(automanip.loopback
+    SOURCES automanip/loopback_main.cpp
+    DEPENDENCIES automanip glog::glog)
+  target_include_directories(automanip.loopback PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../autolink/thirdparty/CLI11/include)
+  if(TARGET autonomy::cli11)
+    target_link_libraries(automanip.loopback PRIVATE autonomy::cli11)
+  elseif(TARGET autonomy)
+    target_link_libraries(automanip.loopback PRIVATE autonomy)
+  endif()
+
+  autocmake_binary(automanip.cli
+    SOURCES automanip/cli/cli_main.cpp
+    DEPENDENCIES automanip glog::glog)
+  target_include_directories(automanip.cli PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../autolink/thirdparty/CLI11/include)
+  if(TARGET autonomy::cli11)
+    target_link_libraries(automanip.cli PRIVATE autonomy::cli11)
+  elseif(TARGET autonomy)
+    target_link_libraries(automanip.cli PRIVATE autonomy)
+  endif()
 endif()
 
 # Root CMake keeps BUILD_TESTING cached OFF even when BUILD_TEST=ON.
@@ -260,6 +284,9 @@ if(BUILD_TEST AND NOT BUILD_TESTING)
   set(BUILD_TESTING ON)
 endif()
 
+# Proto field adds (MotionPlanResponse, ManipulationOptions, ManipulationAction)
+# change generated class layout. Rebuild every automanip.* test after regen,
+# not only the files that include the new accessors.
 if(AUTOMANIP_BUILD_TEST)
   autocmake_test(test_automanip_config
     SOURCES test/test_config_loader.cpp
@@ -272,7 +299,10 @@ if(AUTOMANIP_BUILD_TEST)
         trajectory_execution_manager_test:automanip/motion/execution/trajectory_execution_manager_test.cpp
         cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
+        joint_goals_test:automanip/constraints/joint_goals_test.cpp
         plugins_test:automanip/plugins_test.cpp
+        bringup_demo_test:automanip/setup/bringup_demo_test.cpp
+        loopback_driver_test:automanip/motion/execution/loopback_driver_test.cpp
         group_interface_test:automanip/dispatch/group_interface_test.cpp
         pick_place_test:automanip/pipeline/pick_place_test.cpp
         task_planner_test:automanip/pipeline/task_planner_test.cpp

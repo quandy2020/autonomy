@@ -50,6 +50,24 @@ ISAAC_CAPABILITIES: dict[str, bool] = {
     "serialize_sensors": False,
 }
 
+# MuJoCo: scenario / MJCF occupancy map; RGB-D via Renderer or mj_ray.
+MUJOCO_CAPABILITIES: dict[str, bool] = {
+    "surround": False,
+    "panorama": False,
+    "navmesh_map_sample": False,
+    "fallback_camera_tf": True,
+    "serialize_sensors": False,
+}
+
+# Gazebo Sim: scenario / SDF occupancy map; CPU box raycast sensors.
+GZSIM_CAPABILITIES: dict[str, bool] = {
+    "surround": False,
+    "panorama": False,
+    "navmesh_map_sample": False,
+    "fallback_camera_tf": True,
+    "serialize_sensors": False,
+}
+
 
 def capability(backend: Any, name: str, default: bool | None = None) -> bool:
     """Read a named capability from ``backend``.

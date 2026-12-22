@@ -5,6 +5,7 @@
 #include "automanip/dispatch/move_group_interface.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <random>
 
@@ -114,67 +115,108 @@ void MoveGroupInterface::SetStartStateToCurrentState() {
   SetStartState(GetCurrentState());
 }
 
-void MoveGroupInterface::SetPoseTarget(
-    const automsgs::msgs::geometry_msgs::Pose& goal) {
-  pending_.pb.clear_goal_state();
-  pending_.pb.clear_cartesian_waypoints();
-  pending_.pb.clear_goal_constraints();
-  *pending_.pb.mutable_goal_pose() = goal;
+std::string MoveGroupInterface::PoseTargetLink(const std::string& link) const {
+  if (!link.empty()) return link;
+  if (!eef_link_.empty()) return eef_link_;
+  return "ee";
 }
 
-bool MoveGroupInterface::SetPositionTarget(double x, double y, double z) {
-  auto pose = pending_.pb.has_goal_pose() ? pending_.pb.goal_pose()
-                                          : model::IdentityPose();
+void MoveGroupInterface::StorePoseTarget(
+    const automsgs::msgs::geometry_msgs::Pose& pose, const std::string& link,
+    bool replace) {
+  const std::string tip = PoseTargetLink(link);
+  auto& poses = pose_targets_[tip];
+  if (replace || poses.empty()) {
+    poses = {pose};
+  } else {
+    poses.back() = pose;
+  }
+  pending_.pb.clear_goal_state();
+  pending_.pb.clear_cartesian_waypoints();
+  if (tip == PoseTargetLink("")) {
+    *pending_.pb.mutable_goal_pose() = poses.front();
+  }
+}
+
+void MoveGroupInterface::SetPoseTarget(
+    const automsgs::msgs::geometry_msgs::Pose& goal, const std::string& link) {
+  StorePoseTarget(goal, link, true);
+}
+
+bool MoveGroupInterface::SetPositionTarget(double x, double y, double z,
+                                           const std::string& link) {
+  const auto stored = GetPoseTargets(link);
+  auto pose = stored.empty() ? model::IdentityPose() : stored.front();
   pose.mutable_position()->set_x(x);
   pose.mutable_position()->set_y(y);
   pose.mutable_position()->set_z(z);
-  SetPoseTarget(pose);
+  StorePoseTarget(pose, link, true);
   return true;
 }
 
-bool MoveGroupInterface::SetRPYTarget(double roll, double pitch, double yaw) {
+bool MoveGroupInterface::SetRPYTarget(double roll, double pitch, double yaw,
+                                      const std::string& link) {
   auto pose = model::PoseFromRollPitchYawXyz(roll, pitch, yaw, 0, 0, 0);
-  if (pending_.pb.has_goal_pose()) {
-    pose.mutable_position()->CopyFrom(pending_.pb.goal_pose().position());
+  const auto stored = GetPoseTargets(link);
+  if (!stored.empty()) {
+    pose.mutable_position()->CopyFrom(stored.front().position());
   }
-  SetPoseTarget(pose);
+  StorePoseTarget(pose, link, true);
   return true;
 }
 
 bool MoveGroupInterface::SetOrientationTarget(double x, double y, double z,
-                                              double w) {
-  auto pose = pending_.pb.has_goal_pose() ? pending_.pb.goal_pose()
-                                          : model::IdentityPose();
+                                              double w,
+                                              const std::string& link) {
+  const auto stored = GetPoseTargets(link);
+  auto pose = stored.empty() ? model::IdentityPose() : stored.front();
   pose.mutable_orientation()->set_x(x);
   pose.mutable_orientation()->set_y(y);
   pose.mutable_orientation()->set_z(z);
   pose.mutable_orientation()->set_w(w);
-  SetPoseTarget(pose);
+  StorePoseTarget(pose, link, true);
   return true;
 }
 
 bool MoveGroupInterface::SetPoseTargets(
-    const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses) {
+    const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses,
+    const std::string& link) {
   if (poses.empty()) return false;
-  SetPoseTarget(poses.front());
-  pending_.pb.clear_goal_constraints();
-  for (const auto& pose : poses) {
-    auto* constraint = pending_.pb.add_goal_constraints();
-    *constraint->add_position_constraints()->mutable_target()->mutable_pose() =
-        pose;
-    *constraint->add_orientation_constraints()->mutable_orientation() =
-        pose.orientation();
+  const std::string tip = PoseTargetLink(link);
+  pose_targets_[tip] = poses;
+  pending_.pb.clear_goal_state();
+  pending_.pb.clear_cartesian_waypoints();
+  if (tip == PoseTargetLink("")) {
+    *pending_.pb.mutable_goal_pose() = poses.front();
   }
   return true;
 }
 
+void MoveGroupInterface::ClearPoseTarget(const std::string& link) {
+  pose_targets_.erase(PoseTargetLink(link));
+  if (pose_targets_.empty()) {
+    pending_.pb.clear_goal_pose();
+    pending_.pb.clear_goal_constraints();
+  }
+}
+
 void MoveGroupInterface::ClearPoseTargets() {
+  pose_targets_.clear();
   pending_.pb.clear_goal_pose();
   pending_.pb.clear_goal_constraints();
 }
 
-automsgs::msgs::geometry_msgs::Pose MoveGroupInterface::GetPoseTarget() const {
-  return pending_.pb.goal_pose();
+automsgs::msgs::geometry_msgs::Pose MoveGroupInterface::GetPoseTarget(
+    const std::string& link) const {
+  const auto poses = GetPoseTargets(link);
+  return poses.empty() ? pending_.pb.goal_pose() : poses.front();
+}
+
+std::vector<automsgs::msgs::geometry_msgs::Pose>
+MoveGroupInterface::GetPoseTargets(const std::string& link) const {
+  const auto it = pose_targets_.find(PoseTargetLink(link));
+  if (it == pose_targets_.end()) return {};
+  return it->second;
 }
 
 void MoveGroupInterface::SetPoseReferenceFrame(const std::string& frame) {
@@ -197,6 +239,7 @@ std::string MoveGroupInterface::GetPlanningFrame() const {
 
 void MoveGroupInterface::SetJointValueTarget(
     const automsgs::msgs::sensor_msgs::JointState& goal) {
+  pose_targets_.clear();
   pending_.pb.clear_goal_pose();
   pending_.pb.clear_cartesian_waypoints();
   pending_.pb.clear_goal_constraints();
@@ -249,17 +292,28 @@ bool MoveGroupInterface::SetJointValueTarget(const std::string& joint_name,
   return SetJointValueTarget({{joint_name, value}});
 }
 
-bool MoveGroupInterface::SetJointValueTarget(
-    const automsgs::msgs::geometry_msgs::Pose& pose) {
+bool MoveGroupInterface::SetIkJointTarget(
+    const automsgs::msgs::geometry_msgs::Pose& pose, bool approximate) {
   if (!server_) return false;
   auto* cap = dynamic_cast<FkIkCapability*>(server_->GetCapability("fk_ik"));
   if (!cap) return false;
   automsgs::msgs::sensor_msgs::JointState seed = GetCurrentState();
   if (pending_.pb.has_start_state()) seed = pending_.pb.start_state();
-  automsgs::msgs::sensor_msgs::JointState solution;
-  const ErrorCode code = cap->ComputeIk(pose, seed, &solution);
+  automsgs::msgs::sensor_msgs::JointState solution = seed;
+  const ErrorCode code = cap->ComputeIk(pose, seed, &solution, approximate);
   if (solution.position_size()) SetJointValueTarget(solution);
-  return code == ErrorCode::SUCCESS;
+  return code == ErrorCode::SUCCESS ||
+         (approximate && solution.position_size() > 0);
+}
+
+bool MoveGroupInterface::SetJointValueTarget(
+    const automsgs::msgs::geometry_msgs::Pose& pose) {
+  return SetIkJointTarget(pose, false);
+}
+
+bool MoveGroupInterface::SetApproximateJointValueTarget(
+    const automsgs::msgs::geometry_msgs::Pose& pose) {
+  return SetIkJointTarget(pose, true);
 }
 
 bool MoveGroupInterface::ApplyNamedState(const model::SrdfGroupState& state) {
@@ -362,6 +416,42 @@ void MoveGroupInterface::SetPathConstraints(
       constraints.orientation_constraints());
 }
 
+bool MoveGroupInterface::SetPathConstraints(const std::string& name) {
+  const auto it = named_constraints_.find(name);
+  if (it == named_constraints_.end()) return false;
+  SetPathConstraints(it->second);
+  return true;
+}
+
+void MoveGroupInterface::RememberPathConstraints(const std::string& name) {
+  RememberPathConstraints(name, GetPathConstraints());
+}
+
+void MoveGroupInterface::RememberPathConstraints(
+    const std::string& name,
+    const automsgs::msgs::moveit_msgs::Constraints& constraints) {
+  if (!name.empty()) named_constraints_[name] = constraints;
+}
+
+void MoveGroupInterface::ForgetPathConstraints(const std::string& name) {
+  named_constraints_.erase(name);
+}
+
+std::vector<std::string> MoveGroupInterface::GetKnownConstraints() const {
+  std::vector<std::string> names;
+  names.reserve(named_constraints_.size());
+  for (const auto& [name, _] : named_constraints_) names.push_back(name);
+  return names;
+}
+
+void MoveGroupInterface::SetPlanningPipelineId(const std::string& pipeline_id) {
+  pending_.pb.set_pipeline_id(pipeline_id);
+}
+
+const std::string& MoveGroupInterface::GetPlanningPipelineId() const {
+  return pending_.pb.pipeline_id();
+}
+
 automsgs::msgs::moveit_msgs::Constraints
 MoveGroupInterface::GetPathConstraints() const {
   automsgs::msgs::moveit_msgs::Constraints constraints;
@@ -380,12 +470,56 @@ void MoveGroupInterface::ClearPathConstraints() {
   pending_.pb.clear_orientation_constraints();
 }
 
+void MoveGroupInterface::SetTrajectoryConstraints(
+    const automsgs::msgs::moveit_msgs::TrajectoryConstraints& constraints) {
+  *pending_.pb.mutable_trajectory_constraints() = constraints;
+}
+
+automsgs::msgs::moveit_msgs::TrajectoryConstraints
+MoveGroupInterface::GetTrajectoryConstraints() const {
+  return pending_.pb.trajectory_constraints();
+}
+
+void MoveGroupInterface::ClearTrajectoryConstraints() {
+  pending_.pb.clear_trajectory_constraints();
+}
+
 void MoveGroupInterface::AllowReplanning(bool flag) {
   pending_.replan_attempts = flag ? std::max(pending_.replan_attempts, 1u) : 0;
 }
 
 void MoveGroupInterface::SetReplanAttempts(std::uint32_t attempts) {
   pending_.replan_attempts = attempts;
+}
+
+void MoveGroupInterface::AllowLooking(bool flag) {
+  pending_.look_around = flag;
+  if (flag && pending_.look_around_attempts == 0) {
+    pending_.look_around_attempts = 1;
+  }
+}
+
+void MoveGroupInterface::SetLookAroundAttempts(std::uint32_t attempts) {
+  pending_.look_around_attempts = attempts;
+  pending_.look_around = attempts > 0;
+}
+
+void MoveGroupInterface::SetLookAroundSweep(std::function<bool()> sweep) {
+  pending_.look_around_sweep = std::move(sweep);
+  pending_.look_around = true;
+  if (pending_.look_around_attempts == 0) pending_.look_around_attempts = 1;
+}
+
+void MoveGroupInterface::SetLookAroundPoses(
+    const std::vector<automsgs::msgs::geometry_msgs::Pose>& poses) {
+  pending_.pb.clear_look_poses();
+  for (const auto& pose : poses) *pending_.pb.add_look_poses() = pose;
+  if (!poses.empty()) {
+    pending_.look_around = true;
+    if (pending_.look_around_attempts == 0) {
+      pending_.look_around_attempts = static_cast<std::uint32_t>(poses.size());
+    }
+  }
 }
 
 bool MoveGroupInterface::AttachObject(
@@ -495,6 +629,30 @@ planner::MotionPlanRequest MoveGroupInterface::MakeRequest() const {
   request.pb.set_group(group_);
   if (!pose_frame_.empty() && request.pb.planning_frame().empty())
     request.pb.set_planning_frame(pose_frame_);
+  if (!pose_targets_.empty()) {
+    request.pb.clear_goal_constraints();
+    std::size_t count = 0;
+    for (const auto& [_, poses] : pose_targets_) {
+      count = std::max(count, poses.size());
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+      auto* goal = request.pb.add_goal_constraints();
+      for (const auto& [link, poses] : pose_targets_) {
+        if (i >= poses.size()) continue;
+        auto* position = goal->add_position_constraints();
+        position->set_link_name(link);
+        *position->mutable_target()->mutable_pose() = poses[i];
+        position->set_tolerance(request.pb.goal_position_tolerance());
+        auto* orientation = goal->add_orientation_constraints();
+        orientation->set_link_name(link);
+        *orientation->mutable_orientation() = poses[i].orientation();
+        *orientation->mutable_target()->mutable_pose() = poses[i];
+        orientation->set_tolerance(request.pb.goal_orientation_tolerance());
+      }
+    }
+    // Pose alternatives stay in goal_constraints so PlanCartesianGoals can
+    // try each. Mixing a seed goal_pose with joint alternatives is rejected.
+  }
   if (stop_.load()) request.stop_requested = [] { return true; };
   return request;
 }
@@ -567,6 +725,40 @@ planner::MotionPlanRequest MoveGroupInterface::MakeRequest() const {
       server_->GetCapability("plan_and_execute"));
   if (!cap) return Fail("no plan_and_execute capability");
   return cap->Run(request);
+}
+
+planner::TaskPlan MoveGroupInterface::PlanPickPlace(
+    const planner::PickPlaceRequest& request, double timeout_seconds) {
+  planner::TaskPlan failure;
+  failure.code = ErrorCode::FAILURE;
+  failure.error = "no server";
+  if (!server_) return failure;
+  return server_->PlanPickPlace(request, timeout_seconds);
+}
+
+ErrorCode MoveGroupInterface::Pick(const planner::PickPlaceRequest& request,
+                                   double timeout_seconds,
+                                   const ManipulationServer::ConfirmGrasp& confirm) {
+  if (!server_) return ErrorCode::FAILURE;
+  if (confirm) {
+    const auto deadline =
+        std::chrono::steady_clock::now() +
+        std::chrono::duration<double>(std::max(0.0, timeout_seconds));
+    auto bounded = [confirm, deadline](
+                       bool holding,
+                       const automsgs::msgs::sensor_msgs::JointState& state) {
+      if (std::chrono::steady_clock::now() > deadline) return false;
+      return confirm(holding, state);
+    };
+    return server_->PlanAndExecutePickPlace(request, timeout_seconds, bounded);
+  }
+  return PlanPickPlace(request, timeout_seconds).code;
+}
+
+ErrorCode MoveGroupInterface::Place(const planner::PickPlaceRequest& request,
+                                    double timeout_seconds,
+                                    const ManipulationServer::ConfirmGrasp& confirm) {
+  return Pick(request, timeout_seconds, confirm);
 }
 
 void MoveGroupInterface::Stop() {

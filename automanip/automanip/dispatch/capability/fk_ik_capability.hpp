@@ -44,7 +44,8 @@ class FkIkCapability : public Capability {
    */
   ErrorCode ComputeIk(const automsgs::msgs::geometry_msgs::Pose& pose,
                       const automsgs::msgs::sensor_msgs::JointState& seed,
-                      automsgs::msgs::sensor_msgs::JointState* solution) const;
+                      automsgs::msgs::sensor_msgs::JointState* solution,
+                      bool approximate = false) const;
 
  private:
   ManipulationServer* server_ = nullptr;

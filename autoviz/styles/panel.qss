@@ -1733,3 +1733,49 @@ QFrame#NavigationFooter {
   border-top: 1px solid {{panel-border}};
 }
 /* @end */
+
+/* @section manipulation.panel_root */
+QWidget#ManipulationWizardPanelContent {
+  background: {{wash}};
+  color: {{text}};
+}
+/* @end */
+
+/* @section manipulation.status_card */
+QFrame#ManipulationStatusCard {
+  background: {{panel-surface}};
+  border: 1px solid {{panel-border}};
+  border-radius: {{r-md}}px;
+}
+/* @end */
+
+/* @section manipulation.metric_chip */
+QFrame#ManipulationMetricChip {
+  background: {{panel-bg}};
+  border: 1px solid {{panel-border}};
+  border-radius: {{r-md}}px;
+}
+/* @end */
+
+/* @section manipulation.metric_caption */
+color: {{muted}};
+font-size: 11px;
+font-weight: 600;
+letter-spacing: 0.4px;
+background: transparent;
+/* @end */
+
+/* @section manipulation.metric_value */
+color: {{text}};
+font-size: 13px;
+font-weight: 700;
+background: transparent;
+/* @end */
+
+/* @section manipulation.footer */
+QFrame#ManipulationFooter {
+  background: {{panel-bg}};
+  border: none;
+  border-top: 1px solid {{panel-border}};
+}
+/* @end */

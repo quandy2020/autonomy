@@ -26,8 +26,10 @@ python3 src/autonomy/autosim/scripts/run.py -l
 常用覆盖：
 
 ```bash
-# Fake / Isaac / 换场景机器人
+# Fake / MuJoCo / Gazebo Sim / Isaac / 换场景机器人
 python3 src/autonomy/autosim/scripts/run.py -b fake
+python3 src/autonomy/autosim/scripts/run.py -b mujoco -m nav
+python3 src/autonomy/autosim/scripts/run.py -b gzsim -m nav
 ISAACLAB_PATH=/workspace/isaaclab \
   python3 src/autonomy/autosim/scripts/run.py -b isaac -m nav
 python3 src/autonomy/autosim/scripts/run.py -m nav -s empty -r google_robot
@@ -45,7 +47,7 @@ python3 src/autonomy/autosim/scripts/run.py -s empty -r google_robot --check-con
 
 | 短 | 长 | 默认 | 取值 |
 |----|----|------|------|
-| `-b` | `--backend` | `habitat` | `habitat` · `fake` · `isaac` |
+| `-b` | `--backend` | `habitat` | `habitat` · `fake` · `isaac` · `mujoco` · `gzsim` |
 | `-m` | `--mode` | `slam` | `nav`（发 GT `/map`）· `slam`（定位管 map→odom） |
 | `-s` | `--scene` | `kEZ7cmS4wCh` | 场景名 · `empty` · `.glb` 路径 |
 | `-r` | `--robot` | `turtlebot3` | `turtlebot3` · `unitree_go2` · `google_robot` … |
@@ -92,6 +94,8 @@ python3 src/autonomy/autosim/scripts/run.py -s empty -r google_robot --check-con
 cd src/autonomy/autosim
 pip install -e ".[dev]"             # 测试
 pip install -e ".[habitat,dev]"     # Habitat
+pip install -e ".[mujoco,dev]"      # MuJoCo
+# Gazebo Sim：系统安装 ignition-fortress（`ign gazebo`）
 pip install -e ".[isaac,dev]"       # Isaac extras（仍需 Kit 环境）
 ```
 

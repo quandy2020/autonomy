@@ -31,6 +31,8 @@ const PanelCatalogEntry kPanelCatalog[] = {
      "Publish geometry_msgs/TwistStamped velocity commands (cmd_vel)"},
     {"NavigationDock", "PanelNavigation", "Navigation",
      "AB-point NavigateToPose and multi-point NavigateThroughPoses / waypoint following"},
+    {"ManipulationDock", "PanelManipulation", "Manipulation",
+     "Connect, 3D view, and named-pose wizard for /automanip/move"},
     {"ChannelGraphDock", "PanelChannelGraph", "Channel Graph",
      "Visualize Autolink node, channel, and service topology"},
     {"EvidenceDock", "PanelEvidence", "Evidence",
