@@ -23,7 +23,8 @@
 服务端有两种队列、三组线程，这是理解延迟来源的关键。
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[网络线程 5 个] --> B[请求完成队列]
   B --> C[处理线程 5 个]
   C --> D[域客户端]
@@ -95,10 +96,14 @@ worker 池只接阻塞型 action 的接受与取消。请求排队看 `num_grpc_
 
 ## 数据流与接口
 
-```text
-请求到达 ──▶ 元数据校验 ──▶ 处理器 ──▶ 域客户端 ──▶ 通道
-                                │
-                                └──▶ 状态与结果回写
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["请求到达"] --> B["元数据校验：来源标识 + 能力检查"]
+  B --> C["处理器"]
+  C --> D["域客户端"]
+  D --> E["通道"]
+  C --> F["状态与结果回写"]
 ```
 
 元数据校验包含来源标识与能力检查，它是拒绝请求的最早时机：在进入处理器之前就挡掉，避免

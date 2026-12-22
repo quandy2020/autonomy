@@ -140,7 +140,8 @@ patch 网格不是固定的，导出时可以选预算：
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A["/perception/depth_estimation/rgb"] --> C["letterbox 640×480 与居中补零"]
   B["/perception/depth_estimation/raw_depth"] --> C
   C --> D["整网 ONNX：键掩码与深度 log 域"]

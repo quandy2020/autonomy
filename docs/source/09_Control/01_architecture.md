@@ -45,13 +45,13 @@ autonomy.control
 
 | 方向 | 通道或接口 | 类型 | 用途 |
 |---|---|---|---|
-| 入 | `/odom` | `nav_msgs::Odometry` | 当前速度，用于检查器与平滑 |
+| 入 | `/odom` | `Odometry` | 当前速度，用于检查器与平滑 |
 | 入 | `/follow_path` | `FollowPathAction` | 待跟踪路径；目标里带控制器 id |
-| 入 | `/local_costmap` + TF | `nav_msgs::Costmap` | 控制器评分与碰撞判定 |
-| 出 | `/cmd_vel` | `geometry_msgs::TwistStamped` | 每拍一条；停止时显式发零速 |
-| 出 | `/navigation/cmd_vel_candidate` | `geometry_msgs::TwistStamped` | `publish_navigation_candidate=true` 时改写这条，替代 `/cmd_vel` |
+| 入 | `/local_costmap` + TF | `Costmap` | 控制器评分与碰撞判定 |
+| 出 | `/cmd_vel` | `TwistStamped` | 每拍一条；停止时显式发零速 |
+| 出 | `/navigation/cmd_vel_candidate` | `TwistStamped` | 候选指令通道，替代 `/cmd_vel` |
 
-`/cmd_vel` 与候选通道二选一，由 `publish_navigation_candidate` 决定。任务层通过独占槽决定谁在用控制域，指令门只判单条能不能发。
+`/cmd_vel` 与候选通道二选一，由 `publish_navigation_candidate` 决定；类型都是 `geometry_msgs::TwistStamped`。任务层通过独占槽决定谁在用控制域，指令门只判单条能不能发。
 
 ## 三个关键量
 

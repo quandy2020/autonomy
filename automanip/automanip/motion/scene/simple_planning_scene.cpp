@@ -271,6 +271,8 @@ bool SimplePlanningScene::GetWorldAndAttachedObjects(
 bool SimplePlanningScene::CheckOccupancy(const automsgs::msgs::sensor_msgs::JointState& state) const {
   std::vector<OccupiedPoint> occupied;
   double resolution = 0.05;
+  std::shared_ptr<const model::LinkForwardKinematicsTree> link_tree;
+  automsgs::msgs::sensor_msgs::JointState full_state;
   {
     std::shared_lock lock(mutex_);
     if (occupied_.empty()) {
@@ -278,19 +280,39 @@ bool SimplePlanningScene::CheckOccupancy(const automsgs::msgs::sensor_msgs::Join
     }
     occupied = occupied_;
     resolution = occupancy_resolution_;
+    link_tree = link_tree_;
+    full_state = WithOtherJointPositions(state, current_);
   }
-  const Vec3 ee = EstimateEndEffectorPosition(state);
   const double r = std::max(0.02, resolution * 0.75);
   const double rr = r * r;
-  for (const auto& p : occupied) {
-    const double dx = ee.x - p.x;
-    const double dy = ee.y - p.y;
-    const double dz = ee.z - p.z;
-    if (dx * dx + dy * dy + dz * dz <= rr) {
-      return true;
+  const auto hits = [&](double x, double y, double z) {
+    for (const auto& p : occupied) {
+      const double dx = x - p.x;
+      const double dy = y - p.y;
+      const double dz = z - p.z;
+      if (dx * dx + dy * dy + dz * dz <= rr) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Prefer full-chain FK so any link touching an occupied voxel is caught.
+  if (link_tree && !link_tree->LinkNames().empty()) {
+    std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose>
+        poses;
+    if (link_tree->ComputeAllLinkPoses(full_state, &poses)) {
+      for (const auto& kv : poses) {
+        const auto& p = kv.second.position();
+        if (hits(p.x(), p.y(), p.z())) {
+          return true;
+        }
+      }
+      return false;
     }
   }
-  return false;
+  // Fallback for scenes without a kinematic tree (e.g. unit-test models).
+  const Vec3 ee = EstimateEndEffectorPosition(state);
+  return hits(ee.x, ee.y, ee.z);
 }
 
 bool SimplePlanningScene::IsStateValid(const automsgs::msgs::sensor_msgs::JointState& state) const {

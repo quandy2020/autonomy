@@ -125,7 +125,8 @@ grpcurl -plaintext -H 'x-robot-id: robot-1' \
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[autonomy.bridge] -->|无子命令| B[BridgeServer]
   B --> C[gRPC :5005]
   A -->|list / describe| D[反射 / 描述符]

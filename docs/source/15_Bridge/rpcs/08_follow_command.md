@@ -88,7 +88,8 @@ proto 注释把这条写成了明文。客户端判「会话是否还活着」�
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[Follow 请求] --> B[TaskMuxer TryAcquire FOLLOW]
   B -->|busy| Z[FOLLOW_BUSY 902]
   B -->|ok| C[跟随任务]

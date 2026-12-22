@@ -54,5 +54,20 @@ bool LoadPassiveJointsFromSrdf(const std::string& srdf_path,
                                std::vector<std::string>* passive_joints,
                                std::string* error = nullptr);
 
+/** @brief One SRDF `<group_state>` (MoveIt named configuration). */
+struct SrdfGroupState {
+  std::string group;
+  std::string name;
+  std::vector<std::string> joint_names;
+  std::vector<double> positions;
+};
+
+/**
+ * @brief Parse SRDF `<group_state>` named configurations.
+ */
+bool LoadGroupStatesFromSrdf(const std::string& srdf_path,
+                             std::vector<SrdfGroupState>* states,
+                             std::string* error = nullptr);
+
 }  // namespace model
 }  // namespace automanip

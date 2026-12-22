@@ -29,6 +29,7 @@ Rules (see docs/source/STYLE.md):
   L25 chapter guides link to the next chapter, chaining the reading path
   L26 prose paragraphs stay within 200 CJK characters
   L27 the first paragraph states a fact, not “本页/本章…”
+  L28 fenced text blocks do not draw flows with ──▶ arrows
 
 Usage:
   python3 docs/tools/doc_lint.py docs/source
@@ -223,6 +224,7 @@ def lint(path, root, min_bytes, min_lines):
                 for m in check_sentence_length(text)]
     issues += ['L24: too many 延伸阅读 links: %s' % m
                 for m in check_further_links(text, path)]
+    issues += ['L28: ' + m for m in check_text_flows(text)]
     issues += ['L26: paragraph too long: %s' % m
                 for m in check_paragraph_length(text)]
     issues += ['L27: open with a fact, not %r' % m
@@ -534,6 +536,24 @@ def check_next_chapter_links(root):
 
 MAX_PARAGRAPH_CJK = 200
 
+
+def check_text_flows(text):
+    """L28: a fenced text block must not draw a flow with ──▶ arrows."""
+    bad = []
+    fence = None
+    start = 0
+    for no, line in enumerate(text.splitlines(), 1):
+        m = FENCE.match(line)
+        if m:
+            if fence is None:
+                fence, start = m.group(1)[:3], no
+            elif line.strip().startswith(fence):
+                fence = None
+            continue
+        if fence is not None and "──▶" in line:
+            bad.append('text block at line %d draws a flow; use mermaid' % start)
+            fence = None
+    return bad
 
 def check_paragraph_length(text):
     """L26: a paragraph carries one idea; 200 CJK characters is the cap."""

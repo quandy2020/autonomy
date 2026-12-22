@@ -25,7 +25,7 @@ autonomy/prediction
 常见，代价是读者容易误判完成度：`PredictionServer` 有构造与析构声明，
 `prediction_server.cpp` 里却没有定义，任何实例化都会在链接期报未定义符号。
 
-## 四段流水线
+## 数据流：四段流水线
 
 | 阶段 | 输入 | 输出 |
 |---|---|---|
@@ -74,8 +74,10 @@ autonomy/prediction
 
 ## 接入顺序
 
-```text
-配置结构 ──▶ 容器 ──▶ 预测器 ──▶ 评估器 ──▶ 管道
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  A["配置结构"] --> B["容器"] --> C["预测器"] --> D["评估器"] --> E["管道"]
 ```
 
 先定参数，再做容器，最后编排。顺序反过来会出现「管道写好了但不知道输入从哪来」。

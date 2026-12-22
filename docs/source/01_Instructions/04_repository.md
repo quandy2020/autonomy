@@ -73,17 +73,32 @@
 
 ## 构建目标与依赖
 
-域之间是单向依赖，`CMakeLists.txt` 里显式声明，代码里不允许「顺手 include」：
+域之间是单向依赖，`CMakeLists.txt` 的 `DEPENDENCIES` 是唯一声明处，代码里不允许「顺手 include」：
 
-```text
-common → transform → vehicle
-                 └→ map → localization
-                          └→ planning → control → task
-sensor → perception → prediction
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  transform["transform"] --> map["map"]
+  transform --> localization["localization"]
+  map --> planning["planning"]
+  map --> control["control"]
+  planning --> task["task"]
+  control --> task["task"]
+  control --> sensor["sensor"]
+
+  subgraph base["只链接基础层"]
+    vehicle["vehicle"]
+    perception["perception"]
+    prediction["prediction"]
+  end
 ```
 
-改一个域要重编多少，取决于谁链接了它：改 `common` 几乎全网重编；改 `control` 只影响 `task` 与最终
-二进制。判断方法是看该库被谁 `target_link_libraries`。
+图去掉传递边：`task` 实际同时链接 `transform`、`map`、`planning`、`control`，画出来的只有直接上游。
+每个域还直接链接 `common` 与 `automsgs` 生成代码（`autonomy_proto`），这两条边省略。
+
+改一个域要重编多少，取决于谁链接了它：改 `common` 或生成代码几乎全网重编；改 `control` 触达
+`task`、`sensor` 与最终二进制；改 `localization` 只影响直接链接它的可执行文件。判断方法是看该库
+在谁 `DEPENDENCIES` 里。
 
 ## 编译开关
 
@@ -103,7 +118,8 @@ sensor → perception → prediction
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[package.xml] --> B[autocmake_build]
   B --> C[embed siblings]
   C --> D[autonomy_add_proto]

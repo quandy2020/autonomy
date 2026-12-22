@@ -9,13 +9,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC="${1:-$ROOT/docs/source}"
 
-echo "[1/6] structure (headings, size, fences, links, tables)"
+echo "[1/7] structure (headings, size, fences, links, tables)"
 python3 "$ROOT/docs/tools/doc_lint.py" "$SRC" --quiet
 
-echo "[2/6] numbering contract"
+echo "[2/7] numbering contract"
 python3 "$ROOT/docs/tools/doc_numbering_check.py" "$SRC"
 
-echo "[3/6] counted facts, paths, flags, inert claims"
+echo "[3/7] counted facts, paths, flags, inert claims"
 python3 "$ROOT/docs/tools/audit_counts.py"
 python3 "$ROOT/docs/tools/audit_counts.py" --verify-presets
 python3 "$ROOT/docs/tools/audit_param_names.py"
@@ -29,22 +29,31 @@ python3 "$ROOT/docs/tools/audit_consistency.py"
 python3 "$ROOT/docs/tools/audit_inert_claims.py"
 python3 "$ROOT/docs/tools/audit_references.py" --strict
 
-echo "[4/6] generated pages are current"
+echo "[4/7] generated pages are current"
 python3 "$ROOT/docs/tools/gen_automsgs_fields.py" --check
 python3 "$ROOT/docs/tools/gen_fact_audit.py" --check
 python3 "$ROOT/docs/tools/gen_algorithm_map.py" --check
 
-echo "[5/6] sphinx build (-W: warnings are errors)"
+echo "[5/7] sphinx build (-W: warnings are errors)"
 if ! python3 -c "import sphinx" >/dev/null 2>&1; then
   echo "sphinx is not installed; skipping the build stage" >&2
   echo "  pip install -r $ROOT/docs/requirements.txt" >&2
   exit 0
 fi
 OUT="$(mktemp -d)"
+cleanup_docs_html() {
+  if [ "${KEEP_DOCS_HTML:-0}" != "1" ]; then
+    rm -rf "$OUT"
+  fi
+}
+trap cleanup_docs_html EXIT
 python3 -m sphinx -W -q -b html "$SRC" "$OUT"
-echo "docs ok (html in $OUT)"
+echo "docs ok (html in $OUT; set KEEP_DOCS_HTML=1 to keep it)"
 
-echo "[6/6] material for mkdocs (second renderer, optional)"
+echo "[6/7] C++ examples (standalone blocks)"
+python3 "$ROOT/docs/tools/audit_cpp_snippets.py"
+
+echo "[7/7] material for mkdocs (second renderer, optional)"
 MKDOCS_DEPS="${MKDOCS_DEPS:-/tmp/mkdeps}"
 if ! PYTHONPATH="$MKDOCS_DEPS" python3 -c "import mkdocs" >/dev/null 2>&1; then
   echo "mkdocs-material is not installed; skipping the Material build" >&2

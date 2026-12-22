@@ -109,7 +109,8 @@ df -h /dev/shm
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[环境检查] --> B{CMake >= 3.20}
   B -->|否| Z[配置失败]
   B --> C{C++20 编译器}

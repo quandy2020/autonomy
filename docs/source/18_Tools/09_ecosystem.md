@@ -25,10 +25,13 @@
 
 ## 依赖方向
 
-```text
-automsgs  ◀──  autolink  ◀──  autonomy 的各个域
-   ▲              ▲
-   └──────────────┴──  autoviz · autosim · automanip · autodriver（按需）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  D["autonomy 各域"] --> L["autolink"]
+  L --> M["automsgs"]
+  T["autoviz · autosim · automanip · autodriver（按需）"] --> L
+  T --> M
 ```
 
 箭头表示「左边被右边依赖」。三条规则：
@@ -62,7 +65,7 @@ autoloop 的读写方向相反：
 | 加服务或 RPC | `automsgs/proto/rpcs/` 与 `autonomy/bridge` |
 | 加命令行子命令 | `autolink/autolink/tools/cli/` |
 | 加显示项 | `autoviz/autoviz/plugins/displays/` |
-| 加场景或机器人 | `autosim/config/` 与 `autosim/robot/` |
+| 加场景或机器人 | `autosim/config/` 与 `autosim/autosim/robot/` |
 | 加底盘协议 | `autodriver/` |
 | 加装机步骤 | `ansible/roles/` |
 | 加数据闭环环节 | `autoloop/robot/` 或 `autoloop/cloud/` |

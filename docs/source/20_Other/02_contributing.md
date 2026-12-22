@@ -31,27 +31,43 @@
 | 跨域改动 | 全量构建 |
 | 接口改动 | 全量构建与集成 |
 
-文档改动要过六段门禁，缺一段都不算完：
+文档改动要过七段门禁，缺一段都不算完：
 
-![六段门禁自上而下：结构、编号、事实、生成页、Sphinx 与 Material；读图看每段失败会挡在哪](images/fig_docs_pipeline.png)
+![七段门禁自上而下：结构、编号、事实、生成页、Sphinx、C++ 示例与 Material；读图看每段失败会挡在哪](images/fig_docs_pipeline.png)
 
 1. **结构**：`doc_lint.py` 的 L1–L28，覆盖页面骨架、链接、表格、提示块与图片。
    具体包括标题唯一、正文规模、未完成标记、代码围栏语言、相对链接、表格分隔行与列数限制。
    还包括 toctree 标签、图片路径、小结与延伸阅读、CLI 子命令、章指南覆盖、目录顺序与页码连续。
    最后是小节命名、图注质量、参数表列数、单句长度、章指南四节顺序、延伸阅读条数、章间串联与术语一致性。
 2. **编号**：`doc_numbering_check.py` 的 N1–N5，拦截手写编号、硬编码章节号、多 H1、层级跳级与表格裸编号。
-3. **事实**：`audit_counts.py` 把正文里的规模数字逐条回到源码重算；`audit_param_names.py` 再把参数表的 906 个名字与通道表的每个通道名回查源码，一个找不到就失败。预设里的显示项数量还会用 YAML 解析器与行计数交叉核对。若本机有可运行的 `autolink`，`audit_cli_usage.py` 会把文档里出现的每条命令交给它核对。`audit_terms.py` 再守住同义词与产品名大小写：代价地图不写成本地图，autoviz 不写 Autoviz，代码标识符除外。 <!-- terms-ok -->
+3. **事实**：`audit_counts.py` 把正文里的规模数字逐条回到源码重算；`audit_param_names.py` 再把参数表的 1084 个名字与通道表的每个通道名回查源码，一个找不到就失败。预设里的显示项数量还会用 YAML 解析器与行计数交叉核对。若本机有可运行的 `autolink`，`audit_cli_usage.py` 会把文档里出现的每条命令及其 flag 交给它核对。`audit_terms.py` 再守住同义词与产品名大小写：代价地图不写成本地图，autoviz 不写 Autoviz，代码标识符除外。 <!-- terms-ok -->
    `audit_symbols.py` 再守一道：正文里写的 `类::成员` 必须能在 C++ 源码里找到。这一道专门拦「凭印象写出一个看上去很合理、实际不存在的方法名」，读者不会拿着错名去搜代码。
 4. **生成页**：字段参考与数字复核两页由脚本渲染，`--check` 证明页面没有过期。
 5. **Sphinx**：`-W` 构建，把目录、锚点与 MyST 语法一起验证，警告即失败。
-6. **Material**：同一份 Markdown 再走一遍 Material for MkDocs 的 `--strict`，验证导航、图片与第二套主题；本机缺依赖时自动跳过，其余五段仍然阻断。
+6. **C++ 示例**：`audit_cpp_snippets.py` 抽取带 `int main(` 的独立代码块，用真实头文件做 `-fsyntax-only`；
+   优先在开发容器里跑，缺编译器环境时明确跳过。它拦的是「类名/方法名/参数类型写错」，语法通过不等于运行语义正确。
+7. **Material**：同一份 Markdown 再走一遍 Material for MkDocs 的 `--strict`，验证导航、图片与第二套主题；本机缺依赖时自动跳过，前后各段仍然阻断。
 
 ```bash
 cd docs
-bash tools/check_docs.sh          # 六段串成一条命令
+bash tools/check_docs.sh          # 七段串成一条命令
 ```
 
-前四段只读 Markdown，秒级返回；两套渲染慢，但只有它们能证明目录、锚点与语法同时成立。只跑一段就提交，等于把其余五段留给 CI 替你发现。
+前四段只读 Markdown，秒级返回；Sphinx 与 Material 证明目录、锚点与语法，C++ 段证明示例接口真实存在。只跑一段就提交，等于把其余六段留给 CI 替你发现。
+
+### 示例怎么校验
+
+C++ 示例至少要做一次语法校验，证明类名、成员函数与参数类型真实存在：
+
+```bash
+PREFIX=/path/to/install/autonomy
+g++ -std=c++17 -fsyntax-only \
+  -I"$PREFIX/include" -I/usr/include/eigen3 snippet.cpp
+```
+
+语法通过只证明接口对得上，运行语义仍要靠单测或最小可执行程序。数值示例要同时给出输入、
+期望输出与复现命令——例如仿真积分用 `Robot.integrate_unicycle(0,0,0,0.8,0.5,0.02)` 得到
+`(0.016, 8e-05, 0.01)`，读者可以逐位核对。
 
 ### 本地预览两套站点
 

@@ -23,12 +23,15 @@
 
 ## 阅读顺序
 
-```text
-规划架构 ──▶ 规划器总览 ──▶ 具体规划器（NavFn / Dijkstra / Theta*）
-                   │              │
-                   │              └─▶ FAR ──▶ TARE（探索用，路线归 FAR）
-                   │
-                   └─▶ 覆盖作业规划（Fields2Cover，不走插件）──▶ 规划综述
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["规划架构"] --> B["规划器总览"]
+  B --> C["具体规划器：NavFn / Dijkstra / Theta*"]
+  C --> D["FAR"]
+  D --> E["TARE：探索用，路线归 FAR"]
+  B --> F["覆盖作业规划：Fields2Cover，不走插件"]
+  F --> G["规划综述"]
 ```
 
 先看架构页理清「谁调插件、失败落在哪一步」，再用总览页选型，最后才进具体算法的参数。
@@ -52,14 +55,15 @@
 
 ## 选型判断
 
-```text
-需要最短路径保证？ ── 是 ──▶ Dijkstra
-   │否
-希望路径光滑少拐点？ ── 是 ──▶ Theta*
-   │否
-未知环境探索？ ── 是 ──▶ FAR（需路径优化则 TARE）
-   │否
-                  NavFn（默认）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  Q1{"需要最短路径保证？"} -->|是| A1["Dijkstra"]
+  Q1 -->|否| Q2{"希望路径光滑少拐点？"}
+  Q2 -->|是| A2["Theta*"]
+  Q2 -->|否| Q3{"未知环境探索？"}
+  Q3 -->|是| A3["FAR（需路径优化则 TARE）"]
+  Q3 -->|否| A4["NavFn（默认）"]
 ```
 
 ## 规划的输入与输出

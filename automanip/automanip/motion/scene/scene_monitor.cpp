@@ -23,6 +23,38 @@ namespace automanip {
 namespace scene {
 namespace {
 
+// Applies an octomap origin pose to a point expressed in the octomap frame.
+// The origin is a rigid transform (translation + rotation); an unnormalized or
+// zero quaternion is treated as identity rotation.
+OccupiedPoint TransformOriginPoint(
+    const automsgs::msgs::geometry_msgs::Pose& origin, double x, double y,
+    double z) {
+  const auto& q = origin.orientation();
+  double qx = q.x();
+  double qy = q.y();
+  double qz = q.z();
+  double qw = q.w();
+  const double norm = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+  if (!std::isfinite(norm) || norm < 1e-9) {
+    qx = qy = qz = 0.0;
+    qw = 1.0;
+  } else {
+    qx /= norm;
+    qy /= norm;
+    qz /= norm;
+    qw /= norm;
+  }
+  // v' = v + 2 qw (q_vec x v) + 2 q_vec x (q_vec x v) for unit q.
+  const double tx = 2.0 * (qy * z - qz * y);
+  const double ty = 2.0 * (qz * x - qx * z);
+  const double tz = 2.0 * (qx * y - qy * x);
+  OccupiedPoint p;
+  p.x = origin.position().x() + x + qw * tx + (qy * tz - qz * ty);
+  p.y = origin.position().y() + y + qw * ty + (qz * tx - qx * tz);
+  p.z = origin.position().z() + z + qw * tz + (qx * ty - qy * tx);
+  return p;
+}
+
 bool OccupiedPointsFromCellIndices(
     const automsgs::msgs::map_msgs::OctomapWithPose& msg,
     std::vector<OccupiedPoint>* points, double* resolution) {
@@ -34,16 +66,13 @@ bool OccupiedPointsFromCellIndices(
   if (om.data_size() < 3) {
     return false;
   }
-  const double ox = msg.origin().position().x();
-  const double oy = msg.origin().position().y();
-  const double oz = msg.origin().position().z();
+  const auto& origin = msg.origin();
   points->clear();
   for (int i = 0; i + 2 < om.data_size(); i += 3) {
-    OccupiedPoint p;
-    p.x = ox + (static_cast<double>(om.data(i)) + 0.5) * res;
-    p.y = oy + (static_cast<double>(om.data(i + 1)) + 0.5) * res;
-    p.z = oz + (static_cast<double>(om.data(i + 2)) + 0.5) * res;
-    points->push_back(p);
+    const double x = (static_cast<double>(om.data(i)) + 0.5) * res;
+    const double y = (static_cast<double>(om.data(i + 1)) + 0.5) * res;
+    const double z = (static_cast<double>(om.data(i + 2)) + 0.5) * res;
+    points->push_back(TransformOriginPoint(origin, x, y, z));
   }
   return !points->empty();
 }
@@ -116,10 +145,7 @@ bool OccupiedPointsFromOcTreeBinary(
     return false;
   }
 
-  const double ox = msg.origin().position().x();
-  const double oy = msg.origin().position().y();
-  const double oz = msg.origin().position().z();
-  // Origin pose: apply translation only (lite; full MoveIt uses Transform).
+  const auto& origin = msg.origin();
   points->clear();
   constexpr std::size_t kMaxLeaves = 200000;
   for (auto it = tree->begin_leafs(), end = tree->end_leafs(); it != end;
@@ -127,11 +153,8 @@ bool OccupiedPointsFromOcTreeBinary(
     if (!tree->isNodeOccupied(*it)) {
       continue;
     }
-    OccupiedPoint p;
-    p.x = ox + it.getX();
-    p.y = oy + it.getY();
-    p.z = oz + it.getZ();
-    points->push_back(p);
+    points->push_back(TransformOriginPoint(origin, it.getX(), it.getY(),
+                                           it.getZ()));
     if (points->size() >= kMaxLeaves) {
       break;
     }

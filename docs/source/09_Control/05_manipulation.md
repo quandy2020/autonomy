@@ -4,10 +4,10 @@
 规划组 `arm`、`pilz_ptp` 规划器与 `kdl` 运动学；轨迹发到 `/arm_controller/joint_trajectory`，
 动作入口是 `/automanip/move`。
 
-本页范围：两个子包的分工、四类规划器与六个适配器、bolza 的 OCP 求解器、参数与示例运行。机械臂
+本页范围：两个子包的分工、四类规划器与 MoveIt2 同构适配器链、bolza 的 OCP 求解器、参数与示例运行。机械臂
 消息字段见[机械臂消息](../14_Commsgs/fields/manipulation.md)，底盘控制见[控制器总览](04_controller_algorithms.md)。
 
-![目标经场景与规划器变成几何路径，六个适配器补时间律；下方两栏是规划器族与 bolza 的分工](images/fig_manip_pipeline.png)
+![目标经场景与规划器变成几何路径，适配器链补时间律；下方两栏是规划器族与 bolza 的分工](images/fig_manip_pipeline.png)
 
 ## 两个子包
 
@@ -17,14 +17,36 @@
 | OCP 求解器 | `bolza/`（`libbolza`） | DDP、IPM、Frank-Wolfe、MPC 等最优控制 |
 
 规划栈借鉴 MoveIt 的分层：`model/` 管 URDF/SRDF 与正运动学，`motion/` 分碰撞、动力学、执行、
-运动学、场景与伺服，`dispatch/` 提供动作服务与 MoveGroup 风格接口。
+运动学、场景与伺服，`dispatch/` 提供动作服务、`MoveGroupInterface` 与 `PlanningSceneInterface`。
+
+| MoveIt2 | automanip | 取舍 |
+|---|---|---|
+| 适配器链、OMPL/CHOMP/STOMP/Pilz/Cartesian | 同构插件 | 无 rclcpp / TF，约束坐标用 `frame_poses` |
+| `MoveGroupInterface` / `PlanningSceneInterface` | 进程内同类 API | 跨进程走 `/automanip/move` |
+| SRDF `<group_state>`、笛卡尔 `max_step`、执行重规划 | 已对齐 | `AllowReplanning` 走执行器 retries |
+| hybrid planning、warehouse、RViz、ros2_control、Python | 不做 | 都绑在 ROS 上 |
 
 ## 规划流水线
 
-```text
-动作请求 → 场景与模型 → 规划器（pilz / ompl / chomp / stomp）
-  → 适配器链（6 个）→ 时间参数化 → 执行 → 关节状态回写
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["/automanip/move"] --> B["场景与模型"]
+  B --> C["请求适配器"]
+  C --> D["规划器"]
+  D --> E["响应适配器"]
+  E --> F["执行"]
+  F --> G["/joint_states"]
 ```
+
+请求适配器（规划前）：`resolve_constraint_frames` → `fix_workspace_bounds` →
+`check_stacked_constraints` → `fix_start_state_bounds` → `fix_start_state_collision` →
+`fix_start_state_path_constraints`。约束坐标用 `frame_poses` 与链路 FK，不走 ROS TF。
+
+响应适配器（规划后）：`dense_sample` → `time_parameterization` →
+`limit_max_cartesian_speed` → `validate_path` → `check_constraints` →
+`display_motion_path`。显示话题是 Autolink `/automanip/display_planned_path`。
+可选 `ruckig_smoothing`；默认 `time_parameterization` 已含 Ruckig。
 
 | 规划器 | 适合 | 说明 |
 |---|---|---|
@@ -33,28 +55,25 @@
 | `chomp` | 平滑轨迹 | 以优化为主，依赖初值 |
 | `stomp` | 噪声鲁棒 | 随机优化，适合带约束的路径 |
 
-适配器链默认六步：`fix_start_state_bounds`、`fix_start_state_path_constraints`、`dense_sample`、
-`time_parameterization`、`validate_path`、`check_constraints`。顺序不能随意换：先补齐起点状态，
-再加密采样，最后才做时间参数化与校验。
+顺序不能随意换：先把约束与工作空间改到规划系并修好起点，再规划；规划后再加密、时间参数化、
+限末端速度并校验。跳过 `time_parameterization` 则轨迹没有时间戳，控制器无法执行。
 
 ## 数学原理
 
 规划器给出一条几何路径 $q(s)$，时间参数化要解出 $s(t)$，使速度与加速度都在限值内：
 
 $$
-\dot q=rac{dq}{ds}\dot s,\qquad \ddot q=rac{d^2q}{ds^2}\dot s^2+rac{dq}{ds}\ddot s
+\dot q=\frac{dq}{ds}\dot s,\qquad \ddot q=\frac{d^2q}{ds^2}\dot s^2+\frac{dq}{ds}\ddot s
 $$
 
-约束写成 $\lvert\dot q
-vert\le v_{\max}$、$\lvert\ddot q
-vert\le a_{\max}$，求最快可行的时间律。
+约束写成 $\lvert\dot q\vert\le v_{\max}$、$\lvert\ddot q\vert\le a_{\max}$，求最快可行的时间律。
 `time_parameterization` 适配器做的就是这件事；跳过它，轨迹只有几何没有时间戳，控制器无法执行。
 
 `bolza` 处理另一类问题——带动力学的最优控制：
 
 $$
 \min_{x_{0:N},u_{0:N-1}}\ \sum_{k=0}^{N-1} l(x_k,u_k)+l_f(x_N)\quad
-	ext{s.t.}\ x_{k+1}=f(x_k,u_k),\ c(x_k,u_k)\le 0
+\text{s.t.}\ x_{k+1}=f(x_k,u_k),\ c(x_k,u_k)\le 0
 $$
 
 DDP 用 Riccati 回传近似二次代价，IPM 与 SQP 处理硬约束，MPC 在每个控制周期滚动求解一次。
@@ -72,6 +91,34 @@ DDP 用 Riccati 回传近似二次代价，IPM 与 SQP 处理硬约束，MPC 在
 `examples/` 里有五个带动图的示例：`cartpole_demo`、`ballbot_demo`、`quadrotor_demo`、
 `legged_robot_demo`、`mobile_manipulator_demo`，覆盖倒立摆、球上平衡、四旋翼、四足步态与移动机械臂；
 另有不带动图的 `double_integrator_demo`。
+
+## 笛卡尔路径与轨迹优化
+
+规划请求里新增的三组字段把「笛卡尔插值」与「关节空间后优化」分开：`cartesian_options` 控制插值，
+`trajectory_optimizers` 排优化阶段，`MotionPlanResponse.cartesian_fraction` 回报笛卡尔完成度。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `max_step` | double，0.01 m | 平移插值步长 | 过大时路径分段变粗；负值被拒 |
+| `max_rotation_step` | double，0.05 rad | 旋转插值步长 | 同上 |
+| `jump_threshold` | double，0 | 接缝关节跳变上限，按平均步长的倍数计 | 超过即失败；0 表示关闭该检查 |
+| `revolute_jump_threshold` | double，0 rad | 旋转关节单步增量上限 | 非零且关节类型未知时直接失败 |
+| `prismatic_jump_threshold` | double，0 m | 移动关节单步增量上限 | 同上 |
+| `translational_precision` | double，0.001 m | 中点位置偏差上限 | 精度不足时继续细分直到上限 |
+| `rotational_precision` | double，0.01 rad | 中点姿态偏差上限 | 同上 |
+| `max_resolution` | double，1e-5 | 单段细分占比上限，取值 (0, 1] | 大于 1 直接拒绝 |
+
+`trajectory_optimizers` 是有序阶段列表，只接受 `chomp` 与 `stomp`，并有三条约束：
+
+1. 主规划器必须产出关节空间路径；带 `cartesian_waypoints`、`sequence` 或 `goal_pose` 时报错。
+2. 适配器链里必须恰有一个 `time_parameterization`，否则返回 `INVALID_MOTION_PLAN`。
+3. `planning_time` 按剩余阶段数均分，任一阶段失败即整体失败。
+
+笛卡尔结果不能进入优化阶段：`cartesian_fraction != 0` 时返回 `INVALID_MOTION_PLAN`。
+该字段只接受 0 或 1，介于两者之间以 `Incomplete Cartesian trajectory` 失败。
+
+`ManipulationAction.Goal.replan_attempts` 是环境变化导致轨迹失效后的重试次数，0 表示不重规划。
+只有「带硬件反馈的关节轨迹控制器 + 单目标」允许设非零，否则以 `INVALID_GOAL_CONSTRAINTS` 拒绝。
 
 ## 数据流与接口
 
@@ -129,7 +176,7 @@ autoviz 里的三步固定：固定坐标系选 `map`，添加 RobotModel 并把
 ## 小结
 
 机械臂栈分两半：`automanip` 负责「几何路径 + 时间律 + 执行」，`bolza` 负责「带动力学的滚动优化」。
-规划器的选择决定成功率与确定性，六个适配器决定轨迹能不能被执行器接受，两者都不可省。
+规划器的选择决定成功率与确定性，请求/响应适配器决定轨迹能不能被执行器接受，两者都不可省。
 
 ## 延伸阅读
 

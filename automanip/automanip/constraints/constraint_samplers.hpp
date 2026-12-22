@@ -6,21 +6,170 @@
 
 #pragma once
 
+#include <Eigen/Geometry>
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "automanip/model/error_codes.hpp"
+#include "automanip/model/continuous_joint_path.hpp"
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/motion/scene/planning_scene.hpp"
 #include "automanip/motion/kinematics/validated_ik.hpp"
+#include "automanip/pipeline/start_state_prefix.hpp"
 
 namespace automanip {
 namespace constraints {
+
+// Numerical slack for Cartesian tolerance checks (metres / radians). Mirrors
+// the 2 * epsilon slack MoveIt applies in JointConstraint::decide, sized for
+// double round-off from FK/IK and quaternion normalization.
+constexpr double kCartesianToleranceEpsilon = 1e-9;
+
+// Fraction of the tolerance used when projecting a pose onto a Cartesian
+// constraint. Leaving 2% headroom keeps the projected target strictly inside
+// the tolerance region so IK/FK round-off cannot push the result back out.
+constexpr double kCartesianProjectionHeadroom = 0.98;
+
+/**
+ * @brief Normalize @p angle into [-pi, pi] (MoveIt normalizeAngle).
+ *
+ * Mirrors the helper used by moveit::core::JointConstraint::configure and
+ * decide so continuous-joint comparisons match MoveIt exactly.
+ */
+inline double NormalizeAngle(double angle) {
+  const double pi = std::acos(-1.0);
+  double v = std::fmod(angle, 2.0 * pi);
+  if (v < -pi) {
+    v += 2.0 * pi;
+  } else if (v > pi) {
+    v -= 2.0 * pi;
+  }
+  return v;
+}
+
+/**
+ * @brief Evaluate one MoveIt JointConstraint against joint position @p q.
+ *
+ * Mirrors moveit::core::JointConstraint::configure + decide:
+ * - continuous joints normalize the constraint position and compare the
+ *   shortest angular distance (MoveIt's signed wrap adjustment);
+ * - bounded joints snap a constraint band that lies completely outside the
+ *   model limits onto the nearest limit with epsilon tolerance;
+ * - the tolerance check carries MoveIt's 2 * epsilon slack.
+ *
+ * @param[in] c Joint constraint to evaluate.
+ * @param[in] robot_model Optional model used for joint type and limits.
+ * @param[in] q Joint position to test.
+ * @return true when @p q satisfies @p c.
+ */
+inline bool SatisfiesJointConstraint(
+    const automsgs::msgs::moveit_msgs::JointConstraint& c,
+    const model::RobotModel* robot_model, double q) {
+  if (!std::isfinite(q) || !std::isfinite(c.position()) ||
+      !std::isfinite(c.tolerance_above()) ||
+      !std::isfinite(c.tolerance_below())) {
+    return false;
+  }
+  if (c.tolerance_above() < 0.0 || c.tolerance_below() < 0.0) {
+    return false;
+  }
+  const double eps = std::numeric_limits<double>::epsilon();
+  double target = c.position();
+  double tol_above = c.tolerance_above();
+  double tol_below = c.tolerance_below();
+  double dif = 0.0;
+  if (model::IsContinuousJoint(robot_model, c.joint_name())) {
+    target = NormalizeAngle(target);
+    dif = NormalizeAngle(q) - target;
+    const double pi = std::acos(-1.0);
+    if (dif > pi) {
+      dif = 2.0 * pi - dif;
+    } else if (dif < -pi) {
+      dif += 2.0 * pi;  // MoveIt includes a sign change so dif > 0.
+    }
+  } else {
+    const auto* limits =
+        robot_model ? robot_model->GetJointLimits(c.joint_name()) : nullptr;
+    if (limits && limits->has_position_limits()) {
+      if (limits->min_position() > target + tol_above) {
+        target = limits->min_position();
+        tol_above = eps;
+      } else if (limits->max_position() < target - tol_below) {
+        target = limits->max_position();
+        tol_below = eps;
+      }
+    }
+    dif = q - target;
+  }
+  return dif <= tol_above + 2.0 * eps && dif >= -tol_below - 2.0 * eps;
+}
+
+/**
+ * @brief Resolve the joint order of @p state for constraint checks.
+ *
+ * Named states keep their own order. A nameless state (positions only, as
+ * accepted by MotionPlanRequest) is interpreted positionally in planning-group
+ * order, falling back to the model's non-fixed joints (the same convention
+ * FixStartStateBounds uses). Returns an empty vector when the state cannot be
+ * matched to a joint set.
+ */
+inline std::vector<std::string> ResolveStateJointNames(
+    const planner::MotionPlanRequest& req,
+    const automsgs::msgs::sensor_msgs::JointState& state) {
+  if (state.name_size() == state.position_size() && state.name_size() > 0) {
+    return std::vector<std::string>(state.name().begin(), state.name().end());
+  }
+  if (state.name_size() > 0 || state.position_size() == 0) {
+    return {};
+  }
+  if (!req.model) {
+    return {};
+  }
+  std::vector<std::string> names;
+  if (!req.pb.group().empty()) {
+    names = req.model->GetJointNames(req.pb.group());
+  }
+  if (names.size() != static_cast<std::size_t>(state.position_size())) {
+    names.clear();
+    for (const auto& joint : req.model->Joints()) {
+      if (joint.type() != "fixed") names.push_back(joint.name());
+    }
+  }
+  if (names.size() != static_cast<std::size_t>(state.position_size())) {
+    return {};
+  }
+  return names;
+}
+
+/**
+ * @brief Return a named copy of @p state for name-based constraint lookups.
+ *
+ * Named states are returned unchanged; nameless states are mapped through
+ * ResolveStateJointNames. Returns an empty state when the joint order cannot
+ * be resolved.
+ */
+inline automsgs::msgs::sensor_msgs::JointState NamedStateForConstraints(
+    const planner::MotionPlanRequest& req,
+    const automsgs::msgs::sensor_msgs::JointState& state) {
+  if (state.name_size() == state.position_size() && state.name_size() > 0) {
+    return state;
+  }
+  const auto names = ResolveStateJointNames(req, state);
+  if (names.empty()) return {};
+  automsgs::msgs::sensor_msgs::JointState named;
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    named.add_name(names[i]);
+    named.add_position(state.position(static_cast<int>(i)));
+  }
+  return named;
+}
 
 /**
  * @brief Check whether @p state satisfies all joint constraints in @p req.
@@ -30,16 +179,28 @@ namespace constraints {
  */
 inline bool SatisfiesJointConstraints(const planner::MotionPlanRequest& req,
                                       const automsgs::msgs::sensor_msgs::JointState& state) {
+  if (req.pb.joint_constraints_size() == 0) {
+    return true;
+  }
+  // Nameless request states are positional in planning-group order; materialize
+  // names so constraints match by joint name like MoveIt's RobotState.
+  automsgs::msgs::sensor_msgs::JointState named_storage;
+  const automsgs::msgs::sensor_msgs::JointState* named = &state;
+  if (state.name_size() != state.position_size() || state.name_size() == 0) {
+    named_storage = NamedStateForConstraints(req, state);
+    if (named_storage.position_size() == 0) {
+      return false;
+    }
+    named = &named_storage;
+  }
   for (const auto& c : req.pb.joint_constraints()) {
     bool found = false;
-    for (int i = 0; i < state.name_size(); ++i) {
-      if (state.name(i) != c.joint_name() || i >= state.position_size()) {
+    for (int i = 0; i < named->name_size(); ++i) {
+      if (named->name(i) != c.joint_name() || i >= named->position_size()) {
         continue;
       }
       found = true;
-      const double q = state.position(i);
-      if (q < c.position() - c.tolerance_below() ||
-          q > c.position() + c.tolerance_above()) {
+      if (!SatisfiesJointConstraint(c, req.model.get(), named->position(i))) {
         return false;
       }
     }
@@ -58,10 +219,15 @@ inline bool SatisfiesJointConstraints(const planner::MotionPlanRequest& req,
  */
 inline bool SatisfiesPositionConstraint(const automsgs::msgs::moveit_msgs::PositionConstraint& c,
                                         const automsgs::msgs::geometry_msgs::Pose& pose) {
+  if (!std::isfinite(c.tolerance()) || c.tolerance() < 0.0) {
+    return false;
+  }
   const double dx = pose.position().x() - c.target().pose().position().x();
   const double dy = pose.position().y() - c.target().pose().position().y();
   const double dz = pose.position().z() - c.target().pose().position().z();
-  return std::sqrt(dx * dx + dy * dy + dz * dz) <= c.tolerance();
+  const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+  return std::isfinite(dist) &&
+         dist <= c.tolerance() + kCartesianToleranceEpsilon;
 }
 
 /**
@@ -72,15 +238,23 @@ inline bool SatisfiesPositionConstraint(const automsgs::msgs::moveit_msgs::Posit
  */
 inline bool SatisfiesOrientationConstraint(
     const automsgs::msgs::moveit_msgs::OrientationConstraint& c, const automsgs::msgs::geometry_msgs::Pose& pose) {
-  // Quaternion dot |q·t| ≈ 1 → angle ≈ 0; threshold via tolerance (rad).
-  const double dot = std::abs(
-      pose.orientation().w() * c.target().pose().orientation().w() +
-      pose.orientation().x() * c.target().pose().orientation().x() +
-      pose.orientation().y() * c.target().pose().orientation().y() +
-      pose.orientation().z() * c.target().pose().orientation().z());
-  const double clamped = std::min(1.0, std::max(0.0, dot));
-  const double angle = 2.0 * std::acos(clamped);
-  return angle <= c.tolerance();
+  if (!std::isfinite(c.tolerance()) || c.tolerance() < 0.0) {
+    return false;
+  }
+  const auto& q = pose.orientation();
+  const auto& t = c.target().pose().orientation();
+  Eigen::Quaterniond actual(q.w(), q.x(), q.y(), q.z());
+  Eigen::Quaterniond target(t.w(), t.x(), t.y(), t.z());
+  const double actual_norm = actual.norm();
+  const double target_norm = target.norm();
+  if (!std::isfinite(actual_norm) || !std::isfinite(target_norm) ||
+      actual_norm <= 1e-12 || target_norm <= 1e-12) {
+    return false;
+  }
+  actual.normalize();
+  target.normalize();
+  return actual.angularDistance(target) <=
+         c.tolerance() + kCartesianToleranceEpsilon;
 }
 
 /**
@@ -120,35 +294,44 @@ inline bool SatisfiesCartesianConstraints(const planner::MotionPlanRequest& req,
 inline bool SatisfiesPathConstraints(
     const planner::MotionPlanRequest& req,
     const automsgs::msgs::trajectory_msgs::JointTrajectory& traj) {
+  // FixStartStateBounds / FixStartStateCollision record the start states they
+  // replaced as leading prefix waypoints. They are intentionally not checked
+  // against path constraints.
+  automsgs::msgs::trajectory_msgs::JointTrajectory trimmed;
+  const automsgs::msgs::trajectory_msgs::JointTrajectory* path = &traj;
+  if (IsStartStatePrefixPoint(req, traj)) {
+    trimmed = WithoutStartStatePrefix(req, traj);
+    path = &trimmed;
+  }
   const bool cartesian = req.pb.position_constraints_size() ||
                          req.pb.orientation_constraints_size();
-  if (traj.points_size() == 0) return false;
-  const int n = traj.points(0).positions_size();
-  if (n == 0 || (traj.joint_names_size() && traj.joint_names_size() != n))
+  if (path->points_size() == 0) return false;
+  const int n = path->points(0).positions_size();
+  if (n == 0 || (path->joint_names_size() && path->joint_names_size() != n))
     return false;
-  for (const auto& point : traj.points()) {
+  for (const auto& point : path->points()) {
     if (point.positions_size() != n ||
         !std::all_of(point.positions().begin(), point.positions().end(),
                      [](double q) { return std::isfinite(q); }))
       return false;
   }
   if (!cartesian && !req.pb.joint_constraints_size()) return true;
-  for (int i = 0; i < traj.points_size(); ++i) {
-    auto state = MakeJointStateFromPoint(traj, i);
+  for (int i = 0; i < path->points_size(); ++i) {
+    auto state = MakeJointStateFromPoint(*path, i);
     if (!SatisfiesJointConstraints(req, state) ||
         !SatisfiesCartesianConstraints(req, state))
       return false;
     // Joint constraint intervals are convex. FK can leave a Cartesian
     // tolerance region between two valid endpoints.
-    if (!cartesian || i + 1 == traj.points_size()) continue;
-    const int steps = JointEdgeSegments(traj.points(i).positions(),
-                                        traj.points(i + 1).positions(), 4);
+    if (!cartesian || i + 1 == path->points_size()) continue;
+    const int steps = JointEdgeSegments(path->points(i).positions(),
+                                        path->points(i + 1).positions(), 4);
     if (!steps) return false;
     for (int k = 1; k < steps; ++k) {
       const double t = static_cast<double>(k) / steps;
       for (int j = 0; j < n; ++j) {
-        state.set_position(j, (1 - t) * traj.points(i).positions(j) +
-                                  t * traj.points(i + 1).positions(j));
+        state.set_position(j, (1 - t) * path->points(i).positions(j) +
+                                  t * path->points(i + 1).positions(j));
       }
       if (!SatisfiesCartesianConstraints(req, state)) return false;
     }
@@ -157,26 +340,49 @@ inline bool SatisfiesPathConstraints(
 }
 
 /**
- * @brief Clamp @p state into joint constraint bands ∩ model limits (Project lite).
- * @return true if every constrained DOF could be clamped into a non-empty band.
+ * @brief Clamp @p state into joint constraint bands ∩ model limits.
+ *
+ * Mirrors MoveIt JointConstraint::configure / projection for a start state:
+ * only constrained joints are touched (FixStartStateBounds owns model limits
+ * for unconstrained joints). Continuous joints shift each constraint center to
+ * the equivalent angle nearest the current value before intersecting bands.
+ * Bounded joints intersect the constraint bands with the model limits,
+ * snapping a band that lies completely outside the limits onto the nearest
+ * limit with epsilon tolerance.
+ *
+ * @return true if every constrained DOF could be clamped into a non-empty
+ * band and the resulting state satisfies all joint constraints.
  */
 inline bool ClampToJointConstraints(const planner::MotionPlanRequest& req,
                                     automsgs::msgs::sensor_msgs::JointState* state) {
   if (!state || state->position_size() == 0) {
     return false;
   }
+  // Nameless states are positional in planning-group order; resolve names so
+  // joint constraints can be matched by joint name.
+  const auto names = ResolveStateJointNames(req, *state);
+  if (names.empty()) {
+    return false;
+  }
+  const double eps = std::numeric_limits<double>::epsilon();
   for (int i = 0; i < state->position_size(); ++i) {
-    double lo = -1e9;
-    double hi = 1e9;
+    const std::string& name = names[static_cast<std::size_t>(i)];
+    if (name.empty()) {
+      continue;
+    }
+    const bool continuous = model::IsContinuousJoint(req.model.get(), name);
+    const double current = state->position(i);
+    if (!std::isfinite(current)) {
+      return false;
+    }
     bool constrained = false;
-    const std::string name =
-        i < state->name_size() ? state->name(i) : std::string();
-    if (req.model && !name.empty()) {
+    double lo = -std::numeric_limits<double>::infinity();
+    double hi = std::numeric_limits<double>::infinity();
+    if (!continuous && req.model) {
       if (const auto* lim = req.model->GetJointLimits(name)) {
         if (lim->has_position_limits()) {
           lo = lim->min_position();
           hi = lim->max_position();
-          constrained = true;
         }
       }
     }
@@ -184,17 +390,39 @@ inline bool ClampToJointConstraints(const planner::MotionPlanRequest& req,
       if (c.joint_name() != name) {
         continue;
       }
-      lo = std::max(lo, c.position() - c.tolerance_below());
-      hi = std::min(hi, c.position() + c.tolerance_above());
+      if (!std::isfinite(c.position()) ||
+          !std::isfinite(c.tolerance_above()) ||
+          !std::isfinite(c.tolerance_below()) ||
+          c.tolerance_above() < 0.0 || c.tolerance_below() < 0.0) {
+        return false;
+      }
+      double center = c.position();
+      double tol_above = c.tolerance_above();
+      double tol_below = c.tolerance_below();
+      if (continuous) {
+        // Shift to the equivalent angle nearest @p current so the band is
+        // intersected in the same 2*pi branch as the current position.
+        center = model::NearestAngle(current, NormalizeAngle(center));
+      } else if (std::isfinite(lo) && std::isfinite(hi)) {
+        if (lo > center + tol_above) {
+          center = lo;
+          tol_above = eps;
+        } else if (hi < center - tol_below) {
+          center = hi;
+          tol_below = eps;
+        }
+      }
+      lo = std::max(lo, center - tol_below);
+      hi = std::min(hi, center + tol_above);
       constrained = true;
     }
     if (!constrained) {
       continue;
     }
-    if (hi < lo) {
+    if (!(lo <= hi)) {
       return false;
     }
-    state->set_position(i, std::min(hi, std::max(lo, state->position(i))));
+    state->set_position(i, std::clamp(current, lo, hi));
   }
   return SatisfiesJointConstraints(req, *state);
 }
@@ -222,62 +450,63 @@ inline bool ProjectOntoCartesianConstraints(
   bool need_ik = false;
 
   for (const auto& c : req.pb.position_constraints()) {
+    if (!std::isfinite(c.tolerance()) || c.tolerance() < 0.0) {
+      return false;
+    }
+    if (SatisfiesPositionConstraint(c, tip)) {
+      continue;
+    }
     const double dx = tip.position().x() - c.target().pose().position().x();
     const double dy = tip.position().y() - c.target().pose().position().y();
     const double dz = tip.position().z() - c.target().pose().position().z();
     const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (dist <= c.tolerance()) {
-      continue;
+    if (!std::isfinite(dist)) {
+      return false;
     }
     need_ik = true;
-    // Pull onto the constraint ball surface (toward target).
-    const double scale =
-        c.tolerance() > 1e-9 ? (c.tolerance() / dist) : 0.0;
+    // Pull onto the constraint ball, leaving headroom inside the tolerance.
+    const double radius = c.tolerance() * kCartesianProjectionHeadroom;
+    const double scale = dist > 1e-12 ? radius / dist : 0.0;
     target.mutable_position()->set_x(c.target().pose().position().x() + dx * scale);
     target.mutable_position()->set_y(c.target().pose().position().y() + dy * scale);
     target.mutable_position()->set_z(c.target().pose().position().z() + dz * scale);
   }
 
   for (const auto& c : req.pb.orientation_constraints()) {
-    const double dot =
-        std::abs(tip.orientation().w() * c.target().pose().orientation().w() +
-                 tip.orientation().x() * c.target().pose().orientation().x() +
-                 tip.orientation().y() * c.target().pose().orientation().y() +
-                 tip.orientation().z() * c.target().pose().orientation().z());
-    const double clamped = std::min(1.0, std::max(0.0, dot));
-    const double angle = 2.0 * std::acos(clamped);
-    if (angle <= c.tolerance()) {
+    if (!std::isfinite(c.tolerance()) || c.tolerance() < 0.0) {
+      return false;
+    }
+    if (SatisfiesOrientationConstraint(c, tip)) {
       continue;
     }
-    need_ik = true;
-    // Slerp tip → target with fraction so remaining angle ≈ tolerance.
-    const double frac =
-        angle > 1e-9 ? std::max(0.0, 1.0 - c.tolerance() / angle) : 1.0;
-    const double a = 1.0 - frac;
-    const double b = frac;
-    // Match quaternion hemisphere.
-    const double s =
-        (tip.orientation().w() * c.target().pose().orientation().w() +
-         tip.orientation().x() * c.target().pose().orientation().x() +
-         tip.orientation().y() * c.target().pose().orientation().y() +
-         tip.orientation().z() * c.target().pose().orientation().z()) < 0.0
-            ? -1.0
-            : 1.0;
-    double qw = a * tip.orientation().w() + b * s * c.target().pose().orientation().w();
-    double qx = a * tip.orientation().x() + b * s * c.target().pose().orientation().x();
-    double qy = a * tip.orientation().y() + b * s * c.target().pose().orientation().y();
-    double qz = a * tip.orientation().z() + b * s * c.target().pose().orientation().z();
-    const double n = std::sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
-    if (n > 1e-12) {
-      qw /= n;
-      qx /= n;
-      qy /= n;
-      qz /= n;
+    const auto& q = tip.orientation();
+    const auto& t = c.target().pose().orientation();
+    Eigen::Quaterniond actual(q.w(), q.x(), q.y(), q.z());
+    Eigen::Quaterniond target_q(t.w(), t.x(), t.y(), t.z());
+    const double actual_norm = actual.norm();
+    const double target_norm = target_q.norm();
+    if (!std::isfinite(actual_norm) || !std::isfinite(target_norm) ||
+        actual_norm <= 1e-12 || target_norm <= 1e-12) {
+      return false;
     }
-    target.mutable_orientation()->set_w(qw);
-    target.mutable_orientation()->set_x(qx);
-    target.mutable_orientation()->set_y(qy);
-    target.mutable_orientation()->set_z(qz);
+    actual.normalize();
+    target_q.normalize();
+    const double angle = actual.angularDistance(target_q);
+    if (!std::isfinite(angle)) {
+      return false;
+    }
+    need_ik = true;
+    // Slerp toward the target orientation, leaving headroom inside the
+    // tolerance so IK/FK round-off cannot push the result back out.
+    const double remaining = c.tolerance() * kCartesianProjectionHeadroom;
+    const double frac =
+        angle > 1e-12 ? std::clamp(1.0 - remaining / angle, 0.0, 1.0) : 1.0;
+    const Eigen::Quaterniond projected =
+        actual.slerp(frac, target_q).normalized();
+    target.mutable_orientation()->set_w(projected.w());
+    target.mutable_orientation()->set_x(projected.x());
+    target.mutable_orientation()->set_y(projected.y());
+    target.mutable_orientation()->set_z(projected.z());
   }
 
   if (!need_ik) {
@@ -310,12 +539,17 @@ inline bool SampleJointConstrainedState(const planner::MotionPlanRequest& req,
   if (!state || !rng || state->position_size() == 0) {
     return false;
   }
+  const auto names = ResolveStateJointNames(req, *state);
+  if (names.empty()) {
+    return false;
+  }
   for (int i = 0; i < state->position_size(); ++i) {
     double lo = -3.141592653589793;
     double hi = 3.141592653589793;
-    const std::string name =
-        i < state->name_size() ? state->name(i) : std::string();
-    if (req.model && !name.empty()) {
+    const std::string& name = names[static_cast<std::size_t>(i)];
+    const bool continuous = model::IsContinuousJoint(req.model.get(), name);
+    const double seed = state->position(i);
+    if (!continuous && req.model && !name.empty()) {
       if (const auto* lim = req.model->GetJointLimits(name)) {
         if (lim->has_position_limits()) {
           lo = lim->min_position();
@@ -330,14 +564,18 @@ inline bool SampleJointConstrainedState(const planner::MotionPlanRequest& req,
       if (c.joint_name() != name) {
         continue;
       }
-      lo = std::max(lo, c.position() - c.tolerance_below());
-      hi = std::min(hi, c.position() + c.tolerance_above());
+      double center = c.position();
+      if (continuous) {
+        center = model::NearestAngle(seed, NormalizeAngle(center));
+      }
+      lo = std::max(lo, center - c.tolerance_below());
+      hi = std::min(hi, center + c.tolerance_above());
     }
     if (hi < lo) {
       return false;
     }
     if (near_seed) {
-      const double center = state->position(i);
+      const double center = seed;
       const double span = 0.25 * (hi - lo);
       const double nlo = std::max(lo, center - span);
       const double nhi = std::min(hi, center + span);

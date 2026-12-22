@@ -75,6 +75,14 @@ bool ValidateTimedTrajectory(
             std::all_of(values.begin(), values.end(),
                         [](double x) { return std::isfinite(x); }));
   };
+  // MoveIt start_state_max_bounds_error: the recorded FixStartStateBounds
+  // prefix is waypoint 0 and may sit just outside the limits by this margin.
+  // Every later waypoint, including the repaired planning start, is strict.
+  const double start_bounds_margin =
+      request && request->start_state_max_bounds_error > 0.0 &&
+              std::isfinite(request->start_state_max_bounds_error)
+          ? request->start_state_max_bounds_error
+          : 0.0;
   double last_time = -1;
   double last_dt = 0;
   for (int i = 0; i < path.points_size(); ++i) {
@@ -99,10 +107,12 @@ bool ValidateTimedTrajectory(
       const auto* joint =
           request->model ? request->model->GetJointLimits(name) : nullptr;
       const double q = point.positions(j);
+      const double bounds_margin = i == 0 ? start_bounds_margin : 0.0;
       if (joint && joint->has_position_limits() &&
           (!std::isfinite(joint->min_position()) ||
-           !std::isfinite(joint->max_position()) || q < joint->min_position() ||
-           q > joint->max_position()))
+           !std::isfinite(joint->max_position()) ||
+           q < joint->min_position() - bounds_margin ||
+           q > joint->max_position() + bounds_margin))
         return reject("violates position limits");
       const double vmax = limits.max_velocity_vector(j);
       const double amax = limits.max_acceleration_vector(j);

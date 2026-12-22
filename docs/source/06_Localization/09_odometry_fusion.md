@@ -75,13 +75,14 @@ $$
 顺序放行。图上 0.32 的陀螺比 0.30 的轮速早到 8 ms，缓冲让它们仍以正确顺序进入滤波器。
 
 ```mermaid
-flowchart LR
-  A[/wheel/odometry] --> C[入队：按时间戳排序]
-  B[/imu] --> C
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["/wheel/odometry"] --> C[入队：按时间戳排序]
+  B["/imu"] --> C
   C --> D{停留满 50 ms}
   D -->|是| E[EKF 预测 + 更新]
-  E --> F[/odometry/filtered]
-  E --> G[/tf odom→base_link]
+  E --> F["/odometry/filtered"]
+  E --> G["/tf odom→base_link"]
 ```
 
 | 接口 | 默认通道 | 说明 |

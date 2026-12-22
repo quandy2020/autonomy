@@ -82,8 +82,11 @@ GLOG_v=2 GLOG_alsologtostderr=1 autonomy.control --conf=<file> 2>&1 | head -30
 调试顺序建议：先单域跑通配置与插件，再整栈验证链路。反过来会同时面对配置、装配与数据
 三类问题。
 
-```text
-单域启动（配置 + 插件） ──▶ 两域（数据依赖） ──▶ 整栈（闭环）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["单域启动：配置 + 插件"] --> B["两域：数据依赖"]
+  B --> C["整栈：闭环"]
 ```
 
 ## 失败模式

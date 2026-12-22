@@ -72,12 +72,13 @@
 
 ## 数据流与接口
 
-```text
-YAML（task.mode + planner + sim）
-  → create_mode() + make_planner() + create_simulator()
-  → run_episode()（轨迹点）
-  → ArenaEvaluation.summarize()
-  → data/eval_results/
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["YAML：task.mode + planner + sim"] --> B["create_mode() + make_planner() + create_simulator()"]
+  B --> C["run_episode()：轨迹点"]
+  C --> D["ArenaEvaluation.summarize()"]
+  D --> E["data/eval_results/"]
 ```
 
 episode 是评测的最小单位：一次运行、一条轨迹、一份指标。多样本比较时看分布而不是单条结果，

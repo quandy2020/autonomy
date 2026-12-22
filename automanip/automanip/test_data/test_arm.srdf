@@ -5,6 +5,14 @@
     <joint name="joint1"/>
     <joint name="joint2"/>
   </group>
+  <group_state name="home" group="arm">
+    <joint name="joint1" value="0"/>
+    <joint name="joint2" value="0"/>
+  </group_state>
+  <group_state name="ready" group="arm">
+    <joint name="joint1" value="0.5"/>
+    <joint name="joint2" value="-0.25"/>
+  </group_state>
   <disable_collisions link1="base_link" link2="link1" reason="Adjacent"/>
   <disable_collisions link1="link1" link2="link2" reason="Adjacent"/>
 </robot>

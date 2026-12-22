@@ -23,13 +23,16 @@
 
 ## 一次派发的顺序
 
-```text
-SubmitGoal ──▶ RequestActivation ──▶ Acquire(task, true)
-                     │                    │
-                     │                    ├─ 槽空：登记 root，返回 true
-                     │                    └─ 槽满：allow_preemption ? 取消持有者 : 返回 false
-                     ▼
-              返回 false → TaskServer 记一条 AWARN，任务不启动
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  S["SubmitGoal"] --> R["RequestActivation"]
+  R --> A["Acquire(task, true)"]
+  A -->|槽空| OK["登记 root，返回 true"]
+  A -->|槽满| P{"allow_preemption"}
+  P -->|true| C["取消持有者"]
+  P -->|false| F["返回 false"]
+  F --> W["TaskServer 记一条 AWARN，任务不启动"]
 ```
 
 `TaskServer::SubmitGoal` 只在需要激活时调用一次；返回 false 不会重试，也不会排队。这一点决定了
@@ -80,12 +83,13 @@ SubmitGoal ──▶ RequestActivation ──▶ Acquire(task, true)
 
 ## 选择依据
 
-```text
-需要人工接管？ ── 是 ──▶ 保持 allow_preemption 为 true（默认）
-   │否
-多任务并行下发？ ── 是 ──▶ 确认业务上真的能接受两路速度指令
-   │否
-              保持默认：独占 + 可抢占
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  Q1{"需要人工接管？"} -->|是| A["保持 allow_preemption 为 true（默认）"]
+  Q1 -->|否| Q2{"多任务并行下发？"}
+  Q2 -->|是| B["确认业务上真的能接受两路速度指令"]
+  Q2 -->|否| D["保持默认：独占 + 可抢占"]
 ```
 
 ## 失效条件

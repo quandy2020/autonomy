@@ -19,6 +19,8 @@ package automanip.proto;
 import "automanip/proto/error_codes.proto";
 import "automsgs/msgs/geometry_msgs/pose.proto";
 import "automsgs/msgs/moveit_msgs/motion_plan.proto";
+import "automsgs/msgs/moveit_msgs/trajectory_constraints.proto";
+import "automsgs/msgs/moveit_msgs/workspace_parameters.proto";
 import "automsgs/msgs/sensor_msgs/joint_state.proto";
 import "automsgs/msgs/trajectory_msgs/joint_trajectory.proto";
 
@@ -78,6 +80,16 @@ message MotionPlanRequest {
   repeated string trajectory_optimizers = 25;
   // Alternatives are disjunctive. All constraints within a goal must hold.
   repeated automsgs.msgs.moveit_msgs.Constraints goal_constraints = 26;
+  automsgs.msgs.moveit_msgs.WorkspaceParameters workspace_parameters = 27;
+  // Model / Autolink frame that constraints are rewritten into.
+  string planning_frame = 28;
+  // MoveIt cartesian_speed_limited_link; empty uses the group tip / FK.
+  string cartesian_speed_limited_link = 29;
+  // m/s. 0 leaves LimitMaxCartesianLinkSpeed as a no-op unless
+  // cartesian_limits.max_translational_velocity is set.
+  double max_cartesian_speed = 30;
+  // Waypoint constraints along the path (MoveIt trajectory_constraints).
+  automsgs.msgs.moveit_msgs.TrajectoryConstraints trajectory_constraints = 31;
 }
 
 // Motion planning result (internal).

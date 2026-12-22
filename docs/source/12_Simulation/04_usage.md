@@ -69,8 +69,12 @@ Habitat 没有物理 IMU。`habitat.yaml` 的注释说明了做法：重力按 R
 
 ## 坐标链
 
-```text
-map ──▶ odom ──▶ base_footprint ──▶ base_link
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["map"] --> B["odom"]
+  B --> C["base_footprint"]
+  C --> D["base_link"]
 ```
 
 `odom.child_frame` 是 **`base_footprint`**，不是 `base_link`。链上少一层，RViz 里 `base_link`
@@ -99,6 +103,40 @@ map ──▶ odom ──▶ base_footprint ──▶ base_link
 
 第二步的坑见[车辆抽象与舞台](08_vehicle_stage.md)：`articulated=True` 但 `usd_robot` 为空，
 Isaac 后端会在校验期直接失败。
+
+## 最小配置示例
+
+场景文件只写后端路径，根目录用环境变量覆盖：
+
+```yaml
+# autosim/config/scenes/17DRP5sb8fy.yaml
+habitat:
+  path: ${AUTOSIM_SCENE_ROOT:-/workspace/autonomy/src}/17DRP5sb8fy/17DRP5sb8fy.glb
+```
+
+机器人文件继承 `_base.yaml`，只写差异项：
+
+```yaml
+# autosim/config/robots/turtlebot3_burger.yaml
+extends: _base.yaml
+habitat:
+  robot:
+    profile: turtlebot3_burger
+    wheel_separation: 0.160
+    wheel_radius: 0.033
+    max_linear: 0.5
+    max_angular: 1.0
+  sensors:
+    camera:
+      hfov_deg: 90.0
+      frame: camera_link
+      axes: body
+    imu:
+      frame: imu_link
+```
+
+`profile` 要与 `robot/profiles.py` 里登记的 profile 同名；`axes: body` 表示 URDF 的 x 前 y 左 z 上，
+不是光学坐标系。
 
 ## 与真机共用配置
 

@@ -41,9 +41,17 @@ $$
 
 ## 数据流与接口
 
-```text
-gRPC 调用 → 处理器 OnRequest → （命令类）Start 三道闸 → accept_ack
-  → WorkScheduler 线程执行 → 域 stub 写 autolink 通道 → 反馈帧 → 终止帧 → Finish
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["gRPC 调用"] --> B["处理器 OnRequest"]
+  B --> C["命令类：Start 三道闸"]
+  C --> D["accept_ack"]
+  D --> E["WorkScheduler 线程执行"]
+  E --> F["域 stub 写 autolink 通道"]
+  F --> G["反馈帧"]
+  G --> H["终止帧"]
+  H --> I["Finish"]
 ```
 
 处理器本身只做「取 stub、转发、回写」；闸门、线程池与会话都在 `Context` 与 `BackgroundCommandSession`

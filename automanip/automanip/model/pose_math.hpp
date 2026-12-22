@@ -32,6 +32,13 @@ automsgs::msgs::geometry_msgs::Pose PoseFromRollPitchYawXyz(
     double roll, double pitch, double yaw, double x, double y, double z);
 
 /**
+ * @brief URDF/ROS fixed-axis RPY of @p pose (rad). Identity when @p pose is
+ * empty.
+ */
+void RollPitchYawFromPose(const automsgs::msgs::geometry_msgs::Pose& pose,
+                          double* roll, double* pitch, double* yaw);
+
+/**
  * @brief Pose from axis-angle rotation (translation zero).
  */
 automsgs::msgs::geometry_msgs::Pose PoseFromAxisAngle(double axis_x,

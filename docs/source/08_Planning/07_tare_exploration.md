@@ -136,7 +136,8 @@ $L_{ij}$ 由 FAR 给出，而且是**有向的**：$i \to j$ 与 $j \to i$ 可�
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[深度或 LiDAR + 采集位姿] --> B[地图融合与版本化观测]
   B --> C[实测网格与三维占用]
   B --> E[观测匹配与覆盖回执]

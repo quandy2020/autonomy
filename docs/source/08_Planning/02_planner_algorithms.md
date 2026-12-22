@@ -66,12 +66,15 @@ FAR 与 TARE 改用可见性图，代价取到已探索边界的测地距离，�
 
 ## 数据流与接口
 
-```text
-起点 + 目标（map 系） + 代价地图
-  → PlannerServer::createPlan → 插件（navfn / dijkstra / theta* / far / tare）
-  → Path{header.frame_id="map", poses[]}
-  → 显式调用 /smooth_path 时才平滑
-  → 控制器或行为树
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["起点 + 目标（map 系）+ 代价地图"] --> B["PlannerServer::createPlan"]
+  B --> C["插件：navfn / dijkstra / theta* / far / tare"]
+  C --> D["Path：header.frame_id = map，poses[]"]
+  D -->|显式调用 /smooth_path 才平滑| S["平滑"]
+  D --> E["控制器或行为树"]
+  S --> E
 ```
 
 | 输入 | 内容 | 出错的表现 |

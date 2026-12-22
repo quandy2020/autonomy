@@ -5,12 +5,11 @@
 
 ## 三层
 
-```text
-后端（backends）      habitat / isaac / fake（三者自我注册）
-        │
-桥接（bridge）         通道与消息转换
-        │
-运行时（runtime）      推进循环、看门狗、状态
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  BE["后端：habitat / isaac / fake（三者自我注册）"] --> BR["桥接：通道与消息转换"]
+  BR --> RT["运行时：推进循环、看门狗、状态"]
 ```
 
 后端之间不可见彼此的差异，桥接把它们统一成同一套通道，运行时决定节奏。
@@ -78,10 +77,15 @@ Habitat 没有物理引擎，所以配了 `block_motion: true`：越出导航网
 
 三者与真机共用描述文件，这是「同一份配置跑仿真与真机」的实现方式。
 
-## 循环顺序
+## 数据流：循环顺序
 
-```text
-读指令 ──▶ 推进物理 ──▶ 渲染与采样 ──▶ 发布通道 ──▶ 等待下一步
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["读指令"] --> B["推进物理"]
+  B --> C["渲染与采样"]
+  C --> D["发布通道"]
+  D --> E["等待下一步"]
 ```
 
 四步顺序固定。把「发布」放在「推进」之前会让上层拿到上一帧数据，表现为控制滞后一拍。

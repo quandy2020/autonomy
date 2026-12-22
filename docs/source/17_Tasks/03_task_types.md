@@ -38,7 +38,7 @@
 
 第一，`enable_tracking` 对应的枚举是 `FOLLOW`，`enable_charging` 对应 `DOCK`，
 `enable_exploration_bridge` 对应 `EXPLORATION`。名字不同是因为开关按「业务域」命名、枚举按
-「底盘动作」命名。回充这一路的判决与对接细节见[自动回充](11_charging.md)。
+「底盘动作」命名。回充这一路的判决与对接细节见[自动回充](18_charging.md)。
 
 第二，字段号 4 是 `reserved`，旧的 `enable_exploration` 已改名为 `enable_exploration_bridge`，
 编号保留不复用。读旧配置时会看到这个字段名不存在。

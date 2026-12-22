@@ -99,8 +99,9 @@ grpcurl -plaintext localhost:5005 list
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
-  A[宿主源码 $PWD] -->|-v| B[/workspace/autonomy]
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A[宿主源码 $PWD] -->|-v| B["/workspace/autonomy"]
   B --> C[容器内构建 build/release]
   C --> D[autolink launch start autonomy.launch]
   D --> E[bridge 监听 5005]

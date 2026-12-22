@@ -32,7 +32,7 @@
 
 ```mermaid
 flowchart TD
-  A[/navigate_to_pose action] --> B[NavigationTask · BtTaskApp]
+  A["/navigate_to_pose action"] --> B[NavigationTask · BtTaskApp]
   B --> C[TaskScheduler · 互斥与抢占]
   C --> D[MotionAdmission · 一次性准入句柄]
   D --> E[BtRunner · 工作线程 tick]
@@ -79,10 +79,15 @@ $$
 
 `MotionDispatchGate` 是这层架构里最不显然的部分。它解决的问题是：
 
-```text
-时刻 t1  节点发起 ComputePathToPose（异步）
-时刻 t2  上层取消
-时刻 t3  规划结果返回
+```mermaid
+sequenceDiagram
+  participant U as 上层
+  participant N as 导航节点
+  participant G as 门控
+  N->>G: t1 登记 Operation
+  U->>N: t2 取消
+  N->>G: 逐条撤销，等待终止
+  Note over G: t3 结果作废
 ```
 
 如果只靠一个 `cancel` 标志，t3 返回的结果仍可能被节点写回黑板并触发后续 `FollowPath`。门控
@@ -107,14 +112,18 @@ $$
 
 一次单点导航的数据只在三层之间走：调用方 → 编排 → 规划/控制。编排自己不产生路径，也不发速度。
 
-```text
-客户端 / Bridge
-  → /navigate_to_pose (automsgs.actions.NavigateToPoseAction)
-  → 准入：RequestActivation + MotionAdmission
-  → 行为树 navigate_to_pose.xml
-      → /compute_path_to_pose → /plan
-      → /follow_path → /cmd_vel
-  → feedback（剩余距离、恢复次数）与 result（错误码）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  C["客户端 / Bridge"] --> N["/navigate_to_pose"]
+  N --> ADM["准入：RequestActivation + MotionAdmission"]
+  ADM --> BT["行为树 navigate_to_pose.xml"]
+  BT --> CP["/compute_path_to_pose"]
+  CP --> PL["/plan"]
+  PL --> FP["/follow_path"]
+  FP --> CV["/cmd_vel"]
+  BT -->|feedback：剩余距离、恢复次数| C
+  BT -->|result：错误码| C
 ```
 
 | 方向 | 接口 | 类型 | 说明 |
@@ -122,7 +131,7 @@ $$
 | 入 | `/navigate_to_pose` | `NavigateToPoseAction` | 目标位姿与行为树名；反馈按周期回传 |
 | 内部 | `/compute_path_to_pose` | `ComputePathToPoseAction` | 由树里的规划节点发起，结果写回黑板 |
 | 内部 | `/follow_path` | `FollowPathAction` | 把路径交给控制器，直到到达或失败 |
-| 出 | `/cmd_vel` | `geometry_msgs::TwistStamped` | 由控制域发布，编排不直接写 |
+| 出 | `/cmd_vel` | `TwistStamped` | 由控制域发布，编排不直接写 |
 | 出 | action result | `StatusCode` + `error_msg` | 取消、超时、准入失败各有独立码 |
 
 数据流的两个断点值得记住：路径由规划域发布到 `/plan`，树内经黑板交给 `/follow_path`；速度只由控制域发布，编排只持有许可。

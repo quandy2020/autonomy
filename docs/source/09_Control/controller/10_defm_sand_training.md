@@ -34,11 +34,16 @@ $$
 
 ## 数据流与接口
 
-```text
-专家数据集 + manifest → 归一化深度 B×4×1×480×640
-  → 冻结 DeFM ONNX → tokens B×4×256×384
-  → 投影 + 时序/空间条件 → B×384×256
-  → 条件 Transformer + UNet/DDPM → 去噪 ONNX
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["专家数据集 + manifest"] --> B["归一化深度 B×4×1×480×640"]
+  B --> C["冻结 DeFM ONNX"]
+  C --> D["tokens B×4×256×384"]
+  D --> E["投影 + 时序 / 空间条件"]
+  E --> F["B×384×256"]
+  F --> G["条件 Transformer + UNet / DDPM"]
+  G --> H["去噪 ONNX"]
 ```
 
 | 输入 | 形状或内容 | 校验 |
@@ -304,4 +309,4 @@ GT 覆盖对比。起点仍缺少安全初始化条件，不能由新增训练�
 
 - 执行侧准入：[SanD 的物理时间轨迹与执行安全](08_sand_execution_safety.md)
 - 推理怎么接：[Policy 控制器](07_policy_controller.md)
-- 端到端验证记录：[探索原生构建与验证](../../17_Tasks/09_native_exploration_validation.md)
+- 端到端验证记录：[探索原生构建与验证](../../17_Tasks/11_native_exploration_validation.md)

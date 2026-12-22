@@ -35,7 +35,22 @@
 | 报 `Bus error` 或段错误 | 共享内存段分配失败 |
 
 三条都是「传输层看起来正常，大数据量时突然不行」。同容器内跨进程不受影响，因为共享的是同一个
-`/dev/shm`。要让两个容器共享内存，必须让它们的 `--ipc` 指向同一个命名空间（或都用 `host`），
+`/dev/shm`。
+
+脚本不暴露 IPC 开关，需要共享内存时手动起一个容器，镜像名取自 `config/platforms.yaml`：
+
+```bash
+docker run -it --name SpaceHero-shm \
+  --ipc=host --shm-size=8g \
+  --net=host --privileged \
+  -v "$PWD":/workspace/autonomy -v /dev:/dev \
+  -v /etc/localtime:/etc/localtime:ro -v /run/dbus:/run/dbus \
+  -v /lib/modules:/lib/modules:ro \
+  --workdir /workspace/autonomy \
+  autonomy.platform.x86_64 bash
+```
+
+两个容器共享内存时，`--ipc` 要指向同一个容器（`--ipc=container:<name>`）或都用 `host`。要让两个容器共享内存，必须让它们的 `--ipc` 指向同一个命名空间（或都用 `host`），
 并按数据量提高 shm 上限；只改 `--ipc` 不改大小，仍会在大包上失败。
 
 ## 库与版本

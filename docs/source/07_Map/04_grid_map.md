@@ -77,10 +77,16 @@ $\hat{z}_i$ 是拟合平面在该格的高度。平面地形 $R \approx 0$，碎
 
 这层只负责「一张可以查询的 2.5D 图」，点云投影与发布通道由调用方接管：
 
-```text
-点云 + 位姿 → 调用方栅格化 → elevation 层 → 中值/均值滤波
-  → 法向、曲率、坡度、粗糙度 → GridMapWrapper::getGridMap()
-  → publishMap() 准备 protobuf 快照 → 调用方的 Writer<GridMap> 发出
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["点云 + 位姿"] --> B["调用方栅格化"]
+  B --> C["elevation 层"]
+  C --> D["中值 / 均值滤波"]
+  D --> E["法向、曲率、坡度、粗糙度"]
+  E --> F["GridMapWrapper::getGridMap()"]
+  F --> G["publishMap() 准备 protobuf 快照"]
+  G --> H["调用方的 Writer 发出"]
 ```
 
 | 接口 | 输入 | 输出 | 说明 |

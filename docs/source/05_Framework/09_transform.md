@@ -82,6 +82,34 @@
 
 读侧从不假设树是完整的：查不到就按自己的策略处理——跳过本帧、等待、或用最新值。
 
+## 最小代码示例
+
+`Buffer` 是进程级单例（`DECLARE_SINGLETON(Buffer)`），构造函数私有；通过 `Instance()` 取指针，
+不依赖节点：
+
+```cpp
+#include "autonomy/transform/buffer.hpp"
+#include <automsgs/msgs/builtin_interfaces/time.pb.h>
+
+int main() {
+  auto* buffer = autonomy::transform::Buffer::Instance();
+  buffer->Init();
+
+  automsgs::msgs::builtin_interfaces::Time stamp;   // 0 表示取最新
+  std::string err;
+  if (!buffer->canTransform("map", "base_footprint", stamp, 0.1f, &err)) {
+    // 链断裂或超时：err 里是原因
+  }
+
+  auto tf = buffer->lookupTransform("map", "base_footprint", stamp, 0.1f);
+  return 0;
+}
+```
+
+`timeout_second` 是等待预算，不是一致性阈值；调用方按需传，默认 0.01 s。
+拿到的 `TransformStamped` 里的时间戳要自己核，未来时间会被回退到最新。
+单例意味着同进程所有消费者共享同一棵树：`clear()` 会同时清掉别人正在用的变换。
+
 ## 失效条件
 
 | 条件 | 现象 |

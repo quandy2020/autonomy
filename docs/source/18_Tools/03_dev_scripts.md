@@ -125,6 +125,17 @@ GLOG_v=3 GLOG_logtostderr=1 autolink launch start task.launch
 | 改动后回归 | 先跑 `validate_native_applications.py`，再跑数据类脚本 |
 | 比对两份地图 | 固定 `--free-max` 与 `--occupied-min` |
 
+```bash
+# 先看这个 profile 会装什么
+python3 scripts/install_dependencies.py --profile full --list
+# 正式安装；已装好的第三方可跳过
+python3 scripts/install_dependencies.py --profile full --skip-installed
+# 中途失败从指定脚本续跑
+python3 scripts/install_dependencies.py --resume-from install_ceres_solver.sh
+# 回归
+python3 scripts/validate_native_applications.py
+```
+
 ## 失效条件
 
 | 条件 | 现象 |

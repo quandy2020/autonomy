@@ -127,12 +127,12 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `algo.full_sections` | 55 | `20_Other/08_algorithm_map.md` |
 | `algo.with_image` | 55 | `20_Other/08_algorithm_map.md` |
 | `bridge.max_message_mib` | 100 | `15_Bridge/grpc/01_overview.md` |
-| `dock.approach_timeout` | 30.0 | `17_Tasks/11_charging.md` |
-| `dock.undock_lin` | 0.05 | `17_Tasks/11_charging.md` |
-| `dock.max_retries` | 3 | `17_Tasks/11_charging.md` |
-| `recharge.return_percent` | 20.0 | `17_Tasks/11_charging.md` |
-| `rgbd.support_timeout` | 3600 | `17_Tasks/10_native_rgbd_platform.md` |
-| `rgbd.time_allowance_floor` | 20 | `17_Tasks/10_native_rgbd_platform.md` |
+| `dock.approach_timeout` | 30.0 | `17_Tasks/18_charging.md` |
+| `dock.undock_lin` | 0.05 | `17_Tasks/18_charging.md` |
+| `dock.max_retries` | 3 | `17_Tasks/18_charging.md` |
+| `recharge.return_percent` | 20.0 | `17_Tasks/18_charging.md` |
+| `rgbd.support_timeout` | 3600 | `17_Tasks/17_native_rgbd_platform.md` |
+| `rgbd.time_allowance_floor` | 20 | `17_Tasks/17_native_rgbd_platform.md` |
 | `nav.survival_timeout` | 120 | `17_Tasks/04_configuration.md` |
 | `yolo.tasks` | 8 | `10_Perception/07_vision_detection.md` |
 | `yolo.previews` | 8 | `10_Perception/07_vision_detection.md` |
@@ -148,7 +148,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `mppi.active` | 8 | `09_Control/controller/02_mppi_controller.md` |
 | `status.thin` | 79 | `15_Bridge/rpcs/03_common_types.md` |
 | `status.fine` | 110 | `15_Bridge/rpcs/03_common_types.md` |
-| `params.names` | 906 | `20_Other/02_contributing.md` |
+| `params.names` | 1084 | `20_Other/02_contributing.md` |
 | `autoviz.displays_default` | 14 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_navigation` | 22 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_atlas` | 11 | `13_Visualization/04_configuration.md` |

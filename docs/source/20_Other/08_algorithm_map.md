@@ -98,7 +98,7 @@
 
 | 页面 | 数学 | 数据流 | 参数 | 使用 | 失败 |
 |---|---|---|---|---|---|
-| [03_math](../10_Perception/03_math.md) | 是·4 | 是 | 是 | 是 | 是 |
+| [03_math](../10_Perception/03_math.md) | 是·5 | 是 | 是 | 是 | 是 |
 | [06_sensor_pipeline](../10_Perception/06_sensor_pipeline.md) | 是·3 | 是 | 是 | 是 | 是 |
 | [07_vision_detection](../10_Perception/07_vision_detection.md) | 是·3 | 是 | 是 | 是 | 是 |
 | [08_obstacle_perception](../10_Perception/08_obstacle_perception.md) | 是·1 | 是 | 是 | 是 | 是 |
@@ -118,7 +118,7 @@
 
 | 页面 | 数学 | 数据流 | 参数 | 使用 | 失败 |
 |---|---|---|---|---|---|
-| [03_math](../11_Prediction/03_math.md) | 是·5 | 是 | 是 | 是 | 是 |
+| [03_math](../11_Prediction/03_math.md) | 是·6 | 是 | 是 | 是 | 是 |
 | [06_motion_models](../11_Prediction/06_motion_models.md) | 是·4 | 是 | 是 | 是 | 是 |
 
 ### 仿真
@@ -127,7 +127,7 @@
 
 | 页面 | 数学 | 数据流 | 参数 | 使用 | 失败 |
 |---|---|---|---|---|---|
-| [03_math](../12_Simulation/03_math.md) | 是·3 | 是 | 是 | 是 | 是 |
+| [03_math](../12_Simulation/03_math.md) | 是·4 | 是 | 是 | 是 | 是 |
 | [06_autosim](../12_Simulation/06_autosim.md) | 是·5 | 是 | 是 | 是 | 是 |
 | [08_vehicle_stage](../12_Simulation/08_vehicle_stage.md) | 是·3 | 是 | 是 | 是 | 是 |
 
@@ -167,6 +167,6 @@
 
 - 写作规范与小节词表：[文档写作规范](../STYLE.md)
 - 规模数字如何复核：[数字复核](07_fact_audit.md)
-- 六段门禁与两套渲染：[贡献流程](02_contributing.md)
+- 七段门禁与两套渲染：[贡献流程](02_contributing.md)
 
 接下来读：[定义了却没人读的配置](09_inert_settings.md)。

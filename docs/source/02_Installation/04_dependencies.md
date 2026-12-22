@@ -30,13 +30,20 @@ protobuf、gRPC、OpenCV、BehaviorTree.CPP 等都由 autocmake 的 Find 模块�
 顺序是 L1 → L2：L2 的脚本本身要用 L1 的 cmake/ninja/编译器。`docker/install/` 下有 63 个脚本，
 但 profile 只跑其中一个子序列，顺序在 `scripts/install_dependencies.py` 里写死：
 
-```text
-install_gtest.sh
-  → install_glog.sh → install_gflags.sh
-  → install_protobuf.sh → install_grpc.sh
-  → install_gperftools.sh → install_opencv.sh
-  → install_ceres_solver.sh → install_fbow.sh
-  → install_behaviortree_cpp.sh → install_python_modules.sh → install_ipopt.sh
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["install_gtest.sh"] --> B["install_glog.sh"]
+  B --> C["install_gflags.sh"]
+  C --> D["install_protobuf.sh"]
+  D --> E["install_grpc.sh"]
+  E --> F["install_gperftools.sh"]
+  F --> G["install_opencv.sh"]
+  G --> H["install_ceres_solver.sh"]
+  H --> I["install_fbow.sh"]
+  I --> J["install_behaviortree_cpp.sh"]
+  J --> K["install_python_modules.sh"]
+  K --> L["install_ipopt.sh"]
 ```
 
 `full` 在此之后再补 `install_assimp.sh` 与 `install_ogre.sh`——这两个是 autoviz 的渲染依赖，板端
@@ -80,15 +87,16 @@ profile 里的脚本分两类：一类「总是重跑」，一类「`--skip-inst
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
-  A[--profile] --> B[select_lists]
-  B --> C[apt 列表]
-  B --> D[脚本序列]
-  C --> E[purge 冲突包 → apt install]
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["--profile"] --> B["select_lists"]
+  B --> C["apt 列表"]
+  B --> D["脚本序列"]
+  C --> E["purge 冲突包 → apt install"]
   E --> D
-  D --> F[docker/install/*.sh]
-  F --> G[/usr/local CONFIG]
-  G --> H[cmake find_package]
+  D --> F["docker/install/*.sh"]
+  F --> G["/usr/local CONFIG"]
+  G --> H["cmake find_package"]
 ```
 
 脚本有三处非完整执行：宿主不是 Ubuntu/Debian 时只告警不退出（此后 apt 步骤要人工核对）；

@@ -125,7 +125,8 @@ lookup alias when identifier is empty」。名字可改、标识不变，所以�
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[客户端] -->|goal_id / cmd_id| B[桥接准入]
   B -->|薄码| C[Status.code]
   C -->|非 0| D[客户端按域判断]

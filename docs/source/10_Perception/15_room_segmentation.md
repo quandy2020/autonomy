@@ -126,23 +126,17 @@ $\psi$ 规整到 $(-90^\circ, 90^\circ]$。所以输出的 `yaw_rad` 是「房�
 
 ## 数据流
 
-```text
-OccupancyGrid ──▶ 分级（-1 / ≤19 / ≥65）
-                    │
-                    ▼
-              投影 Hough（0.5° 分箱，环形平滑取峰）
-                    │
-                    ▼
-              匹配线滤波 + 去小连通域 ──▶ clean_occupancy
-                    │
-                    ▼
-              8 邻域 BFS 距离 ──▶ 种子（间距抑制）
-                    │
-                    ▼
-              4 邻域洪泛 ──▶ 记录接缝半宽 ──▶ 按 2w 合并
-                    │
-                    ▼
-              面积过滤 → 轮廓 → RDP → OBB ──▶ room_id 与房间表
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  OG["OccupancyGrid"] --> CL["分级 -1 / ≤19 / ≥65"]
+  CL --> HG["投影 Hough：0.5° 分箱，环形平滑取峰"]
+  HG --> FL["匹配线滤波 + 去小连通域 → clean_occupancy"]
+  FL --> BFS["8 邻域 BFS 距离 → 种子，间距抑制"]
+  BFS --> FF["4 邻域洪泛 + 记录接缝半宽"]
+  FF --> MG["按 2w 合并"]
+  MG --> OB["面积过滤 → 轮廓 → RDP → OBB"]
+  OB --> RT["room_id 与房间表"]
 ```
 
 整个过程是单帧、无状态：同一个请求两次得到同样的结果，没有跨帧记忆，也没有时间戳依赖。

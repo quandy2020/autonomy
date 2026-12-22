@@ -64,6 +64,14 @@ class SimpleRobotModel : public RobotModel {
     return passive_joints_;
   }
 
+  const std::vector<SrdfGroupState>& GroupStates() const {
+    return group_states_;
+  }
+
+  /** @brief SRDF named configuration for @p group, or nullptr. */
+  const SrdfGroupState* GetGroupState(const std::string& group,
+                                      const std::string& name) const;
+
   const std::string& UrdfPath() const { return urdf_path_; }
 
   const LinkForwardKinematicsTree& GetLinkForwardKinematicsTree() const {
@@ -86,6 +94,7 @@ class SimpleRobotModel : public RobotModel {
   std::vector<std::pair<std::string, std::string>> disabled_collisions_;
   std::vector<SrdfEndEffector> end_effectors_;
   std::vector<std::string> passive_joints_;
+  std::vector<SrdfGroupState> group_states_;
   std::string urdf_path_;
   LinkForwardKinematicsTree link_tree_;
 };

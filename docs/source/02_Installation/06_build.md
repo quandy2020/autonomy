@@ -95,11 +95,22 @@ scripts/build_autonomy_autocmake.sh select automsgs autolink autonomy
 
 域之间是单向依赖，配置阶段就会暴露缺失：
 
-```text
-common → transform → vehicle
-                └→ map → localization
-                         └→ planning → control → task
-sensor → perception → prediction
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  transform["transform"] --> map["map"]
+  transform --> localization["localization"]
+  map --> planning["planning"]
+  map --> control["control"]
+  planning --> task["task"]
+  control --> task["task"]
+  control --> sensor["sensor"]
+
+  subgraph base["只链接基础层"]
+    vehicle["vehicle"]
+    perception["perception"]
+    prediction["prediction"]
+  end
 ```
 
 只开 `planning` 而不开 `map` 时，配置阶段就会因为找不到地图目标而失败，而不是编到链接期才炸。

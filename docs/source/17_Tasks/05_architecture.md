@@ -22,24 +22,16 @@
 ## 结构
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
 flowchart TD
-  A[task_main] --> B[TaskServer]
-  B --> C[RegisterBuiltinTasks]
-  C --> D1[NavigationTask]
-  C --> D2[TrackerTask]
-  C --> D3[TeleopTask]
-  C --> D4[ChargingTask]
-  C --> D5[MappingTask]
-  C --> D6[LocalizationTask]
-  C --> D7[ManipulationTask]
-  C --> D8[ExplorationTask]
-  C --> D9[VoiceTask]
-  B --> E[TaskScheduler]
-  E --> F[registry · 按 RobotTaskType]
-  E --> G[roots · Lease 树]
-  E --> H[reclaim thread]
-  D1 --> I[BtRunner · 每人一棵树]
-  D8 -->|Delegate| D1
+  A["task_main"] --> B["TaskServer"]
+  B --> C["RegisterBuiltinTasks：九个任务"]
+  B --> E["TaskScheduler"]
+  E --> F["registry：按 RobotTaskType"]
+  E --> G["roots：Lease 树"]
+  E --> H["reclaim thread"]
+  C --> I["BtRunner：每人一棵树"]
+  C -->|Exploration 委托 Navigation| I
 ```
 
 | 层 | 实现 | 职责 |
@@ -117,9 +109,10 @@ $$
 
 探索任务不自己驱动底盘，它把目标交给同一个 `NavigationTask`。这层关系用子租约表达：
 
-```text
-ExplorationTask （根租约）
-      └── NavigationTask （子租约，type = NAVIGATION）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  E["ExplorationTask：根租约"] --> N["NavigationTask：子租约，type = NAVIGATION"]
 ```
 
 子租约的存在解释了冲突矩阵里那条「始终冲突」的规则：`NAVIGATION` 与 `EXPLORATION` 抢的是

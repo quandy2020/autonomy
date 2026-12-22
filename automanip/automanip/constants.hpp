@@ -39,4 +39,7 @@ constexpr char kServoStatusTopic[] = "/servo_server/status";
 /** @brief Float64MultiArray effort feedforward to hardware (Nm). */
 constexpr char kEffortCommandTopic[] = "/arm_controller/effort_command";
 
+/** @brief JointTrajectory display topic (MoveIt DisplayMotionPath analogue). */
+constexpr char kDisplayMotionPathTopic[] = "/automanip/display_planned_path";
+
 }  // namespace automanip

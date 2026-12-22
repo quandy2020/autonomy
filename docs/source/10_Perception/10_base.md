@@ -67,9 +67,14 @@
 
 八个分支共用一次前向与一套预处理，只在解码处分开：
 
-```text
-图像帧 → letterbox 预处理 → 引擎前向 → 任务解码（按 kind）
-  → 坐标还原到原图 → 结果通道 + preview 通道
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["图像帧"] --> B["letterbox 预处理"]
+  B --> C["引擎前向"]
+  C --> D["任务解码：按 kind"]
+  D --> E["坐标还原到原图"]
+  E --> F["结果通道 + preview 通道"]
 ```
 
 | 输入 | 内容 | 说明 |

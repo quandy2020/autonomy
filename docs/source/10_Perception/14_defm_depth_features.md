@@ -169,7 +169,7 @@ python3 scripts/validate_native_exploration.py \\
 `SOURCE_MANIFEST.json` 是本次已同步源码清单，`NEW_VALIDATION.json` 必须尚不存在。模型和
 fixture 在测试前后校验摘要，报告保存逐步日志。这里的 SDK 与模型位于容器临时目录，生产部署
 须配置持久安装位置。具体运行记录及范围见
-[原生检查](../17_Tasks/09_native_exploration_validation.md)。
+[原生检查](../17_Tasks/11_native_exploration_validation.md)。
 
 ## 尚需独立完成的验收
 

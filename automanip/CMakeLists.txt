@@ -273,9 +273,15 @@ if(AUTOMANIP_BUILD_TEST)
         cached_kinematics_test:automanip/motion/kinematics/cached_kinematics_test.cpp
         constraint_samplers_test:automanip/constraints/constraint_samplers_test.cpp
         plugins_test:automanip/plugins_test.cpp
+        group_interface_test:automanip/dispatch/group_interface_test.cpp
         pick_place_test:automanip/pipeline/pick_place_test.cpp
         task_planner_test:automanip/pipeline/task_planner_test.cpp
         trajectory_validation_test:automanip/pipeline/trajectory_validation_test.cpp
+        start_bounds_adapter_test:automanip/pipeline/start_bounds_adapter_test.cpp
+        start_collision_adapter_test:automanip/pipeline/start_collision_adapter_test.cpp
+        start_path_adapter_test:automanip/pipeline/start_path_adapter_test.cpp
+        adapters_test:automanip/pipeline/adapters_test.cpp
+        occupancy_scene_test:automanip/motion/scene/occupancy_scene_test.cpp
         time_parameterization_test:automanip/pipeline/time_parameterization_test.cpp
         trajectory_optimize_test:automanip/utils/trajectory_optimize_test.cpp
         aabb_collision_detector_test:automanip/motion/collision/aabb_collision_detector_test.cpp

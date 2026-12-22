@@ -25,7 +25,7 @@
 
 ```cpp
 #include "autolink/autolink.hpp"
-#include "automsgs/proto/msgs/geometry_msgs/twist_stamped.pb.h"
+#include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
 
 int main(int argc, char** argv) {
   autolink::Init("demo");

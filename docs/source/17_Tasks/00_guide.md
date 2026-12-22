@@ -14,9 +14,16 @@
 | 一次任务在各阶段怎么流转 | [执行模式](06_execution_modes.md) |
 | 对外接口与字段 | [任务接口参考](07_api_reference.md) |
 | 探索建图的验收口径 | [多传感器室内探索任务](08_multisensor_exploration.md) |
-| 原生探索怎么构建、怎么验证 | [探索原生构建与验证](09_native_exploration_validation.md) |
-| RGB-D 探索平台怎么原生装配 | [RGB-D 探索平台的原生装配](10_native_rgbd_platform.md) |
-| 回充决策与对接控制律 | [自动回充](11_charging.md) |
+| 探索任务内部怎么推进、怎么判完成 | [探索任务的阶段与完成判定](09_exploration_stages_completion.md) |
+| 探索任务怎么接进原生平台 | [探索任务的原生接入与协作许可](10_exploration_native_integration.md) |
+| 原生探索怎么构建、怎么验证 | [探索原生构建与验证](11_native_exploration_validation.md) |
+| 早期验证（增量图、样条、协作许可） | [v2.38–v2.43](12_native_validation_v238_v250.md) |
+| 接入验证（Vista、Session、autosim 启动） | [v2.44–v2.50](13_native_validation_v244_v250.md) |
+| 中期验证记录（定位、建图、平台接入） | [v2.51–v2.76](14_native_validation_v251_v276.md) |
+| 后期验证（外参、账本、训练入口） | [v2.77–v2.95](15_native_validation_v277_v2124.md) |
+| 消费与自主探索（四帧、共享历史、真实场景） | [v2.97–v2.124](16_native_validation_v297_v2124.md) |
+| RGB-D 探索平台怎么原生装配 | [RGB-D 探索平台的原生装配](17_native_rgbd_platform.md) |
+| 回充决策与对接控制律 | [自动回充](18_charging.md) |
 
 开关的缺省值写在 `TaskServer::DefaultOptions()` 里，而不在配置文件中：八个为真，`manipulation`
 未被设置（即关闭）。调度器的 `default_task_timeout_sec` 缺省为 0，而且该字段从未被读取，改值不起作用。
@@ -39,8 +46,16 @@
 
 ## 三层关系
 
-```text
-业务意图 ──▶ 任务 ──▶ 编排（行为树）──▶ 规划 / 控制
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  N0["业务意图"]
+  N1["任务"]
+  N2["编排（行为树）"]
+  N3["规划 / 控制"]
+  N0 --> N1
+  N1 --> N2
+  N2 --> N3
 ```
 
 任务负责「选流程与参数」，编排负责「顺序与条件」，算法层负责「怎么走」。
@@ -56,8 +71,18 @@
 
 ## 阅读顺序
 
-```text
-概览 ──▶ 任务类型 ──▶ 任务配置 ──▶ 执行模式 ──▶ 架构
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  N0["概览"]
+  N1["任务类型"]
+  N2["任务配置"]
+  N3["执行模式"]
+  N4["架构"]
+  N0 --> N1
+  N1 --> N2
+  N2 --> N3
+  N3 --> N4
 ```
 
 先知道有哪些任务，再看怎么配，最后看怎么运行。

@@ -513,7 +513,7 @@ Cartesian interpolation in the planning group's base frame. Zero steps use plann
 
 完整名 `automsgs.msgs.moveit_msgs.MotionPlanRequest`；定义于 `msgs/moveit_msgs/motion_plan_request.proto:44`。
 
-Motion plan request. Fields 1-12 keep the existing automsgs layout used by motion_plan_message_conversion; 13+ match ROS MotionPlanRequest extras.
+Motion plan request. Fields 1-12 keep the existing automsgs layout used by plan_conversion; 13+ match ROS MotionPlanRequest extras.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -537,7 +537,7 @@ Motion plan request. Fields 1-12 keep the existing automsgs layout used by motio
 | 19 | `cartesian_speed_limited_link` | `string` | — | 笛卡尔限速参考连杆 † |
 | 20 | `max_cartesian_speed` | `double` | — | 最大笛卡尔速度 † |
 | 21 | `smoothness_level` | `double` | — | 平滑等级 † |
-| 22 | `cartesian_options` | [`CartesianPathOptions`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesianpathoptions) | — | — |
+| 22 | `cartesian_options` | [`CartesianPathOptions`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesianpathoptions) | — | 笛卡尔插值的步长、跳变与精度阈值；仅笛卡尔类规划器读取 † |
 | 23 | `trajectory_optimizers` | `string` | repeated | Ordered joint-path refinement stages before retiming (chomp, stomp). |
 
 保留字段：`6`, `"has_goal_pose"`。
@@ -616,7 +616,7 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 
 完整名 `automsgs.msgs.moveit_msgs.MoveItErrorCodes`；定义于 `msgs/moveit_msgs/move_it_error_codes.proto:23`。
 
-MoveIt-compatible error codes on the automsgs wire (MotionPlanResponse). Internal manipulation codes live in automanip/automanip/proto/error_codes.proto; map at the module boundary (motion_plan_message_conversion). Do not use as StatusCode.
+MoveIt-compatible error codes on the automsgs wire (MotionPlanResponse). Internal manipulation codes live in automanip/automanip/proto/error_codes.proto; map at the module boundary (plan_conversion). Do not use as StatusCode.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -1068,7 +1068,7 @@ SRDF <end_effector> entry.
 
 ## 小结
 
-本页共 53 个消息、7 个枚举（65 个枚举值）、261 个字段；11 个字段在 proto 里有注释，另有 249 个字段的说明来自 notes 登记，合计 260 个有说明，占 100%。
+本页共 53 个消息、7 个枚举（65 个枚举值）、261 个字段；11 个字段在 proto 里有注释，另有 250 个字段的说明来自 notes 登记，合计 261 个有说明，占 100%。
 
 ## 延伸阅读
 

@@ -20,6 +20,7 @@ bool SimpleRobotModel::Load(const std::string& urdf, const std::string& srdf) {
   disabled_collisions_.clear();
   end_effectors_.clear();
   passive_joints_.clear();
+  group_states_.clear();
   urdf_path_.clear();
   link_tree_ = LinkForwardKinematicsTree{};
 
@@ -106,6 +107,11 @@ bool SimpleRobotModel::Load(const std::string& urdf, const std::string& srdf) {
       AWARN << "SimpleRobotModel: passive_joints skipped: " << error;
       passive_joints_.clear();
     }
+    error.clear();
+    if (!LoadGroupStatesFromSrdf(srdf, &group_states_, &error)) {
+      AWARN << "SimpleRobotModel: group_state skipped: " << error;
+      group_states_.clear();
+    }
   }
 
   AINFO << "SimpleRobotModel: loaded " << all_joints_.size()
@@ -173,6 +179,14 @@ const JointLimits* SimpleRobotModel::GetJointLimits(
     return nullptr;
   }
   return &it->second;
+}
+
+const SrdfGroupState* SimpleRobotModel::GetGroupState(
+    const std::string& group, const std::string& name) const {
+  for (const auto& state : group_states_) {
+    if (state.group == group && state.name == name) return &state;
+  }
+  return nullptr;
 }
 
 }  // namespace model

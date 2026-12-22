@@ -14,9 +14,10 @@
 #include "automanip/constraints/constraint_samplers.hpp"
 #include "automanip/constraints/joint_goals.hpp"
 #include "automanip/model/continuous_joint_path.hpp"
-#include "automanip/pipeline/check_path_constraints_adapter.hpp"
+#include "automanip/pipeline/path_constraints_adapter.hpp"
+#include "automanip/pipeline/start_state_prefix.hpp"
 #include "automanip/pipeline/trajectory_validation.hpp"
-#include "automanip/pipeline/validate_trajectory_path_adapter.hpp"
+#include "automanip/pipeline/validate_path_adapter.hpp"
 #include "automanip/plugin_ids.hpp"
 
 namespace automanip {
@@ -24,13 +25,29 @@ namespace planner {
 namespace {
 
 const char* kDefaultAdapters[] = {
-    "fix_start_state_bounds", "fix_start_state_path_constraints",
-    "dense_sample", "time_parameterization", "validate_path",
-    "check_constraints"};
+    "resolve_constraint_frames", "fix_workspace_bounds",
+    "check_stacked_constraints", "fix_start_state_bounds",
+    "fix_start_state_collision", "fix_start_state_path_constraints",
+    "dense_sample", "time_parameterization", "limit_max_cartesian_speed",
+    "validate_path", "check_constraints", "display_motion_path"};
 
 bool IsPrePlanningAdapter(const std::string& name) {
-  return name == "fix_start_state_bounds" ||
+  return name == "resolve_constraint_frames" ||
+         name == "ResolveConstraintFramesAdapter" ||
+         name == "fix_workspace_bounds" ||
+         name == "FixWorkspaceBoundsAdapter" ||
+         name == "validate_workspace_bounds" ||
+         name == "ValidateWorkspaceBoundsAdapter" ||
+         name == "check_stacked_constraints" ||
+         name == "CheckForStackedConstraintsAdapter" ||
+         name == "fix_start_state_bounds" ||
          name == "FixStartStateBoundsAdapter" ||
+         name == "check_start_state_bounds" ||
+         name == "CheckStartStateBounds" ||
+         name == "fix_start_state_collision" ||
+         name == "FixStartStateCollisionAdapter" ||
+         name == "check_start_state_collision" ||
+         name == "CheckStartStateCollision" ||
          name == "fix_start_state_path_constraints" ||
          name == "FixStartStatePathConstraintsAdapter";
 }
@@ -44,6 +61,7 @@ std::string CheckJointEndpoints(
   const std::vector<std::string> names(path.joint_names().begin(),
                                        path.joint_names().end());
   const auto matches = [&](const auto& state, int index, double tolerance) {
+    if (index < 0 || index >= path.points_size()) return false;
     const auto ordered =
         state.name_size() ? GroupPositions(state, names) : state;
     if (ordered.position_size() != path.joint_names_size()) return false;
@@ -57,8 +75,26 @@ std::string CheckJointEndpoints(
     }
     return true;
   };
-  if (pb.start_state().position_size() && !matches(pb.start_state(), 0, 1e-6))
-    return "Trajectory does not start at the planned joint state";
+  if (pb.start_state().position_size()) {
+    const int prefix_count = StartStatePrefixPointCount(request, path);
+    if (prefix_count > 0) {
+      // Leading waypoints are the start states recorded by
+      // FixStartStateBounds / FixStartStateCollision; the repaired planning
+      // start follows them. Retiming may collapse the repaired start into the
+      // last prefix when the offset is below min_joint_change.
+      const bool repaired_follows =
+          path.points_size() > prefix_count &&
+          matches(pb.start_state(), prefix_count, 1e-6);
+      const bool collapsed =
+          !request.start_state_prefixes.empty() &&
+          StatesMatchOn(pb.start_state(), request.start_state_prefixes.back(),
+                        request.model.get(), 1e-3);
+      if (!repaired_follows && !collapsed)
+        return "Trajectory does not start at the planned joint state";
+    } else if (!matches(pb.start_state(), 0, 1e-6)) {
+      return "Trajectory does not start at the planned joint state";
+    }
+  }
   if (!pb.sequence_size() && !pb.cartesian_waypoints_size() &&
       !pb.has_goal_pose() && pb.goal_state().position_size()) {
     const double tolerance = pb.goal_joint_tolerance();
@@ -278,6 +314,17 @@ void PlanningPipeline::ClearAdapters() {
                   stages.Get(i) + " failed: " + response.error());
   }
 
+  // MoveIt FixStartStateBounds / FixStartStateCollision keep the start states
+  // they replaced as leading waypoints ahead of the repaired planning start.
+  // Prepending happens after planning/optimization and before post-adapters
+  // so retiming and validation cover the whole trajectory.
+  if (!req.start_state_prefixes.empty()) {
+    if (!PrependStartStatePrefixes(req, response.mutable_trajectory())) {
+      return fail(ErrorCode::INVALID_MOTION_PLAN,
+                  "Cannot prepend the recorded start states");
+    }
+  }
+
   bool scene_checked = false;
   bool constraints_checked = false;
   for (const auto& adapter : adapters_) {
@@ -314,7 +361,7 @@ void PlanningPipeline::ClearAdapters() {
   } else if (trajectory::ValidateTimedTrajectory(path, &req, &error)) {
     error = CheckJointEndpoints(req, path);
     if (error.empty() && !scene_checked && req.scene &&
-        !req.scene->IsPathValidDense(path, 4)) {
+        !req.scene->IsPathValidDense(WithoutStartStatePrefix(req, path), 4)) {
       error = "Final trajectory in collision";
     } else if (error.empty() && !constraints_checked &&
                !constraints::SatisfiesPathConstraints(req, path)) {

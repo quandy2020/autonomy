@@ -93,14 +93,15 @@ critic 在 `controller.pb.txt` 里的实际权重，其中 `GridObstaclesCritic`
 
 ## 数据流与接口
 
-```text
-/follow_path ──▶ 路径剪枝（prune_distance 1.5 m）
-                        │
-局部代价地图 + 定位 ──▶ 采样 2000 条 × 48 步
-                        │
-                 critic 栈打分 → softmax 加权
-                        │
-                     /cmd_vel
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  FP["/follow_path"] --> PR["路径剪枝 prune_distance 1.5 m"]
+  PR --> SAMP["采样 2000 条 × 48 步"]
+  CM["局部代价地图 + 定位"] --> SAMP
+  SAMP --> CR["critic 栈打分"]
+  CR --> SM["softmax 加权"]
+  SM --> CV["/cmd_vel"]
 ```
 
 | 接口 | 名称 | 说明 |

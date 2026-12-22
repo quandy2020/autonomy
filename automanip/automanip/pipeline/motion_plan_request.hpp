@@ -7,10 +7,15 @@
 #pragma once
 
 #include <automsgs/msgs/geometry_msgs/inertia.pb.h>
+#include <automsgs/msgs/geometry_msgs/pose.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
+#include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "automanip/model/link_forward_kinematics.hpp"
 #include "automanip/model/robot_model.hpp"
@@ -44,6 +49,46 @@ class MotionPlanRequest {
 
   /** @brief Wire / serializable planning fields (automanip.proto). */
   ::automanip::proto::MotionPlanRequest pb;
+
+  // MoveIt FixStartStateBounds / FixStartStateCollision state. Pre-plan
+  // adapters record the start states they replaced here, earliest first: the
+  // measured state precedes any intermediate repaired state. The pipeline
+  // prepends them as leading waypoints so execution starts at the measured
+  // configuration and moves smoothly into the planned trajectory.
+  std::vector<automsgs::msgs::sensor_msgs::JointState> start_state_prefixes;
+  // Maximum time offset (s) between a prefix waypoint and the next waypoint
+  // (MoveIt start_state_max_dt).
+  double start_state_max_dt = 0.5;
+  // Maximum distance outside joint limits that FixStartStateBounds tolerates
+  // before clamping (MoveIt start_state_max_bounds_error).
+  double start_state_max_bounds_error = 0.05;
+  // Jiggle radius as a fraction of the joint's maximum extent (MoveIt
+  // jiggle_fraction).
+  double jiggle_fraction = 0.02;
+  // Number of random sampling attempts to find a collision-free start state
+  // (MoveIt max_sampling_attempts).
+  int max_sampling_attempts = 100;
+  // Default half-extent (m) written by FixWorkspaceBounds (MoveIt
+  // default_workspace_bounds).
+  double default_workspace_bound = 10.0;
+  // Pose of a named frame in the planning frame. Autolink stand-in for ROS TF
+  // lookups used by ResolveConstraintFrames.
+  std::unordered_map<std::string, automsgs::msgs::geometry_msgs::Pose>
+      frame_poses;
+  // Optional Autolink / test sink for DisplayMotionPath (no ROS RViz).
+  std::function<void(const automsgs::msgs::trajectory_msgs::JointTrajectory&)>
+      display_planned_path;
+  // MoveIt computeCartesianPath(avoid_collisions). CheckIKState / Cartesian
+  // interpolation skip the scene when false.
+  bool check_collisions = true;
+  // MoveIt allowReplanning / setReplanAttempts. Execution retries a Plan()
+  // from the stopped state when the scene invalidates the path.
+  std::uint32_t replan_attempts = 0;
+  // MoveIt allowLooking: refresh the scene and replan after a failed plan.
+  bool look_around = false;
+  std::uint32_t look_around_attempts = 0;
+  // Optional camera / occupancy sweep. Return true if the scene changed.
+  std::function<bool()> look_around_sweep;
 
   std::shared_ptr<const OmplPlannerConfig> ompl_config;
 

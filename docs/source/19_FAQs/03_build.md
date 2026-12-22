@@ -78,8 +78,13 @@ option(AUTONOMY_BUILD_${_u} "Build autonomy ${_name}" ON)
 
 ## 定位顺序
 
-```text
-首条错误 ──▶ 判断阶段 ──▶ 查对应表 ──▶ 只改一处 ──▶ 重配（配置层改动时）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["首条错误"] --> B["判断阶段"]
+  B --> C["查对应表"]
+  C --> D["只改一处"]
+  D --> E["重配：配置层改动时"]
 ```
 
 改的是 CMake 变量时必须重配；只改源码可以增量编译。混着改会导致「改了没生效」和「生效了但

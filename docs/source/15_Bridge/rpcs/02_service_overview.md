@@ -106,7 +106,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[gRPC 客户端] --> B[Start RPC]
   B --> C[TaskMuxer 独占槽]
   C --> D[域 stub]

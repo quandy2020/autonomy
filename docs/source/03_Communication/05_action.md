@@ -37,11 +37,16 @@
 
 ## 数据流与接口
 
-```text
-client ── goal ─────▶ server      返回 GoalResponse
-client ◀─ feedback ── server      过程中可多次，只保留最新
-client ── cancel ───▶ server      返回 CancelResponse
-client ◀─ result ──── server      终止时一次
+```mermaid
+sequenceDiagram
+  participant C as client
+  participant S as server
+  C->>S: goal
+  S-->>C: GoalResponse
+  S-->>C: feedback（可多次，只保留最新）
+  C->>S: cancel
+  S-->>C: CancelResponse
+  S-->>C: result（终止时一次）
 ```
 
 下面四个枚举决定服务端的行为，取值与 ROS 2 一致：

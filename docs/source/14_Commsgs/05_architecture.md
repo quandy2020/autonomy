@@ -21,10 +21,12 @@ automsgs/proto
 `service` 语句——服务定义在 `rpcs/`，`srvs/` 只放请求与响应消息。`msgs/` 的 295 个文件里装着
 319 个 message 与 50 个 enum，因为部分文件定义多个类型。
 
-## 生成流程
+## 数据流：生成流程
 
-```text
-proto ──▶ protoc ──▶ 生成代码 ──▶ 编译进各域
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  P["proto 源文件"] --> C["protoc"] --> G["生成代码"] --> B["编译进各域"]
 ```
 
 生成发生在构建阶段，产物位于构建目录。手改生成代码会在下次构建时被覆盖，因此不视为

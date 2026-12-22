@@ -10,14 +10,17 @@
 
 ## 组件通用结构
 
-```text
-通道 ──▶ Reader（qos depth）──▶ DataVisitor ──▶ 协程任务
-                                                    │
-                                                    ▼
-                                    Proc → 预处理 → 推理 → 后处理
-                                                    │
-                                                    ▼
-                                    Writer（每个启用的 task 一条）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  CH["通道"] --> RD["Reader（qos depth）"]
+  RD --> DV["DataVisitor"]
+  DV --> CO["协程任务"]
+  CO --> P0["Proc()"]
+  P0 --> P1["预处理"]
+  P1 --> P2["推理"]
+  P2 --> P3["后处理"]
+  P3 --> WR["Writer：每个启用的 task 一条"]
 ```
 
 五个位置顺序固定。`Proc()` 是唯一入口，签名是 `bool Proc(const std::shared_ptr<Image>&)`；

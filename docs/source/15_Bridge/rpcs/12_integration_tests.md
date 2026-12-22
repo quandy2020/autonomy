@@ -99,7 +99,8 @@ burst 决定突发容量：`qps=50`、`burst=50` 意味着最多允许 50 个瞬
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[RPC 到达] --> B[Logging]
   B --> C{AUTH_MODE_BEARER_TOKEN?}
   C -->|是| D[Auth：比对 authorization]

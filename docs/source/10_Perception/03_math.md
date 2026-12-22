@@ -32,6 +32,39 @@ $$
 还原时必须用同一组 $(s, p_x, p_y)$ 逆变换。用「简单缩放」代替，框的位置会在边缘处系统性
 偏移，中心看起来正常，这是最难发现的一类错误。
 
+误差可以量化。若用 $s_x=w/W$ 统一缩放两轴，纵向的真实缩放是 $s_y=h/H$，则图像上下边缘的
+模型坐标偏差为
+
+$$
+\Delta y_{\max}=\frac{H}{2}\lvert s_y-s_x\rvert
+$$
+
+以 1280×720 输入 640×640 为例：$s_x=0.5$、$s_y=0.889$，$\Delta y_{\max}=140$ 像素；换算回原图是
+280 像素。中心附近偏差接近 0，越靠边越糟——这正是「中间看着准、边缘框全偏」的来源。
+
+| 原图 | 网络输入 | 简单缩放的最大纵向偏差（原图像素） |
+|---|---|---|
+| 1280×720 | 640×640 | 280 |
+| 1920×1080 | 640×640 | 420 |
+| 640×480 | 640×640 | 80 |
+
+
+代码里这组参数在 `TransformMeta` 中，字段名是 `scale_gain`、`padding_left/top`：
+
+```cpp
+#include <opencv2/core.hpp>
+#include "autonomy/perception/yolo_detector/inference/image_input.hpp"
+
+// result 由 RunImageInference 填充，meta 与本次预处理一一对应
+const auto& m = result.meta;
+const double x_src = (x_model - m.padding_left) / m.scale_gain;
+const double y_src = (y_model - m.padding_top) / m.scale_gain;
+
+// 有效内容区；填充区内的结果直接丢弃
+const cv::Rect content =
+    autonomy::perception::base::LetterboxContent(m);
+```
+
 ## 卷积感受野
 
 第 $l$ 层的理论感受野：
@@ -86,10 +119,16 @@ engine 级的尺寸与每个模型的尺寸是两套：前者决定预处理时�
 
 四个公式分别落在链路的不同位置，串起来就是一次推理：
 
-```text
-原图 → letterbox（缩放 + 补边）→ 网络（感受野决定最小可检目标）
-  → 解码出框与分数 → NMS 去重 → 还原到原图坐标
-  → 可选的单目深度反投影 → 点云
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["原图"] --> B["letterbox：缩放 + 补边"]
+  B --> C["网络：感受野决定最小可检目标"]
+  C --> D["解码出框与分数"]
+  D --> E["NMS 去重"]
+  E --> F["还原到原图坐标"]
+  F --> G["单目深度反投影（可选）"]
+  G --> H["点云"]
 ```
 
 | 输入 | 内容 | 用到的公式 |

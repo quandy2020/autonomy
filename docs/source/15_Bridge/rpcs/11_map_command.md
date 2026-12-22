@@ -144,7 +144,8 @@ RPC 改写；`GetMappingStatus` 原样返回它。下游任务失败时，`Mappi
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[StartMapping] --> B{session = MAPPING?}
   B -->|是| Z[MAPPING_BUSY 1100]
   B -->|否| C[会话开始，读 /map]

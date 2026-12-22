@@ -105,7 +105,8 @@ TTL 默认 60 秒。过期项不是定时清理，而是插入时顺带 `Sweep()
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[gRPC 请求] --> B[幂等 TryBegin]
   B -->|重复| Z[返回重复]
   B -->|新| C[TaskMuxer TryAcquire]

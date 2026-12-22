@@ -58,7 +58,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[RGB Image] --> B[letterbox + /255]
   B --> C[ONNX / TensorRT 引擎]
   C --> D[解码：框、类别、分数]

@@ -11,14 +11,13 @@
 
 ## 数据流与接口
 
-```text
-LaserScan / PointCloud2 ──▶ SensorSource（每个源一条 Reader）
-                              │
-                              ▼
-                        ObservationBuffer（按时间戳取最近一帧 + 查 TF）
-                              │
-                              ▼
-                   updateBounds：先清除，再标记，最后清 footprint
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  IN["LaserScan / PointCloud2"] --> SRC["SensorSource：每个源一条 Reader"]
+  SRC --> BUF["ObservationBuffer：按时间戳取最近一帧 + 查 TF"]
+  BUF --> UPD["updateBounds：先清除，再标记，最后清 footprint"]
+  UPD --> OUT["代价地图：FREE_SPACE / LETHAL_OBSTACLE"]
 ```
 
 输入是各传感器源的原始扫描，输出是代价地图上的 `FREE_SPACE` 与 `LETHAL_OBSTACLE` 两类格子，
@@ -99,6 +98,27 @@ $[d_{\min}, d_{\max})$。原点的 z 也参与距离计算，所以低位安装�
 
 第二条常被忽略：只测「能不能看到障碍」，不测「障碍消失后能否恢复通行」，会在实际部署
 中出现「路被永久封住」的问题。
+
+障碍层按传感器源挂载（`autonomy/system/conf/autonomy.pb.txt`）：
+
+```text
+obstacle_layer {
+  plugin: "libautonomy_map_layers_obstacle_layer.so"
+  sensor_sources {
+    key: "scan"
+    value {
+      topic: "/scan"
+      data_type: "LaserScan"
+      marking: true
+      clearing: true
+      raytrace_max_range: 8
+    }
+  }
+  footprint_clearing_enabled: true
+}
+```
+
+`data_type` 只认 `LaserScan` 与 `PointCloud2`；其他值只打 `WARN` 并跳过。
 
 ## 失效条件
 

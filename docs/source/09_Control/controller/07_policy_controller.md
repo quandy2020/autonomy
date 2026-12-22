@@ -53,7 +53,8 @@ SanD 模式（`ACTION_SPACE_SAND_PLANNER`）在控制点上扩散，扩散完成
 曲线，沿选中曲线输出 `Twist`。
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[path / laser / costmap / depth] --> B[观测编码 observation_*]
   B --> C{推理模式}
   C -->|single shot| D[单次前向]
@@ -62,7 +63,7 @@ flowchart LR
   D --> G[动作 → Twist]
   F --> G
   G --> H[安全滤波]
-  H --> I[/cmd_vel]
+  H --> I["/cmd_vel"]
 ```
 
 ## 数据流与接口

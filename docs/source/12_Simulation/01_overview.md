@@ -6,7 +6,7 @@
 ![三个后端与同一条桥：上半是唯一回路，下半是各后端的能力位](images/fig_autosim_bridge.png)
 
 上半部分是唯一的回路：传感出、指令进。下半部分三张卡片是三个后端的真实能力位，取自
-`autosim/backends/capabilities.py`，后端只声明能力，调用方不按后端名字分支。
+`autosim/autosim/backends/capabilities.py`，后端只声明能力，调用方不按后端名字分支。
 
 ## 数学原理
 
@@ -25,10 +25,15 @@ $$
 
 ## 数据流与接口
 
-```text
-仿真世界 ──渲染/物理──▶ 传感器帧 ──▶ Autolink 通道 ──▶ 定位 / 感知 / 规划
-        ◀──/cmd_vel── 控制 ◀── 规划
-        └──同步发布 TF 与时钟
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  W["仿真世界"] -->|渲染 / 物理| S["传感器帧"]
+  S --> CH["Autolink 通道"]
+  CH --> P["定位 / 感知 / 规划"]
+  P --> C["控制"]
+  C -->|/cmd_vel| W
+  W -->|同步发布 TF 与时钟| T["TF 与时钟"]
 ```
 
 | 方向 | 内容 | 说明 |

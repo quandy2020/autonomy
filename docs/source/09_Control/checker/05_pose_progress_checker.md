@@ -73,10 +73,16 @@ auto progress_checker = std::make_shared<checker::SimpleProgressChecker>();
 
 进度检查器每拍被调用一次，内部保存一个基准位姿；判定通过就刷新基准，不通过则累计时间。
 
-```text
-当前位姿 → 与基准比 位置差 / 朝向差
-  → 任一超过门限：刷新基准，返回「有进度」
-  → 都未超过：从基准时刻计时，超过时限返回「卡住」
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["当前位姿"] --> B["与基准比：位置差 / 朝向差"]
+  B --> C{"任一超过门限？"}
+  C -->|是| D["刷新基准，返回有进度"]
+  C -->|否| E["从基准时刻计时"]
+  E --> F{"超过时限？"}
+  F -->|是| G["返回卡住"]
+  F -->|否| H["继续观察"]
 ```
 
 | 输入 | 内容 |
@@ -117,6 +123,21 @@ auto progress_checker = std::make_shared<checker::SimpleProgressChecker>();
 
 验证方法：让底盘以 0.02 rad/s 原地转，20 秒累计 0.4 rad，小于 0.5，应判卡住；把角速度提到
 0.05 rad/s，10 秒即可过线。这个对比能区分「检查器没接线」与「阈值确实没达到」。
+
+直接构造时先给门限再调用：
+
+```cpp
+#include "autonomy/control/checker/pose_progress_checker.hpp"
+
+autonomy::control::checker::PoseProgressChecker checker;
+checker.Initialize("pose_progress_checker");   // 朝向门限在此写成 0.5 rad
+checker.SetRequiredMovementRadius(0.10);
+checker.SetMovementTimeAllowance(20.0);
+
+if (!checker.Check(current_pose)) {
+  // 20 s 内位移 <= 0.10 m 且转角 <= 0.5 rad：判卡住
+}
+```
 
 ## 失败模式
 

@@ -124,7 +124,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A["深度图 96×160"] --> C["预处理：缩放 + 反投影"]
   B["里程计 /odom"] --> C
   T["目标里程计（可选）"] --> D["目标 mask / 三维点"]

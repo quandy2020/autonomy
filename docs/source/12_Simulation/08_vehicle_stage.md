@@ -5,7 +5,7 @@
 
 ![5 个 profile 与坐标链](images/fig_vehicle_profiles.png)
 
-左表是 `autosim/robot/profiles.py` 里真实注册的 5 个机器人，右图是必须从第一段就对的坐标链。
+左表是 `autosim/autosim/robot/profiles.py` 里真实注册的 5 个机器人，右图是必须从第一段就对的坐标链。
 最右一列 `root_height` 与「USD 有没有」这两栏，决定了这个机器人能在哪个后端上跑起来。
 
 ## 数学原理
@@ -118,12 +118,15 @@ profile google_robot provides Habitat URDF assets; Isaac requires robot.usd_robo
 
 舞台把三份输入拼成一个可运行的机器人：profile 给几何与控制路径，场景给世界，预设给后端与传感器。
 
-```text
-RobotProfile + 场景 YAML + 后端预设
-  → 舞台（出生位姿、坐标系、传感器挂载）
-  → 仿真后端（Habitat / Isaac / fake）
-  → 传感器通道（/scan、/camera/…、/odom）
-  ← 指令通道（/cmd_vel 或 joint_command）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  P["RobotProfile：URDF / USD、轮距"] --> ST["舞台：出生位姿、坐标系、传感器挂载"]
+  W["场景 YAML：世界几何与出生点"] --> ST
+  D["后端预设：后端、模式、传感器清单"] --> ST
+  ST --> BE["仿真后端：Habitat / Isaac / fake"]
+  BE --> CH["传感器通道：/scan、/camera/…、/odom"]
+  CMD["指令通道：/cmd_vel 或 joint_command"] --> BE
 ```
 
 | 输入 | 内容 | 缺了会怎样 |
@@ -143,8 +146,13 @@ RobotProfile + 场景 YAML + 后端预设
 
 ## 坐标链
 
-```text
-world ──▶ map ──▶ odom ──▶ base_link ──▶ sensor
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["world"] --> B["map"]
+  B --> C["odom"]
+  C --> D["base_link"]
+  D --> E["sensor"]
 ```
 
 仿真必须在第一段就对：世界系与地图系若不一致，定位会在启动时收敛到错误位置，而后续所有观测都

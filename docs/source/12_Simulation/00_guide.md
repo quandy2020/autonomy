@@ -50,25 +50,29 @@
 
 ## 什么时候用哪个
 
-```text
-只验证流水线通不通？ ── 是 ──▶ fake
-   │否
-需要真实室内场景？ ── 是 ──▶ Habitat
-   │否
-需要物理精度与 USD 资产？ ── 是 ──▶ Isaac
-   │否
-需要与既有 Gazebo 模型对接？ ── 是 ──▶ Gazebo
-   │否
-                         fake（默认起点）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  Q1{"只验证流水线通不通？"} -->|是| A1["fake"]
+  Q1 -->|否| Q2{"需要真实室内场景？"}
+  Q2 -->|是| A2["Habitat"]
+  Q2 -->|否| Q3{"需要物理精度与 USD 资产？"}
+  Q3 -->|是| A3["Isaac"]
+  Q3 -->|否| Q4{"需要与既有 Gazebo 模型对接？"}
+  Q4 -->|是| A4["Gazebo"]
+  Q4 -->|否| A5["fake（默认起点）"]
 ```
 
 ## 阅读顺序
 
-```text
-概览 ──▶ 快速开始 ──▶ autosim ──▶ 架构
-                          │
-                          ├──▶ Gazebo 与 ROS
-                          └──▶ 车辆抽象
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["概览"] --> B["快速开始"]
+  B --> C["autosim"]
+  C --> D["架构"]
+  C --> E["Gazebo 与 ROS"]
+  C --> F["车辆抽象"]
 ```
 
 ## 常见误区

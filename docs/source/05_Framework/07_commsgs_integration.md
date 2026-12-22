@@ -101,7 +101,8 @@ node->CreateReader<nav_msgs::Path>("/plan", [](const std::shared_ptr<nav_msgs::P
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[模块配置 pb.txt] -->|LoadModuleConf| B[ProtoOptions]
   B --> C[Server 构造]
   C -->|Writer<ProtoT>| D[autolink 通道]

@@ -54,9 +54,16 @@
 
 ## 数据流与接口
 
-```text
-proto 生成的消息 → 处理器 OnRequest → Context::<域>() → <域>Stub
-  → autolink 通道 → 业务域 → 响应 / 反馈帧 → 处理器回写
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["proto 生成的消息"] --> B["处理器 OnRequest"]
+  B --> C["Context 取域上下文"]
+  C --> D["域 Stub"]
+  D --> E["autolink 通道"]
+  E --> F["业务域"]
+  F --> G["响应 / 反馈帧"]
+  G --> H["处理器回写"]
 ```
 
 链路里每一段都能单独验证：proto 用编译，stub 用单元测试，通道用 `autolink channel echo`，处理器用

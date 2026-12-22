@@ -322,24 +322,20 @@ def derive_nav_survival_timeout():
 
 
 def derive_param_names():
-    """Count backticked names in every table under a 参数 heading."""
+    """Count backticked names in every table whose first header is 参数."""
     total = 0
     tick = chr(96)
     pattern = re.compile(tick + '([^' + tick + ']+)' + tick)
+    sep = re.compile(r'^\s*\|?[\s:|-]+\|?\s*$')
     for dirpath, _dirs, files in os.walk(SRC):
         for name in sorted(files):
             if not name.endswith('.md'):
                 continue
             lines = open(os.path.join(dirpath, name), encoding='utf-8', errors='ignore').read().splitlines()
-            in_params = False
             i = 0
-            while i < len(lines):
+            while i + 1 < len(lines):
                 line = lines[i]
-                if line.startswith('## '):
-                    in_params = line.strip() == '## 参数'
-                    i += 1
-                    continue
-                if in_params and line.lstrip().startswith('|'):
+                if line.lstrip().startswith('|') and sep.match(lines[i + 1]):
                     header = line.strip().strip('|').split('|')[0].strip()
                     if '参数' in header:
                         j = i + 2
@@ -941,17 +937,17 @@ FACTS = [
     ('bridge.health_config', 'true', bridge_health_default,
      '15_Bridge/grpc/01_overview.md', r'配置 true（proto 未设时 false）'),
     ('dock.approach_timeout', 30.0, derive_dock_approach,
-     '17_Tasks/11_charging.md', r'`dock_approach_timeout` \| double，([0-9.]+) s'),
+     '17_Tasks/18_charging.md', r'`dock_approach_timeout` \| double，([0-9.]+) s'),
     ('dock.undock_lin', 0.05, derive_undock_lin,
-     '17_Tasks/11_charging.md', r'`undock_linear_tolerance` \| double，([0-9.]+) m'),
+     '17_Tasks/18_charging.md', r'`undock_linear_tolerance` \| double，([0-9.]+) m'),
     ('dock.max_retries', 3, derive_max_retries,
-     '17_Tasks/11_charging.md', r'`max_retries` \| int32，([0-9]+)'),
+     '17_Tasks/18_charging.md', r'`max_retries` \| int32，([0-9]+)'),
     ('recharge.return_percent', 20.0, derive_return_percent,
-     '17_Tasks/11_charging.md', r'`return_percent` \| (\d+) \|'),
+     '17_Tasks/18_charging.md', r'`return_percent` \| (\d+) \|'),
     ('rgbd.support_timeout', 3600, derive_rgbd_support_timeout,
-     '17_Tasks/10_native_rgbd_platform.md', r'  support_timeout: (\d+)\.0'),
+     '17_Tasks/17_native_rgbd_platform.md', r'  support_timeout: (\d+)\.0'),
     ('rgbd.time_allowance_floor', 20, derive_rgbd_time_allowance_floor,
-     '17_Tasks/10_native_rgbd_platform.md', r'  time_allowance: (\d+)\.0'),
+     '17_Tasks/17_native_rgbd_platform.md', r'  time_allowance: (\d+)\.0'),
     ('nav.survival_timeout', 120, derive_nav_survival_timeout,
      '17_Tasks/04_configuration.md', r'`local_survival_timeout` \| (\d+) s'),
     ('yolo.tasks', 8, derive_yolo_tasks,
@@ -982,7 +978,7 @@ FACTS = [
      '15_Bridge/rpcs/03_common_types.md', r'上排 (\d+) 个薄码'),
     ('status.fine', 110, derive_status_fine,
      '15_Bridge/rpcs/03_common_types.md', r'下排 (\d+) 个细码'),
-    ('params.names', 906, derive_param_names,
+    ('params.names', 1084, derive_param_names,
      '20_Other/02_contributing.md', r'(\d+) 个名字'),
     ('autoviz.displays_default', 14, lambda p='default': derive_autoviz_displays(p),
      '13_Visualization/04_configuration.md', r'\| `default\.autoviz` \| 通用 \| (\d+) \|'),

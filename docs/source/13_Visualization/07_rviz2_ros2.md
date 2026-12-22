@@ -59,8 +59,11 @@ RViz2 也不会把它当成 `LaserScan` 来画。
 
 ## 建议流程
 
-```text
-autoviz 确认真值 ──▶ 转换器 ──▶ RViz2 对照
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["autoviz 确认真值"] --> B["转换器"]
+  B --> C["RViz2 对照"]
 ```
 
 先用 autoviz 看一遍：数据本身对不对。再看 RViz2：转换对不对。两边一致说明链路可信；不一致时

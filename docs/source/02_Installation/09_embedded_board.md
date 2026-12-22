@@ -146,13 +146,14 @@ base=/absolute/path/to/current-autonomy.tar.gz
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[参考板 rootfs] --> B[sysroot]
   B --> C[toolchain.cmake]
   C --> D[cross-build]
   D --> E[tar.gz + SHA-256]
   E --> F[deploy / cross-release]
-  F --> G[/opt/autonomy]
+  F --> G["/opt/autonomy"]
   G --> H[systemd 单元 + 健康探针]
   H -->|失败| I[回滚快照]
 ```

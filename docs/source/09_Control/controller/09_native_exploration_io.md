@@ -99,7 +99,8 @@ PolicyController 的输入还有一条：两点或多点路径按**弧长均匀*
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A["read_odometry：实测位姿"] --> B{"六项身份检查"}
   M["共享 Costmap 与高度证据"] --> C["VerifyNativeCommand"]
   B -->|通过| D["控制器出提议"]
@@ -216,7 +217,7 @@ v2.70 与 v2.71 的原生测试覆盖：状态年龄与身份、无全局回退�
 障碍与未知高度拒绝。SpaceHero 上原生回归 38/38 通过。
 
 这些是接口与拒绝逻辑的测试。它们**不能**证明机器人已经动起来、也不能证明探索完成；真实控制运行的模型
-配置、原始日志与整体探索状态见[探索原生构建与验证](../../17_Tasks/09_native_exploration_validation.md)。
+配置、原始日志与整体探索状态见[探索原生构建与验证](../../17_Tasks/11_native_exploration_validation.md)。
 
 ## 小结
 
@@ -229,5 +230,5 @@ v2.70 与 v2.71 的原生测试覆盖：状态年龄与身份、无全局回退�
 
 - 它调的几何校验本体：[几何安全与目标适配](../../05_Framework/12_geometry_safety.md)
 - 执行准入的几何快照：[SanD 的物理时间轨迹与执行安全](08_sand_execution_safety.md)
-- 探索任务的整体装配：[探索原生构建与验证](../../17_Tasks/09_native_exploration_validation.md)
+- 探索任务的整体装配：[探索原生构建与验证](../../17_Tasks/11_native_exploration_validation.md)
 - 控制器插件怎么挂、每拍什么顺序：[控制架构](../01_architecture.md)

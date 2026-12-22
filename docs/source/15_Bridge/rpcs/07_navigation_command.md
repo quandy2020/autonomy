@@ -70,7 +70,8 @@ $i/N$ 这种估法在最后一段误差最大——最后一个航点之前的�
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[NavigateRequest] --> B{waypoints 非空?}
   B -->|否| R[拒绝]
   B -->|是| C[TaskMuxer TryAcquire NAVIGATION]

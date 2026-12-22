@@ -96,6 +96,25 @@ def parse_toctree(rst: str) -> list[tuple[str, str]]:
     return out
 
 
+def parse_myst_toctree(text: str) -> list[tuple[str, str]]:
+    """Return (label, target) pairs from ```{toctree} blocks in Markdown."""
+    out: list[tuple[str, str]] = []
+    for block in re.finditer(r'^```\{toctree\}\s*\n(.*?)^```\s*$', text, re.M | re.S):
+        for line in block.group(1).splitlines():
+            item = line.strip()
+            if not item or item.startswith(':'):
+                continue
+            m = re.match(r'^(.*?)\s*<([^>]+)>\s*$', item)
+            out.append((m.group(1).strip(), m.group(2).strip()) if m else (item, item))
+    return out
+
+
+def myst_link_label(text: str, target: str) -> str:
+    """Find the visible link text for <target>.md in a Markdown index."""
+    m = re.search(r'\[([^\]]+)\]\(%s\.md\)' % re.escape(target), text)
+    return m.group(1) if m else ''
+
+
 def rst_title(rst: str) -> str:
     m = re.search(r'^\s*(\S.*)\n=+\s*$', rst, re.M)
     return m.group(1).strip() if m else ''
@@ -275,11 +294,22 @@ def build_nav(chapter_order: list[tuple[str, str, str]], md_files: set[Path],
                 sub_children = [{'目录': '%s/%s/index.md' % (dirname, sub)}]
                 used.add('%s/%s/index.md' % (dirname, sub))
                 if sub_idx.exists():
-                    for s_label, s_target in parse_toctree(read(sub_idx)):
-                        path = posixpath.normpath('%s/%s/%s.md' % (dirname, sub, s_target))
-                        if (SRC / path).exists() and path not in used:
-                            sub_children.append({s_label: path})
-                            used.add(path)
+                    sub_entries = parse_toctree(read(sub_idx))
+                else:
+                    sub_md = chapter_dir / sub / 'index.md'
+                    if sub_md.exists():
+                        sub_text = read(sub_md)
+                        sub_entries = [
+                            (myst_link_label(sub_text, s_target) or s_label
+                             if s_label == s_target else s_label, s_target)
+                            for s_label, s_target in parse_myst_toctree(sub_text)]
+                    else:
+                        sub_entries = []
+                for s_label, s_target in sub_entries:
+                    path = posixpath.normpath('%s/%s/%s.md' % (dirname, sub, s_target))
+                    if (SRC / path).exists() and path not in used:
+                        sub_children.append({s_label: path})
+                        used.add(path)
                 children.append({label: sub_children})
                 continue
             path = posixpath.normpath('%s/%s.md' % (dirname, target))
@@ -313,8 +343,8 @@ theme:
   features:
     - navigation.instant
     - navigation.tracking
-    - navigation.sections
     - navigation.indexes
+    - navigation.prune
     - navigation.top
     - navigation.footer
     - toc.follow
@@ -324,20 +354,9 @@ theme:
     - content.code.annotate
     - content.tabs.link
   palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: indigo
-      accent: teal
-      toggle:
-        icon: material/weather-night
-        name: 切到深色
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: indigo
-      accent: teal
-      toggle:
-        icon: material/weather-sunny
-        name: 切到浅色
+    scheme: default
+    primary: indigo
+    accent: teal
   font:
     text: Noto Sans SC
     code: JetBrains Mono
@@ -374,7 +393,7 @@ markdown_extensions:
       custom_fences:
         - name: mermaid
           class: mermaid
-          format: !!python/name:pymdownx.superfences.fence_code_format
+          format: !!python/name:pymdownx.superfences.fence_div_format
 plugins:
   - search:
       separator: '[\\s\\-.,]+'
@@ -386,7 +405,7 @@ extra_javascript:
   - assets/mathjax.js
   - assets/mathjax/tex-mml-chtml.js
   - assets/mermaid/mermaid.min.js
-  - assets/mermaid.js
+  - assets/mermaid-loader.js
 docs_dir: src
 site_dir: site
 nav:
@@ -420,8 +439,33 @@ def write_assets(stage: Path) -> None:
   border-color: var(--md-primary-fg-color);
   box-shadow: 0 6px 24px rgba(43, 104, 226, 0.12);
 }
-.md-typeset table:not([class]) { font-size: 0.72rem; }
-.md-typeset img { border-radius: 8px; }
+.md-typeset { line-height: 1.8; }
+.md-typeset p, .md-typeset ul, .md-typeset ol { margin-bottom: 1.15em; }
+.md-typeset li { margin-bottom: 0.42em; }
+.md-typeset table:not([class]) {
+  font-size: 0.76rem;
+  display: block;
+  overflow-x: auto;
+  border-radius: 8px;
+}
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td { padding: 0.62em 0.95em; }
+.md-typeset table:not([class]) tbody tr:nth-child(even) {
+  background: #fafbfe;
+}
+.md-typeset table:not([class]) td:first-child { white-space: nowrap; }
+.md-typeset img { border-radius: 8px; margin: 1.2em auto; }
+.md-typeset .mermaid {
+  background: #fafbfe;
+  border: 1px solid #e6e9f2;
+  border-radius: 10px;
+  padding: 16px 12px;
+  margin: 1.6em 0;
+  text-align: center;
+}
+.md-typeset .mermaid svg { max-width: 100%; height: auto; }
+.md-grid { max-width: 82rem; }
+.md-typeset { max-width: 58rem; margin: 0 auto; }
 .md-header { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06); }
 ''', encoding='utf-8')
     (out / 'logo.svg').write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
@@ -433,14 +477,29 @@ def write_assets(stage: Path) -> None:
 ''', encoding='utf-8')
     (out / 'mathjax.js').write_text('''window.MathJax = {
   tex: { inlineMath: [["$", "$"], ["\\\\(", "\\\\)"]], displayMath: [["$$", "$$"], ["\\[", "\\]"]] },
-  options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"] }
+  options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"], ignoreHtmlClass: "mermaid" }
 };
 ''', encoding='utf-8')
-    (out / 'mermaid.js').write_text('''document$.subscribe(() => {
-  if (!window.mermaid) return;
-  window.mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "loose" });
-  window.mermaid.run({ querySelector: ".mermaid" });
-});
+    (out / 'mermaid-loader.js').write_text('''(function () {
+  function render() {
+    if (!window.mermaid) return;
+    var nodes = Array.from(document.querySelectorAll(".mermaid:not([data-processed])"));
+    window.mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "loose" });
+    Promise.resolve(window.mermaid.run({ nodes: nodes })).catch(function (error) {
+      var detail = (error && (error.str || error.message)) || String(error);
+      console.error("mermaid render failed:", detail);
+      nodes.forEach(function (node) { node.setAttribute("data-error", String(detail).slice(0, 300)); });
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", render);
+  } else {
+    setTimeout(render, 0);
+  }
+  if (window.document$ && typeof window.document$.subscribe === "function") {
+    window.document$.subscribe(render);
+  }
+})();
 ''', encoding='utf-8')
 
 

@@ -60,6 +60,11 @@ $d_{\max}$ 是 `maximum_linear_deviation`（缺省 0.005 m）；朝向用 `maxim
 （缺省 0.005 rad）单独算一遍，角度不是米，两者必须分开设。段长超过任一项即拒绝准入，
 而不是把曲线改短。
 
+![段长上限的两段区间](../images/fig_sand_segment_bound.png)
+
+横轴是加速度上界，纵轴是允许段长，分界落在 4 m/s²：低于它由 0.1 s 时长封顶，高于它由 5 mm
+偏差封顶。8 m/s² 时只剩 0.071 s，16 m/s² 时 0.050 s——超限的曲线被拒绝，不会被改短。
+
 求导按物理时间缩放，归一化样条参数不会被当成秒。起始 C2 接续由 `StartControlPoints` 反算前三个
 控制点：控制层把速度、加速度换算成归一化参数的一、二阶导数，共享数学库用原始结点求解。
 换结点或改控制点之后要重跑 `CheckReferenceHandoff`，它验证的是参考拼接，不是轮速连续。
@@ -133,8 +138,20 @@ ValidateLocalTrajectory(trajectory, limits, validation_options, safety_options,
 `TrajectoryTracker` 由一个串行控制者持有。输入包括原始期限的
 `TrackingLease`、同步位姿/轮速/轮加速度反馈、准入参考以及可选实际停止
 回执。所有输入必须匹配执行帧、对齐世代、标定版本和时钟域。
-反馈过期、心跳缺失、租约撤销/静默延期、重放、参考失效或跟踪误差越界
-都会锁存停止请求；健康输入重试不会自行清除停止状态。
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+stateDiagram-v2
+  state "等待停稳回执" as Wait
+  state "跟踪中" as Track
+  state "停止锁存" as Latched
+  [*] --> Wait
+  Wait --> Track: 回执匹配且实测支持
+  Wait --> Latched: 等待期间机器人已移动
+  Track --> Latched: 反馈过期 / 心跳缺失 / 租约撤销 / 参考失效 / 误差越界
+  Latched --> Wait: 新底盘授权 + 新 grant generation
+```
+
+三个状态之外没有第四种出口：健康输入重试、写出零指令、收到取消确认都不会清除 `Latched`。
 
 启动也需要停止确认。配置的底盘权威提供匹配 stop request 的回执，并
 说明实际停稳时刻和看门狗状态；当前实测位姿速度和轮速还必须支持这个
@@ -280,13 +297,22 @@ jerk 的必要过渡界，并把实际候选交给 `TrackingCommandVerifier` 验
 
 这一层把「几何参考」升级成「带身份与期限的执行参考」，每一步都有可拒绝的接口：
 
-```text
-深度图 / 代价地图 / 轮速反馈
-  → 执行几何快照（ESDF + 地面 + 标定版本）
-  → TimedBSpline（帧、世代、lease、版本、生效时刻）
-  → AdmitTrackingReference → AdmittedReference（私有副本）
-  → 原生跟踪（NMPC / MPPI）→ TrackingCommand（带身份与失效时刻）
-  → TrackingCommandVerifier → 底盘过渡 → 指令
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  IN["深度图 / 代价地图 / 轮速反馈"] --> GEO["执行几何快照：ESDF + 地面 + 标定版本"]
+  GEO --> TS["TimedBSpline：帧、世代、lease、版本、生效时刻"]
+  TS --> AD["AdmitTrackingReference"]
+  AD --> AR["AdmittedReference：私有副本"]
+  AR --> TRK["原生跟踪 NMPC / MPPI"]
+  TRK --> TC["TrackingCommand：身份与失效时刻"]
+  TC --> VF["TrackingCommandVerifier"]
+  VF --> CH["底盘过渡曲线"]
+  CH --> CMD["指令"]
+  GEO -.->|帧或世代不符| X1["拒绝准入"]
+  TS -.->|lease 撤销或版本过期| X2["锁存停止"]
+  TRK -.->|反馈过期或重放| X2
+  VF -.->|错配、超时、未知几何| X2
 ```
 
 | 输入 | 内容 | 不匹配时 |
@@ -412,7 +438,7 @@ NMPC/MPPI 根据自己的既有模型、速度约束、优化代价和实时反�
 - 跟踪器测试用真实点云解码、ESDF、地面与准入；扫掠、底盘授权与定位回执是受控依赖，
   不能替代实机验收。
 
-部署与原生检查见 [验证记录](../../17_Tasks/09_native_exploration_validation.md)。
+部署与原生检查见 [验证记录](../../17_Tasks/11_native_exploration_validation.md)。
 
 ## 失败模式
 

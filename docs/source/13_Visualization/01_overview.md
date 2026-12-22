@@ -14,19 +14,23 @@
 
 第一行是核心差异：只有 autoviz 直接消费通道，其余两者都需要转换层。
 
-## 数据来源
+## 数据流：数据来源
 
 ![同一条通道，四条到达屏幕的路径](images/fig_viz_paths.png)
 
 四条路径的共同起点都是 autolink 通道，差别全在「通道之后」：只有 autoviz 直连不转换，其余三条
 各多一层。最后一条（RViz2）要同时换传输、消息与坐标系，所以它只在已经引入 ROS 2 时才值得。
 
-```text
-通道 ──▶ autoviz（直连）
-  │
-  ├──▶ autoviz 内嵌 WS 服务器（自有帧格式）──▶ 远程客户端
-  ├──▶ 桥接 ──▶ Foxglove（需另写转换，协议不同）
-  └──▶ 自写转换器 ──▶ RViz2（ROS IDL 话题）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  CH["autolink 通道"] --> AV["autoviz：直连"]
+  CH --> WS["autoviz WS 服务器：自有帧格式"]
+  WS --> RC["远程客户端"]
+  CH --> BR["桥接"]
+  BR --> FG["Foxglove：另写转换"]
+  CH --> CV["自写转换器"]
+  CV --> RV["RViz2：ROS IDL"]
 ```
 
 三条转换路径都会引入延迟与额外进程，因此它们适合「看」，不适合「测」。前两条的转换器仓库里没有现成实现，

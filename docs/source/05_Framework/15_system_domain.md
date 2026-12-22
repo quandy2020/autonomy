@@ -163,6 +163,18 @@ $$
 OTA 的最小验证顺序是：`StartOta` 拿到状态 → 轮询 `GetOtaStatus` 看 `state` 与 `progress` →
 切换后立刻再读一次，确认是 `kCommitted` 还是 `kRollingBack`。不要依赖 `health_gate_sec` 去等。
 
+三步对应三条命令：
+
+```bash
+# 1 启动监控
+autonomy.monitor --conf=monitor.pb.txt
+# 2 看健康快照文件（路径随 XDG_RUNTIME_DIR 变）
+cat "$XDG_RUNTIME_DIR/autonomy/health_snapshot.pb" 2>/dev/null || \
+  cat "$HOME/.autonomy/runtime/health_snapshot.pb"
+# 3 看刹车锁存：第一行 1 表示已触发，第二行是原因
+cat "$AUTONOMY_SAFETY_LATCH_PATH"
+```
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |

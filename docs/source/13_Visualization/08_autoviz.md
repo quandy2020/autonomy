@@ -21,7 +21,8 @@ autoviz 是本栈的主力可视化工具：纯 C++、Qt 6 界面、Ogre 渲染�
 一个显示项就是「一条通道 + 一个绘制器」。数据到达时进入队列，绘制发生在 UI 线程：
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[autolink 通道] --> B[Reader 回调 → MessageQueue]
   B --> C{onUpdate：UI 线程}
   C -->|取最新一帧| D[onDraw → SceneOverlay]

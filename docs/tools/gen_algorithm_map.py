@@ -188,7 +188,7 @@ def build() -> str:
         '',
         '- 写作规范与小节词表：[文档写作规范](../STYLE.md)',
         '- 规模数字如何复核：[数字复核](07_fact_audit.md)',
-        '- 六段门禁与两套渲染：[贡献流程](02_contributing.md)',
+        '- 七段门禁与两套渲染：[贡献流程](02_contributing.md)',
         '',
         '接下来读：[定义了却没人读的配置](09_inert_settings.md)。',
         '',

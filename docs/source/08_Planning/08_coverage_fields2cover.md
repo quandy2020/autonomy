@@ -126,20 +126,14 @@ $$
 
 ## 数据流
 
-```text
-Cells / Field ──▶ 地头内缩 ──▶ 核心区
-                    │
-                    ▼
-              条带生成（方向打分 + 5 相位按面积择优）
-                    │
-                    ▼
-              访问顺序（最短图 + 覆盖图 → 贪心 + 2-opt）
-                    │
-                    ▼
-              转弯连接（DUBINS / RS / 姿态搜索）
-                    │
-                    ▼
-              PathState（含航向、前进/后退、曲率）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  F["Cells / Field"] --> I["地头内缩 → 核心区"]
+  I --> S["条带生成：方向打分 + 5 相位按面积择优"]
+  S --> O["访问顺序：最短图 + 覆盖图 → 贪心 + 2-opt"]
+  O --> T["转弯连接：DUBINS / RS / 姿态搜索"]
+  T --> PS["PathState：航向、前进/后退、曲率"]
 ```
 
 `PlanCovRoute()` 返回 `Route`（条带组 + 连接折线），`PlanCovPath()` 在此基础上再调用

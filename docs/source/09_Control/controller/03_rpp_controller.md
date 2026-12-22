@@ -76,14 +76,17 @@ $g$ 是 `cost_scaling_gain`，缺省 1.0，此时因子正好等于 $d/d_{\text{
 
 ## 数据流与接口
 
-```text
-/follow_path ──▶ 路径变换到车体坐标系
-                        │
-            前视距离（固定或按速度缩放）→ 插值出前视点
-                        │
-                  曲率 → 曲率约束 → 代价约束 → 碰撞投影
-                        │
-                     /cmd_vel
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  FP["/follow_path"] --> TF["路径变换到车体坐标系"]
+  TF --> LD["前视距离：固定或按速度缩放"]
+  LD --> IP["插值出前视点"]
+  IP --> CUR["曲率"]
+  CUR --> CC["曲率约束"]
+  CC --> COST["代价约束"]
+  COST --> COL["碰撞投影"]
+  COL --> CV["/cmd_vel"]
 ```
 
 | 接口 | 名称 | 说明 |

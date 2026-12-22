@@ -11,7 +11,7 @@
 #include "automanip/motion/kinematics/pose_interpolation.hpp"
 #include "automanip/planner/cartesian/cartesian_interpolator.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
-#include "automanip/pipeline/motion_plan_message_conversion.hpp"
+#include "automanip/pipeline/plan_conversion.hpp"
 #include "automanip/pipeline/time_parameterization.hpp"
 #include "gtest/gtest.h"
 

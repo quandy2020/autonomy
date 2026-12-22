@@ -60,15 +60,16 @@ Server 与插件之间只有两件事：注册表（谁可用）与实例（用�
 
 ## 装配顺序
 
-```text
-main.cpp
- ├── CLI11 App + BindCommonOptions     解析 --conf 等
- ├── ParseOrExit                       失败即 std::_Exit
- ├── autolink::Init                    节点基础设施 + glog
- ├── LoadModuleConf                   五道闸找到并解析 pb.txt
- ├── InitTransformStack（可选）         静态外参 → Buffer
- ├── AutolinkTfListener::Start         失败只告警
- └── <Domain>Server(options)           装配插件后进入 WaitForShutdown
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["CLI11 App + BindCommonOptions：解析 --conf 等"] --> B["ParseOrExit：失败即 std::_Exit"]
+  B --> C["autolink::Init：节点基础设施 + glog"]
+  C --> D["LoadModuleConf：五道闸找到并解析 pb.txt"]
+  D --> E["InitTransformStack（可选）：静态外参 → Buffer"]
+  E --> F["AutolinkTfListener::Start：失败只告警"]
+  F --> G["域 Server 装配插件"]
+  G --> H["WaitForShutdown"]
 ```
 
 与某些文档里「先解析配置再接通信」的顺序不同，真实代码是**先 `autolink::Init` 再读配置**：
@@ -90,7 +91,8 @@ main.cpp
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[main] --> B[公共工具]
   B --> C[autolink::Init]
   C --> D[LoadModuleConf]

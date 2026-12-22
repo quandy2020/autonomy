@@ -40,10 +40,16 @@ Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑
 
 ## 与导航栈的关系
 
-```text
-图像 ──▶ 检测 ──▶ 语义（限速、禁行、目标识别）
-图像 ──▶ 深度 ──▶ 点云 ──▶ 代价地图 ──▶ 规划
-激光 ─────────────────▶ 代价地图 ──▶ 规划
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  IMG["图像"] --> DET["检测"]
+  DET --> SEM["语义：限速、禁行、目标识别"]
+  IMG --> DEP["深度"]
+  DEP --> PCD["点云"]
+  PCD --> CM["代价地图"]
+  LIDAR["激光"] --> CM
+  CM --> PLAN["规划"]
 ```
 
 三条路径中，中间一条依赖标定：相机与基座的外参错了，点云就会整体偏移。

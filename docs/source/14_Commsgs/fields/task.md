@@ -494,7 +494,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 2 | `error` | `string` | — | 错误说明 † |
 | 3 | `error_code` | `int32` | — | 错误码 † |
 | 4 | `trajectory` | [`automsgs.msgs.moveit_msgs.RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | — | 求解出的机器人轨迹 † |
-| 5 | `cartesian_fraction` | `double` | — | — |
+| 5 | `cartesian_fraction` | `double` | — | 笛卡尔路径完成比例，0–1；非笛卡尔规划保持 0 † |
 
 ## `task/mapping.proto`
 
@@ -1098,7 +1098,7 @@ voice — Bridge VoiceService → single GoalChannel → domain tasks.
 
 ## 小结
 
-本页共 48 个消息、23 个枚举（149 个枚举值）、283 个字段；13 个字段在 proto 里有注释，另有 269 个字段的说明来自 notes 登记，合计 282 个有说明，占 100%。
+本页共 48 个消息、23 个枚举（149 个枚举值）、283 个字段；13 个字段在 proto 里有注释，另有 270 个字段的说明来自 notes 登记，合计 283 个有说明，占 100%。
 
 ## 延伸阅读
 

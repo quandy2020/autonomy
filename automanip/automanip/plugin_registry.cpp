@@ -13,7 +13,7 @@
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/common/planner_interface.hpp"
 #include "automanip/constraints/constraint_sampler_types.hpp"
-#include "automanip/pipeline/planning_request_adapters.hpp"
+#include "automanip/pipeline/adapters.hpp"
 
 namespace automanip {
 namespace {
@@ -62,10 +62,13 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
       {"joint_trajectory", "JointTrajectoryController"},
       {"arm_controller", "JointTrajectoryController"},
       {"time_parameterization", "ApplyTimeParameterizationAdapter"},
+      {"add_time_optimal_parameterization",
+       "ApplyTimeParameterizationAdapter"},
       {"TimeParameterizeAdapter", "ApplyTimeParameterizationAdapter"},
       {"ApplyTimeParameterizationAdapter",
        "ApplyTimeParameterizationAdapter"},
       {"validate_path", "ValidateTrajectoryPathAdapter"},
+      {"validate_solution", "ValidateTrajectoryPathAdapter"},
       {"ValidatePathAdapter", "ValidateTrajectoryPathAdapter"},
       {"ValidateTrajectoryPathAdapter", "ValidateTrajectoryPathAdapter"},
       {"dense_sample", "DensifyJointTrajectoryAdapter"},
@@ -75,13 +78,39 @@ const std::unordered_map<std::string, std::string>& AliasMap() {
       {"CheckConstraintsAdapter", "CheckPathConstraintsAdapter"},
       {"CheckPathConstraintsAdapter", "CheckPathConstraintsAdapter"},
       {"fix_start_state_bounds", "FixStartStateBoundsAdapter"},
+      {"check_start_state_bounds", "FixStartStateBoundsAdapter"},
+      {"fix_start_state_collision", "FixStartStateCollisionAdapter"},
+      {"check_start_state_collision", "FixStartStateCollisionAdapter"},
+      {"FixStartStateCollisionAdapter", "FixStartStateCollisionAdapter"},
       {"fix_start_state_path_constraints",
        "FixStartStatePathConstraintsAdapter"},
+      {"resolve_constraint_frames", "ResolveConstraintFramesAdapter"},
+      {"ResolveConstraintFramesAdapter", "ResolveConstraintFramesAdapter"},
+      {"fix_workspace_bounds", "FixWorkspaceBoundsAdapter"},
+      {"FixWorkspaceBoundsAdapter", "FixWorkspaceBoundsAdapter"},
+      {"validate_workspace_bounds", "FixWorkspaceBoundsAdapter"},
+      {"check_stacked_constraints", "CheckForStackedConstraintsAdapter"},
+      {"CheckForStackedConstraintsAdapter",
+       "CheckForStackedConstraintsAdapter"},
+      {"limit_max_cartesian_speed", "LimitMaxCartesianLinkSpeedAdapter"},
+      {"LimitMaxCartesianLinkSpeedAdapter",
+       "LimitMaxCartesianLinkSpeedAdapter"},
+      {"ruckig_smoothing", "RuckigSmoothingAdapter"},
+      {"add_ruckig_traj_smoothing", "RuckigSmoothingAdapter"},
+      {"RuckigSmoothingAdapter", "RuckigSmoothingAdapter"},
+      {"display_motion_path", "DisplayMotionPathAdapter"},
+      {"DisplayMotionPathAdapter", "DisplayMotionPathAdapter"},
       {"plan", "PlanCapability"},
       {"execute", "ExecuteCapability"},
       {"plan_and_execute", "PlanAndExecuteCapability"},
       {"cartesian_path", "CartesianCapability"},
+      {"GetCartesianPath", "CartesianCapability"},
       {"fk_ik", "FkIkCapability"},
+      {"kinematics", "FkIkCapability"},
+      {"compute_fk", "FkIkCapability"},
+      {"compute_ik", "FkIkCapability"},
+      {"check_state_validity", "StateValidationCapability"},
+      {"multi_state_validation", "StateValidationCapability"},
       {"get_planning_scene", "GetPlanningSceneCapability"},
       {"apply_planning_scene", "ApplyPlanningSceneCapability"},
       {"state_validation", "StateValidationCapability"},
@@ -164,7 +193,21 @@ void RegisterManipulationPlugins() {
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixStartStateBoundsAdapter");
     pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "FixStartStateCollisionAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
         "FixStartStatePathConstraintsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "ResolveConstraintFramesAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "FixWorkspaceBoundsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "CheckForStackedConstraintsAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "LimitMaxCartesianLinkSpeedAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "RuckigSmoothingAdapter");
+    pm->RegisterInProcessClass<planner::PlanningRequestAdapter>(
+        "DisplayMotionPathAdapter");
 
     pm->RegisterInProcessClass<dispatch::Capability>("PlanCapability");
     pm->RegisterInProcessClass<dispatch::Capability>("ExecuteCapability");

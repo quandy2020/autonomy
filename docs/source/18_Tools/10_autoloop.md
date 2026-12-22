@@ -46,11 +46,21 @@
 
 ## 数据流与接口
 
-```text
-通道 ──RawMessage──▶ rolling_buffer ──trigger──▶ episode.mcap
-   └──▶ sidecar.pb / sidecar.json ──▶ 上传 ──▶ 入库（哈希 + 四元组）
-        ──▶ 转换（MCAP → LeRobot）──▶ 治理（成功/失败/诊断/人审）
-        ──▶ 数据集 ──▶ 训练 ──▶ 发布 ──▶ model_sync 原子切 current
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  CH["通道"] -->|RawMessage| RB["rolling_buffer"]
+  RB -->|trigger| EP["episode.mcap"]
+  CH --> SC["sidecar.pb / sidecar.json"]
+  EP --> UP["上传"]
+  SC --> UP
+  UP --> DB["入库：哈希 + 四元组"]
+  DB --> CV["转换：MCAP → LeRobot"]
+  CV --> GV["治理：成功 / 失败 / 诊断 / 人审"]
+  GV --> DS["数据集"]
+  DS --> TR["训练"]
+  TR --> PB["发布"]
+  PB --> MS["model_sync 原子切 current"]
 ```
 
 入库时校验哈希与四元组，转换后按成功、失败、诊断分流，人审通过才进数据集。回灌由 `model_sync`

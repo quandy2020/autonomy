@@ -7,6 +7,7 @@
 #include <fstream>
 #include <regex>
 #include <sstream>
+#include <string>
 
 namespace automanip {
 namespace model {
@@ -169,6 +170,41 @@ bool LoadPassiveJointsFromSrdf(const std::string& path_in,
     if (!name.empty()) {
       joints->push_back(name);
     }
+  }
+  return true;
+}
+
+bool LoadGroupStatesFromSrdf(const std::string& path_in,
+                             std::vector<SrdfGroupState>* states,
+                             std::string* error) {
+  if (!states) return false;
+  states->clear();
+  if (path_in.empty()) return true;
+  const std::string xml = ReadFile(path_in, error);
+  if (xml.empty() && error && !error->empty()) return false;
+  const std::regex state_re(
+      R"regex(<group_state\b([^>]*)>([\s\S]*?)</group_state>)regex");
+  const std::regex joint_re(R"regex(<joint\b[^>]*/?>)regex");
+  for (std::sregex_iterator it(xml.begin(), xml.end(), state_re), end;
+       it != end; ++it) {
+    SrdfGroupState state;
+    state.name = ExtractAttr((*it)[1].str(), "name");
+    state.group = ExtractAttr((*it)[1].str(), "group");
+    if (state.name.empty() || state.group.empty()) continue;
+    const std::string body = (*it)[2].str();
+    for (std::sregex_iterator jt(body.begin(), body.end(), joint_re), jend;
+         jt != jend; ++jt) {
+      const std::string jn = ExtractAttr((*jt)[0].str(), "name");
+      const std::string vs = ExtractAttr((*jt)[0].str(), "value");
+      if (jn.empty() || vs.empty()) continue;
+      try {
+        state.positions.push_back(std::stod(vs));
+      } catch (...) {
+        continue;
+      }
+      state.joint_names.push_back(jn);
+    }
+    if (!state.joint_names.empty()) states->push_back(std::move(state));
   }
   return true;
 }

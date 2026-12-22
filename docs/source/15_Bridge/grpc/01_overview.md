@@ -120,11 +120,15 @@ $$
 
 ## 数据流与接口
 
-```text
-连接建立 → Rpc::OnConnection（业务入口）
-        → 事件线程读请求体 → 交给 Handler
-        → Handler 写通道 / 调 WorkScheduler
-        → 事件线程写响应 → Finish
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["连接建立"] --> B["Rpc::OnConnection"]
+  B --> C["事件线程读请求体"]
+  C --> D["Handler"]
+  D --> E["写通道 / 调 WorkScheduler"]
+  E --> F["事件线程写响应"]
+  F --> G["Finish"]
 ```
 
 | 段 | 谁在执行 | 可做的 | 不可做的 |

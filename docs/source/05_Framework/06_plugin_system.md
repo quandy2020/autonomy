@@ -86,7 +86,8 @@ controller_plugins: "mppi_controller:MppiController"
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[*.pb.txt 里的 id:ClassName] --> B[服务器初始化]
   B --> C[PluginManager::CreateInstance]
   C --> D{已加载？}

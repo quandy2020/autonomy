@@ -34,10 +34,14 @@ $$
 检查器不订阅通道，也不发布消息：它由 `ControllerServer` 在每拍直接调用，输入是位姿、目标、速度
 与剩余路径，输出只有一个布尔值。
 
-```text
-/odom 或定位输出 → ControllerServer 第 2 步取位姿
-  → 第 3 步取实测速度 → 检查器(位姿, 目标, 速度, 路径)
-  → true：结束本段；false：继续本拍控制
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["/odom 或定位输出"] --> B["ControllerServer 第 2 步取位姿"]
+  B --> C["第 3 步取实测速度"]
+  C --> D["检查器输入：位姿、目标、速度、路径"]
+  D -->|true| E["结束本段"]
+  D -->|false| F["继续本拍控制"]
 ```
 
 | 输入 | 内容 | 备注 |
@@ -124,6 +128,6 @@ autolink channel echo /odom        # 末段位姿应稳定在目标容差内
 
 ## 延伸阅读
 
-- 需要姿态：位置目标检查器
-- 需要停稳：停止目标检查器
-- 检查器总览：检查器
+- 只需位置：[位置目标检查器](02_position_goal_checker.md)
+- 需要停稳：[停止目标检查器](03_stopped_goal_checker.md)
+- 检查器总览：[检查器](../02_checkers.md)

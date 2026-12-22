@@ -7,7 +7,7 @@
 #include "automanip/common/collision_interface.hpp"
 #include "automanip/common/kinematics_interface.hpp"
 #include "automanip/common/planner_interface.hpp"
-#include "automanip/pipeline/planning_request_adapters.hpp"
+#include "automanip/pipeline/adapters.hpp"
 #include "automanip/plugin_ids.hpp"
 #include "automanip/dispatch/capability/capabilities.hpp"
 
@@ -42,8 +42,25 @@ TEST(PluginsTest, ResolveAliasAndClassName) {
             "CheckPathConstraintsAdapter");
   EXPECT_EQ(ResolvePluginAlias("fix_start_state_bounds"),
             "FixStartStateBoundsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("check_start_state_bounds"),
+            "FixStartStateBoundsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("fix_start_state_collision"),
+            "FixStartStateCollisionAdapter");
   EXPECT_EQ(ResolvePluginAlias("fix_start_state_path_constraints"),
             "FixStartStatePathConstraintsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("resolve_constraint_frames"),
+            "ResolveConstraintFramesAdapter");
+  EXPECT_EQ(ResolvePluginAlias("fix_workspace_bounds"),
+            "FixWorkspaceBoundsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("validate_workspace_bounds"),
+            "FixWorkspaceBoundsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("check_stacked_constraints"),
+            "CheckForStackedConstraintsAdapter");
+  EXPECT_EQ(ResolvePluginAlias("limit_max_cartesian_speed"),
+            "LimitMaxCartesianLinkSpeedAdapter");
+  EXPECT_EQ(ResolvePluginAlias("display_motion_path"),
+            "DisplayMotionPathAdapter");
+  EXPECT_EQ(ResolvePluginAlias("ruckig_smoothing"), "RuckigSmoothingAdapter");
   EXPECT_EQ(ResolvePluginAlias("time_parameterization"),
             "ApplyTimeParameterizationAdapter");
   EXPECT_EQ(ResolvePluginAlias("TimeParameterizeAdapter"),
@@ -64,8 +81,26 @@ TEST(PluginsTest, CreateAdapters) {
       CreatePlugin<planner::PlanningRequestAdapter>("check_constraints"),
       nullptr);
   EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "fix_start_state_collision"),
+            nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
                 "fix_start_state_path_constraints"),
             nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "resolve_constraint_frames"),
+            nullptr);
+  EXPECT_NE(
+      CreatePlugin<planner::PlanningRequestAdapter>("fix_workspace_bounds"),
+      nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "check_stacked_constraints"),
+            nullptr);
+  EXPECT_NE(CreatePlugin<planner::PlanningRequestAdapter>(
+                "limit_max_cartesian_speed"),
+            nullptr);
+  EXPECT_NE(
+      CreatePlugin<planner::PlanningRequestAdapter>("display_motion_path"),
+      nullptr);
 }
 
 TEST(PluginsTest, CreateCapabilities) {

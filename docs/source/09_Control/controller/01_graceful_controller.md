@@ -53,14 +53,16 @@ $\omega_{\max}$ 时按比例回退线速度：$v=\omega_{\max}/|\kappa|$。
 
 ## 数据流与接口
 
-```text
-/follow_path（路径） ──▶ 路径剪枝（prune_distance）
-                              │
-定位位姿 + 局部代价地图 ──▶ 选取前视点（min/max_lookahead）
-                              │
-                        曲率律 → 速度律 → 限幅
-                              │
-                          /cmd_vel
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  FP["/follow_path 路径"] --> PR["路径剪枝 prune_distance"]
+  PR --> LA["选取前视点 min/max_lookahead"]
+  POSE["定位位姿 + 局部代价地图"] --> LA
+  LA --> CUR["曲率律"]
+  CUR --> SPD["速度律"]
+  SPD --> LIM["限幅"]
+  LIM --> CV["/cmd_vel"]
 ```
 
 | 接口 | 名称 | 说明 |

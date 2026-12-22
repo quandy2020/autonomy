@@ -35,14 +35,15 @@
 
 ## 选型判断
 
-```text
-有激光？ ── 否 ──▶ Atlas（相机为主）
-   │是
-需要栅格地图给规划用？ ── 是 ──▶ Cartographer
-   │否
-运动剧烈 / 室外 / 长走廊？ ── 是 ──▶ Argus
-   │否
-                          Cartographer（默认）
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  Q1{"有激光？"} -->|否| A1["Atlas：相机为主"]
+  Q1 -->|是| Q2{"需要栅格地图给规划用？"}
+  Q2 -->|是| A2["Cartographer"]
+  Q2 -->|否| Q3{"运动剧烈 / 室外 / 长走廊？"}
+  Q3 -->|是| A3["Argus"]
+  Q3 -->|否| A4["Cartographer（默认）"]
 ```
 
 长走廊是 Cartographer 的典型退化场景：几何约束几乎共线，扫描匹配无法约束沿走廊方向的
@@ -62,13 +63,17 @@
 
 ## 阅读顺序
 
-```text
-概览 ──▶ 快速开始 ──▶ 使用指南 ──▶ 数学原理
-                        │              │
-                        └──▶ 架构 ─────┘
-                               │
-              ┌────────────────┼────────────────┐
-        Cartographer         Atlas            Argus
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["概览"] --> B["快速开始"]
+  B --> C["使用指南"]
+  C --> D["数学原理"]
+  C --> E["架构"]
+  D --> E
+  E --> F["Cartographer"]
+  E --> G["Atlas"]
+  E --> H["Argus"]
 ```
 
 先跑通默认后端，再读原理；换后端时直接看对应专题页。

@@ -25,12 +25,11 @@
 
 ## 三层装配
 
-```text
-进程层  main.cpp：命令行 → 配置路径 → 变换栈 → 服务器
-   │
-服务器层 PlannerServer / ControllerServer：持有插件、暴露接口
-   │
-插件层  navfn / mppi / costmap layer：实现算法接口
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["进程层：main.cpp → 配置路径 → 变换栈 → 服务器"] --> B["服务器层：持有插件、暴露接口"]
+  B --> C["插件层：navfn / mppi / costmap layer"]
 ```
 
 三层各有明确的失败特征：进程层失败表现为启动即退出，服务器层失败表现为接口无响应，
@@ -47,10 +46,14 @@
 
 ## 阅读顺序
 
-```text
-框架概览 ──▶ 框架架构 ──▶ 配置管线 ──▶ 模块服务器 ──▶ 插件系统
-                                     │
-                                     └──▶ 消息集成
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["框架概览"] --> B["框架架构"]
+  B --> C["配置管线"]
+  C --> D["模块服务器"]
+  D --> E["插件系统"]
+  D --> F["消息集成"]
 ```
 
 第一次读按顺序；之后按问题查表，配置问题直奔配置管线。

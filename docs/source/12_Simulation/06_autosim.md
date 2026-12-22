@@ -35,14 +35,15 @@ autosim 是仓库根目录下的 Python 仿真包（`autosim/`），负责场景
 这条约定让 `fake` 后端可以只实现必需方法，而不必伪造不支持的传感器。
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[run.py / python -m autosim] --> B[settings 校验]
   B --> C[registry.create_backend]
   C --> D[runner 主循环]
   D --> E[robot.plant 底盘]
   D --> F[bridge 传感器]
-  F --> G[/scan /points /tf /clock]
-  H[/cmd_vel] --> D
+  F --> G["/scan /points /tf /clock"]
+  H["/cmd_vel"] --> D
 ```
 
 ## 底盘模型
@@ -169,7 +170,7 @@ autolink channel echo /cmd_vel # 控制端发的类型与仿真端是否一致
 类型包括 `posts`、`maze`、`random_forest`、`random_room`、`perlin` 等，靠 `scenario.type`
 与 `seed` 复现。
 
-`autosim/backends/` 下还有 `gzsim` 与 `holoocean` 两个目录，但两者都没有实现：`gzsim/` 里只有一份
+`autosim/autosim/backends/` 下还有 `gzsim` 与 `holoocean` 两个目录，但两者都没有实现：`gzsim/` 里只有一份
 `README.md`，`holoocean/` 是空目录。`BACKENDS` 常量与 `-b` 的 choices 都只含 `habitat`、`fake`、
 `isaac`，传 `-b gzsim` 会在参数解析阶段被拒，提示里会列出这三个合法值。
 

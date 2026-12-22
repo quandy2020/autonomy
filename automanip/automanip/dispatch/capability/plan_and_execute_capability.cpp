@@ -22,7 +22,16 @@ bool PlanAndExecuteCapability::Init(ManipulationServer* server) {
   if (!response.success()) {
     return response;
   }
-  const ErrorCode code = server_->ExecuteTrajectory(response.trajectory(), req);
+  const ErrorCode code = server_->ExecuteTrajectory(
+      response.trajectory(), req, false, {}, req.replan_attempts,
+      [&](const auto& stopped, auto* path) {
+        auto retry = req;
+        *retry.pb.mutable_start_state() = stopped;
+        response = server_->Plan(retry);
+        if (!response.success()) return response.error_code();
+        *path = response.trajectory();
+        return ErrorCode::SUCCESS;
+      });
   if (code != ErrorCode::SUCCESS) {
     response.set_success(false);
     response.set_error_code(code);

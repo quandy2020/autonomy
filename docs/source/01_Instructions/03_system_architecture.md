@@ -82,7 +82,8 @@
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[/goal_pose/] --> B[task 行为树]
   B -->|action| C[/compute_path_to_pose/]
   C --> D[planning]

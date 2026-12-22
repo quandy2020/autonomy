@@ -122,6 +122,35 @@ $0.02$ 加上一个步长，而不是从 0 重新爬——起步的斜坡被吃�
 放置位置按用途定：接在控制器之后、发布之前，平滑的是最终速度；接在任务层与控制器之间，平滑的是
 控制器输入。**急停路径必须绕开它**——把安全停止也送进平滑器，刹停会被拉成一斜坡。
 
+## 最小代码示例
+
+两个限幅函数都是 `public`，可以不接节点单独验证：
+
+```cpp
+#include "autonomy/control/utils/velocity_smoother.hpp"
+
+int main() {
+  autonomy::control::proto::VelocitySmootherOptions opt;
+  opt.set_smoothing_frequency(20.0);   // 步长按 20 Hz 折算
+  opt.add_max_accel(1.0);
+  opt.add_max_decel(-1.0);
+
+  autonomy::control::utils::VelocitySmoother smoother(opt);
+
+  double v = 0.0;
+  for (int k = 0; k < 16; ++k) {
+    double eta = smoother.findEtaConstraint(v, 0.8, 1.0, -1.0);
+    if (eta <= 0.0) eta = 1.0;         // -1 表示本拍不超限
+    v = smoother.applyConstraints(v, 0.8, 1.0, -1.0, eta);
+  }
+  // 16 拍后 v == 0.8；每拍上限 1.0 / 20 = 0.05
+  return v > 0.79 ? 0 : 1;
+}
+```
+
+`eta` 在 `scale_velocities` 打开时用来让三轴共用一个缩放；单轴验证直接传 1.0 即可。
+输入回调与 `smootherTimer()` 是 `protected`，接进运行栈要自定义外壳，见上一节的清单。
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |

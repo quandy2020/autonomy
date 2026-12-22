@@ -91,9 +91,16 @@ $$
 
 ## 数据流与接口
 
-```text
-请求 → OnRequest(request) → Context::<域>() → Stub::Handle*(…, callback)
-     → autolink 通道 → 回调帧 → IsTerminal(frame) → Finish(OK)
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["请求"] --> B["OnRequest(request)"]
+  B --> C["Context 取域上下文"]
+  C --> D["Stub::Handle*（…, callback）"]
+  D --> E["autolink 通道"]
+  E --> F["回调帧"]
+  F --> G["IsTerminal(frame)"]
+  G --> H["Finish(OK)"]
 ```
 
 一元方法在第三步就返回，流式方法要走完后四步。`StreamHandler` 在 `OnRequest` 里先记一条 ingress

@@ -73,7 +73,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[Velocity START] --> B[TaskMuxer TryAcquire TELEOP]
   B -->|busy| Z[TELEOP_BUSY 1200]
   B -->|ok| C[行动作服务端]

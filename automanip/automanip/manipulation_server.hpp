@@ -39,6 +39,7 @@
 
 #include <automsgs/msgs/std_msgs/float64_multi_array.pb.h>
 #include <automsgs/msgs/std_msgs/int32.pb.h>
+#include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
 
 namespace automanip {
 
@@ -273,6 +274,9 @@ class ManipulationServer {
   std::shared_ptr<
       autolink::Writer<automsgs::msgs::std_msgs::Float64MultiArray>>
       effort_command_writer_;
+  std::shared_ptr<
+      autolink::Writer<automsgs::msgs::trajectory_msgs::JointTrajectory>>
+      display_path_writer_;
   std::unique_ptr<execution::EffortTrackingController> effort_tracker_;
   std::unordered_map<std::string, dispatch::Capability::SharedPtr>
       capabilities_;

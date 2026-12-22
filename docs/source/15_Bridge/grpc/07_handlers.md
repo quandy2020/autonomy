@@ -52,9 +52,17 @@ void RegisterHandlers(BuilderT& builder) {
 
 ## 数据流与接口
 
-```text
-RegisterHandlers<H1…H71>(builder) → RegisterHandler<H>() × 71 → 校验 → rpc_handlers_[服务][方法]
-  → Build() → AddService(服务, 方法表) → 收到调用 → 工厂创建 handler → OnRequest
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["RegisterHandlers：H1…H71"] --> B["RegisterHandler × 71"]
+  B --> C["校验"]
+  C --> D["rpc_handlers_[服务][方法]"]
+  D --> E["Build()"]
+  E --> F["AddService(服务, 方法表)"]
+  F --> G["收到调用"]
+  G --> H["工厂创建 handler"]
+  H --> I["OnRequest"]
 ```
 
 工厂 lambda 在每次调用时 `make_unique<RpcHandlerType>()`，处理器不跨请求复用，所以成员变量

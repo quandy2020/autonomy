@@ -112,7 +112,8 @@
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   BB[(Blackboard)] --> N[BT Node]
   N -->|goal 字段| AC[autolink action client]
   AC -->|feedback| ST[节点内部状态]

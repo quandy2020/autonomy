@@ -132,25 +132,17 @@ NMS。两者不等价——池化在格子尺度（0.32 m）上压掉相邻峰�
 
 ## 数据流与接口
 
-```text
-/lidar/points (PointCloud2)
-      │  取 x/y/z（FLOAT32），intensity 可选
-      ▼
-体素化（CPU，480×480，每格 ≤32 点）
-      ▼
-编码器 ONNX  (N,32,9) → (N,1,32)
-      ▼
-scatter → (1,32,480,480)
-      ▼
-头部 ONNX → heatmap / reg / height / dim / rot / vel
-      ▼
-解码（sigmoid → 阈值 → 距离桶 → 朝向门）
-      ▼
-圆心 NMS（0.5 m）
-      ▼
-/perception/center_point/detections  (Detection3DArray)
-/perception/center_point/frame       (CenterPointFrame：分段耗时)
-/perception/center_point/preview     (BEV 图，可关)
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  P0["/lidar/points"] --> P1["x/y/z FLOAT32；intensity 可选"]
+  P1 --> V["体素化：CPU，480×480，每格 ≤32 点"]
+  V --> E["编码器 ONNX (N,32,9) → (N,1,32)"]
+  E --> S["scatter → (1,32,480,480)"]
+  S --> H["头部 ONNX：heatmap / reg / height / dim / rot / vel"]
+  H --> D["解码：sigmoid → 阈值 → 距离桶 → 朝向门"]
+  D --> NMS["圆心 NMS 0.5 m"]
+  NMS --> O["/perception/center_point/detections<br/>…/frame：分段耗时<br/>…/preview：BEV 图，可关"]
 ```
 
 

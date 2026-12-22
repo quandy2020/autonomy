@@ -171,7 +171,8 @@ $[0,360°)$。这一步没有任何统计模型，是纯几何判别，因此轴
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[/scan 15 Hz/] --> C[SensorCollator]
   B[/points 10 Hz/] --> C
   O[/odom 50 Hz/] -->|直通| S[SensorConsumer]

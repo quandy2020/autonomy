@@ -50,7 +50,8 @@ MPC 的原因：网络不输出控制量，只输出约束的几何系数。
 从训练产物导出：
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[激光点云 /scan] --> B[筛选最近 N 个点]
   B --> C[distance encoder ONNX]
   C --> D[距离矩阵 D]

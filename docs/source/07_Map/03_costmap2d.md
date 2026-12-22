@@ -59,17 +59,22 @@ $252e^{-12\times 0.04}\approx 156$。系数是 252 而不是 253，因为源码�
 
 ## 数据流与接口
 
-```text
-/map（占据栅格） ──▶ static_layer
-传感器（LaserScan / 点云）──▶ obstacle_layer / voxel_layer / range_sensor_layer
-                                    │
-                            更新边界内的栅格
-                                    ▼
-                            inflation_layer 膨胀
-                                    │
-                             denoise_layer / filter
-                                    ▼
-                         /global_costmap 或 /local_costmap
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  M["/map 占据栅格"] --> S["static_layer"]
+  L["LaserScan"] --> O["obstacle_layer"]
+  P["点云"] --> O
+  P --> V["voxel_layer"]
+  R["测距传感器"] --> RS["range_sensor_layer"]
+  S --> U["更新边界内的栅格"]
+  O --> U
+  V --> U
+  RS --> U
+  U --> I["inflation_layer 膨胀"]
+  I --> F["denoise_layer / filter"]
+  F --> G["/global_costmap"]
+  F --> LC["/local_costmap"]
 ```
 
 层按 `plugins` 列表的顺序叠加，膨胀层必须最后。顺序错的表现是障碍未被膨胀，或膨胀被后续层
@@ -155,7 +160,7 @@ $252e^{-12\times 0.04}\approx 156$。系数是 252 而不是 253，因为源码�
 16 个奇数位写入后无人消费；真正参与判定的只有偶数位。
 
 内存只与水平格数有关：每个 $(x, y)$ 列占一个 32 位字，每层用 2 位（已标记 / 未知），
-所以 $16 	imes 2 = 32$ 位刚好装满，这也是 `z_voxels` 上限为 16 的原因。全局图 400×400 格时体素存储约 640 KB，
+所以 $16 \times 2 = 32$ 位刚好装满，这也是 `z_voxels` 上限为 16 的原因。全局图 400×400 格时体素存储约 640 KB，
 与 `z_voxels` 取 10 还是 16 无关。
 
 ## 使用指南

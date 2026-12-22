@@ -66,10 +66,51 @@
 
 预览与掩码可按需关闭：量产部署通常只留深度与掩码，预览用于调试。
 
-## 参数
+## 最小配置示例
+
+下面是 `perception.pb.txt` 的骨架：一个模型、一个检测头。`enabled` 为假时整个组件不启动：
 
 ```text
-输入尺寸 ──▶ 深度比例 ──▶ 有效范围 ──▶ 阈值 ──▶ 发布开关
+enabled: true
+engine {
+  backend: BACKEND_TENSORRT
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.25
+  nms_iou_threshold: 0.7
+  max_detections: 100
+  class_names: "person"
+  camera_frame: "camera_color_optical_frame"
+
+  models {
+    id: "person_detector"
+    family: MODEL_FAMILY_YOLO
+    path: "/workspace/autonomy/src/autonomy/autonomy/perception/conf/yolo26n-detect.engine"
+    input_width: 640
+    input_height: 640
+  }
+
+  tasks {
+    kind: TASK_DETECT
+    enable: true
+    model_id: "person_detector"
+    topic: "/perception/base/detections"
+  }
+}
+```
+
+`models.id` 是字符串，可以被多个 `tasks` 共用；`TASK_TRACK` 复用同一模型即可。
+`class_names` 只影响类别名映射，不改网络输出。
+
+## 参数
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["输入尺寸"] --> B["深度比例"]
+  B --> C["有效范围"]
+  C --> D["阈值"]
+  D --> E["发布开关"]
 ```
 
 前两项错会让结果全错，后三项只影响取舍。顺序错了会在错误的尺度上调阈值。

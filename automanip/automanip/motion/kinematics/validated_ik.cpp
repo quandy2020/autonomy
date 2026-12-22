@@ -96,7 +96,8 @@ ErrorCode CheckIKState(const planner::MotionPlanRequest& request,
       !constraints::SatisfiesCartesianConstraints(request, state)) {
     return ErrorCode::GOAL_VIOLATES_PATH_CONSTRAINTS;
   }
-  if (request.scene && !request.scene->IsStateValid(state)) {
+  if (request.check_collisions && request.scene &&
+      !request.scene->IsStateValid(state)) {
     return ErrorCode::GOAL_IN_COLLISION;
   }
   return ErrorCode::SUCCESS;

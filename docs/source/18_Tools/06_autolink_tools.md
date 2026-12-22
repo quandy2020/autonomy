@@ -142,7 +142,8 @@ autolink performance -i 2 -n 12 -p autonomy --json -o /tmp/perf.jsonl
 命令会看到空列表。
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[autolink CLI] --> B[创建节点]
   B --> C[发现：通道/节点/服务/动作]
   C --> D[订阅或发布]
@@ -185,7 +186,7 @@ OK: Autolink initialized (local INTRA/SHM transport)
 要临时注入一条消息验证下游，用 `channel pub`：
 
 ```bash
-autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}' --once
+autolink channel pub /cmd_vel '{"linear": {"x": 0.1}}'   # 缺省 1 Hz、1 条
 ```
 
 ## 失败模式

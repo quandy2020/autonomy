@@ -87,7 +87,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[setup_environment.bash] -->|导出| B[AUTONOMY_PATH / ROOT / BUILD_DIR]
   C[shell 手设] --> B
   B --> D[conf_loader 五道闸]

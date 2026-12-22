@@ -12,8 +12,12 @@ Foxglove 是浏览器里的可视化工具，通过 WebSocket 接收数据。它
 
 ## 接入结构
 
-```text
-通道 ──▶ 桥接进程 ──▶ WebSocket ──▶ 浏览器
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  CH["通道"] --> BR["桥接进程"]
+  BR --> WS["WebSocket"]
+  WS --> B["浏览器"]
 ```
 
 桥接进程把通道数据转成 WebSocket 消息。它可以独立启停，也可以是 autoviz 自己：autoviz
@@ -39,6 +43,31 @@ bridge，此时它只是客户端。四条路径的差别与门槛见[RViz2 与 
 | `--bridge-latest-topic` | string，可重复，空 | 只订阅最新帧的通道 | 不与 `--bridge-url` 同用时无效 |
 
 第三条是刻意加的校验：令牌走明文传输等于公开。第四条是带宽手段——把高频通道降成"只留最新"。
+
+## autolink bridge 的关键参数
+
+真正提供 Foxglove 服务端的是 `autolink bridge`。缺省只监听本机，且不设白名单：
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `--protocol` | string，`autolink`；可选 `foxglove` | 握手子协议 | 选错时 Foxglove 客户端直接断开 |
+| `--encoding` | string，`protobuf`；可选 `json` | 载荷编码 | `json` 体积大，带宽先满 |
+| `--host` / `-p,--port` | string，`127.0.0.1` / int，`8765` | 绑定地址与端口 | 绑 `0.0.0.0` 等于把数据暴露到局域网 |
+| `--topic-whitelist` | 正则，可重复，默认全放行 | 允许暴露的通道 | 不设白名单时所有通道都可被订阅 |
+| `--auth-token-file` | 路径，空 | 握手时校验 Bearer 令牌 | 明文 `ws://` 配令牌会被拒 |
+| `--tls-certificate` | PEM 路径，空 | 启用 WSS | 证书链不全时浏览器握手失败 |
+| `--max-clients` | int，`0`（取工作线程上限） | 并发客户端上限 | 设太大时连接数拖慢推送 |
+| `--send-buffer-limit` | 字节，`10000000` | 单客户端排队上限 | 太小丢帧，太大内存上涨 |
+
+最小启动示例：只暴露感知通道，开 WSS 与令牌。
+
+```bash
+autolink bridge --protocol foxglove --encoding protobuf \
+  --host 0.0.0.0 --port 8765 \
+  --topic-whitelist '^/perception/.*' \
+  --tls-certificate /etc/autonomy/server.pem \
+  --auth-token-file /etc/autonomy/bridge.token
+```
 
 ## 何时使用
 

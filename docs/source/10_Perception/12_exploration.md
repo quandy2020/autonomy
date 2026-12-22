@@ -126,8 +126,13 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 
 `enable_exploration_nav_bridge = true` 时，探索把观测点交给导航任务执行：
 
-```text
-探索会话 ──waypoint──▶ 导航任务（持槽）──▶ 规划 → 控制 → /cmd_vel
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["探索会话"] -->|waypoint| B["导航任务：持槽"]
+  B --> C["规划"]
+  C --> D["控制"]
+  D --> E["/cmd_vel"]
 ```
 
 这条桥的后果是：探索与导航共用同一个互斥槽。探索跑着的时候，外部再下发导航会收到「忙」——不是
@@ -194,7 +199,7 @@ autolink channel echo /exploration/waypoint   # 有候选观测点
 ## 延伸阅读
 
 - 探索会话与十三步链路： [多传感器探索](../17_Tasks/08_multisensor_exploration.md)
-- 原生 RGB-D 平台： [原生 RGB-D 平台](../17_Tasks/10_native_rgbd_platform.md)
+- 原生 RGB-D 平台： [原生 RGB-D 平台](../17_Tasks/17_native_rgbd_platform.md)
 - 任务互斥：[执行模式](../17_Tasks/06_execution_modes.md)
 
 接下来读：[探索任务的多传感器观测入口](13_multisensor_observation.md)。

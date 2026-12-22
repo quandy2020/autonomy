@@ -32,10 +32,10 @@ $$
 
 入口与 `SimpleGoalChecker` 相同，区别是终止入口传入空路径，朝向也不读：
 
-```text
-位姿 + 目标 → IsGoalReached → 只算平面距离 → true/false
-位姿 + 目标 + 路径 → IsGoalXYReached → 路径门 + 距离 → true/false
-```
+| 函数 | 输入 | 判据 |
+|---|---|---|
+| `IsGoalReached` | 位姿 + 目标 | 只算平面距离 |
+| `IsGoalXYReached` | 位姿 + 目标 + 路径 | 路径门 + 距离 |
 
 | 输入 | 是否参与 | 说明 |
 |---|---|---|
@@ -101,6 +101,6 @@ const bool done = goal_checker.IsGoalReached(pose, goal, velocity);
 
 ## 延伸阅读
 
-- 只看距离：简单目标检查器
-- 要求停稳：停止目标检查器
-- 检查器总览：检查器
+- 只看距离：[简单目标检查器](01_simple_goal_checker.md)
+- 要求停稳：[停止目标检查器](03_stopped_goal_checker.md)
+- 检查器总览：[检查器](../02_checkers.md)

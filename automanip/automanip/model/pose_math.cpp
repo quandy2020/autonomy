@@ -75,6 +75,15 @@ automsgs::msgs::geometry_msgs::Pose PoseFromRollPitchYawXyz(double roll,
   return pose;
 }
 
+void RollPitchYawFromPose(const automsgs::msgs::geometry_msgs::Pose& pose,
+                          double* roll, double* pitch, double* yaw) {
+  const Eigen::Vector3d rpy =
+      OrientationOf(pose).normalized().toRotationMatrix().eulerAngles(2, 1, 0);
+  if (yaw) *yaw = rpy.x();
+  if (pitch) *pitch = rpy.y();
+  if (roll) *roll = rpy.z();
+}
+
 automsgs::msgs::geometry_msgs::Pose PoseFromAxisAngle(double axis_x,
                                                       double axis_y,
                                                       double axis_z,

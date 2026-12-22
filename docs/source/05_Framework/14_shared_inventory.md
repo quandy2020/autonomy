@@ -32,7 +32,7 @@
 $\mathrm{Inc}(f)$ 为文件 $f$ 的全部 include 路径，$\pi$ 为把 include 路径归一到 `autonomy/` 根之后的映射：
 
 $$
-\mathrm{Ext}(d)=\Bigl|igl\{\,f\in F\setminus D_d\;:\;\exists p\in\mathrm{Inc}(f),\ \pi(p)\in\mathrm{autonomy/common}/d/\,igr\}\Bigr|
+\mathrm{Ext}(d)=\Bigl|\bigl\{\,f\in F\setminus D_d\;:\;\exists p\in\mathrm{Inc}(f),\ \pi(p)\in\mathrm{autonomy/common}/d/\,\bigr\}\Bigr|
 $$
 
 $\pi$ 是这一步的关键：它把 `"common/math/se3.hpp"` 与 `"autonomy/common/math/se3.hpp"` 映到同一条路径。
@@ -41,7 +41,7 @@ argus 的 26 处引用全部写的是前者，漏掉 $\pi$ 就会把 `transform`
 「间接引用」是另一种关系，不能并进同一个集合式：
 
 $$
-\mathrm{Ind}(d)=\Bigl|igl\{\,f\in F\setminus D_d\;:\;\exists p\in\mathrm{Inc}(f),\ \pi(p)\ 	ext{经 include 目录解析到}\ d\,igr\}\Bigr|
+\mathrm{Ind}(d)=\Bigl|\bigl\{\,f\in F\setminus D_d\;:\;\exists p\in\mathrm{Inc}(f),\ \pi(p)\ \text{经 include 目录解析到}\ d\,\bigr\}\Bigr|
 $$
 
 `yaml_cpp_shim` 的 $\mathrm{Ext}$ 是 0、$\mathrm{Ind}$ 是 18：没有文件直接写它的路径，但 18 个文件的
@@ -148,6 +148,20 @@ $$
 
 调 `math` 时优先跑它自己的测试组：`math/` 下有 19 个 `*_test.cpp`，覆盖贝塞尔与样条等价性、转向几何、
 SE(3) 往返与多项式求根，比直接跑全栈快得多。
+
+裁剪时改的是这一处（`autonomy/common/CMakeLists.txt`）：
+
+```cmake
+file(GLOB_RECURSE AUTONOMY_COMMON_SRCS CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER AUTONOMY_COMMON_SRCS EXCLUDE REGEX "main\.cpp$")
+list(FILTER AUTONOMY_COMMON_SRCS EXCLUDE REGEX "_test\.cpp$")
+if(NOT Ipopt_FOUND)
+  list(FILTER AUTONOMY_COMMON_SRCS EXCLUDE REGEX "/optimization/ipopt/")
+endif()
+```
+
+验证只跑一个域：`ctest --test-dir build/autonomy --output-on-failure -R '^autonomy\.common\.'`。
 
 ## 失败模式
 

@@ -195,7 +195,7 @@ LiDAR 单源配置需要独立的 LiDAR 输入路径和训练/验证，不能伪
 完成；观测入口测试通过不能作为这些模型已经部署的证据。
 
 任务侧的丢失恢复见 [多传感器探索任务](../17_Tasks/08_multisensor_exploration.md)，
-验证命令见 [原生检查](../17_Tasks/09_native_exploration_validation.md)。
+验证命令见 [原生检查](../17_Tasks/11_native_exploration_validation.md)。
 
 ## 任务世代与实际订阅的连接
 
@@ -281,5 +281,5 @@ localization_wait_timeout: 300ms   # 视觉定位晚于深度回调时
 
 - 任务侧怎么用这些输入：[多传感器室内探索任务](../17_Tasks/08_multisensor_exploration.md)
 - 下游看到的只读视图与损失账本：[观测契约与损失记账](../05_Framework/11_observation_contract.md)
-- 端到端验证：[探索原生构建与验证](../17_Tasks/09_native_exploration_validation.md)
+- 端到端验证：[探索原生构建与验证](../17_Tasks/11_native_exploration_validation.md)
 - 感知域的其他入口：[感知概览](01_overview.md)

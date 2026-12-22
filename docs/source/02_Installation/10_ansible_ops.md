@@ -44,9 +44,16 @@
 
 ## 一次发布经过什么
 
-```text
-plan/check → build 或 cross-build → 制品（含 SHA-256）
-  → deploy 分发（可差分） → 激活版本 → 配置快照 → 重启服务 → verify
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["plan / check"] --> B["build 或 cross-build"]
+  B --> C["制品：含 SHA-256"]
+  C --> D["deploy 分发：可差分"]
+  D --> E["激活版本"]
+  E --> F["配置快照"]
+  F --> G["重启服务"]
+  G --> H["verify"]
 ```
 
 每一步都能单独执行：`plan` 验证目标、`cross-build` 只出制品、`deploy` 只发归档、`verify` 只核对。

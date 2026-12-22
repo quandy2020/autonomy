@@ -69,24 +69,20 @@ def build_index():
 
 
 def param_names():
-    """Yield (page, name) for every backticked cell in 参数 tables."""
+    """Yield (page, name) for every backticked cell in a parameter table."""
     tick = chr(96)
     pattern = re.compile(tick + '([^' + tick + ']+)' + tick)
+    sep = re.compile(r'^\s*\|?[\s:|-]+\|?\s*$')
     for dirpath, _dirs, files in os.walk(SRC):
         for name in sorted(files):
             if not name.endswith('.md'):
                 continue
             path = os.path.join(dirpath, name)
             lines = open(path, encoding='utf-8', errors='ignore').read().splitlines()
-            in_params = False
             i = 0
-            while i < len(lines):
+            while i + 1 < len(lines):
                 line = lines[i]
-                if line.startswith('## '):
-                    in_params = line.strip() == '## 参数'
-                    i += 1
-                    continue
-                if in_params and line.lstrip().startswith('|'):
+                if line.lstrip().startswith('|') and sep.match(lines[i + 1]):
                     header = line.strip().strip('|').split('|')[0].strip()
                     if '参数' in header:
                         j = i + 2

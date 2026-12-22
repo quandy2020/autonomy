@@ -118,7 +118,8 @@ autolink launch stop
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[PATH + LAUNCH_PATH] --> B[autolink launch start]
   B --> C[九个进程]
   C --> D[node list]

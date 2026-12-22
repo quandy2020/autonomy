@@ -109,7 +109,8 @@ python3 docker/build_docker_aarch64.py -f docker/dockerfile/autonomy.aarch64.doc
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[dockerfile/*.dockerfile] --> B[build_docker_*.py]
   B --> C[本地镜像 autonomy.platform.*]
   C --> D[run_autonomy.py]

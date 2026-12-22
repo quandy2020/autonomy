@@ -14,7 +14,7 @@
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/constants.hpp"
 #include "automanip/model/error_codes.hpp"
-#include "automanip/pipeline/motion_plan_message_conversion.hpp"
+#include "automanip/pipeline/plan_conversion.hpp"
 #include "automanip/motion/scene/scene_message_conversion.hpp"
 
 namespace automanip {

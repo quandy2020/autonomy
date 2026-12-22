@@ -10,8 +10,14 @@
 
 ## 链路
 
-```text
-设备 ──▶ 驱动 ──▶ 时间戳 ──▶ 坐标系 ──▶ 格式尺寸 ──▶ 算法
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  D["设备"] --> DR["驱动"]
+  DR --> TS["时间戳"]
+  TS --> F["坐标系"]
+  F --> SZ["格式尺寸"]
+  SZ --> ALG["算法"]
 ```
 
 前三段由驱动与标定决定，后两段由感知组件决定。问题几乎都出在交接处：驱动打的戳、标定给的外参、
@@ -178,6 +184,17 @@ $$
 | 4 | 与位姿的时间对齐 | 同一帧在静止与匀速两种状态下，投影像素都不漂 |
 
 第 4 步是唯一能同时暴露时间戳与前缀错误的检查：静止时错位看不出来，只有运动时才显形。
+
+跨进程 RTPS 帧先剥掉 24 字节前缀再反序列化：
+
+```cpp
+constexpr std::size_t kRtpsHeaderBytes = 24;
+if (payload.size() <= kRtpsHeaderBytes) return false;
+
+automsgs::msgs::sensor_msgs::Image image;
+return image.ParseFromArray(payload.data() + kRtpsHeaderBytes,
+                            static_cast<int>(payload.size() - kRtpsHeaderBytes));
+```
 
 ## 验证
 

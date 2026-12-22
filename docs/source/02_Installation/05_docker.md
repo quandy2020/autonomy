@@ -113,7 +113,8 @@ docker run --rm -it \\
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[platforms.yaml] --> B[run_autonomy.py]
   B --> C[platform: image/arch/gpu]
   B --> D[profile: ports/env/entrypoint]

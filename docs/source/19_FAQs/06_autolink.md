@@ -85,10 +85,12 @@ if (MessageT::descriptor()->full_name() != message_type) {
 
 ## 排查顺序
 
-```text
-list ──▶ info ──▶ hz ──▶ echo
- 名字     两端     在写     内容
-```
+| 命令 | 看什么 |
+|---|---|
+| `autolink list` | 名字 |
+| `autolink info` | 两端 |
+| `autolink hz` | 在写 |
+| `autolink echo` | 内容 |
 
 四步各自回答一个问题，不重叠：`list` 答「名字在不在」，`info` 答「两端在不在」，`hz` 答「有没有在写」，
 `echo` 答「写的是什么」。跳步会把「没有订阅者」误判成「没有数据」。

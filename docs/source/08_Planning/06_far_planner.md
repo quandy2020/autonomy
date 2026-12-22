@@ -56,22 +56,17 @@ $$
 
 ## 数据流与接口
 
-```text
-/map（Costmap） ──▶ MapHandler 有界锁定复制 ──▶ MapReadView
-                                                      │
-                              MapReader 比较变化 ──────┤
-                                                      ▼
-                                            dirty_regions
-                                                      │
-                           ContourDetector 提取轮廓顶点
-                                                      │
-                             GraphUpdater 增删顶点与边
-                                                      ▼
-                                          VisibilityGraph
-                                                      │
-                                   QueryRoute(start, goal)
-                                                      ▼
-                                          Path + Evidence
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  M["/map Costmap"] --> MH["MapHandler 有界锁定复制"]
+  MH --> MV["MapReadView"]
+  MV --> DR["MapReader 比较变化 → dirty_regions"]
+  DR --> CD["ContourDetector 提取轮廓顶点"]
+  CD --> GU["GraphUpdater 增删顶点与边"]
+  GU --> VG["VisibilityGraph"]
+  VG --> QR["QueryRoute(start, goal)"]
+  QR --> PE["Path + Evidence"]
 ```
 
 `autonomy/map` 的源码、接口与消息保持原样。`MapHandler` 在原有 Costmap 锁内复制尺寸、

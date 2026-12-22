@@ -22,7 +22,7 @@
 |---|---|---|
 | 1 输入 | 跟踪给出目标 id、状态 $(x,y,\theta,v,\omega)$ 与协方差 | 运动模型可消费这一状态 |
 | 2 容器 | 按 id 维护历史，处理目标新生与消失 | 目录存在，未实现 |
-| 3 外推 | 按模型推 $N$ 步 | `common/motion_model/` 可用 |
+| 3 外推 | 按模型推 $N$ 步 | `autonomy/common/motion_model/` 可用 |
 | 4 发布 | 输出轨迹或未来占据 | 未接通 |
 | 5 消费 | 规划把预测当动态障碍 | 未接通，规划侧尚无动态障碍接口 |
 | 6 评估 | 与真值比对算 ADE / FDE | 未实现 |
@@ -30,6 +30,35 @@
 第 5 段缺失决定了一件事：即使现在接上第 2、4 段，规划也不会因此获得动态避障能力。
 规划侧没有消费预测轨迹的接口——`dynamic_obstacle` 在规划代码里只出现在 FAR 的一个测试用例名中。
 这也是「当前建议」里推荐先用代价地图反应式避障的原因。
+
+## 最小代码示例
+
+运动模型是 CRTP 模板，状态用固定维度的 `GenericState`。零依赖，可直接在单测里跑：
+
+```cpp
+#include <chrono>
+
+#include "autonomy/common/motion_model/differential_drive_motion_model.hpp"
+#include "autonomy/common/state_vector/common_states.hpp"
+
+using autonomy::common::motion_model::CvtrMotionModel32;
+using namespace autonomy::common::state_vector::variable;
+
+CvtrMotionModel32::State s{CvtrMotionModel32::State{}};
+s.at<X>() = 1.0F;
+s.at<Y>() = 2.0F;
+s.at<YAW>() = 0.3F;
+s.at<XY_VELOCITY>() = 0.6F;
+s.at<YAW_CHANGE_RATE>() = 0.2F;
+
+CvtrMotionModel32 model;
+for (int k = 0; k < 20; ++k) {          // 20 步 × 100 ms = 2 s
+  s = model.predict(s, std::chrono::milliseconds{100});
+}
+```
+
+换模型只换类型：`CatrMotionModel32` 是恒定转率与加速度，`LinearMotionModel<State>` 按独立轴外推。
+`predict` 返回新状态，不改入参；`jacobian` 给滤波器用，形式随模型变。
 
 ## 配置现状
 
@@ -52,6 +81,17 @@
 | 4 | 在评估器中定义精度口径 |
 
 第三步决定输出通道，第四步决定能否验收。跳过第四步的实现无法判断好坏。
+
+目前能跑的是第 3 段，最小用法是直接调用运动模型（接口与完整示例见上文）：
+
+```cpp
+using autonomy::common::motion_model::CvtrMotionModel32;
+auto s = initial_state;                      // 目标当前状态 (x, y, yaw, v, w)
+CvtrMotionModel32 model;
+for (int k = 0; k < 20; ++k)                // 20 × 100 ms = 2 s
+  s = model.predict(s, std::chrono::milliseconds{100});
+// 第 4 段尚未接通：发布轨迹的 writer 要自己建
+```
 
 ## 四段目录
 

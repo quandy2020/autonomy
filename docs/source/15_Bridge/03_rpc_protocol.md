@@ -39,13 +39,17 @@
 
 ## 统一响应
 
-| 字段 | 作用 |
-|---|---|
-| 状态码 | 明确成功或失败 |
-| 错误信息 | 人类可读的原因 |
-| 请求标识 | 用于匹配与审计 |
+改动类一元 RPC（`Pause`、`EmergencyStop` 等）直接返回 `automsgs.rpcs.common.Status`。
+查询类返回各自的响应类型；流式方法把 `Status` 放在响应的第一个字段：
 
-第三条是排查的关键：并发请求下，没有标识就无法把响应与请求对上。
+| 项 | 位置 | 作用 |
+|---|---|---|
+| `code` | `Status.code` | `StatusCode` 枚举，`OK = 0` |
+| `message` | `Status.message` | 人类可读的原因 |
+| `x-request-id` | gRPC metadata | 对账用的请求标识，响应体里没有 |
+
+并发请求靠 metadata 的 `x-request-id` 对账，日志拦截器会原样打印它。响应体只带业务状态，
+不要指望在 `Status` 里找到请求 id。
 
 ## 调用约定
 
@@ -77,13 +81,38 @@
 
 第三条在对外接口上代价最高：外部客户端的升级不由本仓库控制。
 
+## 最小调用示例
+
+打开反射后先确认服务与方法：
+
+```bash
+grpcurl -plaintext localhost:5005 list
+grpcurl -plaintext localhost:5005 describe automsgs.rpcs.navigation.NavigationService
+```
+
+返回 `Status` 的一元调用：
+
+```bash
+grpcurl -plaintext -H 'x-request-id: demo-1' -d '{"goal_id": ""}' \\
+  localhost:5005 automsgs.rpcs.navigation.NavigationService/Pause
+```
+
+流式导航带 `waypoints`，服务端持续推送 `NavigateResponse`：
+
+```bash
+grpcurl -plaintext -H 'x-request-id: demo-2' -d '{
+  "waypoints": [{"header": {"frame_id": "map"},
+                 "pose": {"position": {"x": 2.0, "y": 1.0}}}]
+}' localhost:5005 automsgs.rpcs.navigation.NavigationService/Navigate
+```
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 调用返回未知状态 | 服务端未部署该方法 | 核对版本 |
 | 长时间无响应 | 未设超时 | 客户端补超时 |
-| 响应与请求错配 | 未带请求标识 | 补标识 |
+| 响应与请求错配 | 没记 `x-request-id` | 客户端带同一 id，按日志对账 |
 | 字段缺失 | 版本不一致 | 对齐定义 |
 
 ## 小结

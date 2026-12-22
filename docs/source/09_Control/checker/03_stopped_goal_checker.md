@@ -43,9 +43,14 @@ $$
 
 ## 数据流与接口
 
-```text
-位姿 + 目标 + 实测速度 → SimpleGoalChecker 的位置/朝向判定
-  → 线速度模长、角速度绝对值 → 四项同时为真才返回 true
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["位姿 + 目标 + 实测速度"] --> B["SimpleGoalChecker：位置与朝向判定"]
+  B --> C["线速度模长 + 角速度绝对值"]
+  C --> D{"四项同时为真？"}
+  D -->|是| E["true"]
+  D -->|否| F["false"]
 ```
 
 | 输入 | 用在哪一项 |
@@ -83,6 +88,20 @@ $$
 验证时给一个「位置已到、速度仍为 0.4 m/s」的状态，应返回 `false`；速度降到 0.2 m/s 后再调，才
 返回 `true`。若两次都返回 `true`，检查是否误用了父类的 `IsGoalReached`。
 
+未接线，直接构造使用：
+
+```cpp
+#include "autonomy/control/checker/stopped_goal_checker.hpp"
+
+autonomy::control::checker::StoppedGoalChecker checker;
+checker.SetTolerances(0.10, 0.15);   // 位置与朝向容差
+
+const bool done = checker.IsGoalReached(pose, goal, velocity);
+// 位置已到、v=0.4 m/s：false；降到 0.2 m/s 才返回 true
+```
+
+两个速度阈值固定为 0.25：`rot_stopped_velocity_` 与 `trans_stopped_velocity_`，没有 setter。
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |
@@ -109,6 +128,6 @@ $$
 
 ## 延伸阅读
 
-- 位置判据：位置目标检查器
-- 过程监控：进度检查器
-- 检查器总览：检查器
+- 位置判据：[位置目标检查器](02_position_goal_checker.md)
+- 过程监控：[简单进度检查器](04_simple_progress_checker.md)
+- 检查器总览：[检查器](../02_checkers.md)

@@ -63,7 +63,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[LoadModuleConf module,file] --> B[ResolveModuleConfPath]
   B -->|命中| C[日志 load conf: path]
   C --> D[GetProtoFromFile]

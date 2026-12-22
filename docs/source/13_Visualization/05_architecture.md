@@ -12,10 +12,14 @@ GLX 资源的销毁顺序。
 
 ## 数据流
 
-```text
-autolink Reader 回调 ──push(原始字节)──▶ MessageQueue ──takeLatest──▶ onUpdate（界面线程）
-                                                                        │
-                                     processMessage ──▶ TF 查询 ──▶ 场景图
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  R["autolink Reader 回调"] -->|push 原始字节| Q["MessageQueue"]
+  Q -->|takeLatest| U["onUpdate：界面线程"]
+  U --> PM["processMessage"]
+  PM --> TF["TF 查询"]
+  TF --> SG["场景图"]
 ```
 
 四个事实决定了它的行为：
@@ -110,6 +114,34 @@ CI 用 `AUTOVIZ_SMOKE_QUIT_MS` 定时关窗：
 第 3 步是硬性要求：registry 是进程级单例，内置显示项在启动时静态注册，外部库则要靠导出
 `autoviz_register_displays` 符号才能被加载。第 4 步只影响可发现性——不补也能通过配置文件手写类型
 名加进去，只是面板里找不到。
+
+一个最小的通道显示项骨架（以 `PoseStamped` 为例）：
+
+```cpp
+class MyPoseDisplay
+    : public autoviz::display::ChannelDisplay<
+          automsgs::msgs::geometry_msgs::PoseStamped> {
+ public:
+  explicit MyPoseDisplay(std::string channel)
+      : ChannelDisplay("MyPose", std::move(channel),
+                       "automsgs.msgs.geometry_msgs.PoseStamped") {}
+
+ protected:
+  void processMessage(
+      const automsgs::msgs::geometry_msgs::PoseStamped& msg) override {
+    cached_ = msg;          // 只缓存，不碰 Ogre
+  }
+  void onDraw(autoviz::rendering::SceneOverlay& scene) override {
+    // 在界面线程用 cached_ 画箭头或坐标轴
+  }
+
+ private:
+  automsgs::msgs::geometry_msgs::PoseStamped cached_;
+};
+```
+
+`processMessage` 在界面线程被调用，但只做解析与缓存；所有绘制放进 `onDraw`，由 `VisualizationManager`
+在 `draw()` 阶段统一调用。
 
 ## 与其他工具的接口
 

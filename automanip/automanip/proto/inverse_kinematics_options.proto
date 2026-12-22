@@ -22,4 +22,6 @@ message InverseKinematicsOptions {
   bool position_only = 2;
   int32 max_attempts = 3;
   repeated double consistency_limits = 4;  // per-joint; empty = unlimited
+  // MoveIt KinematicsQueryOptions.return_approximate_solution.
+  bool return_approximate_solution = 5;
 }

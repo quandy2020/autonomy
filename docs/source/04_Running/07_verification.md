@@ -84,7 +84,7 @@ $$
 下发单点导航最直接的方式是给任务层发目标：
 
 ```bash
-autolink channel pub /goal_pose --once \\
+autolink channel pub /goal_pose \\
   '{"header": {"frame_id": "map"}, "pose": {"position": {"x": 2.0, "y": 0.0}}}'
 autolink channel hz /plan
 autolink channel echo /cmd_vel
@@ -151,9 +151,9 @@ flowchart TD
   B --> C{层 2 通道 info}
   C --> D{层 3 频率 hz}
   D --> E{层 4 闭环}
-  E --> F[/goal_pose 目标]
-  F --> G[/plan 轨迹]
-  G --> H[/cmd_vel 速度]
+  E --> F["/goal_pose 目标"]
+  F --> G["/plan 轨迹"]
+  G --> H["/cmd_vel 速度"]
   H --> I[健康快照 hazard_level]
 ```
 

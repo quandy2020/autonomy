@@ -51,14 +51,17 @@ Krylov 子空间维数，`max_solver_iter: 30` 是单拍迭代上限。三者共
 
 ## 数据流与接口
 
-```text
-/follow_path ──▶ 路径投影（path_search_window 2.0 m）
-                        │
-   定位位姿 + 局部代价地图 ──▶ 构造 OCP（40 步）
-                        │
-        DDP 迭代（最多 30 次）→ 最优序列
-                        │
-              取首段 → 碰撞校验 → /cmd_vel
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  FP["/follow_path"] --> PP["路径投影 path_search_window 2.0 m"]
+  PP --> OCP["构造 OCP 40 步"]
+  POSE["定位位姿 + 局部代价地图"] --> OCP
+  OCP --> DDP["DDP 迭代最多 30 次"]
+  DDP --> OPT["最优序列"]
+  OPT --> FIRST["取首段"]
+  FIRST --> CHK["碰撞校验"]
+  CHK --> CV["/cmd_vel"]
 ```
 
 | 接口 | 名称 | 说明 |

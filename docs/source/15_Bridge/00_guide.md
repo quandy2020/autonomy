@@ -34,8 +34,10 @@
 
 ## 两层结构
 
-```text
-外部客户端 ──▶ gRPC 服务 ──▶ 桥接进程 ──▶ 通道 ──▶ 各业务域
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  C["外部客户端"] --> G["gRPC 服务"] --> B["桥接进程"] --> CH["通道"] --> D["各业务域"]
 ```
 
 第一层是网络协议，第二层是进程内部。两层都有失败点：网络层是连接与超时，进程层是通道
@@ -72,8 +74,10 @@
 
 ## 阅读顺序
 
-```text
-参数配置 ──▶ 架构 ──▶ RPC 协议 ──▶ 服务清单 ──▶ gRPC 实现
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart LR
+  A["参数配置"] --> B["架构"] --> C["RPC 协议"] --> D["服务清单"] --> E["gRPC 实现"]
 ```
 
 先配置，再理解结构，最后看具体服务。

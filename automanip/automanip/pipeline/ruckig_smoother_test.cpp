@@ -9,8 +9,8 @@
 
 #include "automanip/model/joint_state_utilities.hpp"
 #include "automanip/model/simple_robot_model.hpp"
-#include "automanip/pipeline/apply_time_parameterization_adapter.hpp"
-#include "automanip/pipeline/densify_joint_trajectory_adapter.hpp"
+#include "automanip/pipeline/timing_adapter.hpp"
+#include "automanip/pipeline/densify_adapter.hpp"
 #include "gtest/gtest.h"
 
 namespace automanip {

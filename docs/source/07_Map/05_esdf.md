@@ -88,7 +88,8 @@ $w_i$ 由查询点在所在体素内的相对坐标决定。`GetDistanceWithGrad
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[深度 / 点云] --> B[IntegrateRay / IntegrateCloud]
   B --> C[占用缓冲 + 命中计数]
   C --> D[UpdateOccupancy：log-odds 融合]

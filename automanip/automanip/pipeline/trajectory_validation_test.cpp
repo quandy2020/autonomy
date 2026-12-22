@@ -12,10 +12,10 @@
 #include "automanip/motion/dynamics/dynamics_solver_factory.hpp"
 #include "automanip/motion/scene/collision_object_helpers.hpp"
 #include "automanip/motion/scene/simple_planning_scene.hpp"
-#include "automanip/pipeline/apply_time_parameterization_adapter.hpp"
-#include "automanip/pipeline/motion_plan_message_conversion.hpp"
+#include "automanip/pipeline/timing_adapter.hpp"
+#include "automanip/pipeline/plan_conversion.hpp"
 #include "automanip/pipeline/planning_pipeline.hpp"
-#include "automanip/pipeline/validate_trajectory_path_adapter.hpp"
+#include "automanip/pipeline/validate_path_adapter.hpp"
 #include "automanip/utils/trajectory_optimize.hpp"
 #include "gtest/gtest.h"
 

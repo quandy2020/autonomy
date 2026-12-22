@@ -85,14 +85,21 @@ $\lfloor 252e^{-0.405}\rfloor=168$，规划器会更强烈地远离墙。
 
 ## 选择流程
 
-```text
-平地导航？ ── 是 ──▶ 占据栅格 + 代价地图 + 膨胀
-   │否
-有高度信息？ ── 是 ──▶ 追加多层高程
-   │
-需要区域规则（禁行、限速）？ ──▶ 追加语义层
-   │
-需要快速距离查询？ ──▶ 追加距离场
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  S["选组件"] --> Q1{"平地导航？"}
+  Q1 -->|是| A["占据栅格 + 代价地图 + 膨胀"]
+  Q1 -->|否| Q2{"有高度信息？"}
+  Q2 -->|是| B["追加多层高程"]
+  Q2 -->|否| A
+  A --> Q3{"需要区域规则：禁行、限速？"}
+  B --> Q3
+  Q3 -->|是| C["追加语义层"]
+  Q3 -->|否| Q4{"需要快速距离查询？"}
+  C --> Q4
+  Q4 -->|是| D["追加距离场"]
+  Q4 -->|否| E["选型完成"]
 ```
 
 四步顺序即成本顺序：越往后越贵，越少用。
@@ -131,6 +138,37 @@ $\lfloor 252e^{-0.405}\rfloor=168$，规划器会更强烈地远离墙。
 | 机械臂避障 | 距离场为主，栅格为辅 |
 
 第三行与第四行代表两类不同需求：前者需要「地面形状」，后者需要「到最近障碍的距离」。
+
+最小可用组合就是三层。下面是整机预设的摘录，层级由 `plugins` 顺序决定：
+
+```text
+# autonomy/system/conf/autonomy.pb.txt（摘录）
+costmap {
+  resolution: 0.05
+  width: 20
+  height: 20
+  frame_id: "map"
+  plugins: "static_layer"
+  plugins: "obstacle_layer"
+  plugins: "inflation_layer"
+
+  static_layer {
+    map_topic: "/map"
+    lethal_cost_threshold: 65
+    trinary_costmap: true
+  }
+  obstacle_layer {
+    sensor_sources { key: "scan" value { topic: "/scan" data_type: "LaserScan" } }
+  }
+  inflation_layer {
+    inflation_radius: 0.25
+    cost_scaling_factor: 12
+  }
+}
+```
+
+要加降噪，在 `plugins` 里插入 `plugins: "denoise_layer"`，再补一个 `denoise_layer { denoise_radius: 2 }`。
+只写配置块、不写 `plugins` 那一行，层不会加载。
 
 ## 参数
 
@@ -188,6 +226,16 @@ $\lfloor 252e^{-0.405}\rfloor=168$，规划器会更强烈地远离墙。
 | 4 | 按场景补高程、距离场或语义层 | 每加一层，先确认层名出现在 `layers` 里 |
 
 第 3 步的验证只需要看代价是否随距离单调下降；如果整片区域同值，多半是膨胀半径或缩放系数没生效。
+
+确认两层都在发布，并看频率：
+
+```bash
+autolink channel info /map
+autolink channel info /global_costmap
+autolink channel hz /global_costmap
+```
+
+`info` 看谁在写、队列深度；`hz` 看更新频率是否与配置的 `update_frequency` 一致。
 
 ## 验证
 

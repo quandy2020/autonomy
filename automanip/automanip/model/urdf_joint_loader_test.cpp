@@ -53,6 +53,21 @@ TEST(SimpleRobotModelTest, LoadDisabledCollisionsFromSrdf) {
   ASSERT_EQ(model.DisabledCollisions().size(), 2u);
 }
 
+TEST(SimpleRobotModelTest, LoadNamedGroupStatesFromSrdf) {
+  const auto srdf = std::filesystem::path(__FILE__).parent_path().parent_path() /
+                    "test_data" / "test_arm.srdf";
+  SimpleRobotModel model;
+  ASSERT_TRUE(model.Load(TestUrdfPath(), srdf.string()));
+  const auto* home = model.GetGroupState("arm", "home");
+  ASSERT_NE(home, nullptr);
+  ASSERT_EQ(home->joint_names.size(), 2u);
+  EXPECT_DOUBLE_EQ(home->positions[0], 0.0);
+  const auto* ready = model.GetGroupState("arm", "ready");
+  ASSERT_NE(ready, nullptr);
+  EXPECT_NEAR(ready->positions[0], 0.5, 1e-9);
+  EXPECT_EQ(model.GetGroupState("arm", "missing"), nullptr);
+}
+
 TEST(SimpleRobotStateTest, EnforceBounds) {
   auto model = std::make_shared<SimpleRobotModel>();
   ASSERT_TRUE(model->Load(TestUrdfPath(), ""));

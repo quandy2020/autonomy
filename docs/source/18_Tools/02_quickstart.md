@@ -58,8 +58,14 @@ autolink recorder play -f /tmp/run.record
 
 ## 典型工作流
 
-```text
-改代码 ──▶ 构建 ──▶ 起栈 ──▶ 录制 ──▶ 分析 ──▶ 回放验证
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
+  A["改代码"] --> B["构建"]
+  B --> C["起栈"]
+  C --> D["录制"]
+  D --> E["分析"]
+  E --> F["回放验证"]
 ```
 
 第五步常被跳过：改完之后用同一段录制回放，能确认修复是否真的生效。

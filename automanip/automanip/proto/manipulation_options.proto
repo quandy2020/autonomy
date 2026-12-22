@@ -37,9 +37,13 @@ message ManipulationOptions {
   bool use_joint_trajectory_controller = 16;
   string trajectory_topic = 17;
   string action_name = 18;
-  // PlanningRequestAdapter ids (aliases or class names):
-  // fix_start_state_bounds, fix_start_state_path_constraints,
-  // time_parameterization, validate_path, dense_sample, check_constraints
+  // PlanningRequestAdapter ids (aliases or class names), MoveIt2 order:
+  // resolve_constraint_frames, fix_workspace_bounds,
+  // check_stacked_constraints, fix_start_state_bounds,
+  // fix_start_state_collision, fix_start_state_path_constraints,
+  // dense_sample, time_parameterization, limit_max_cartesian_speed,
+  // validate_path, check_constraints, display_motion_path
+  // optional: ruckig_smoothing
   repeated string adapters = 19;
   string collision_detector = 20;
   string joint_states_topic = 21;

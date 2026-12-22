@@ -242,12 +242,18 @@ SetupResult GenerateSetup(const SetupRequest& req) {
     out << "max_translational_acceleration: 1.0\n";
     out << "max_translational_deceleration: 1.0\n";
     out << "max_rotational_velocity: 1.0\n";
+    out << "adapters: \"resolve_constraint_frames\"\n";
+    out << "adapters: \"fix_workspace_bounds\"\n";
+    out << "adapters: \"check_stacked_constraints\"\n";
     out << "adapters: \"fix_start_state_bounds\"\n";
+    out << "adapters: \"fix_start_state_collision\"\n";
     out << "adapters: \"fix_start_state_path_constraints\"\n";
     out << "adapters: \"dense_sample\"\n";
     out << "adapters: \"time_parameterization\"\n";
+    out << "adapters: \"limit_max_cartesian_speed\"\n";
     out << "adapters: \"validate_path\"\n";
     out << "adapters: \"check_constraints\"\n";
+    out << "adapters: \"display_motion_path\"\n";
     out << "max_planning_attempts: 3\n";
     out << "enable_scene_monitor: true\n";
     out << "occupancy_self_filter_padding: 0.08\n";

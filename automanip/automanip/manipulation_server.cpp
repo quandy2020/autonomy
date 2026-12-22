@@ -39,6 +39,7 @@
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
 #include <automsgs/msgs/std_msgs/float64_multi_array.pb.h>
 #include <automsgs/msgs/std_msgs/int32.pb.h>
+#include <automsgs/msgs/trajectory_msgs/joint_trajectory.pb.h>
 
 #ifdef AUTOMANIP_HAS_KDL
 #include "automanip/motion/kinematics/kdl_kinematics.hpp"
@@ -338,6 +339,14 @@ bool ManipulationServer::Init(const ManipulationOptions& options) {
     return false;
   }
   pipeline_->SetPlanner(planner_);
+  if (node_) {
+    display_path_writer_ =
+        node_->CreateWriter<automsgs::msgs::trajectory_msgs::JointTrajectory>(
+            kDisplayMotionPathTopic);
+    if (display_path_writer_) {
+      AINFO << "DisplayMotionPath JointTrajectory on " << kDisplayMotionPathTopic;
+    }
+  }
 
   auto add_cap = [this](const std::string& id) {
     auto cap = CreatePlugin<dispatch::Capability>(id);
@@ -1079,6 +1088,16 @@ proto::MotionPlanResponse ManipulationServer::PlanOnScene(
     req.pb.set_planning_time(std::min(left, req.pb.planning_time()));
   }
   pipeline.SetPlanner(selected);
+  if (req.pb.planning_frame().empty() && !config.base_frame().empty()) {
+    req.pb.set_planning_frame(config.base_frame());
+  }
+  if (!req.display_planned_path && display_path_writer_) {
+    req.display_planned_path =
+        [writer = display_path_writer_](
+            const automsgs::msgs::trajectory_msgs::JointTrajectory& path) {
+          writer->Write(path);
+        };
+  }
   auto response = pipeline.Plan(req);
   metrics::ManipulationMetrics::Instance().RecordPlanAttemptEnd(
       response.success());

@@ -101,7 +101,8 @@ $$
 ## 数据流与接口
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+flowchart TD
   A[Return] --> B[TaskMuxer TryAcquire DOCK]
   B -->|busy| Z[CHARGING_BUSY 504]
   B -->|ok| C[桥接映射 DOCK_CMD_START]

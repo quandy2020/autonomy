@@ -96,6 +96,61 @@ Argus 那两行要分清，它们不是同一套东西：
 再用 `Problem` 把变量集与成本项装配起来，最后交给 `IpoptSolver::Solve`。这套写法在 `core/*_test.cpp`
 里有完整示例，可以直接当模板。
 
+最小接入骨架，自带变量集与成本项（完整可跑版本见 `autonomy/common/optimization/test/test_vars_constr_cost.hpp`）：
+
+```cpp
+#include "autonomy/common/optimization/core/cost_term.hpp"
+#include "autonomy/common/optimization/core/problem.hpp"
+#include "autonomy/common/optimization/core/variable_set.hpp"
+#include "autonomy/common/optimization/ipopt/ipopt_solver.hpp"
+
+using namespace autonomy::common::optimization;
+
+class PointVariables : public VariableSet {
+ public:
+  PointVariables() : VariableSet(2, "point") {}
+  void SetVariables(const VectorXd& x) override { x_ = x; }
+  VectorXd GetValues() const override { return x_; }
+  VecBound GetBounds() const override {
+    VecBound b(GetRows());
+    for (auto& item : b) item = NoBound;
+    return b;
+  }
+ private:
+  VectorXd x_ = VectorXd::Zero(2);
+};
+
+class QuadraticCost : public CostTerm {
+ public:
+  QuadraticCost() : CostTerm("quadratic") {}
+  double GetCost() const override {
+    VectorXd x = GetVariables()->GetComponent("point")->GetValues();
+    return 0.5 * (x - target_).squaredNorm();
+  }
+  void FillJacobianBlock(std::string var_set, Jacobian& jac) const override {
+    if (var_set != "point") return;
+    VectorXd x = GetVariables()->GetComponent("point")->GetValues();
+    jac.coeffRef(0, 0) = x(0) - target_(0);
+    jac.coeffRef(0, 1) = x(1) - target_(1);
+  }
+ private:
+  Eigen::Vector2d target_{1.0, 2.0};
+};
+
+int main() {
+  auto problem = std::make_shared<Problem>();
+  problem->AddVariableSet(std::make_shared<PointVariables>());
+  problem->AddCostSet(std::make_shared<QuadraticCost>());
+
+  IpoptSolver solver;
+  solver.SetOption("print_level", 0);
+  solver.Solve(*problem);
+  return 0;
+}
+```
+
+`VariableSet` 必须同时实现 `SetVariables`、`GetValues` 与 `GetBounds`（纯虚函数，缺一个就是抽象类）。
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |

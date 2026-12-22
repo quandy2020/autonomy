@@ -59,7 +59,7 @@
 差速底盘把 $(v,\omega)$ 拆成左右轮速，$b$ 为轮距、$r$ 为轮半径：
 
 $$
-\omega_L=rac{v-\omega b/2}{r},\qquad \omega_R=rac{v+\omega b/2}{r}
+\omega_L=\frac{v-\omega b/2}{r},\qquad \omega_R=\frac{v+\omega b/2}{r}
 $$
 
 反解用于下发，正解用于回读。从左右轮速回到车体速度是同一组式子的逆：
@@ -78,9 +78,9 @@ $\omega$ 是两个大数相减再除以轮距，轮速量化误差 $\delta$ 在�
 `stub` 后端用欧拉积分产出位姿，$\Delta t$ 只在 $(0,1]$ 秒内才生效：
 
 $$
-x_{k+1}=x_k+v_x\cos	heta_k\,\Delta t,\qquad
-y_{k+1}=y_k+v_x\sin	heta_k\,\Delta t,\qquad
-	heta_{k+1}=	heta_k+\omega_z\,\Delta t
+x_{k+1}=x_k+v_x\cos\theta_k\,\Delta t,\qquad
+y_{k+1}=y_k+v_x\sin\theta_k\,\Delta t,\qquad
+\theta_{k+1}=\theta_k+\omega_z\,\Delta t
 $$
 
 超过 1 秒的间隔被丢弃，是为了避免进程被挂起后一步跳出很远。
