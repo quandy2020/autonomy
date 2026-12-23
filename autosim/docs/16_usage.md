@@ -35,7 +35,7 @@ docker exec -it SpaceHero bash
 cd /workspace/autonomy
 ```
 
-`scripts/run.py` 会准备 `PYTHONPATH`、`LD_LIBRARY_PATH`、Autolink 路径和 Python 解释器。推荐始终通过它启动。
+`src/autonomy/autosim/scripts/run.py` 会准备 `PYTHONPATH`、`LD_LIBRARY_PATH`、Autolink 路径和 Python 解释器。推荐始终通过它启动。
 
 ```bash
 src/autonomy/autosim/scripts/run.py -l
@@ -115,6 +115,27 @@ src/autonomy/autosim/scripts/teleop.py
 
 w/x 前后，a/d 转向，空格/s 停止。
 
+### 步态（`unitree_g1` / `unitree_go2`）
+
+两个腿部档案在 Habitat 下把 `/cmd_vel` 映射成视觉步态：速度越大步幅与摆腿越大，转向时左右腿反相。底盘仍按运动学积分推进，步态只是关节角的叠加。其他后端没有 URDF 腿部 plant，启动时会自动关闭步态。配置在机器人 YAML：
+
+```yaml
+habitat:
+  robot:
+    gait:
+      enabled: true
+      style: trot            # Go2 用 trot；G1 用 alternating
+      frequency_hz: 2.0
+      stride_rad: 0.26
+      ramp_sec: 0.30
+      speed_ref: 0.60
+      turn_ref: 1.4
+```
+
+`enabled: false` 回退到纯滑行；`/joint_commands` 手动接管的关节优先级更高，步态会跳过它们；速度归零后回一次站姿再停摆。这是运动学步态，不做平衡与力矩控制，细节见 [15 机器人关节](15_robot_articulation.md)。
+
+启动前用 `--check-config` 确认：腿部档案会多一行 `ok: gait style=trot frequency=2Hz`（G1 为 `alternating`）。
+
 ---
 
 ## 6. 传感器配置
@@ -162,6 +183,8 @@ habitat:
 
 `stereo` 与 `range` 目前只在 Habitat 生效；换到 fake / mujoco / gzsim / isaac 时会自动关闭。
 
+`camera.optical_frame` 给图像帧单独命名（两个 Unitree 档案已配 `d435_optical_frame` / `front_camera_optical_frame`）。开启后 RGB、深度与 `camera_info` 的 `frame_id` 用该帧，`tf_static` 自动补 `camera.frame → optical_frame` 的 `rpy=(-90°, 0, -90°)` 变换；点云与 FOV marker 仍留在机体帧，便于和 `/cmd_vel`、TF 树对齐。
+
 ---
 
 ## 7. 数据采集（LeRobot v2.1）
@@ -200,10 +223,10 @@ src/autonomy/autosim/scripts/run.py -b habitat -m nav -p 1
 
 ```bash
 # 浏览器查看器：关节滑块 + 底盘按钮
-scripts/run_robot_viewer.sh --profile google_robot --host 0.0.0.0 --port 8765
+src/autonomy/autosim/scripts/run_robot_viewer.sh --profile google_robot --host 0.0.0.0 --port 8765
 
 # 只列关节
-python -m autosim.robot.viewer --profile unitree_g1 --list
+src/autonomy/autosim/scripts/run_robot_viewer.sh --profile unitree_g1 --list
 ```
 
 `/autosim/status`（`DiagnosticArray`）逐流报告发布频率、丢帧、编码延迟与控制循环超时。排查「话题有但很慢」「画面卡顿」时先看它；当前 Autolink 缺少 `diagnostic_msgs` 时会跳过该通道并打印警告。
@@ -224,3 +247,27 @@ src/autonomy/autosim/scripts/run.py -b habitat -m nav -s 17DRP5sb8fy -r unitree_
 # MuJoCo 机械臂轨迹
 src/autonomy/autosim/scripts/run.py -b mujoco -m nav -s empty -r panda
 ```
+
+---
+
+## 11. 自检脚本
+
+四个脚本只读不写，可在改配置、换场景或提交前跑：
+
+```bash
+cd /workspace/autonomy/src/autonomy/autosim
+
+python3 scripts/check_docs.py             # 相对链接、代码围栏、docs 索引
+python3 scripts/check_config_matrix.py    # 每个档案 × 每个后端 compose + preflight
+python3 scripts/check_robot_assets.py     # URDF / mesh 与 source.json 哈希
+python3 scripts/check_gait_physics.py     # 步态公式 + 实现周期双重复算
+```
+
+| 脚本 | 失败含义 | 常用参数 |
+|------|----------|----------|
+| `check_docs.py` | 链接指向不存在的文件、围栏未闭合或缺语言、页面未进 `docs/README.md` | `--root` |
+| `check_config_matrix.py` | 某档案在某后端缺 URDF / mesh / USD / 场景 | `--backend`、`--robot` |
+| `check_robot_assets.py` | 资产缺失、哈希不符、URDF 引用了未登记 mesh | `--profile`、`--no-hashes` |
+| `check_gait_physics.py` | 步态滑移 >30%、步频偏离 >50%，或实跑周期行程偏离 >15%（通常是改了站姿 / 腿长 / `speed_ref` 没重算） | `--root` |
+
+失败时返回 1，逐条打印 `文件:行` 或 `档案: 原因`。矩阵里的 `skip` 表示该档案没有 USD 机器人（Isaac 才需要），不算错误。`tests/test_docs.py`、`test_config_matrix.py`、`test_asset_integrity.py` 会附带资产的工作区里跑同一套检查。

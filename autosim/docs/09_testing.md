@@ -26,6 +26,9 @@ python3 -m pytest tests -v
 | Isaac 无 Kit | `test_backend.py`：传感器布局、floorplan、PhysX block_motion mock |
 | Traffic / Policy | `test_isaac_traffic_policy.py`（Arena、激光融合、PolicyDriver 配置） |
 | Habitat humanoids | `test_habitat_humanoids.py`（资产发现、gait、config；无需 Kit） |
+| 视觉步态 | `test_gait.py` 相位 / 限位 / 让位；`test_gait_cmdvel.py` 经 Runner 的 `/cmd_vel` 闭环 |
+| 光学坐标系 | `test_optical_frames.py`：图像帧 id、`tf_static` 光学边（需 automsgs） |
+| 自检脚本 | `test_docs.py` · `test_config_matrix.py` · `test_asset_integrity.py` |
 | 消息编码 | `test_messages.py` |
 
 ```bash
@@ -37,7 +40,21 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3.12 -m pytest tests/test_isaac_traffic_p
 
 ---
 
-## 2. Isaac 冒烟（需 Isaac Python）
+## 2. 静态自检
+
+```bash
+cd src/autonomy/autosim
+python3 scripts/check_docs.py             # 链接 / 围栏 / docs 索引
+python3 scripts/check_config_matrix.py    # 档案 × 后端 preflight
+python3 scripts/check_robot_assets.py     # URDF / mesh 与 source.json 哈希
+python3 scripts/check_gait_physics.py     # 步态公式 + 实现周期双重复算
+```
+
+四者都是只读脚本，失败返回 1；矩阵里的 `skip` 指该档案没有 USD 机器人。用法与参数见 [16](16_usage.md)，推导见 [17](17_gait_derivation.md)。
+
+---
+
+## 3. Isaac 冒烟（需 Isaac Python）
 
 ```bash
 ISAACLAB_PATH=/workspace/isaaclab \
@@ -49,7 +66,7 @@ ISAACLAB_PATH=/workspace/isaaclab \
 
 ---
 
-## 3. 手工验收清单
+## 4. 手工验收清单
 
 | 项 | 期望 |
 |----|------|
@@ -64,7 +81,7 @@ ISAACLAB_PATH=/workspace/isaaclab \
 
 ---
 
-## 4. 维护建议
+## 5. 维护建议
 
 - 新后端：至少 mock `set_pose` / `color_depth` 形状断言。
 - 改发布契约：同步 [06](06_topics.md) 与 runner 单测。

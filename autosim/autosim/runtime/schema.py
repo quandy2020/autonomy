@@ -74,6 +74,7 @@ _CAMERA = _merge(
         "depth_channel",
         "info_channel",
         "frame",
+        "optical_frame",
         "axes",
         "follow_urdf",
         "rate_hz",
@@ -306,6 +307,18 @@ _ROBOT = _merge(
         "wheel_separations": {ANY: LEAF},
         "joint_command": _block(
             "enabled", "channel", "timeout_sec", "max_step", "mode"
+        ),
+        "gait": _block(
+            "enabled",
+            "style",
+            "frequency_hz",
+            "stride_rad",
+            "knee_rad",
+            "hip_roll_rad",
+            "arm_swing_rad",
+            "ramp_sec",
+            "speed_ref",
+            "turn_ref",
         ),
         "joint_trajectory": _block("enabled", "channel"),
         "gripper_trajectory": _block("enabled", "channel"),

@@ -14,7 +14,7 @@
 
 | 症状 | 处理 |
 |------|------|
-| `No module named omni` / `isaacsim` | 必须用 `scripts/run.sh` 或 `isaaclab.sh -p`，不要用系统 `python3` 跑 Isaac |
+| `No module named omni` / `isaacsim` | 必须用 `src/autonomy/autosim/scripts/run.sh` 或 `isaaclab.sh -p`，不要用系统 `python3` 跑 Isaac |
 | MuJoCo `ImportError` | `pip install 'autosim[mujoco]'`（`mujoco>=3.1`） |
 | MuJoCo RGB-D 全黑 / Renderer 失败 | 设 `MUJOCO_GL=egl`；无 EGL 时后端回退针孔 `mj_ray` |
 | gzsim `ImportError` / 找不到 `ign` | 安装 `ignition-fortress`，确认 `ign gazebo` 可用 |
@@ -22,8 +22,8 @@
 | `autolink` 缺 311 `.so` | 用 Isaac Python 重编 pybind，拷到 `install/autonomy/python/autolink/` |
 | `USD world not found` | 检查 `habitat.path`；InteriorAgent 需本地下载；可改 `simple_room.usd` |
 | Config `ValueError` | 见 [05](05_configuration.md)；查重复 / 空通道 |
-| `another AutoSim instance is already running` | 先 `scripts/run.sh stop`；同一时刻只运行一个实例 |
-| `unknown scene` / `sensor(s) not defined` | 用 `scripts/run.sh sim --list` 选择；显式传感器必须存在于配置 |
+| `another AutoSim instance is already running` | 先 `src/autonomy/autosim/scripts/stop.py`；同一时刻只运行一个实例 |
+| `unknown scene` / `sensor(s) not defined` | 用 `src/autonomy/autosim/scripts/run.py --list` 选择；显式传感器必须存在于配置 |
 
 ---
 
@@ -35,6 +35,7 @@
 | 全黑 | 场景无灯（simple_room 已补光）；酷家乐确认 HDR / 材质 |
 | Hydra primvar 刷屏 | 已有 `repair_display_primvars` + mute；升级后仍刷可再查 faceVarying |
 | 深度像 RGB / 闪烁 | 确认深度为 `32FC1`；更新清洗与 Autoviz 稳定色带；勿把 RGB overlay 误当成深度 |
+| 离屏渲染 `--output` 首次 core dump | 容器刚重启、EGL 尚未暖起来时偶发；同一命令重跑即可。实测 5 连跑未复现，先按偶发处理 |
 
 ---
 
@@ -83,6 +84,7 @@
 | Isaac RGB ≪5Hz / 比 Habitat 慢很多 | 已在用 RTX Camera；勿在 50Hz PhysX 每拍再渲（仅 `color_depth` 采 RTX）。可降 `camera` 分辨率 |
 | Isaac 帧率低 | headless；降相机分辨率 / `rate_hz`；关不需要的 lidar_3d |
 | 仅要位姿 | `camera.enabled: false`（不加载相机 experience） |
+| fake 下 `/scan` 只有几 Hz | fake 的相机与 chase 是 CPU 射线；叠加 turtlebot3 档案后本机实测单帧约 100 ms。只看契约时关 `sensors.camera.enabled` 与 `sensors.chase.enabled`，或换 habitat |
 
 ---
 

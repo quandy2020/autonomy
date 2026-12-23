@@ -26,7 +26,7 @@ import os
 import shutil
 import warnings
 from pathlib import Path
-from typing import Any, Mapping, Tuple
+from typing import Any, Iterable, Mapping, Tuple
 
 import numpy as np
 
@@ -83,6 +83,8 @@ class Simulator:
         self.session = None
         self.articulated = None
         self.articulation = None
+        # Optional visual gait driven by /cmd_vel (Unitree G1 / Go2).
+        self.gait = None
         self.wheel_mounts_cache = None
         # Auto-grounding writes the height that puts the lowest rendered
         # vertex on the floor; ``None`` keeps the configured ``root_height``.
@@ -1550,12 +1552,14 @@ class Simulator:
             self.articulation = Articulation(robot, load_joints(self.urdf.path))
             self.wheel_mounts_cache = None
             self.articulation.set_positions(config.get("joint_positions") or {})
+            self.gait = self.build_gait()
             self.urdf_z_up = True
         except Exception as exc:
             if self.articulated is not None:
                 manager.remove_object_by_id(self.articulated.object_id)
             self.articulation = None
             self.articulated = None
+            self.gait = None
             if self.settings["habitat"]["robot"].get("instance", False):
                 raise RuntimeError(f"Habitat URDF load failed: {self.urdf.path}") from exc
             warnings.warn(
@@ -1563,6 +1567,55 @@ class Simulator:
                 stacklevel=2,
             )
             self.articulated = None
+
+    def build_gait(self) -> Any | None:
+        """Create the visual gait controller for the instanced URDF.
+
+        Returns:
+            A :class:`autosim.robot.gait.KinematicGait`, or ``None`` when the
+            robot config has no enabled ``gait`` block.
+        """
+        if self.articulation is None or self.urdf is None:
+            return None
+        robot = self.settings.get("habitat", {}).get("robot") or {}
+        block = robot.get("gait") if isinstance(robot, Mapping) else None
+        if not isinstance(block, Mapping) or not bool(block.get("enabled", False)):
+            return None
+        from autosim.robot.gait import GaitConfig, KinematicGait
+        from autosim.robot.joints import load_joints
+
+        try:
+            config = GaitConfig.from_mapping(block)
+            home = robot.get("joint_positions") or {}
+            return KinematicGait(config, home, load_joints(self.urdf.path))
+        except (OSError, ValueError) as exc:
+            warnings.warn(f"visual gait disabled ({exc!r})", stacklevel=2)
+            return None
+
+    def drive_gait(
+        self,
+        linear: float,
+        angular: float,
+        dt: float,
+        *,
+        manual_joints: Iterable[str] = (),
+    ) -> None:
+        """Advance the visual gait and write the leg targets to the URDF.
+
+        Args:
+            linear: Measured forward speed (m/s) from ``/cmd_vel``.
+            angular: Measured yaw rate (rad/s).
+            dt: Control period in seconds.
+            manual_joints: Joints owned by ``/joint_commands``; left alone.
+        """
+        if self.gait is None or self.articulation is None:
+            return
+        targets = self.gait.step(
+            float(linear), float(angular), float(dt),
+            manual_joints=manual_joints,
+        )
+        if targets:
+            self.set_joint_positions(targets)
 
     def joint_states(self) -> dict[str, float]:
         """Current named scalar joint positions (radians or metres)."""
@@ -1582,6 +1635,7 @@ class Simulator:
         old_root_height_override = self.root_height_override
         self.settings["habitat"]["robot"] = config
         self.urdf, self.articulated, self.articulation = model, None, None
+        self.gait = None
         # A grounded height belongs to the old mesh. Recompute it after the
         # replacement instead of reusing a value from the previous robot.
         self.root_height_override = None
@@ -1592,6 +1646,7 @@ class Simulator:
         except Exception:
             self.settings["habitat"]["robot"] = old_config
             self.urdf, self.articulated, self.articulation = old_model, old_robot, old_control
+            self.gait = self.build_gait()
             self.root_height_override = old_root_height_override
             raise
         if old_robot is not None:

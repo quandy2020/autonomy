@@ -558,6 +558,26 @@ class Config:
             )
 
     @classmethod
+    def validate_gait(cls, robot: Mapping[str, Any]) -> None:
+        """Validate the optional visual-gait block against the robot URDF."""
+        block = robot.get("gait")
+        if block is None:
+            return
+        if not isinstance(block, Mapping):
+            raise ValueError("habitat.robot.gait must be a mapping")
+        from autosim.robot.gait import GaitConfig, validate_gait
+        from autosim.robot.joints import load_joints
+
+        # Parse even when disabled so a typo in an unused block still fails.
+        GaitConfig.from_mapping(block)
+        if not bool(block.get("enabled", False)):
+            return
+        urdf = UrdfModel.resolve(str(robot.get("urdf") or "").strip())
+        if urdf is None or not urdf.is_file():
+            raise ValueError("habitat.robot.gait requires habitat.robot.urdf")
+        validate_gait(load_joints(urdf), block)
+
+    @classmethod
     def validate_sensor_frames(cls, sensors: Mapping[str, Any]) -> None:
         """Require a frame on every enabled sensor that publishes one.
 
@@ -571,6 +591,13 @@ class Config:
             block = sensors.get(key)
             if not isinstance(block, Mapping) or not block.get("enabled", False):
                 continue
+            if key == "camera" and "optical_frame" in block:
+                optical = block.get("optical_frame")
+                if not isinstance(optical, str) or not optical.strip():
+                    raise ValueError(
+                        "habitat.sensors.camera.optical_frame must be "
+                        "a non-empty string"
+                    )
             # ``follow_urdf`` mounts the camera on the URDF's camera link, so a
             # frame name is optional there.
             if key == "camera" and block.get("follow_urdf", False):
@@ -795,6 +822,7 @@ class Config:
             robot.get("max_angular_accel", 0.0), "habitat.robot.max_angular_accel"
         )
         cls.validate_control_timing(robot)
+        cls.validate_gait(robot_resolved)
         if "block_motion" in robot and not isinstance(robot.get("block_motion"), bool):
             raise ValueError("habitat.robot.block_motion must be a bool")
 
@@ -984,6 +1012,18 @@ class Config:
         if urdf:
             path = UrdfModel.resolve(urdf)
             lines.append(f"ok: urdf={path}")
+        gait = robot.get("gait")
+        if isinstance(gait, Mapping):
+            if gait.get("enabled", False):
+                from autosim.robot.gait import GaitConfig
+
+                config = GaitConfig.from_mapping(gait)
+                lines.append(
+                    f"ok: gait style={config.style} "
+                    f"frequency={config.frequency_hz:g}Hz"
+                )
+            else:
+                lines.append("ok: gait disabled")
 
         scene = str(habitat.get("path") or "").strip()
         dataset_config = str(habitat.get("dataset_config") or "").strip()

@@ -878,6 +878,19 @@ class Runner:
                 # across the floor with frozen wheels.
                 v, w = self.robot.velocity()
                 spin(float(v), float(w), dt)
+            # Legged URDFs (Unitree G1 / Go2): drive a visual gait from the
+            # measured velocity so the legs follow /cmd_vel. Joints owned by
+            # /joint_commands keep manual priority.
+            gait = getattr(self.simulator, "drive_gait", None)
+            if callable(gait):
+                v, w = self.robot.velocity()
+                try:
+                    gait(
+                        float(v), float(w), dt,
+                        manual_joints=tuple(self.joint_targets),
+                    )
+                except (RuntimeError, TypeError, ValueError) as exc:
+                    logger.debug("drive_gait failed: %s", exc)
             # Step world before USD sync so pedestrians/obstacles draw at the
             # current pose (IsaacWorld.step → people.sync / HuNavManager).
             self.world.step(dt, robot=(float(x), float(y), float(yaw)))
@@ -1434,7 +1447,10 @@ class Runner:
         semantic: Any | None = None,
     ) -> None:
         """Publish RGB, depth, semantic, and CameraInfo with identical ``header.stamp``."""
-        frame = self.camera["frame"]
+        # Body link that carries the mount (FOV marker / local clouds) versus
+        # the frame id stamped on images (an optical child when configured).
+        body_frame = self.camera["frame"]
+        frame = self.camera_publish_frame()
         rgb_msg = Messages.encode_image(color, stamp, frame, "rgb8")
         # Force HxW float32 metres. A stray HxWxC buffer published as 32FC1
         # makes autoviz stride/colorize jump frame-to-frame.
@@ -1494,7 +1510,7 @@ class Runner:
                         max_depth=max_depth,
                     )
                 )
-                cloud_frame = frame
+                cloud_frame = body_frame
             if points.shape[0] > 0:
                 self.publish(
                     "depth_points",
@@ -1502,7 +1518,7 @@ class Runner:
                     sensor="camera",
                     delay=delay,
                 )
-            self.publish_camera_fov_marker(stamp, frame)
+            self.publish_camera_fov_marker(stamp, body_frame)
         if (
             semantic is not None
             and self.camera.get("semantic_enabled", False)
@@ -2085,6 +2101,17 @@ class Runner:
             return str(self.odom.get("child_frame", "base_link"))
         return urdf.body_frame()
 
+    def camera_publish_frame(self) -> str:
+        """Frame id for RGB, depth and CameraInfo.
+
+        ``optical_frame`` names the ROS optical frame (x right, y down, z
+        forward) published as a fixed child of ``camera.frame``.  Without it
+        the body link is the frame id, matching robots whose URDF already
+        ships an optical link.
+        """
+        optical = str(self.camera.get("optical_frame") or "").strip()
+        return optical or str(self.camera.get("frame") or "")
+
     def footprint_points(self) -> Tuple[Tuple[float, float, float], ...]:
         """Footprint vertices in the published footprint frame (``base_link``).
 
@@ -2607,6 +2634,8 @@ class Runner:
         # age out (>100 ms) and Atlas skips map→odom as "invalid or stale TF".
         static_stamp = (0, 0)
         mounts = []
+        camera_frame = str(self.camera.get("frame") or "").strip()
+        camera_mounted = False
         urdf = getattr(self.simulator, "urdf", None) if self.simulator is not None else None
         if urdf is None:
             urdf = self.footprint_urdf()
@@ -2618,6 +2647,7 @@ class Runner:
                     static_stamp, body_frame, frame, (0.0, 0.0, eye), 0.0
                 )
             )
+            camera_mounted = True
         elif urdf is not None:
             from autosim.robot.joints import load_joints, joint_transform
 
@@ -2659,6 +2689,7 @@ class Runner:
                             static_stamp, body_frame, cam_frame, (0.0, 0.0, eye), 0.0
                         )
                     )
+                    camera_mounted = True
             laser_frame = str(self.lidar_2d.get("frame") or "laser_link")
             if laser_frame not in urdf.parents and laser_frame != urdf.root:
                 # Articulated models carry no lidar link; publish the mount so
@@ -2680,6 +2711,23 @@ class Runner:
                 )
             )
         urdf_links = set(urdf.parents) if urdf is not None else set()
+        optical = str(self.camera.get("optical_frame") or "").strip()
+        if optical and camera_frame and optical != camera_frame:
+            # Images are stamped optical because pinhole pixels are x-right,
+            # y-down, z-forward.  A plain URDF link has no such child, so hang
+            # one here: body x → optical z, body y → optical -x.
+            if camera_frame in urdf_links or camera_mounted or (
+                urdf is not None and camera_frame == urdf.root
+            ):
+                mounts.append(
+                    Messages.encode_transform(
+                        static_stamp,
+                        camera_frame,
+                        optical,
+                        (0.0, 0.0, 0.0),
+                        rpy=(-0.5 * math.pi, 0.0, -0.5 * math.pi),
+                    )
+                )
         for camera in self.surround:
             if camera.frame in urdf_links:
                 continue

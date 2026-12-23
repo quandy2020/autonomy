@@ -110,6 +110,8 @@ habitat:
 | `sensors.*.enabled` | 是否发布该传感器 |
 | `sensors.*.rate_hz` | 发布频率门控 |
 | `sensors.*.noise` | 高斯 σ |
+| `sensors.camera.optical_frame` | 图像帧 id 用光学系；`tf_static` 自动补 `frame → optical_frame` |
+| `robot.gait.*` | Unitree 视觉步态（`enabled/style/frequency_hz/stride_rad/...`），只 Drive 关节不动底盘；取值依据见 [17](17_gait_derivation.md) |
 | `map.publish` | 是否发 GT 地图；`slam` 默认关 OccupancyGrid |
 | `map.ply.source` | 可选外部 PLY（如 MP3D `*_semantic.ply`） |
 | `scenario.pedestrian` / `humanoids` | 行人；也可用 `--people 1` |

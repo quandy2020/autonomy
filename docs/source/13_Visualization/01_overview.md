@@ -66,7 +66,11 @@ autoviz 的显示项按数据类型组织，覆盖位姿、几何、地图、语
 | `cartographer` | 建图 |
 | `atlas` | 视觉 SLAM |
 | `argus` | 激光惯性 |
+| `argus_avia` | Voxel-SLAM（Avia） |
+| `argus_mid360` | Voxel-SLAM（Mid-360） |
+| `argus_traj` | 轨迹对照 |
 | `far_planner` | 探索 |
+| `manip` | 机械臂抓取 |
 | `radar` | 雷达 |
 
 预设是布局与显示项的组合，切换预设等于切换「看什么」。

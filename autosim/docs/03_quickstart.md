@@ -67,7 +67,8 @@ src/autonomy/autosim/scripts/run.py -b mujoco -m nav \
 
 ```bash
 python3 src/autonomy/autosim/scripts/run_manip_demo.py
-# Autoviz：Panels → Manipulation；Fixed Frame = base_link；RobotModel 订阅 /robot_description 与 /joint_states
+# Autoviz：Panels → Manipulation；Fixed Frame = base_link
+# RobotModel 订阅 /robot_description 与 /joint_states
 ```
 
 ---
@@ -100,7 +101,7 @@ SCENE=empty ROBOT=google_robot \
   src/autonomy/autosim/scripts/run.py
 
 # 列出可用名称
-(cd src/autonomy/autosim && python3 -m autosim --list)
+src/autonomy/autosim/scripts/run.py --list
 ```
 
 `SCENE` 可写 `config/scenes/` 中的名称、场景 YAML、GLB/USD 路径或 `empty`；

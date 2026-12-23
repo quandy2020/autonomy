@@ -65,7 +65,7 @@ flowchart TD
 
 ## 预设
 
-`config/` 下有 8 套预设，`--config` 指向其中一个：
+`config/` 下有 11 套预设，`--config` 指向其中一个：
 
 | 预设 | 面向 | 关键显示项 |
 |---|---|---|
@@ -74,7 +74,10 @@ flowchart TD
 | `cartographer.autoviz` | 2D 建图 | 占据栅格、激光扫描、位姿、路径、TF |
 | `atlas.autoviz` | 视觉 SLAM | 整体点云、地图点、稠密图、占据栅格、估计/优化/真值三条轨迹 |
 | `argus.autoviz` | 激光惯性 | 激光扫描、配准点云、地图点云、轨迹、真值与估计里程计 |
+| `argus_avia.autoviz` | Voxel-SLAM（Avia） | 当前扫描、当前路径、点云地图、TF |
+| `argus_mid360.autoviz` | Voxel-SLAM（Mid-360） | 当前扫描、当前路径、点云地图、TF |
 | `argus_traj.autoviz` | 轨迹评估 | 估计轨迹与真值轨迹两条 Path，加一层 Grid |
+| `manip.autoviz` | 机械臂抓取 | 机器人模型、规划/执行轨迹、夹爪位姿、检测框、腕部点云 |
 | `far_planner.autoviz` | 探索 | 整体地图、深度点云、全局代价地图、可见性图、路径、里程计 |
 | `radar.autoviz` | 雷达 | 雷达视野框、雷达扫描、航迹、原始点云、坐标轴与网格 |
 

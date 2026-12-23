@@ -5,10 +5,10 @@ autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通
 
 ## 预设文件
 
-默认行为：不带 `--config` 启动时读 `default.autoviz`，仓库另有 7 份按场景准备的预设。一份预设由
+默认行为：不带 `--config` 启动时读 `default.autoviz`，仓库另有 10 份按场景准备的预设。一份预设由
 三层组成，别把三层混成一层。
 
-![三层结构：面板段、相机与 Displays 列表；右表是八份预设各自的显示项数量](images/fig_autoviz_config.png)
+![三层结构：面板段、相机与 Displays 列表；右表是十一份预设各自的显示项数量](images/fig_autoviz_config.png)
 
 | 层 | 顶层键 | 作用 |
 |---|---|---|
@@ -17,20 +17,24 @@ autoviz 用预设文件描述布局：有哪些显示项、各自订阅哪条通
 | 场景 | `Displays`、`CurrentView`、`Views` | 3D 显示项列表、相机与命名视图 |
 | 外壳 | `Global`、`Window`、`Toolbar`、`Tools` | 全局设置、窗口布局与工具栏 |
 
-八份预设的 3D 显示项数量差别很大，这是选预设时最直观的指标：
+十一份预设的 3D 显示项数量差别很大，这是选预设时最直观的指标：
 
 | 文件 | 面向 | 3D 显示项 |
 |---|---|---|
 | `default.autoviz` | 通用 | 14 |
 | `navigation.autoviz` | 导航调车 | 22 |
+| `cartographer.autoviz` | 建图 | 6 |
 | `atlas.autoviz` | 视觉 SLAM | 11 |
 | `argus.autoviz` | 激光惯性 | 10 |
-| `cartographer.autoviz` | 建图 | 6 |
+| `argus_avia.autoviz` | Voxel-SLAM（Avia） | 10 |
+| `argus_mid360.autoviz` | Voxel-SLAM（Mid-360） | 9 |
 | `argus_traj.autoviz` | Argus 轨迹对照 | 3 |
 | `far_planner.autoviz` | 探索 | 7 |
+| `manip.autoviz` | 机械臂抓取 | 16 |
 | `radar.autoviz` | 雷达 | 6 |
 
-最后两份也不空：`far_planner` 带可见性图与全局代价地图，`radar` 用俯视正交相机加雷达视野框。
+各份预设各有侧重：`far_planner` 带可见性图与全局代价地图，`radar` 用俯视正交相机加雷达视野框，
+`manip` 面向机械臂抓取（含腕部点云与检测框），`argus_avia` / `argus_mid360` 对应 Voxel-SLAM 回放。
 
 ## 预设包含什么
 

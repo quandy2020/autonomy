@@ -14,6 +14,7 @@
 | Habitat 动态人体 | [14 Habitat humanoids](14_habitat_humanoids.md) → [04 后端](04_backends.md) |
 | Atlas SLAM 验证 | [13 Atlas 验证](13_atlas_validation.md) → [08 地图与可视化](08_map_and_viz.md) |
 | 改代码 | [02 架构](02_architecture.md) → [04 后端](04_backends.md) → [09 测试](09_testing.md) |
+| 定参数 / 改机器人 | [17 参数来历](17_gait_derivation.md) → [15 机器人](15_robot_articulation.md) → [09 测试](09_testing.md) |
 | 模仿学习 | [11 数据采集](11_dataset.md) → [02 架构](02_architecture.md) |
 
 ## 文档目录
@@ -37,6 +38,7 @@
 | 14 | [14_habitat_humanoids.md](14_habitat_humanoids.md) | Habitat TrackVLA 式 SMPL-X 动态人体 |
 | 15 | [15_robot_articulation.md](15_robot_articulation.md) | Habitat 机器人模型、关节与传感器 |
 | 16 | [16_usage.md](16_usage.md) | 场景 / 机器人 / 传感器 / 控制 / 常用配方 |
+| 17 | [17_gait_derivation.md](17_gait_derivation.md) | 四条契约、步态几何推导、坐标帧与传感器清单的依据 |
 
 ## 维护约定
 

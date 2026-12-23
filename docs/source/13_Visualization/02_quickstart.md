@@ -25,10 +25,14 @@ autoviz --config autoviz/config/default.autoviz
 | 场景 | 预设 |
 |---|---|
 | 不知道开哪个 | `default` |
-| 导航调参 | `navigation` |
+| 导航调车 | `navigation` |
 | 建图 | `cartographer` |
 | 视觉 SLAM | `atlas` |
 | 激光惯性 | `argus` |
+| Voxel-SLAM 回放 | `argus_avia` / `argus_mid360` |
+| 轨迹对照 | `argus_traj` |
+| 探索 | `far_planner` |
+| 机械臂抓取 | `manip` |
 | 雷达 | `radar` |
 
 不确定时用 `default`，再手工添加显示项；每份预设含哪些显示项见[配置说明](04_configuration.md)。

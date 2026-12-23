@@ -3,12 +3,37 @@ extends: _base.yaml
 habitat:
   robot:
     profile: unitree_go2
+    joint_positions:
+      # Standing crouch: with straight legs the knees sit on their limits and
+      # the trot has no room to swing.
+      FL_thigh_joint: 0.82
+      FR_thigh_joint: 0.82
+      RL_thigh_joint: 0.82
+      RR_thigh_joint: 0.82
+      FL_calf_joint: -1.64
+      FR_calf_joint: -1.64
+      RL_calf_joint: -1.64
+      RR_calf_joint: -1.64
     max_linear: 2.0
     max_angular: 2.0
     joint_command:
       enabled: true
       channel: /joint_commands
       timeout_sec: 1.0
+    # Visual trot: diagonal leg pairs follow /cmd_vel. Kinematic only.
+    # Derived from the crouch pose (hip 0.291 m above the foot): trot cadence
+    # 0.35·sqrt(g/L) ≈ 2.03 Hz, stride θ = v·δ/(2fL) = 0.6·0.5/(2·2·0.291)
+    # ≈ 0.258 rad.  scripts/check_gait_physics.py re-checks both numbers.
+    gait:
+      enabled: true
+      style: trot
+      frequency_hz: 2.0
+      stride_rad: 0.26
+      knee_rad: 0.30
+      hip_roll_rad: 0.04
+      ramp_sec: 0.30
+      speed_ref: 0.60
+      turn_ref: 1.4
   sensors:
     odom:
       # URDF root (base); odom_child_frame() falls back to it anyway.
@@ -17,6 +42,9 @@ habitat:
       frame: front_camera
       # URDF link axes: x forward, y left, z up (not a ROS optical frame).
       axes: body
+      # Images/depth are stamped on this optical child (x right, y down,
+      # z forward); /tf_static carries front_camera → front_camera_optical_frame.
+      optical_frame: front_camera_optical_frame
     imu:
       frame: imu
     joint_states:

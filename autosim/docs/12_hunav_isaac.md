@@ -123,7 +123,10 @@ python3 scripts/smoke_hunav.py --config config/fake.yaml --steps 30
 
 # Isaac + HuNavManager（需 Isaac python 3.11 + install/.../python/autolink）
 export AUTOSIM_ISAAC_HEADLESS=1
-export PYTHONPATH=/workspace/autonomy/install/autonomy/python:/usr/local/lib/python:/workspace/autonomy/src/autonomy/autosim
+export PYTHONPATH=\
+/workspace/autonomy/install/autonomy/python:\
+/usr/local/lib/python:\
+/workspace/autonomy/src/autonomy/autosim
 /workspace/isaaclab/_isaac_sim/python.sh scripts/smoke_hunav.py \
   --config config/isaac.yaml --manager --steps 15
 ```

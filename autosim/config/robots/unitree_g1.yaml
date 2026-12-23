@@ -5,6 +5,14 @@ habitat:
     profile: unitree_g1
     # Arms at the sides: the URDF zero pose holds both forearms straight out.
     joint_positions:
+      # Slight knee bend: the URDF zero pose stands with locked knees, and a
+      # locked leg cannot swing without the foot clipping the floor.
+      left_hip_pitch_joint: -0.12
+      right_hip_pitch_joint: -0.12
+      left_knee_joint: 0.26
+      right_knee_joint: 0.26
+      left_ankle_pitch_joint: -0.14
+      right_ankle_pitch_joint: -0.14
       left_shoulder_pitch_joint: 0.10
       right_shoulder_pitch_joint: 0.10
       left_shoulder_roll_joint: -0.12
@@ -17,6 +25,24 @@ habitat:
       enabled: true
       channel: /joint_commands
       timeout_sec: 1.0
+    # Visual gait: legs follow /cmd_vel instead of sliding in a frozen pose.
+    # Kinematic only — the base still rides the planar plant.
+    # Derived, not tuned: the standing leg is L = 0.752 m, which sets the
+    # pendulum cadence 0.30·sqrt(g/L) ≈ 1.08 Hz.  The swing lever is R = 0.631 m
+    # (hip pitch axis 0.103 m below the pelvis, ankle counter-rotation pulling
+    # the foot back 0.018 m), so a 60% stance needs
+    # θ = v·δ/(2fR) = 0.45·0.6/(2·1.1·0.631) ≈ 0.194 rad.
+    # Re-run scripts/check_gait_physics.py after changing the pose or speed_ref.
+    gait:
+      enabled: true
+      style: alternating
+      frequency_hz: 1.1
+      stride_rad: 0.195
+      knee_rad: 0.24
+      arm_swing_rad: 0.10
+      ramp_sec: 0.35
+      speed_ref: 0.45
+      turn_ref: 1.0
   sensors:
     lidar_2d:
       frame: mid360_link
@@ -28,6 +54,9 @@ habitat:
       frame: d435_link
       # URDF link axes: x forward, y left, z up (not a ROS optical frame).
       axes: body
+      # Images/depth are stamped on this optical child (x right, y down,
+      # z forward); /tf_static carries d435_link → d435_optical_frame.
+      optical_frame: d435_optical_frame
     imu:
       frame: imu_in_torso
     joint_states:

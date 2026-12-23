@@ -36,7 +36,7 @@ colcon build --packages-up-to autonomy
 docker exec -it SpaceHero /bin/bash
 cd /workspace/autonomy
 BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
-  src/autonomy/autosim/scripts/run.py sim
+  src/autonomy/autosim/scripts/run.py
 ```
 
 终端二：
@@ -65,7 +65,7 @@ autolink launch stop localization_atlas_autosim.launch
 docker exec -it SpaceHero /bin/bash
 cd /workspace/autonomy
 BACKEND=habitat MODE=slam SCENE=kEZ7cmS4wCh \
-  src/autonomy/autosim/scripts/run.py teleop
+  src/autonomy/autosim/scripts/teleop.py
 ```
 
 先启动仿真和 Atlas，再启动 teleop；保持该终端具有交互式 TTY 焦点。
@@ -115,8 +115,14 @@ pose。这样既消除了转弯时的杆臂误差，也保留 Atlas epoch 跳变
 docker exec -it SpaceHero /bin/bash
 cd /workspace/autonomy
 source install/setup.bash
-export PYTHONPATH=/workspace/autonomy/install/autonomy/python:/workspace/autonomy/install/autonomy/lib/python:${PYTHONPATH:-}
-export LD_LIBRARY_PATH=/workspace/autonomy/install/autonomy/lib:/workspace/autonomy/build/autonomy/lib:${LD_LIBRARY_PATH:-}
+export PYTHONPATH=\
+/workspace/autonomy/install/autonomy/python:\
+/workspace/autonomy/install/autonomy/lib/python:\
+${PYTHONPATH:-}
+export LD_LIBRARY_PATH=\
+/workspace/autonomy/install/autonomy/lib:\
+/workspace/autonomy/build/autonomy/lib:\
+${LD_LIBRARY_PATH:-}
 python3 src/autonomy/autonomy/localization/atlas/examples/record_autosim_trajectories.py \
   --duration-sec 120 \
   --require-maps \

@@ -18,7 +18,7 @@ ChannelsBrowser:
   ProbeEnabled: true
   TypeFilter: 0
 CurrentView:
-  Distance: 3.922905445098877
+  Distance: 3.257641315460205
   FarClipDistance: 1e+05
   FocalShapeFixedSize: true
   FocalShapeSize: 0.019999999552965164
@@ -31,13 +31,13 @@ CurrentView:
   InvertZAxis: false
   Name: Current
   NearClipDistance: 0.009999999776482582
-  Pitch: 0.3549996018409729
+  Pitch: 0.7199996113777161
   Target:
-    X: 0.21693933010101318
-    Y: -0.006839273497462273
-    Z: 0.3492220640182495
+    X: -0.03836303576827049
+    Y: -0.028166919946670532
+    Z: 0.30827000737190247
   Type: Orbit
-  Yaw: 4.110001564025879
+  Yaw: 12.070005416870117
 Displays:
   - Channel: /joint_states
     Enabled: true
@@ -214,27 +214,10 @@ Displays:
     Enabled: false
     Name: TF
     Properties:
-      all_enabled: false
+      all_enabled: true
       auto_scale: true
       filter_blacklist: ""
       filter_whitelist: ""
-      frame_enabled.camera_link: true
-      frame_enabled.laser_link: false
-      frame_enabled.map: false
-      frame_enabled.odom: false
-      frame_enabled.panda_hand: true
-      frame_enabled.panda_hand_tcp: true
-      frame_enabled.panda_leftfinger: true
-      frame_enabled.panda_link0: true
-      frame_enabled.panda_link1: false
-      frame_enabled.panda_link2: false
-      frame_enabled.panda_link3: false
-      frame_enabled.panda_link4: false
-      frame_enabled.panda_link5: false
-      frame_enabled.panda_link6: false
-      frame_enabled.panda_link7: false
-      frame_enabled.panda_link8: false
-      frame_enabled.panda_rightfinger: true
       frame_timeout: 15.0
       marker_scale: 0.09
       show_arrows: true
@@ -487,16 +470,18 @@ Views: ~
 Window:
   Geometry: AdnQywADAAAAAABCAAAAIAAACf8AAAWfAAAAQgAAAEUAAAn/AAAFnwAAAAACAAAACgAAAABCAAAARQAACf8AAAWf
   Height: 1371
-  HideLeftDock: false
-  HideRightDock: false
-  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJjaGlsZHJlbiI6W3sibmFtZSI6IlZpZXdwb3J0RG9jayIsInR5cGUiOiJsZWFmIn0seyJjaGlsZHJlbiI6W3sibmFtZSI6IkltYWdlRG9jayIsInR5cGUiOiJsZWFmIn0seyJuYW1lIjoiSW1hZ2VEb2NrX3lvbG8iLCJ0eXBlIjoibGVhZiJ9XSwib3JpZW50YXRpb24iOiJ2ZXJ0aWNhbCIsInNpemVzIjpbNjM5LDYzOV0sInR5cGUiOiJzcGxpdCJ9XSwib3JpZW50YXRpb24iOiJob3Jpem9udGFsIiwic2l6ZXMiOls5MTcsOTE3XSwidHlwZSI6InNwbGl0In19
+  HideLeftDock: true
+  HideRightDock: true
+  MainPanelState: bW9zYWljOnYxOnsicm9vdCI6eyJjaGlsZHJlbiI6W3sibmFtZSI6IlZpZXdwb3J0RG9jayIsInR5cGUiOiJsZWFmIn0seyJjaGlsZHJlbiI6W3sibmFtZSI6IkltYWdlRG9jayIsInR5cGUiOiJsZWFmIn0seyJuYW1lIjoiSW1hZ2VEb2NrX3lvbG8iLCJ0eXBlIjoibGVhZiJ9XSwib3JpZW50YXRpb24iOiJ2ZXJ0aWNhbCIsInNpemVzIjpbNjM5LDYzOV0sInR5cGUiOiJzcGxpdCJ9XSwib3JpZW50YXRpb24iOiJob3Jpem9udGFsIiwic2l6ZXMiOlsxNjg1LDgwMl0sInR5cGUiOiJzcGxpdCJ9fQ==
   Panels:
     - Name: ViewportDock
-    - Name: DisplaysDock
+    - Collapsed: true
+      Name: DisplaysDock
     - Name: RecordDock
     - Name: SelectionDock
     - Name: ToolPropertiesDock
-    - Name: ViewsDock
+    - Collapsed: true
+      Name: ViewsDock
     - Name: TimeDock
     - Name: ChannelsDock
     - Name: ChannelBrowserDock
@@ -507,16 +492,14 @@ Window:
     - Name: NavigationDock
     - Name: ChannelGraphDock
     - Name: ImageDock_yolo
-    - Name: PropertiesDock
+    - Collapsed: true
+      Name: PropertiesDock
   PlotSettingsVisible: false
-  State: AAAA/wAAAAD9AAAAAwAAAAAAAAFcAAAFBfwCAAAAAfwAAABAAAAFBQAAAQEBAAAV+gAAAAACAAAAAvsAAAAYAEQAaQBzAHAAbABhAHkAcwBEAG8AYwBrAQAAAAD/////AAAA6wD////7AAAAHABQAHIAbwBwAGUAcgB0AGkAZQBzAEQAbwBjAGsBAAAAAP////8AAACHAP///wAAAAEAAAElAAAFBfwCAAAABvsAAAASAFYAaQBlAHcAcwBEAG8AYwBrAQAAAEAAAAUFAAAA2AD////7AAAAFABSAGUAYwBvAHIAZABEAG8AYwBrAAAAAAD/////AAABVQD////7AAAAJABUAG8AbwBsAFAAcgBvAHAAZQByAHQAaQBlAHMARABvAGMAawAAAAAA/////wAAAJsA////+wAAABoAUwBlAGwAZQBjAHQAaQBvAG4ARABvAGMAawAAAAAA/////wAAAJIA////+wAAABQAVABlAGwAZQBvAHAARABvAGMAawAAAAAA/////wAAAf4A////+wAAABwATgBhAHYAaQBnAGEAdABpAG8AbgBEAG8AYwBrAAAAAAD/////AAAAowD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAEABUAGkAbQBlAEQAbwBjAGsAAAAAAP////8AAAPWAP///wAABzEAAAUFAAAAAQAAAAIAAAAIAAAACPwAAAABAAAAAgAAAAEAAAAcAEEAdQB0AG8AdgBpAHoAVABvAG8AbABCAGEAcgEAAAAA/////wAAAAAAAAAA
+  State: AAAA/wAAAAD9AAAAAwAAAAAAAAFcAAAFBfwCAAAAAfwAAABAAAAFBQAAAAAA////+v////8CAAAAAvsAAAAYAEQAaQBzAHAAbABhAHkAcwBEAG8AYwBrAAAAAAD/////AAAAqwD////7AAAAHABQAHIAbwBwAGUAcgB0AGkAZQBzAEQAbwBjAGsAAAAAAP////8AAACHAP///wAAAAEAAAElAAAFBfwCAAAABvsAAAASAFYAaQBlAHcAcwBEAG8AYwBrAAAAAEAAAAUFAAAA2AD////7AAAAFABSAGUAYwBvAHIAZABEAG8AYwBrAAAAAAD/////AAABVQD////7AAAAJABUAG8AbwBsAFAAcgBvAHAAZQByAHQAaQBlAHMARABvAGMAawAAAAAA/////wAAAJsA////+wAAABoAUwBlAGwAZQBjAHQAaQBvAG4ARABvAGMAawAAAAAA/////wAAAJIA////+wAAABQAVABlAGwAZQBvAHAARABvAGMAawAAAAAA/////wAAAf4A////+wAAABwATgBhAHYAaQBnAGEAdABpAG8AbgBEAG8AYwBrAAAAAAD/////AAAAowD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAEABUAGkAbQBlAEQAbwBjAGsAAAAAAP////8AAAPWAP///wAACb4AAAUFAAAAAQAAAAIAAAAIAAAACPwAAAABAAAAAgAAAAEAAAAcAEEAdQB0AG8AdgBpAHoAVABvAG8AbABCAGEAcgEAAAAA/////wAAAAAAAAAA
   VisiblePanels:
     - ViewportDock
-    - DisplaysDock
-    - ViewsDock
     - ImageDock
     - ImageDock_yolo
-    - PropertiesDock
   Width: 2494
   X: 66
   Y: 69
