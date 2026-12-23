@@ -141,6 +141,8 @@ public:
     void PublishJointStateToControllers(
         const automsgs::msgs::sensor_msgs::JointState& joint_state);
     void PublishImuToControllers(const automsgs::msgs::sensor_msgs::Imu& imu);
+    void PublishCommandToControllers(
+        const automsgs::msgs::geometry_msgs::TwistStamped& command);
     void PublishLidarBevToControllers(
         const automsgs::msgs::std_msgs::Float32MultiArray& array);
     void PublishRawTensorToControllers(

@@ -221,6 +221,7 @@ public:
     void SetCommand(
         const automsgs::msgs::geometry_msgs::TwistStamped& command) {
         observation_buffer_.SetCommand(command);
+        last_external_cmd_ = std::chrono::steady_clock::now();
     }
     void SetLidarBev(const TensorFrame& lidar_bev) {
         observation_buffer_.SetLidarBev(lidar_bev);
@@ -372,7 +373,10 @@ public:
                 automsgs::msgs::geometry_msgs::TwistStamped command;
                 command.mutable_header()->CopyFrom(pose.header());
                 const auto path = observation_buffer_.Snapshot().path;
-                if (path && path->poses_size() > 0) {
+                const double ext_age = std::chrono::duration<double>(
+                    now - last_external_cmd_).count();
+                const bool use_sru_cmd = ext_age >= 0.0 && ext_age < 0.5;
+                if (!use_sru_cmd && path && path->poses_size() > 0) {
                     const auto& goal =
                         path->poses(path->poses_size() - 1).pose().position();
                     const double x0 = pose.pose().position().x();
@@ -443,10 +447,13 @@ public:
                         std::fabs(yaw_err) < (M_PI * 0.5) ? speed : 0.0;
                     command.mutable_twist()->mutable_linear()->set_x(fwd);
                     command.mutable_twist()->mutable_linear()->set_y(0.0);
-                    command.mutable_twist()->mutable_angular()->set_z(
-                        std::clamp(yaw_err * 1.8, -1.2, 1.2));
+                    // Lab actor was trained with cmd = [vx, 0, 0] only.
+                    // yaw_err*1.8 is OOD and yaws the Go2 off the hall.
+                    command.mutable_twist()->mutable_angular()->set_z(0.0);
                 }
-                observation_buffer_.SetCommand(command);
+                if (!use_sru_cmd) {
+                    observation_buffer_.SetCommand(command);
+                }
                 encode_context_.joint_action =
                     model_preview->config().proto().action().has_joint()
                         ? model_preview->config().proto().action().joint()
@@ -775,6 +782,9 @@ private:
     double speed_scale_cache_{1.0};
     std::string last_logged_error_;
     std::chrono::steady_clock::time_point last_tick_{};
+    // Start as "fresh" so FollowPath does not yaw-dump before /sru/cmd_vel.
+    std::chrono::steady_clock::time_point last_external_cmd_{
+        std::chrono::steady_clock::now()};
 };
 
 }  // namespace policy_controller

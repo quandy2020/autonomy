@@ -1,9 +1,9 @@
 # Autoviz Context（本次会话结论）
 
-> 范围：Camera 无法显示全部画面、Image / Camera 2D 窗口分流、Overlay 纹理 stride；并归档同会话的 HUD / Float、Teleop 映射、栅格配色与点云降采样约束。  
+> 范围：Camera 无法显示全部画面、Image / Camera 2D 窗口分流、Overlay 纹理 stride；HUD / Float、Teleop 映射、栅格配色与点云降采样约束；`RemoteBridgeClient` 对齐 Autolink `autolink.websocket.v1`。  
 > 构建环境：Docker `SpaceHero` · Qt **6.2.4** · `/workspace/autonomy/build/autonomy`。  
 > 产物：`libautoviz.so` · `bin/autoviz`（需 **重启 Autoviz** 才加载新库）。  
-> 日期：2026-11-30（问题与修复）/ 2026-12-10（本 Context 归档）。
+> 日期：2026-11-30（问题与修复）/ 2026-12-10（本 Context 归档）/ 2026-12-23（远程 Bridge 客户端补齐）。
 
 ---
 
@@ -36,6 +36,7 @@
 | 点云不降采样 | Autosim `depth_points_stride: 1`；lidar 保持 32×360 |
 | HUD 浮在 Autoviz 面板之上 | 仅 Autoviz 前台时 Stay-On-Top；Autoviz 到后台不得盖住别的应用 |
 | Qt 下限 **6.2** | SpaceHero 是 6.2.4；不要再把整包要求抬回 6.4 |
+| 远程 Bridge 走 Autolink 协议 | `RemoteBridgeClient` 对接 `autolink_bridge`；**不要**与内嵌 `ws_server` 混用，**不要**引入 Foxglove 运行时 |
 
 ---
 
@@ -176,7 +177,11 @@ Teleop HUD：无父 `Qt::Tool` 圆盘；**仅 Autoviz 处于前台** 时 Stay-On
 | `autoviz/ui/image/image_panel.cpp` | 面板订阅、`setFrameFromDisplay`、overlay composite |
 | `autoviz/ui/panel/title_tools.{hpp,cpp}` | HUD / Float 标题按钮 |
 | `autoviz/CMakeLists.txt` | Qt ≥ 6.2 |
-| `autoviz/bridge/remote_bridge_client.cpp` | Qt 6.2 WebSocket 握手回退 |
+| `autoviz/bridge/remote_bridge_client.{hpp,cpp}` | Autolink WebSocket 客户端；Qt 6.2 握手回退 |
+| `autoviz/ui/frame_chrome.cpp` | Bridge 诊断（计数、频道、限频、服务调用事件） |
+| `autoviz/ui/service/remote_parameters_dialog.cpp` | 参数过滤、Watch selected / Watch all |
+| `autoviz/test/core/remote_bridge_client_test.cpp` | `autolink.websocket.v1` 双通道夹具 |
+| `autoviz/docs/architecture/remote-bridge.md` | 客户端协议对照（对外文档） |
 
 ---
 
@@ -209,7 +214,10 @@ cmake --build /workspace/autonomy/build/autonomy --target autoviz autoviz_app -j
 5. **不要**把 Qt 下限抬回 6.4（SpaceHero 会再次 skip 整包）。  
 6. **不要**让 HUD overlay 在 Autoviz 后台仍 Stay-On-Top。  
 7. **不要**在 Autoviz 对深度点云 / 激光再做 stride 抽稀。  
-8. **不要**用 costmap scheme 看 GT `/map`。
+8. **不要**用 costmap scheme 看 GT `/map`。  
+9. **不要**把 `RemoteBridgeClient` 接到内嵌 `ws_server` 协议。  
+10. **不要**在无 `clientPublishAck` 时改回 JSON `publish` + Base64。  
+11. **不要**对 SpaceHero 超项目执行 cmake 重新配置（OMPL 缺失会使 `BUILD_AUTOVIZ` 被关掉）。改 `.cpp` 后按 `flags.make` / `link.txt` 编译。
 
 ---
 
@@ -238,3 +246,41 @@ Camera display 属性：`camera_info_channel`、`near_distance`（默认 0.2）�
 - Dual 下 WASD：W/S 线速度、A/D 偏航  
 
 Autosim `constrain_motion` 若仍否决平移，再查 navmesh `floor_y` / `try_step`（见 `.context/autosim.md`）。
+
+---
+
+## 12. 远程 Autolink Bridge 客户端（2026-12-23）
+
+对外文档：[autoviz/docs/architecture/remote-bridge.md](../autoviz/docs/architecture/remote-bridge.md)。服务端：[autolink/docs/source/tools/bridge.md](../autolink/docs/source/tools/bridge.md)。
+
+### 12.1 结论
+
+`RemoteBridgeClient` 覆盖 Autoviz 所需及协议可选路径，按 `serverInfo.capabilities` 启用。内嵌 `ws_server` / `ws_bridge` 为另一套简化协议。
+
+| 操作 | 实现要点 |
+|------|----------|
+| 订阅 / 退订 | `minIntervalMs`、`latestOnly`、`maxPayloadBytes`；JSON 频道可请求 protobuf；`unsubscribe` 带 `id`，忽略 `unsubscribeResult` |
+| 服务 | 面板走二进制 opcode `0x02`；`callServiceJson` 使用服务 **名** + `encoding: json` + `value`；失败匹配 `serviceCallFailure`；`listServices` 分页；`serviceCallEvents` |
+| 发布 | 有 Ack：`0x03` / `0x04`，等 `publishResult`。无 Ack：`0x01`，发送后完成本地发布。RawMessage + `clientPublishRaw` → `encoding: raw`，无 schema |
+| 参数 | `getParameters` 可选 `parameterNames`（最多 64）；Watch all = 空名列表；重连恢复监听 |
+| 资源 | 二进制 `fetchAsset`；`fetchAssetJson`（Base64）；`probeAsset`（`metadataOnly`）；有 `assetMetadata` 时分片下载先探测元数据 |
+| 图 / 诊断 / 时钟 | 增量、断档 resync、`connectionGraphPages`；`getChannelDiagnostics`；opcode `0x02` 时钟 |
+
+### 12.2 界面
+
+| 入口 | 行为 |
+|------|------|
+| Bridge → Diagnostics | 计数刷新；频道诊断；`minIntervalMs`；服务调用事件日志；关闭窗口取消事件订阅 |
+| Bridge → Remote parameters | 逗号分隔名过滤；Watch selected 与 Watch all 互斥 |
+| Service | 仍为二进制 protobuf 调用；刷新走 `refreshServiceCatalog` |
+| Publish | protobuf；类型为 `autolink.message.RawMessage` 时走 raw |
+
+### 12.3 构建与测试
+
+SpaceHero **不要**对 `/workspace/autonomy/build/autonomy` 执行 cmake 重新配置（OMPL `/usr/include/ompl-1.5` 缺失会关掉 `BUILD_AUTOVIZ`）。按 `autoviz/CMakeFiles/autoviz.dir/flags.make` 与 `link.txt` 编译 `.cpp` 并链接。
+
+```bash
+QT_QPA_PLATFORM=offscreen ./bin/autoviz_remote_bridge_client_test
+```
+
+夹具两轮：pass 0 开放 Ack、Schema、Raw、assetMetadata、services 等；pass 1 为精简能力集。`cannot find [automsgs.msgs.autoviz.test.Alternative] descriptor` 日志可忽略。修改库后须重启 Autoviz。

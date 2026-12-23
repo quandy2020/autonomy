@@ -16,6 +16,7 @@ Autolink 原生桌面 3D 可视化工具文档索引。撰写约定见仓库 `.c
 | 首次构建运行 | [guide/build.md](guide/build.md) · [guide/usage.md](guide/usage.md) |
 | 理解分层与数据流 | [architecture/overview.md](architecture/overview.md) |
 | 源码目录对照 | [architecture/modules.md](architecture/modules.md) |
+| 连接 `autolink_bridge` | [architecture/remote-bridge.md](architecture/remote-bridge.md) · [Autolink Bridge](../../autolink/docs/source/tools/bridge.md) |
 | 启用 Ogre / 点云视觉 | [rendering/ogre.md](rendering/ogre.md) |
 | Display / Tool 对齐状态 | [parity/displays-panels.md](parity/displays-panels.md) |
 

@@ -24,6 +24,7 @@
 namespace autoviz::bridge {
 namespace {
 const auto kProtocol = QStringLiteral("autolink.websocket.v1");
+const auto kRawMessageType = std::string("autolink.message.RawMessage");
 constexpr qint64 kMaxIncomingMessageBytes = 32 * 1024 * 1024;
 constexpr qint64 kTopicHeaderBytes = 13;
 constexpr qsizetype kMaxPublishText = 256 * 1024;
@@ -197,13 +198,19 @@ void RemoteBridgeClient::open() {
 void RemoteBridgeClient::resetSession() {
   ++session_generation_;
   ready_ = false;
+  session_id_.clear();
   can_publish_ = false;
   can_publish_ack_ = false;
   can_publish_deadline_ = false;
   can_publish_schema_ = false;
+  can_publish_raw_ = false;
   can_subscribe_latest_ = false;
   can_subscribe_protobuf_ = false;
   can_limit_payload_ = false;
+  can_rate_limit_ = false;
+  can_update_limits_ = false;
+  can_call_services_ = false;
+  can_service_call_events_ = false;
   can_read_parameters_ = false;
   can_write_parameters_ = false;
   can_unset_parameters_ = false;
@@ -213,10 +220,20 @@ void RemoteBridgeClient::resetSession() {
   server_clock_.reset();
   can_fetch_assets_ = false;
   can_download_ranges_ = false;
+  can_fetch_metadata_ = false;
   can_view_graph_ = false;
+  can_page_graph_ = false;
   graph_delta_ = false;
+  graph_paged_ = false;
   graph_resync_pending_ = false;
+  graph_page_pending_ = false;
   connection_graph_ = {};
+  graph_building_ = {};
+  graph_page_sections_.clear();
+  graph_page_section_ = 0;
+  graph_page_after_ = {};
+  graph_page_revision_ = -1;
+  service_catalog_pending_ = false;
   next_subscription_ = 1;
   subscribed_.clear();
   protobuf_alternatives_.clear();
@@ -328,6 +345,32 @@ void RemoteBridgeClient::callService(
       Qt::QueuedConnection);
 }
 
+void RemoteBridgeClient::callServiceJson(
+    std::string name, QJsonValue value,
+    std::chrono::steady_clock::time_point deadline, ControlReply reply) {
+  QMetaObject::invokeMethod(
+      this,
+      [this, name = std::move(name), value = std::move(value), deadline,
+       reply = std::move(reply)]() mutable {
+        const auto remaining = deadline - std::chrono::steady_clock::now();
+        if (remaining <= std::chrono::steady_clock::duration::zero()) {
+          reply({}, tr("Bridge service call timed out"));
+          return;
+        }
+        if (!ready_ || !can_call_services_ || name.empty() ||
+            value.isUndefined() || value.isNull()) {
+          reply({}, tr("Bridge service is unavailable or busy"));
+          return;
+        }
+        requestControl({{"op", "callService"},
+                        {"service", QString::fromStdString(name)},
+                        {"encoding", "json"},
+                        {"value", value}},
+                       "serviceCallResponse", std::move(reply));
+      },
+      Qt::QueuedConnection);
+}
+
 void RemoteBridgeClient::finishCall(uint32_t call, uint32_t service,
                                     std::string payload, std::string error) {
   const auto pending = pending_calls_.find(call);
@@ -368,32 +411,27 @@ uint32_t RemoteBridgeClient::startLoopPublisher(std::string topic,
 
 QByteArray RemoteBridgeClient::makePublishRequest(
     uint32_t id, const std::string& payload, uint32_t max_queue_ms) const {
-  const qsizetype binary_header = max_queue_ms ? 13 : 9;
-  const auto limit =
-      can_publish_ack_ ? kMaxPublishBuffer - binary_header : kMaxPublishText;
-  if (payload.size() > static_cast<size_t>(limit)) return {};
+  const qsizetype binary_header =
+      can_publish_ack_ ? (max_queue_ms ? 13 : 9) : 5;
+  if (payload.size() > static_cast<size_t>(kMaxPublishBuffer - binary_header)) {
+    return {};
+  }
+  QByteArray request;
+  request.reserve(binary_header + static_cast<qsizetype>(payload.size()));
+  request.resize(binary_header);
   if (can_publish_ack_) {
-    QByteArray request;
-    request.reserve(binary_header + static_cast<qsizetype>(payload.size()));
-    request.resize(binary_header);
     request[0] = max_queue_ms ? 4 : 3;
     qToLittleEndian<uint32_t>(id, request.data() + 1);
     qToLittleEndian<uint32_t>(id, request.data() + 5);
     if (max_queue_ms) {
       qToLittleEndian<uint32_t>(max_queue_ms, request.data() + 9);
     }
-    request.append(payload.data(), payload.size());
-    return request;
+  } else {
+    request[0] = 1;
+    qToLittleEndian<uint32_t>(id, request.data() + 1);
   }
-  const auto wire_id = static_cast<qint64>(id);
-  const QByteArray data(payload.data(), payload.size());
-  const auto request =
-      QJsonDocument(QJsonObject{{"op", "publish"},
-                                {"id", wire_id},
-                                {"channelId", wire_id},
-                                {"data", QString::fromLatin1(data.toBase64())}})
-          .toJson(QJsonDocument::Compact);
-  return request.size() <= kMaxPublishText ? request : QByteArray{};
+  request.append(payload.data(), payload.size());
+  return request;
 }
 
 uint32_t RemoteBridgeClient::startPublish(std::string topic, std::string type,
@@ -414,6 +452,15 @@ uint32_t RemoteBridgeClient::startPublish(std::string topic, std::string type,
     reply("Bridge publication queue deadline is unavailable or invalid");
     return 0;
   }
+  const bool raw = type == kRawMessageType;
+  if (raw && !can_publish_raw_) {
+    reply("Bridge raw publishing is unavailable");
+    return 0;
+  }
+  if (raw && !descriptor_set.empty()) {
+    reply("Raw publishing does not accept a schema");
+    return 0;
+  }
   const auto id = next_publish_++;
   const auto wire_id = static_cast<qint64>(id);
   auto request = makePublishRequest(id, payload, max_queue_ms);
@@ -426,8 +473,8 @@ uint32_t RemoteBridgeClient::startPublish(std::string topic, std::string type,
                            {"channelId", wire_id},
                            {"topic", QString::fromStdString(topic)},
                            {"schemaName", QString::fromStdString(type)},
-                           {"encoding", "protobuf"}};
-  if (can_publish_schema_ && !descriptor_set.empty()) {
+                           {"encoding", raw ? "raw" : "protobuf"}};
+  if (!raw && can_publish_schema_ && !descriptor_set.empty()) {
     if (descriptor_set.size() > 64 * 1024) {
       reply("Bridge publication descriptor exceeds 64 KiB");
       return 0;
@@ -479,13 +526,25 @@ qsizetype RemoteBridgeClient::availablePublishBytes() const {
 void RemoteBridgeClient::sendPublication(uint32_t id) {
   auto& pending = pending_publishes_.at(id);
   pending.sent = true;
-  pending.timer->start(7000);
   auto request = std::exchange(pending.publish_request, QByteArray{});
-  const bool sent =
-      can_publish_ack_
-          ? socket_.sendBinaryMessage(request) == request.size()
-          : socket_.sendTextMessage(QString::fromUtf8(request)) > 0;
-  if (!sent) finishPublish(id, "Failed to send Bridge publication");
+  if (can_publish_ack_) {
+    pending.timer->start(7000);
+    if (socket_.sendBinaryMessage(request) != request.size()) {
+      finishPublish(id, "Failed to send Bridge publication");
+    }
+    return;
+  }
+  if (socket_.sendBinaryMessage(request) != request.size()) {
+    finishPublish(id, "Failed to send Bridge publication");
+    return;
+  }
+  if (pending.loop && !pending.closing) {
+    pending.sent = false;
+    pending.request_size = 0;
+    pending.timer->stop();
+    return;
+  }
+  finishPublish(id, {});
 }
 
 void RemoteBridgeClient::publishLoopSample(uint32_t id,
@@ -605,6 +664,12 @@ void RemoteBridgeClient::subscribe(uint32_t id, const std::string& topic) {
   if (can_limit_payload_) {
     entry["maxPayloadBytes"] = kMaxIncomingMessageBytes - kTopicHeaderBytes;
   }
+  if (can_rate_limit_) {
+    const auto interval = min_interval_ms_.find(topic);
+    if (interval != min_interval_ms_.end() && interval->second > 0) {
+      entry["minIntervalMs"] = static_cast<qint64>(interval->second);
+    }
+  }
   Send(socket_, {{"op", "subscribe"},
                  {"id", QStringLiteral("subscribe-") +
                             QString::number(subscription)},
@@ -622,6 +687,7 @@ void RemoteBridgeClient::removeSubscription(uint32_t id) {
   subscribed_.erase(found);
   Send(socket_,
        {{"op", "unsubscribe"},
+        {"id", QStringLiteral("subscribe-") + QString::number(subscription)},
         {"subscriptionIds", QJsonArray{static_cast<qint64>(subscription)}}});
 }
 
@@ -644,7 +710,11 @@ void RemoteBridgeClient::handleSubscriptionReply(const QJsonObject& message) {
 
   const auto channel = route->second.channel;
   QString error;
-  if (message.value("op").toString() == "subscribeResult") {
+  const auto op = message.value("op").toString();
+  if (op == "unsubscribeResult") {
+    return;
+  }
+  if (op == "subscribeResult") {
     const auto results = message.value("results").toArray();
     if (results.size() != 1) return;
     const auto result = results.at(0).toObject();
@@ -665,13 +735,23 @@ void RemoteBridgeClient::handleSubscriptionReply(const QJsonObject& message) {
   routes_.erase(route);
 }
 
-void RemoteBridgeClient::readParameters(ParameterReply reply) {
+void RemoteBridgeClient::readParameters(ParameterReply reply,
+                                        const QStringList& names) {
   if (!can_read_parameters_) {
     reply({}, tr("Bridge parameter reading is unavailable"));
     return;
   }
-  requestControl({{"op", "getParameters"}}, "parameterValues",
-                    std::move(reply));
+  QJsonObject request{{"op", "getParameters"}};
+  if (!names.isEmpty()) {
+    if (names.size() > 64) {
+      reply({}, tr("Too many parameters in one request"));
+      return;
+    }
+    QJsonArray listed;
+    for (const auto& name : names) listed.append(name);
+    request["parameterNames"] = listed;
+  }
+  requestControl(std::move(request), "parameterValues", std::move(reply));
 }
 
 void RemoteBridgeClient::writeParameter(QJsonObject parameter,
@@ -708,14 +788,18 @@ void RemoteBridgeClient::unsetParameter(const QString& name,
 void RemoteBridgeClient::setParameterWatch(QString name,
                                            ParameterUpdate update) {
   parameter_update_ = std::move(update);
-  if (watched_parameter_ == name) {
+  const bool was_all = std::exchange(watch_all_parameters_, false);
+  if (!was_all && watched_parameter_ == name) {
     return;
   }
   const auto previous = std::exchange(watched_parameter_, std::move(name));
   if (!can_watch_parameters_) {
     return;
   }
-  if (!previous.isEmpty()) {
+  if (was_all) {
+    Send(socket_, {{"op", "unsubscribeParameterUpdates"},
+                   {"parameterNames", QJsonArray{}}});
+  } else if (!previous.isEmpty()) {
     Send(socket_, {{"op", "unsubscribeParameterUpdates"},
                    {"parameterNames", QJsonArray{previous}}});
   }
@@ -723,6 +807,24 @@ void RemoteBridgeClient::setParameterWatch(QString name,
     Send(socket_, {{"op", "subscribeParameterUpdates"},
                    {"parameterNames", QJsonArray{watched_parameter_}}});
   }
+}
+
+void RemoteBridgeClient::setParameterWatchAll(ParameterUpdate update) {
+  parameter_update_ = std::move(update);
+  if (watch_all_parameters_) {
+    return;
+  }
+  const auto previous = std::exchange(watched_parameter_, QString{});
+  watch_all_parameters_ = true;
+  if (!can_watch_parameters_) {
+    return;
+  }
+  if (!previous.isEmpty()) {
+    Send(socket_, {{"op", "unsubscribeParameterUpdates"},
+                   {"parameterNames", QJsonArray{previous}}});
+  }
+  Send(socket_, {{"op", "subscribeParameterUpdates"},
+                 {"parameterNames", QJsonArray{}}});
 }
 
 std::optional<uint64_t> RemoteBridgeClient::serverTimeNanoseconds() const {
@@ -740,6 +842,146 @@ void RemoteBridgeClient::readDiagnostics(ControlReply reply) {
     return;
   }
   requestControl({{"op", "getDiagnostics"}}, "diagnostics", std::move(reply));
+}
+
+void RemoteBridgeClient::readChannelDiagnostics(uint32_t channel_id,
+                                                ControlReply reply) {
+  if (!can_read_diagnostics_) {
+    reply({}, tr("Bridge diagnostics are unavailable"));
+    return;
+  }
+  if (channel_id == 0) {
+    reply({}, tr("Unknown Bridge channel"));
+    return;
+  }
+  requestControl({{"op", "getChannelDiagnostics"},
+                  {"channelId", static_cast<qint64>(channel_id)}},
+                 "channelDiagnostics", std::move(reply));
+}
+
+void RemoteBridgeClient::refreshServiceCatalog() {
+  QMetaObject::invokeMethod(
+      this,
+      [this] {
+        if (!ready_ || !can_call_services_ || service_catalog_pending_) {
+          return;
+        }
+        requestServiceCatalog(0);
+      },
+      Qt::QueuedConnection);
+}
+
+void RemoteBridgeClient::ingestAdvertisedService(const QJsonObject& row) {
+  const auto id = ReadId(row.value("id"));
+  const auto request = row.value("request").toObject();
+  const auto response = row.value("response").toObject();
+  Service service{row.value("name").toString().toStdString(),
+                  request.value("schemaName").toString().toStdString(),
+                  response.value("schemaName").toString().toStdString()};
+  if (!id || service.name.empty() || service.request_type.empty() ||
+      service.response_type.empty()) {
+    return;
+  }
+  RegisterSchema(request);
+  RegisterSchema(response);
+  std::lock_guard<std::mutex> lock(catalog_mutex_);
+  services_.insert_or_assign(id, std::move(service));
+}
+
+void RemoteBridgeClient::requestServiceCatalog(uint32_t after_service_id) {
+  service_catalog_pending_ = true;
+  if (after_service_id == 0) {
+    std::lock_guard<std::mutex> lock(catalog_mutex_);
+    services_.clear();
+  }
+  QJsonObject request{{"op", "listServices"}};
+  if (after_service_id != 0) {
+    request["afterServiceId"] = static_cast<qint64>(after_service_id);
+  }
+  requestControl(std::move(request), "serviceCatalog",
+                 [this](QJsonObject catalog, QString error) {
+                   service_catalog_pending_ = false;
+                   if (!error.isEmpty() || !ready_) {
+                     return;
+                   }
+                   for (const auto value :
+                        catalog.value("services").toArray()) {
+                     ingestAdvertisedService(value.toObject());
+                   }
+                   const auto next = ReadId(catalog.value("nextAfterServiceId"));
+                   if (next != 0) {
+                     requestServiceCatalog(next);
+                   }
+                 });
+}
+
+void RemoteBridgeClient::setMinIntervalMs(std::string topic,
+                                          uint32_t milliseconds) {
+  QMetaObject::invokeMethod(
+      this,
+      [this, topic = std::move(topic), milliseconds] {
+        if (milliseconds > 60000) {
+          return;
+        }
+        if (milliseconds == 0) {
+          min_interval_ms_.erase(topic);
+        } else {
+          min_interval_ms_[topic] = milliseconds;
+        }
+        if (!ready_ || !can_rate_limit_ || !can_update_limits_) {
+          return;
+        }
+        std::vector<std::pair<uint32_t, uint32_t>> matches;
+        {
+          std::lock_guard<std::mutex> lock(catalog_mutex_);
+          for (const auto& [channel, entry] : catalog_) {
+            if (entry.topic != topic) {
+              continue;
+            }
+            const auto found = subscribed_.find(channel);
+            if (found != subscribed_.end()) {
+              matches.emplace_back(channel, found->second);
+            }
+          }
+        }
+        for (const auto& [channel, subscription] : matches) {
+          updateSubscriptionLimits(channel, subscription, topic);
+        }
+      },
+      Qt::QueuedConnection);
+}
+
+void RemoteBridgeClient::updateSubscriptionLimits(uint32_t channel,
+                                                  uint32_t subscription,
+                                                  const std::string& topic) {
+  QJsonObject entry{{"id", static_cast<qint64>(subscription)},
+                    {"channelId", static_cast<qint64>(channel)}};
+  const auto interval = min_interval_ms_.find(topic);
+  entry["minIntervalMs"] = interval == min_interval_ms_.end()
+                               ? 0
+                               : static_cast<qint64>(interval->second);
+  Send(socket_, {{"op", "subscribe"},
+                 {"subscriptions", QJsonArray{entry}}});
+}
+
+void RemoteBridgeClient::setServiceCallEventsWanted(bool wanted,
+                                                    ServiceCallEvent on_event) {
+  QMetaObject::invokeMethod(
+      this,
+      [this, wanted, on_event = std::move(on_event)]() mutable {
+        service_call_event_ = std::move(on_event);
+        if (service_call_events_wanted_ == wanted) {
+          return;
+        }
+        service_call_events_wanted_ = wanted;
+        if (!ready_ || !can_service_call_events_) {
+          return;
+        }
+        Send(socket_,
+             {{"op", wanted ? "subscribeServiceCallEvents"
+                            : "unsubscribeServiceCallEvents"}});
+      },
+      Qt::QueuedConnection);
 }
 
 void RemoteBridgeClient::requestControl(QJsonObject request, QString expected,
@@ -779,14 +1021,19 @@ bool RemoteBridgeClient::handleControlReply(const QJsonObject& message) {
   }
   const auto pending = pending_control_.constFind(id);
   const auto op = message.value("op").toString();
+  const bool service_failure =
+      pending != pending_control_.cend() &&
+      pending->first == QLatin1String("serviceCallResponse") &&
+      op == QLatin1String("serviceCallFailure");
   if (pending != pending_control_.cend() &&
-      (op == pending->first || op == "status")) {
+      (op == pending->first || op == "status" || service_failure)) {
     auto callback = pending_control_.take(id).second;
     auto error = message.value("message").toString();
-    if (op == "status" && error.isEmpty()) {
+    const bool failed = op == "status" || service_failure;
+    if (failed && error.isEmpty()) {
       error = tr("Bridge control request failed");
     }
-    callback(message, op == "status" ? error : QString{});
+    callback(message, failed ? error : QString{});
   }
   return true;
 }
@@ -809,6 +1056,51 @@ void RemoteBridgeClient::fetchAsset(const QString& uri, AssetReply reply) {
     return;
   }
   requestAssetBytes({{"op", "fetchAsset"}, {"uri", uri}}, std::move(reply));
+}
+
+void RemoteBridgeClient::fetchAssetJson(const QString& uri, AssetReply reply) {
+  const auto error = assetError(uri);
+  if (!error.isEmpty()) {
+    reply({}, error);
+    return;
+  }
+  requestControl(
+      {{"op", "fetchAsset"}, {"uri", uri}, {"encoding", "base64"}},
+      "fetchAssetResponse",
+      [reply = std::move(reply)](QJsonObject response, QString error) {
+        if (error.isEmpty() && !response.value("ok").toBool()) {
+          error = response.value("message").toString();
+          if (error.isEmpty()) error = tr("Bridge refused the resource");
+        }
+        QByteArray bytes;
+        if (error.isEmpty()) {
+          bytes = QByteArray::fromBase64(
+              response.value("data").toString().toLatin1());
+        }
+        reply(std::move(bytes), std::move(error));
+      });
+}
+
+void RemoteBridgeClient::probeAsset(const QString& uri, ControlReply reply) {
+  if (!can_fetch_metadata_) {
+    reply({}, tr("Bridge resource metadata is unavailable"));
+    return;
+  }
+  const auto error = assetError(uri);
+  if (!error.isEmpty()) {
+    reply({}, error);
+    return;
+  }
+  requestControl(
+      {{"op", "fetchAsset"}, {"uri", uri}, {"metadataOnly", true}},
+      "fetchAssetResponse",
+      [reply = std::move(reply)](QJsonObject response, QString error) {
+        if (error.isEmpty() && !response.value("ok").toBool()) {
+          error = response.value("message").toString();
+          if (error.isEmpty()) error = tr("Bridge refused the resource");
+        }
+        reply(std::move(response), std::move(error));
+      });
 }
 
 void RemoteBridgeClient::requestAssetBytes(QJsonObject request, AssetReply reply) {
@@ -857,9 +1149,15 @@ void RemoteBridgeClient::downloadAsset(const QString& uri, const QString& path,
     return;
   }
   // Only the JSON response exposes the asset's size and version.
+  QJsonObject probe{{"op", "fetchAsset"}, {"uri", uri}};
+  if (can_fetch_metadata_) {
+    probe["metadataOnly"] = true;
+  } else {
+    probe["offset"] = 0;
+    probe["length"] = 1;
+  }
   requestControl(
-      {{"op", "fetchAsset"}, {"uri", uri}, {"offset", 0}, {"length", 1}},
-      "fetchAssetResponse",
+      std::move(probe), "fetchAssetResponse",
       [this, download, max_bytes](QJsonObject response, QString error) {
         if (!error.isEmpty() || !response.value("ok").toBool()) {
           if (error.isEmpty()) error = response.value("message").toString();
@@ -870,7 +1168,8 @@ void RemoteBridgeClient::downloadAsset(const QString& uri, const QString& path,
         download->version = response.value("version").toString();
         download->total = response.value("totalSize").toInteger(-1);
         if (response.value("uri").toString() != download->uri ||
-            response.value("offset").toInteger(-1) != 0 ||
+            (!can_fetch_metadata_ &&
+             response.value("offset").toInteger(-1) != 0) ||
             download->total < 0 || download->total > kMaxAssetSize ||
             download->version.isEmpty() || download->version.size() > 256) {
           download->finish(tr("Invalid Bridge resource metadata"));
@@ -963,9 +1262,16 @@ void RemoteBridgeClient::removeGraphViewer() {
 
 void RemoteBridgeClient::subscribeGraph(bool resync) {
   QJsonObject request{{"op", "subscribeConnectionGraph"}};
-  if (graph_delta_) request["delta"] = true;
+  if (graph_paged_) {
+    request["paged"] = true;
+  } else if (graph_delta_) {
+    request["delta"] = true;
+  }
   if (resync) request["resync"] = true;
   Send(socket_, request);
+  if (graph_paged_) {
+    startPagedGraph();
+  }
 }
 
 void RemoteBridgeClient::handleGraphUpdate(const QJsonObject& update) {
@@ -1006,6 +1312,119 @@ void RemoteBridgeClient::handleGraphUpdate(const QJsonObject& update) {
   connection_graph_["revision"] = revision;
 }
 
+void RemoteBridgeClient::startPagedGraph() {
+  graph_building_ = QJsonObject{
+      {"snapshot", true},
+      {"nodes", QJsonArray{}},
+      {"publishedTopics", QJsonArray{}},
+      {"subscribedTopics", QJsonArray{}},
+      {"advertisedServices", QJsonArray{}},
+      {"calledServices", QJsonArray{}},
+  };
+  graph_page_sections_ = QStringList{
+      QStringLiteral("nodes"), QStringLiteral("publishedTopics"),
+      QStringLiteral("subscribedTopics"), QStringLiteral("advertisedServices"),
+      QStringLiteral("calledServices")};
+  graph_page_section_ = 0;
+  graph_page_after_ = {};
+  graph_page_revision_ = -1;
+  requestGraphPage();
+}
+
+void RemoteBridgeClient::requestGraphPage() {
+  if (!ready_ || !graph_paged_ || graph_viewers_ == 0 ||
+      graph_page_section_ >= graph_page_sections_.size() ||
+      graph_page_pending_) {
+    return;
+  }
+  graph_page_pending_ = true;
+  QJsonObject request{{"op", "getConnectionGraph"},
+                      {"section", graph_page_sections_.at(graph_page_section_)}};
+  if (graph_page_revision_ >= 0) {
+    request["revision"] = graph_page_revision_;
+  }
+  if (!graph_page_after_.isEmpty()) {
+    request["after"] = graph_page_after_;
+  }
+  requestControl(std::move(request), "connectionGraphPage",
+                 [this](QJsonObject page, QString error) {
+                   graph_page_pending_ = false;
+                   if (!ready_ || !graph_paged_ || graph_viewers_ == 0) {
+                     return;
+                   }
+                   if (!error.isEmpty()) {
+                     connection_graph_ = {};
+                     graph_resync_pending_ = true;
+                     QTimer::singleShot(250, this, [this] {
+                       if (ready_ && graph_paged_ && graph_viewers_ != 0) {
+                         startPagedGraph();
+                       }
+                     });
+                     return;
+                   }
+                   applyGraphPage(page);
+                 });
+}
+
+void RemoteBridgeClient::applyGraphPage(const QJsonObject& page) {
+  const auto section = page.value("section").toString();
+  if (section != graph_page_sections_.value(graph_page_section_)) {
+    return;
+  }
+  const auto revision = page.value("revision").toInteger(-1);
+  if (graph_page_revision_ >= 0 && revision != graph_page_revision_) {
+    startPagedGraph();
+    return;
+  }
+  graph_page_revision_ = revision;
+  const auto rows = page.value("rows").toArray();
+  if (section == QLatin1String("nodes")) {
+    auto nodes = graph_building_.value("nodes").toArray();
+    for (const auto value : rows) {
+      const auto row = value.toArray();
+      if (!row.isEmpty()) {
+        nodes.append(row.at(0).toString());
+      }
+    }
+    graph_building_["nodes"] = nodes;
+  } else {
+    const char* endpoint_key =
+        section == QLatin1String("publishedTopics")     ? "publisherIds"
+        : section == QLatin1String("subscribedTopics")  ? "subscriberIds"
+        : section == QLatin1String("advertisedServices") ? "providerIds"
+                                                        : "callerIds";
+    QMap<QString, QJsonArray> ids;
+    for (const auto value : graph_building_.value(section).toArray()) {
+      const auto row = value.toObject();
+      ids.insert(row.value("name").toString(),
+                 row.value(endpoint_key).toArray());
+    }
+    for (const auto value : rows) {
+      const auto row = value.toArray();
+      if (row.size() < 2) {
+        continue;
+      }
+      ids[row.at(0).toString()].append(row.at(1).toString());
+    }
+    QJsonArray out;
+    for (auto it = ids.cbegin(); it != ids.cend(); ++it) {
+      out.append(QJsonObject{{"name", it.key()}, {endpoint_key, it.value()}});
+    }
+    graph_building_[section] = out;
+  }
+  graph_page_after_ = page.value("nextAfter").toArray();
+  if (graph_page_after_.isEmpty()) {
+    ++graph_page_section_;
+  }
+  if (graph_page_section_ >= graph_page_sections_.size()) {
+    graph_building_["revision"] = graph_page_revision_;
+    connection_graph_ = graph_building_;
+    graph_resync_pending_ = false;
+    return;
+  }
+  requestGraphPage();
+}
+
 void RemoteBridgeClient::onText(const QString& text) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
   if (!running_ || socket_.subprotocol() != kProtocol) {
@@ -1020,15 +1439,23 @@ void RemoteBridgeClient::onText(const QString& text) {
   const auto op = message.value("op").toString();
   if (op == "serverInfo") {
     ready_ = true;
+    session_id_ = message.value("sessionId").toString();
     const auto capabilities = message.value("capabilities").toArray();
     can_publish_ = capabilities.contains("clientPublish");
     can_publish_ack_ = can_publish_ && capabilities.contains("clientPublishAck");
     can_publish_deadline_ =
         can_publish_ack_ && capabilities.contains("clientPublishDeadline");
     can_publish_schema_ = can_publish_ && capabilities.contains("clientPublishSchema");
+    can_publish_raw_ = can_publish_ && capabilities.contains("clientPublishRaw");
     can_subscribe_latest_ = capabilities.contains("subscriptionLatestOnly");
     can_subscribe_protobuf_ = capabilities.contains("subscriptionProtobuf");
     can_limit_payload_ = capabilities.contains("subscriptionMaxPayload");
+    can_rate_limit_ = capabilities.contains("subscriptionRateLimit");
+    can_update_limits_ = can_rate_limit_ &&
+                         capabilities.contains("subscriptionUpdateLimits");
+    can_call_services_ = capabilities.contains("services");
+    can_service_call_events_ = can_call_services_ &&
+                               capabilities.contains("serviceCallEvents");
     can_read_parameters_ = capabilities.contains("parameters");
     can_write_parameters_ = capabilities.contains("parameterWrite");
     can_unset_parameters_ =
@@ -1040,29 +1467,55 @@ void RemoteBridgeClient::onText(const QString& text) {
     can_download_ranges_ = can_fetch_assets_ &&
                            capabilities.contains("assetRanges") &&
                            capabilities.contains("assetVersions");
+    can_fetch_metadata_ = can_fetch_assets_ &&
+                          capabilities.contains("assetMetadata");
     can_view_graph_ = capabilities.contains("connectionGraph");
+    can_page_graph_ = can_view_graph_ &&
+                      capabilities.contains("connectionGraphPages");
     graph_delta_ = can_view_graph_ &&
                    capabilities.contains("connectionGraphDelta") &&
                    capabilities.contains("connectionGraphResync");
+    graph_paged_ = can_page_graph_ && !graph_delta_;
     if (can_view_graph_ && graph_viewers_ != 0) {
       subscribeGraph();
     }
-    if (can_watch_parameters_ && !watched_parameter_.isEmpty()) {
+    if (can_watch_parameters_ && watch_all_parameters_) {
+      Send(socket_, {{"op", "subscribeParameterUpdates"},
+                     {"parameterNames", QJsonArray{}}});
+    } else if (can_watch_parameters_ && !watched_parameter_.isEmpty()) {
       Send(socket_, {{"op", "subscribeParameterUpdates"},
                      {"parameterNames", QJsonArray{watched_parameter_}}});
+    }
+    if (can_service_call_events_ && service_call_events_wanted_) {
+      Send(socket_, {{"op", "subscribeServiceCallEvents"}});
+    }
+    if (can_call_services_) {
+      requestServiceCatalog(0);
     }
     return;
   }
   if (!ready_ || handleControlReply(message)) {
     return;
   }
-  if (op == "connectionGraphUpdate" && can_view_graph_ && graph_viewers_ != 0) {
+  if (op == "connectionGraphUpdate" && can_view_graph_ && graph_viewers_ != 0 &&
+      !graph_paged_) {
     handleGraphUpdate(message);
+  } else if (op == "status" && can_page_graph_ && graph_viewers_ != 0 &&
+             !graph_paged_ &&
+             message.value("message")
+                 .toString()
+                 .contains(QLatin1String("Connection graph snapshot exceeds"))) {
+    graph_paged_ = true;
+    graph_delta_ = false;
+    subscribeGraph(true);
+  } else if (op == "serviceCallEvent" && service_call_event_) {
+    service_call_event_(message);
   } else if (op == "parameterValues" && !message.contains("id")) {
     for (const auto value : message.value("parameters").toArray()) {
       const auto parameter = value.toObject();
-      if (parameter_update_ && !watched_parameter_.isEmpty() &&
-          parameter.value("name").toString() == watched_parameter_) {
+      const auto name = parameter.value("name").toString();
+      if (!parameter_update_ || name.isEmpty()) continue;
+      if (watch_all_parameters_ || name == watched_parameter_) {
         auto update = parameter_update_;
         update(parameter);
       }
@@ -1073,7 +1526,7 @@ void RemoteBridgeClient::onText(const QString& text) {
       const auto id = ReadId(row.value("id"));
       const auto encoding = row.value("encoding").toString();
       Channel channel{row.value("topic").toString().toStdString(),
-                      row.value("schemaName").toString().toStdString()};
+                      row.value("schemaName").toString().toStdString(), id};
       if (!id || channel.topic.empty()) {
         continue;
       }
@@ -1115,21 +1568,7 @@ void RemoteBridgeClient::onText(const QString& text) {
     }
   } else if (op == "advertiseServices") {
     for (const auto value : message.value("services").toArray()) {
-      const auto row = value.toObject();
-      const auto id = ReadId(row.value("id"));
-      const auto request = row.value("request").toObject();
-      const auto response = row.value("response").toObject();
-      Service service{row.value("name").toString().toStdString(),
-                      request.value("schemaName").toString().toStdString(),
-                      response.value("schemaName").toString().toStdString()};
-      if (!id || service.name.empty() || service.request_type.empty() ||
-          service.response_type.empty()) {
-        continue;
-      }
-      RegisterSchema(request);
-      RegisterSchema(response);
-      std::lock_guard<std::mutex> lock(catalog_mutex_);
-      services_.insert_or_assign(id, std::move(service));
+      ingestAdvertisedService(value.toObject());
     }
   } else if (op == "unadvertiseServices") {
     std::lock_guard<std::mutex> lock(catalog_mutex_);
@@ -1143,11 +1582,11 @@ void RemoteBridgeClient::onText(const QString& text) {
     }
     finishCall(ReadId(message.value("callId")),
                ReadId(message.value("serviceId")), {}, std::move(error));
-  } else if (op == "subscribeResult" ||
+  } else if (op == "subscribeResult" || op == "unsubscribeResult" ||
              (op == "status" && message.value("id").isString())) {
     handleSubscriptionReply(message);
-  } else if (op == "clientAdvertiseResult" || op == "publishResult" ||
-             op == "status") {
+  } else if (op == "clientAdvertiseResult" || op == "clientUnadvertiseResult" ||
+             op == "publishResult" || op == "status") {
     const auto id = ReadId(message.value("id"));
     const auto pending = pending_publishes_.find(id);
     if (pending == pending_publishes_.end()) {

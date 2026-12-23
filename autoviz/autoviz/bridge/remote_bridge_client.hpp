@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QNetworkRequest>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QWebSocket>
@@ -24,6 +27,7 @@ class RemoteBridgeClient : public QObject {
   struct Channel {
     std::string topic;
     std::string type;
+    uint32_t id = 0;
   };
   struct Service {
     std::string name;
@@ -36,6 +40,7 @@ class RemoteBridgeClient : public QObject {
   using ControlReply = std::function<void(QJsonObject, QString error)>;
   using ParameterReply = ControlReply;
   using ParameterUpdate = std::function<void(const QJsonObject&)>;
+  using ServiceCallEvent = std::function<void(const QJsonObject&)>;
   using AssetReply = std::function<void(QByteArray, QString error)>;
   using DownloadReply = std::function<void(QString error)>;
 
@@ -49,6 +54,9 @@ class RemoteBridgeClient : public QObject {
   std::vector<Service> services() const;
   void callService(std::string name, std::string payload,
                    std::chrono::steady_clock::time_point deadline, Reply reply);
+  void callServiceJson(std::string name, QJsonValue value,
+                       std::chrono::steady_clock::time_point deadline,
+                       ControlReply reply);
   void publishOnce(std::string topic, std::string type, std::string payload,
                    PublishReply reply, std::string descriptor_set = {});
   uint32_t startLoopPublisher(std::string topic, std::string type,
@@ -66,15 +74,29 @@ class RemoteBridgeClient : public QObject {
   bool canWatchParameters() const { return can_watch_parameters_; }
   uint64_t sessionGeneration() const { return session_generation_; }
   bool sessionReady() const { return ready_; }
+  QString sessionId() const { return session_id_; }
+  bool canCallServices() const { return can_call_services_; }
+  bool canPublishRaw() const { return can_publish_raw_; }
   bool canFetchAssets() const { return can_fetch_assets_; }
+  bool canFetchAssetMetadata() const { return can_fetch_metadata_; }
+  bool canPageConnectionGraph() const { return can_page_graph_; }
+  bool canRateLimitSubscriptions() const { return can_rate_limit_; }
+  bool canWatchServiceCalls() const { return can_service_call_events_; }
   std::optional<uint64_t> serverTimeNanoseconds() const;
-  void readParameters(ParameterReply reply);
+  void readParameters(ParameterReply reply, const QStringList& names = {});
   void writeParameter(QJsonObject parameter, ParameterReply reply);
   void unsetParameter(const QString& name, ParameterReply reply);
   void readDiagnostics(ControlReply reply);
+  void readChannelDiagnostics(uint32_t channel_id, ControlReply reply);
+  void refreshServiceCatalog();
+  void setMinIntervalMs(std::string topic, uint32_t milliseconds);
+  void setServiceCallEventsWanted(bool wanted, ServiceCallEvent on_event = {});
   QString latestSubscriptionError() const { return subscription_error_; }
   void setParameterWatch(QString name, ParameterUpdate update = {});
+  void setParameterWatchAll(ParameterUpdate update = {});
   void fetchAsset(const QString& uri, AssetReply reply);
+  void fetchAssetJson(const QString& uri, AssetReply reply);
+  void probeAsset(const QString& uri, ControlReply reply);
   void downloadAsset(const QString& uri, const QString& path,
                      DownloadReply reply, qint64 max_bytes = -1);
   void addGraphViewer();
@@ -112,6 +134,13 @@ class RemoteBridgeClient : public QObject {
   void handleAssetFrame(const QByteArray& frame);
   void subscribeGraph(bool resync = false);
   void handleGraphUpdate(const QJsonObject& update);
+  void ingestAdvertisedService(const QJsonObject& row);
+  void requestServiceCatalog(uint32_t after_service_id);
+  void startPagedGraph();
+  void requestGraphPage();
+  void applyGraphPage(const QJsonObject& page);
+  void updateSubscriptionLimits(uint32_t channel, uint32_t subscription,
+                                const std::string& topic);
 
   struct PendingCall {
     uint32_t service;
@@ -143,13 +172,19 @@ class RemoteBridgeClient : public QObject {
   bool running_ = false;
   bool ready_ = false;
   uint64_t session_generation_ = 0;
+  QString session_id_;
   bool can_publish_ = false;
   bool can_publish_ack_ = false;
   bool can_publish_deadline_ = false;
   bool can_publish_schema_ = false;
+  bool can_publish_raw_ = false;
   bool can_subscribe_latest_ = false;
   bool can_subscribe_protobuf_ = false;
   bool can_limit_payload_ = false;
+  bool can_rate_limit_ = false;
+  bool can_update_limits_ = false;
+  bool can_call_services_ = false;
+  bool can_service_call_events_ = false;
   bool can_read_parameters_ = false;
   bool can_write_parameters_ = false;
   bool can_unset_parameters_ = false;
@@ -159,14 +194,28 @@ class RemoteBridgeClient : public QObject {
   std::optional<ClockSample> server_clock_;
   bool can_fetch_assets_ = false;
   bool can_download_ranges_ = false;
+  bool can_fetch_metadata_ = false;
   bool can_view_graph_ = false;
+  bool can_page_graph_ = false;
   bool graph_delta_ = false;
+  bool graph_paged_ = false;
   bool graph_resync_pending_ = false;
+  bool graph_page_pending_ = false;
   size_t graph_viewers_ = 0;
   QJsonObject connection_graph_;
+  QJsonObject graph_building_;
+  QStringList graph_page_sections_;
+  int graph_page_section_ = 0;
+  QJsonArray graph_page_after_;
+  qint64 graph_page_revision_ = -1;
+  bool service_catalog_pending_ = false;
+  bool service_call_events_wanted_ = false;
+  ServiceCallEvent service_call_event_;
+  std::unordered_map<std::string, uint32_t> min_interval_ms_;
   uint32_t next_asset_id_ = 1;
   QHash<uint32_t, AssetReply> pending_assets_;
   QString watched_parameter_;
+  bool watch_all_parameters_ = false;
   ParameterUpdate parameter_update_;
   uint64_t next_control_request_ = 1;
   QHash<QString, std::pair<QString, ControlReply>> pending_control_;

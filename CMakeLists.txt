@@ -75,6 +75,8 @@ option(BUILD_AUTOVIZ     "Build autoviz"                            ON)
 set(AUTONOMY_BUILD_MODULES "" CACHE STRING "Semicolon-separated projects or autonomy/<domain> to build")
 option(AUTOVIZ_BUILD_WIDGET_TESTS
   "Build only the Autoviz widget QtTest suite"                      OFF)
+option(AUTOVIZ_BUILD_CORE_TESTS
+  "Build the Autoviz core + headless UI test suite"                 OFF)
 
 # --- project defaults --------------------------------------------------------
 # autocmake_test() keys off BUILD_TESTING; keep it in sync with BUILD_TEST.
@@ -83,7 +85,7 @@ if(DEFINED BUILD_TEST AND NOT BUILD_TEST)
 endif()
 # Widget tests are intentionally independent from the umbrella test switch so
 # they do not activate unrelated domain suites.
-if(AUTOVIZ_BUILD_WIDGET_TESTS)
+if(AUTOVIZ_BUILD_WIDGET_TESTS OR AUTOVIZ_BUILD_CORE_TESTS)
   enable_testing()
 endif()
 

@@ -80,6 +80,7 @@ Ogre 细节见 [rendering/ogre.md](../rendering/ogre.md)。
 | `autoviz_display_registry_test` | 42 个已注册 Display 逐个工厂创建 + 默认属性完整性 |
 | `autoviz_tf_buffer_test` | TF 插入、链式 lookup、revision 增量与 clear |
 | `autoviz_ws_server_test` | 本机 WebSocket 握手 + 订阅 + 二进制广播（回环集成） |
+| `autoviz_remote_bridge_client_test` | `RemoteBridgeClient` 对 `autolink.websocket.v1` 的双通道夹具（Ack / 无 Ack、服务、参数、资源） |
 
 ```bash
 # 一条命令：构建 + 跑测试（自动打开测试选项）

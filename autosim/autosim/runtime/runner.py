@@ -2358,6 +2358,28 @@ class Runner:
         message.pose.pose.pose.position.z = float(
             getattr(self.simulator, "z", 0.0) or 0.0
         )
+        # SRU / DreamWaQ need full SO(3) + measured twist, not yaw-only odom.
+        read_imu = getattr(self.simulator, "read_imu", None)
+        if callable(read_imu):
+            try:
+                imu = read_imu()
+            except Exception:
+                imu = None
+            else:
+                if isinstance(imu, dict) and imu.get("orientation"):
+                    qx, qy, qz, qw = (float(v) for v in imu["orientation"])
+                    ori = message.pose.pose.pose.orientation
+                    ori.x, ori.y, ori.z, ori.w = qx, qy, qz, qw
+                    if imu.get("lin_vel"):
+                        lx, ly, lz = (float(v) for v in imu["lin_vel"])
+                        message.twist.twist.linear.x = lx
+                        message.twist.twist.linear.y = ly
+                        message.twist.twist.linear.z = lz
+                    if imu.get("ang_vel"):
+                        ax, ay, az = (float(v) for v in imu["ang_vel"])
+                        message.twist.twist.angular.x = ax
+                        message.twist.twist.angular.y = ay
+                        message.twist.twist.angular.z = az
         self.bridge.publish("odom", message)
         self.publish_odom_path(ox, oy, oyaw, stamp)
 

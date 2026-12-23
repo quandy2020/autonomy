@@ -41,15 +41,19 @@ flowchart TB
 ```text
 Writer
   → Autolink channel
-    → common/interaction（Reader / 拓扑发现）
+    → common/interaction（Reader / 拓扑发现）     # 本机
       → 线程安全队列
         → VisualizationManager::update（UI 线程，约 30 Hz）
           → Display::processMessage
             → rendering 更新场景
               → 帧绘制
+
+autolink_bridge
+  → RemoteBridgeClient（--bridge-url）            # 远端，autolink.websocket.v1
+    → 同一 Display / TF / 面板路径
 ```
 
-与 Foxglove Bridge 的差异：Autoviz 在 Display 层反序列化并本地渲染，不经 WebSocket。
+Display 层在本地反序列化并渲染。本机路径不经 WebSocket。`--bridge-url` 经 `RemoteBridgeClient` 拉取远端话题、服务、参数与资源；不引入 Foxglove 运行时。详见 [remote-bridge.md](remote-bridge.md)。
 
 ## 线程模型
 
@@ -77,4 +81,4 @@ sequenceDiagram
 
 ## 相关文档
 
-- [源码模块](modules.md) · [渲染后端](../rendering/backends.md) · [RViz 对齐](../parity/README.md)
+- [源码模块](modules.md) · [远程 Bridge 客户端](remote-bridge.md) · [渲染后端](../rendering/backends.md) · [RViz 对齐](../parity/README.md)

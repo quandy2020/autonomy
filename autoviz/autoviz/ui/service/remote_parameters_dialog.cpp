@@ -58,9 +58,17 @@ class RemoteParametersDialog : public QDialog {
     table_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     body->addWidget(table_);
 
+    auto* filter_row = new QHBoxLayout;
+    filter_ = new QLineEdit(this);
+    filter_->setPlaceholderText(tr("Filter names (comma-separated)"));
+    filter_->setClearButtonEnabled(true);
+    filter_row->addWidget(filter_, 1);
+    body->addLayout(filter_row);
+
     auto* controls = new QHBoxLayout;
     refresh_ = new QPushButton(tr("Refresh"), this);
     watch_ = new QCheckBox(tr("Watch selected"), this);
+    watch_all_ = new QCheckBox(tr("Watch all"), this);
     edit_ = new QLineEdit(this);
     edit_->setMaxLength(kMaxEditorLength);
     edit_->setPlaceholderText(tr("JSON value"));
@@ -69,6 +77,7 @@ class RemoteParametersDialog : public QDialog {
     remove_->setAutoDefault(false);
     controls->addWidget(refresh_);
     controls->addWidget(watch_);
+    controls->addWidget(watch_all_);
     controls->addWidget(edit_, 1);
     controls->addWidget(apply_);
     controls->addWidget(remove_);
@@ -81,7 +90,22 @@ class RemoteParametersDialog : public QDialog {
     connect(refresh_, &QPushButton::clicked, this, [this] { refresh(); });
     connect(apply_, &QPushButton::clicked, this, [this] { apply(); });
     connect(remove_, &QPushButton::clicked, this, [this] { confirmRemoval(); });
+    connect(filter_, &QLineEdit::returnPressed, this, [this] { refresh(); });
     connect(watch_, &QCheckBox::toggled, this, [this](bool enabled) {
+      if (enabled && watch_all_->isChecked()) {
+        const QSignalBlocker guard(watch_all_);
+        watch_all_->setChecked(false);
+      }
+      syncWatch();
+      if (enabled && client_ && !client_->canWatchParameters()) {
+        status_->setText(tr("Bridge parameter watching is unavailable."));
+      }
+    });
+    connect(watch_all_, &QCheckBox::toggled, this, [this](bool enabled) {
+      if (enabled && watch_->isChecked()) {
+        const QSignalBlocker guard(watch_);
+        watch_->setChecked(false);
+      }
       syncWatch();
       if (enabled && client_ && !client_->canWatchParameters()) {
         status_->setText(tr("Bridge parameter watching is unavailable."));
@@ -101,20 +125,41 @@ class RemoteParametersDialog : public QDialog {
   }
 
  private:
+  void applyParameterUpdate(const QJsonObject& parameter) {
+    const auto name = parameter.value("name").toString();
+    if (name.isEmpty()) return;
+    QTreeWidgetItem* row = nullptr;
+    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
+      auto* candidate = table_->topLevelItem(i);
+      if (candidate->text(0) == name) {
+        row = candidate;
+        break;
+      }
+    }
+    if (!row) {
+      row = new QTreeWidgetItem(table_);
+      table_->sortItems(0, Qt::AscendingOrder);
+    }
+    SetParameter(*row, parameter);
+    if (table_->currentItem() == row && !edit_->isModified()) {
+      edit_->setText(row->text(2));
+    }
+    updateControls();
+  }
+
   void syncWatch() {
     if (!client_) return;
+    const QPointer<RemoteParametersDialog> self(this);
+    auto on_update = [self](const QJsonObject& parameter) {
+      if (self) self->applyParameterUpdate(parameter);
+    };
+    if (watch_all_->isChecked()) {
+      client_->setParameterWatchAll(std::move(on_update));
+      return;
+    }
     const auto* row = table_->currentItem();
     const auto name = watch_->isChecked() && row ? row->text(0) : QString{};
-    const QPointer<RemoteParametersDialog> self(this);
-    client_->setParameterWatch(name, [self](const QJsonObject& parameter) {
-      if (!self) return;
-      auto* selected = self->table_->currentItem();
-      if (!selected || selected->text(0) != parameter.value("name").toString())
-        return;
-      SetParameter(*selected, parameter);
-      if (!self->edit_->isModified()) self->edit_->setText(selected->text(2));
-      self->updateControls();
-    });
+    client_->setParameterWatch(name, std::move(on_update));
   }
 
   bool hasCurrentParameter() const {
@@ -129,7 +174,9 @@ class RemoteParametersDialog : public QDialog {
 
   void updateControls() {
     refresh_->setEnabled(!busy_ && client_);
-    watch_->setEnabled(client_ && table_->currentItem());
+    watch_->setEnabled(client_ && table_->currentItem() &&
+                       !watch_all_->isChecked());
+    watch_all_->setEnabled(client_ != nullptr);
     const bool current = hasCurrentParameter();
     const bool editable =
         current && client_->canWriteParameters() &&
@@ -144,6 +191,20 @@ class RemoteParametersDialog : public QDialog {
     busy_ = true;
     updateControls();
     status_->setText(tr("Reading parameters…"));
+    QStringList names;
+    const auto filter = filter_->text().trimmed();
+    if (!filter.isEmpty()) {
+      for (const auto& part : filter.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const auto name = part.trimmed();
+        if (!name.isEmpty()) names.append(name);
+      }
+      if (names.size() > 64) {
+        busy_ = false;
+        status_->setText(tr("Too many parameter names in the filter."));
+        updateControls();
+        return;
+      }
+    }
     const QPointer<RemoteParametersDialog> self(this);
     client_->readParameters([self](QJsonObject response, QString error) {
       if (!self) return;
@@ -190,7 +251,7 @@ class RemoteParametersDialog : public QDialog {
                   : self->tr("%1 parameters")
                         .arg(self->table_->topLevelItemCount()));
       self->updateControls();
-    });
+    }, names);
   }
 
   void apply() {
@@ -279,6 +340,8 @@ class RemoteParametersDialog : public QDialog {
   QPointer<bridge::RemoteBridgeClient> client_;
   QTreeWidget* table_ = nullptr;
   QCheckBox* watch_ = nullptr;
+  QCheckBox* watch_all_ = nullptr;
+  QLineEdit* filter_ = nullptr;
   QLineEdit* edit_ = nullptr;
   QPushButton* refresh_ = nullptr;
   QPushButton* apply_ = nullptr;

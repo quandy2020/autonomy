@@ -30,6 +30,7 @@
 #include <chrono>
 #include <thread>
 
+#include "autoviz/bridge/remote_bridge_client.hpp"
 #include "autoviz/common/interaction/service_client_registry.hpp"
 #include "autoviz/common/interaction/service_discovery.hpp"
 #include "autoviz/common/visualization_manager.hpp"
@@ -562,7 +563,12 @@ void ServiceEditorWidget::onRequestTreeEdited() {
   emitConfigChanged();
 }
 
-void ServiceEditorWidget::onRefreshServices() { refreshServices(); }
+void ServiceEditorWidget::onRefreshServices() {
+  if (auto remote = integration::ServiceClientRegistry::instance().remoteClient()) {
+    remote->refreshServiceCatalog();
+  }
+  refreshServices();
+}
 
 void ServiceEditorWidget::finishCall(const ServiceCallPanelConfig& snapshot,
                                      bool ok, const QString& response_text,

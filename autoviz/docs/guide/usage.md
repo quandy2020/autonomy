@@ -14,6 +14,9 @@
 |------|------|
 | `-c` / `--config` | 加载 `.autoviz` 会话 |
 | `-s` / `--splash-screen` | 启动图路径；空路径关闭 splash |
+| `--bridge-url` | 连接独立 `autolink_bridge`（`autolink.websocket.v1`） |
+| `--bridge-token-file` | WSS 认证令牌 |
+| `--bridge-latest-topic` | 可重复。请求该话题的最新样本模式 |
 | 位置参数 | `.autoviz` 与/或 `.record` / `.bag` / `.mcap` |
 
 配合 fakedata：
@@ -70,4 +73,4 @@ export AUTOVIZ_PLUGIN_PATH=/opt/autonomy/lib/autoviz_plugins
 
 ## 相关文档
 
-- [构建](build.md) · [架构模块](../architecture/modules.md)
+- [构建](build.md) · [架构模块](../architecture/modules.md) · [远程 Bridge 客户端](../architecture/remote-bridge.md)

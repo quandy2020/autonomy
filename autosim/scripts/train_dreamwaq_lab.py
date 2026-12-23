@@ -253,6 +253,7 @@ class Go2StairsEnv:
         self.hist = np.zeros(N_HIST, dtype=np.float32)
         self.steps = 0
         self.rise = 1.0
+        self._x_prev = 0.0
         self.dt = float(self.world.steps_per_tick) * float(self.world.timestep)
 
     def set_rise(self, scale: float) -> None:
@@ -292,11 +293,21 @@ class Go2StairsEnv:
     def close(self) -> None:
         self.world.close()
 
+    def _heading_cmd(self) -> None:
+        yaw = float(self.world.yaw)
+        err = math.atan2(math.sin(-yaw), math.cos(-yaw))
+        self.cmd[2] = float(np.clip(err, -0.5, 0.5))
+
     def reset(self, x: float | None = None) -> tuple[np.ndarray, np.ndarray]:
         if x is None:
-            x = float(np.random.uniform(self.spawn[0], self.spawn[1]))
+            if np.random.rand() < 0.55:
+                x = float(np.random.uniform(-2.45, -1.50))
+            else:
+                x = float(np.random.uniform(self.spawn[0], self.spawn[1]))
         self.cmd[0] = float(np.clip(self.cmd_x0 + np.random.uniform(-0.15, 0.25), 0.25, 0.9))
-        self.world.reset(float(x), 0.0, 0.0)
+        y0 = float(np.random.uniform(-0.20, 0.20))
+        yaw0 = float(np.random.uniform(-0.12, 0.12))
+        self.world.reset(float(x), y0, yaw0)
         self.world._policy_pd = True
         home = {n: float(Q0[i]) for i, n in enumerate(JOINTS)}
         self.world.set_joint_positions(home)
@@ -308,8 +319,10 @@ class Go2StairsEnv:
         self.last_action[:] = 0
         self.hist[:] = 0
         self.steps = 0
+        self._heading_cmd()
         cur = self._obs()
         self.hist[-N_OBS:] = cur
+        self._x_prev = float(self.world.x)
         return cur, self.hist.copy()
 
     def _obs(self) -> np.ndarray:
@@ -331,6 +344,7 @@ class Go2StairsEnv:
         self.world.set_joint_positions(targets)
         self.world.step()
         self.last_action = action
+        self._heading_cmd()
         cur = self._obs()
         self.hist = np.concatenate([self.hist[N_OBS:], cur])
         v = _body_lin_vel(self.world)
@@ -345,14 +359,25 @@ class Go2StairsEnv:
         feet = _foot_contacts(self.world)
         self.steps += 1
         upright = 1.0 if height >= 0.26 and abs(gx) < 0.45 and abs(gy) < 0.45 else 0.0
+        dxp = float(self.world.x) - self._x_prev
+        self._x_prev = float(self.world.x)
+        yaw = float(self.world.yaw)
+        ylat = float(self.world.y)
         rew = (
             5.0 * float(np.clip(v[0], 0.0, 0.8)) * upright
+            + 40.0 * dxp * upright
             + 3.0 * max(0.0, min(th, 1.6) - 0.07) * upright
-            + 0.08 * float(feet)
-            + 0.2 * math.exp(-(wz**2) / 0.25)
-            - 1.5 * float(v[1] ** 2)
-            - 0.8 * float(wz**2)
+            + 5.0 * max(0.0, min(th, 1.6) - 0.20) * upright
+            + 1.5 * (1.0 if th >= 0.28 and upright else 0.0)
+            + 0.45 * float(feet)
+            + 2.0 * math.cos(yaw) * upright
+            + 4.0 * (1.0 if th >= 0.10 and feet >= 2 and upright else 0.0)
+            + 0.2 * math.exp(-(wz**2) / 0.08)
+            - 4.0 * float(v[1] ** 2)
+            - 3.5 * float(wz**2)
+            - 2.5 * (ylat * ylat)
             - 2.0 * float(v[2] ** 2)
+            - 5.0 * max(0.0, -float(v[2])) * upright
             - 2.0 * float(gx * gx + gy * gy)
             - 12.0 * float(max(0.26 - height, 0.0) ** 2)
             - 0.008 * float(np.sum(action**2))
@@ -397,10 +422,12 @@ def _det_eval(
     steps: int = 120,
     tag: str = "det",
     spawn: float = -4.8,
-) -> tuple[float, float]:
+) -> tuple[float, float, float, float]:
     eval_env = Go2StairsEnv(cmd_x=cmd_x)
     dx = 0.0
     th = 0.0
+    y_end = 0.0
+    height = 0.0
     try:
         eval_env.set_rise(1.0)
         cur, hist = eval_env.reset(x=float(spawn))
@@ -418,17 +445,19 @@ def _det_eval(
             if done:
                 break
         dx = float(eval_env.world.x - x0)
+        y_end = float(eval_env.world.y)
         th = float(eval_env.world.terrain_height(eval_env.world.x, eval_env.world.y))
         height = float(eval_env.world.z) - th
         print(
             f"{tag} x {x0:.2f}->{eval_env.world.x:.2f} "
+            f"y={eval_env.world.y:.2f} yaw={eval_env.world.yaw:.2f} "
             f"z {z0:.2f}->{eval_env.world.z:.2f} th={th:.3f} h={height:.2f} "
             f"ncon_min={nmin} dx={dx:.2f}",
             flush=True,
         )
     finally:
         eval_env.close()
-    return dx, th, height
+    return dx, th, height, y_end
 
 
 def train(args: argparse.Namespace) -> Path:
@@ -460,9 +489,22 @@ def train(args: argparse.Namespace) -> Path:
         env.set_rise(float(args.rise_start))
     obs = [e.reset() for e in envs]
     out = Path(args.output)
-    best_score = -1e9
     last_rise = float(args.rise_start)
+    from concurrent.futures import ThreadPoolExecutor
+
+    pool = ThreadPoolExecutor(max_workers=max(1, args.num_envs))
     print(f"rise={last_rise:.2f}", flush=True)
+    dx0, th0, h0, y0 = _det_eval(
+        policy,
+        device,
+        args.cmd_x,
+        steps=200,
+        tag="init",
+        spawn=float(args.eval_spawn),
+    )
+    climbed0 = h0 >= 0.26 and th0 >= 0.12
+    best_score = (20.0 * th0 + max(dx0, 0.0)) if climbed0 else max(dx0, 0.0)
+    print(f"init score={best_score:.2f}", flush=True)
     try:
         for it in range(args.iterations):
             rise = float(
@@ -500,16 +542,17 @@ def train(args: argparse.Namespace) -> Path:
                     )
                     val = policy.value(cur, lin)
                 act_np = act.cpu().numpy()
-                next_obs = []
-                rewards = []
-                dones = []
-                for i, env in enumerate(envs):
-                    ncur, nhist, rew, done = env.step(act_np[i])
-                    rewards.append(rew)
-                    dones.append(done)
+
+                def _step_one(i: int):
+                    ncur, nhist, rew, done = envs[i].step(act_np[i])
                     if done:
-                        ncur, nhist = env.reset()
-                    next_obs.append((ncur, nhist))
+                        ncur, nhist = envs[i].reset()
+                    return ncur, nhist, rew, done
+
+                stepped = list(pool.map(_step_one, range(args.num_envs)))
+                next_obs = [(s[0], s[1]) for s in stepped]
+                rewards = [s[2] for s in stepped]
+                dones = [s[3] for s in stepped]
                 buf_c.append(cur)
                 buf_h.append(hist)
                 buf_a.append(act)
@@ -569,22 +612,26 @@ def train(args: argparse.Namespace) -> Path:
                 float(e.world.z) - e.world.terrain_height(e.world.x, e.world.y)
                 for e in envs
             ]
+            ths = [e.world.terrain_height(e.world.x, e.world.y) for e in envs]
             print(
                 f"iter {it:04d} reward={mean_r:.3f} loss={loss:.3f} "
-                f"x={np.mean(xs):.2f} vx={np.mean(vxs):.3f} h={np.mean(hs):.3f}",
+                f"x={np.mean(xs):.2f} maxx={np.max(xs):.2f} "
+                f"vx={np.mean(vxs):.3f} h={np.mean(hs):.3f} "
+                f"th={np.mean(ths):.3f} maxth={np.max(ths):.3f}",
                 flush=True,
             )
             if (it + 1) % args.save_every == 0:
-                dx, th, height = _det_eval(
+                dx, th, height, y_end = _det_eval(
                     policy,
                     device,
                     args.cmd_x,
-                    steps=200,
+                    steps=450,
                     spawn=float(args.eval_spawn),
                 )
                 climbed = height >= 0.26 and th >= 0.12
+                y_ok = abs(y_end) < 1.2
                 score = (20.0 * th + max(dx, 0.0)) if climbed else max(dx, 0.0)
-                if score > best_score and (climbed or dx > 1.0):
+                if y_ok and score > best_score and (climbed or dx > 1.0):
                     best_score = score
                     export_onnx(policy, out)
                     torch.save(policy.state_dict(), out.with_suffix(".pt"))
@@ -593,7 +640,7 @@ def train(args: argparse.Namespace) -> Path:
                         f"dx={dx:.2f} saved {out}",
                         flush=True,
                     )
-        dx, th, height = _det_eval(
+        dx, th, height, y_end = _det_eval(
             policy,
             device,
             args.cmd_x,
@@ -607,6 +654,7 @@ def train(args: argparse.Namespace) -> Path:
             export_onnx(policy, out)
             torch.save(policy.state_dict(), out.with_suffix(".pt"))
     finally:
+        pool.shutdown(wait=False)
         for env in envs:
             env.close()
     return out
@@ -622,9 +670,9 @@ def main() -> int:
         / "autonomy/control/testdata/dreamwaq/dreamwaq_lab.onnx",
     )
     p.add_argument("--num_envs", type=int, default=8)
-    p.add_argument("--steps", type=int, default=64)
+    p.add_argument("--steps", type=int, default=128)
     p.add_argument("--iterations", type=int, default=3000)
-    p.add_argument("--save_every", type=int, default=20)
+    p.add_argument("--save_every", type=int, default=10)
     p.add_argument("--cmd_x", type=float, default=0.4)
     p.add_argument("--init", type=Path, default=None)
     p.add_argument("--spawn_min", type=float, default=-5.4)

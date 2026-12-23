@@ -1274,6 +1274,29 @@ class MujocoWorld:
         w, x, y, z = (float(self.data.qpos[adr + i]) for i in range(3, 7))
         self.yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
 
+    def read_imu(self) -> dict[str, tuple[float, ...]] | None:
+        """Base IMU for PolicyController: full SO(3) + body gyro (not yaw-only)."""
+        if self._free_qpos < 0:
+            return None
+        adr = self._free_qpos
+        qw, qx, qy, qz = (float(self.data.qpos[adr + i]) for i in range(3, 7))
+        wx, wy, wz = (float(self.data.qvel[i]) for i in range(3, 6))
+        # Specific force in body: gravity rotated by the same quat as training obs.
+        gx = 2.0 * (qx * qz - qw * qy)
+        gy = 2.0 * (qy * qz + qw * qx)
+        gz = -(1.0 - 2.0 * (qx * qx + qy * qy))
+        g = 9.81
+        return {
+            "orientation": (qx, qy, qz, qw),
+            "ang_vel": (wx, wy, wz),
+            "lin_acc": (gx * g, gy * g, gz * g),
+            "lin_vel": (
+                float(self.data.qvel[0]),
+                float(self.data.qvel[1]),
+                float(self.data.qvel[2]),
+            ),
+        }
+
     def _apply_vmc(self) -> None:
         """Torso wrench: track cmd_vel, hold height, level roll/pitch."""
         if self.robot_body < 0 or self._free_qpos < 0:

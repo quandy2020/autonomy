@@ -238,6 +238,18 @@ void ControllerServer::PublishImuToControllers(
     }
 }
 
+void ControllerServer::PublishCommandToControllers(
+    const automsgs::msgs::geometry_msgs::TwistStamped& command) {
+    for (const auto& entry : controllers_) {
+        auto* policy =
+            dynamic_cast<controller::policy_controller::PolicyController*>(
+                entry.second.get());
+        if (policy != nullptr) {
+            policy->SetCommand(command);
+        }
+    }
+}
+
 void ControllerServer::PublishLidarBevToControllers(
     const automsgs::msgs::std_msgs::Float32MultiArray& array) {
     for (const auto& entry : controllers_) {

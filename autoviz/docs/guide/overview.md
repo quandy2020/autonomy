@@ -7,7 +7,7 @@ Autoviz（Aviz）是 Autonomy 栈的原生桌面 3D 可视化工具：经 **Auto
 | 维度 | Autoviz | Foxglove Bridge | RViz2 |
 |------|---------|-----------------|-------|
 | 形态 | 原生桌面（Qt + **Ogre 1.x**） | WebSocket 转发 | ROS 2 桌面 |
-| 通信 | Autolink 直连 | Autolink → WebSocket | rclcpp |
+| 通信 | Autolink 直连，或 `--bridge-url` 连 `autolink_bridge`（`autolink.websocket.v1`） | Autolink → Foxglove WebSocket | rclcpp |
 | 产物 | `libautoviz` + `bin/autoviz` | 服务进程 | 完整 ROS 2 栈 |
 | 平台 | Linux · macOS · Windows | 浏览器 / 服务 | 主要为 Linux |
 

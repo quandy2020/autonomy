@@ -60,6 +60,10 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QToolButton>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QPlainTextEdit>
+#include <QSpinBox>
 #include <QTreeWidget>
 #include <QGridLayout>
 #include <QQuaternion>
@@ -221,14 +225,48 @@ void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) 
   dialog->setObjectName(name);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(QObject::tr("Bridge diagnostics"));
-  dialog->resize(460, 510);
+  dialog->resize(520, 720);
   auto* layout = new QVBoxLayout(dialog);
   auto* table = new QTreeWidget(dialog);
   table->setRootIsDecorated(false);
   table->setAlternatingRowColors(true);
   table->setHeaderLabels({QObject::tr("Counter"), QObject::tr("Value")});
   table->setColumnWidth(0, 285);
-  layout->addWidget(table);
+  layout->addWidget(table, 1);
+  auto* channel_table = new QTreeWidget(dialog);
+  channel_table->setRootIsDecorated(false);
+  channel_table->setAlternatingRowColors(true);
+  channel_table->setHeaderLabels(
+      {QObject::tr("Channel"), QObject::tr("Value")});
+  channel_table->setColumnWidth(0, 160);
+  channel_table->setMaximumHeight(160);
+  layout->addWidget(channel_table);
+
+  auto* channel_row = new QHBoxLayout;
+  auto* channel_combo = new QComboBox(dialog);
+  channel_combo->setMinimumWidth(180);
+  auto* channel_button = new QPushButton(QObject::tr("Channel"), dialog);
+  auto* interval = new QSpinBox(dialog);
+  interval->setRange(0, 3000);
+  interval->setSuffix(QObject::tr(" ms"));
+  interval->setSpecialValueText(QObject::tr("no limit"));
+  auto* apply_interval = new QPushButton(QObject::tr("Apply interval"), dialog);
+  channel_row->addWidget(channel_combo, 1);
+  channel_row->addWidget(channel_button);
+  channel_row->addWidget(interval);
+  channel_row->addWidget(apply_interval);
+  layout->addLayout(channel_row);
+
+  auto* events_wanted = new QCheckBox(QObject::tr("Watch service calls"), dialog);
+  layout->addWidget(events_wanted);
+  auto* events_log = new QPlainTextEdit(dialog);
+  events_log->setReadOnly(true);
+  events_log->setMaximumBlockCount(200);
+  events_log->setPlaceholderText(
+      QObject::tr("Service-call events appear here."));
+  events_log->setMaximumHeight(140);
+  layout->addWidget(events_log);
+
   auto* status = new QLabel(dialog);
   status->setTextFormat(Qt::PlainText);
   status->setWordWrap(true);
@@ -238,7 +276,32 @@ void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) 
   layout->addWidget(refresh, 0, Qt::AlignRight);
   const QPointer<QDialog> live_dialog(dialog);
   const QPointer<bridge::RemoteBridgeClient> remote(client);
-  const auto read = [live_dialog, remote, table, status, refresh] {
+
+  const auto fill_channels = [remote, channel_combo, channel_button,
+                              apply_interval] {
+    const auto previous = channel_combo->currentData().toUInt();
+    channel_combo->clear();
+    if (!remote) return;
+    for (const auto& channel : remote->channels()) {
+      if (channel.id == 0) continue;
+      channel_combo->addItem(
+          QStringLiteral("%1  (%2)")
+              .arg(QString::fromStdString(channel.topic),
+                   QString::number(channel.id)),
+          channel.id);
+      channel_combo->setItemData(channel_combo->count() - 1,
+                                 QString::fromStdString(channel.topic),
+                                 Qt::UserRole + 1);
+    }
+    const auto index = channel_combo->findData(previous);
+    if (index >= 0) channel_combo->setCurrentIndex(index);
+    const bool have = channel_combo->count() > 0;
+    channel_button->setEnabled(have);
+    apply_interval->setEnabled(have && remote->canRateLimitSubscriptions());
+  };
+
+  const auto read = [live_dialog, remote, table, status, refresh,
+                     fill_channels] {
     table->clear();
     status->setText(QObject::tr("Reading diagnostics…"));
     status->show();
@@ -246,6 +309,7 @@ void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) 
       status->setText(QObject::tr("Bridge connection is unavailable."));
       return;
     }
+    fill_channels();
     refresh->setEnabled(false);
     remote->readDiagnostics([live_dialog, remote, table, status, refresh](
                                 QJsonObject values, QString error) {
@@ -256,18 +320,33 @@ void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) 
       status->setText(error.isEmpty() ? subscription_error : error);
       status->setVisible(!status->text().isEmpty());
       if (!error.isEmpty()) return;
-      for (const auto* key : {"activeClients", "failedFrameWrites",
-                              "topicFramesSent", "topicBytesSent",
-                              "dataDropped", "dataDroppedBytes",
-                              "topicFramesRateLimited", "topicFramesOversized",
-                              "jsonEncodesSkippedByRateLimit",
-                              "topicFramesCoalesced", "clockFramesCoalesced",
-                              "graphFramesCoalesced", "queuedDataFrames",
-                              "queuedDataBytes", "inFlightDataBytes",
-                              "queuedControlFrames", "queuedControlBytes",
-                              "controlRequestsRejected", "controlRequestsExpired",
-                              "pendingControlRequests", "pendingControlBytes",
-                              "pendingAssetRequests", "pendingAssetBytes"}) {
+      for (const auto* key :
+           {"activeClients",
+            "failedFrameWrites",
+            "topicFramesSent",
+            "topicBytesSent",
+            "dataDropped",
+            "dataDroppedBytes",
+            "topicFramesRateLimited",
+            "topicFramesOversized",
+            "jsonEncodesSkippedByRateLimit",
+            "topicFramesCoalesced",
+            "clockFramesCoalesced",
+            "graphFramesCoalesced",
+            "graphSnapshotOversized",
+            "queuedDataFrames",
+            "queuedDataBytes",
+            "inFlightDataBytes",
+            "queuedControlFrames",
+            "queuedControlBytes",
+            "controlRequestsRejected",
+            "controlRequestsExpired",
+            "pendingControlRequests",
+            "pendingControlBytes",
+            "pendingAssetRequests",
+            "pendingAssetBytes",
+            "serviceCallEventsDropped",
+            "serviceCatalogUpdatesDeferred"}) {
         const auto field = QString::fromLatin1(key);
         const auto number = values.value(field).toInteger(-1);
         if (number < 0) continue;
@@ -277,8 +356,72 @@ void ShowBridgeDiagnostics(QWidget* parent, bridge::RemoteBridgeClient* client) 
       }
     });
   };
+
+  QObject::connect(channel_button, &QPushButton::clicked, dialog, [=] {
+    channel_table->clear();
+    if (!remote || channel_combo->currentIndex() < 0) return;
+    const auto id = channel_combo->currentData().toUInt();
+    channel_button->setEnabled(false);
+    remote->readChannelDiagnostics(
+        id, [live_dialog, channel_table, channel_button, status,
+             channel_combo, id](QJsonObject values, QString error) {
+          if (!live_dialog) return;
+          channel_button->setEnabled(channel_combo->count() > 0);
+          if (!error.isEmpty()) {
+            status->setText(error);
+            status->show();
+            return;
+          }
+          auto add = [&](const QString& key, const QString& value) {
+            auto* row = new QTreeWidgetItem(channel_table, {key, value});
+            row->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+          };
+          add(QObject::tr("channelId"),
+              QString::number(values.value("channelId").toInteger(id)));
+          add(QObject::tr("subscribers"),
+              QString::number(values.value("subscribers").toInteger()));
+          add(QObject::tr("reader"),
+              values.value("reader").toObject().value("state").toString());
+          add(QObject::tr("qos"), values.value("qos").toString());
+        });
+  });
+  QObject::connect(apply_interval, &QPushButton::clicked, dialog, [=] {
+    if (!remote || channel_combo->currentIndex() < 0) return;
+    const auto topic =
+        channel_combo->currentData(Qt::UserRole + 1).toString().toStdString();
+    if (topic.empty()) return;
+    remote->setMinIntervalMs(topic, static_cast<uint32_t>(interval->value()));
+  });
+  QObject::connect(events_wanted, &QCheckBox::toggled, dialog, [=](bool wanted) {
+    if (!remote) return;
+    if (wanted && !remote->canWatchServiceCalls()) {
+      status->setText(
+          QObject::tr("Bridge service-call events are unavailable."));
+      status->show();
+      events_wanted->setChecked(false);
+      return;
+    }
+    remote->setServiceCallEventsWanted(
+        wanted, [live_dialog, events_log](const QJsonObject& event) {
+          if (!live_dialog || !events_log) return;
+          const auto service = event.value("service").toString(
+              QString::number(event.value("serviceId").toInteger()));
+          events_log->appendPlainText(
+              QStringLiteral("%1  %2  queue=%3 ms  exec=%4 ms")
+                  .arg(service, event.value("outcome").toString(),
+                       QString::number(event.value("queueMs").toInteger()),
+                       QString::number(event.value("executionMs").toInteger())));
+        });
+  });
+  QObject::connect(dialog, &QObject::destroyed, dialog, [remote] {
+    if (remote) remote->setServiceCallEventsWanted(false);
+  });
   QObject::connect(refresh, &QPushButton::clicked, dialog, read);
   dialog->show();
+  fill_channels();
+  events_wanted->setEnabled(remote && remote->canWatchServiceCalls());
+  apply_interval->setEnabled(remote && remote->canRateLimitSubscriptions() &&
+                             channel_combo->count() > 0);
   read();
 }
 

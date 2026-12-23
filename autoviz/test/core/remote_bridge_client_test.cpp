@@ -52,22 +52,28 @@ bool CheckDownload(autoviz::bridge::RemoteBridgeClient& client,
       size_limited ? chunk_size : -1);
   if (!WaitFor([&] { return !request.isEmpty(); })) return false;
   const auto probe = QJsonDocument::fromJson(request.toUtf8()).object();
+  const bool metadata_only = probe.value("metadataOnly").toBool();
   if (probe.value("op").toString() != "fetchAsset" ||
       probe.value("uri").toString() != uri ||
-      probe.value("offset").toInteger(-1) != 0 ||
-      probe.value("length").toInteger() != 1 ||
       probe.value("id").toString().isEmpty() ||
-      probe.value("encoding").toString() == "binary")
+      probe.value("encoding").toString() == "binary" ||
+      probe.contains("requestId"))
     return false;
+  if (metadata_only) {
+    if (probe.contains("offset") || probe.contains("length")) return false;
+  } else if (probe.value("offset").toInteger(-1) != 0 ||
+             probe.value("length").toInteger() != 1) {
+    return false;
+  }
 
   request.clear();
-  const QJsonObject metadata{{"op", "fetchAssetResponse"},
-                             {"id", probe.value("id")},
-                             {"uri", uri},
-                             {"ok", true},
-                             {"offset", 0},
-                             {"version", "version-one"},
-                             {"totalSize", chunk_size + 2}};
+  QJsonObject metadata{{"op", "fetchAssetResponse"},
+                       {"id", probe.value("id")},
+                       {"uri", uri},
+                       {"ok", true},
+                       {"version", "version-one"},
+                       {"totalSize", chunk_size + 2}};
+  if (!metadata_only) metadata["offset"] = 0;
   peer.sendTextMessage(QString::fromUtf8(QJsonDocument(metadata).toJson()));
   if (size_limited) {
     return WaitFor([&] { return result->has_value(); }) &&
@@ -130,7 +136,9 @@ bool CheckDownload(autoviz::bridge::RemoteBridgeClient& client,
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
   QWebSocketServer server("bridge fixture", QWebSocketServer::NonSecureMode);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
   server.setSupportedSubprotocols({"autolink.websocket.v1"});
+#endif
   if (!server.listen(QHostAddress::LocalHost)) {
     return 1;
   }
@@ -160,12 +168,17 @@ int main(int argc, char** argv) {
       return 1;
     }
     std::unique_ptr<QWebSocket> peer(server.nextPendingConnection());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
     if (peer->subprotocol() != "autolink.websocket.v1") {
       return 1;
     }
+#endif
     QString request;
     QJsonObject watch_request;
     QList<QJsonObject> graph_subscriptions;
+    QList<QJsonObject> service_lists;
+    QList<QJsonObject> service_call_event_subs;
+    QList<QJsonObject> channel_diagnostics;
     int graph_unsubscriptions = 0;
     QObject::connect(peer.get(), &QWebSocket::textMessageReceived, &app,
                      [&](const QString& message) {
@@ -179,6 +192,15 @@ int main(int argc, char** argv) {
                          graph_subscriptions.append(std::move(json));
                        } else if (op == "unsubscribeConnectionGraph") {
                          ++graph_unsubscriptions;
+                       } else if (op == "listServices") {
+                         service_lists.append(std::move(json));
+                       } else if (op == "subscribeServiceCallEvents" ||
+                                  op == "unsubscribeServiceCallEvents") {
+                         service_call_event_subs.append(std::move(json));
+                       } else if (op == "getChannelDiagnostics") {
+                         channel_diagnostics.append(std::move(json));
+                       } else if (op == "getConnectionGraph") {
+                         // Paged graph fetches must not look like subscribe.
                        } else {
                          request = message;
                        }
@@ -190,21 +212,46 @@ int main(int argc, char** argv) {
       capabilities.append("parameterUnset");
       capabilities.append("connectionGraphDelta");
       capabilities.append("connectionGraphResync");
+      capabilities.append("connectionGraphPages");
       capabilities.append("clientPublishAck");
       capabilities.append("clientPublishDeadline");
       capabilities.append("clientPublishSchema");
+      capabilities.append("clientPublishRaw");
       capabilities.append("assetRanges");
       capabilities.append("assetVersions");
+      capabilities.append("assetMetadata");
       capabilities.append("subscriptionLatestOnly");
       capabilities.append("diagnostics");
       capabilities.append("subscriptionProtobuf");
       capabilities.append("subscriptionMaxPayload");
+      capabilities.append("subscriptionRateLimit");
+      capabilities.append("subscriptionUpdateLimits");
       capabilities.append("time");
+      capabilities.append("services");
+      capabilities.append("serviceCallEvents");
     }
     peer->sendTextMessage(QString::fromUtf8(
-        QJsonDocument(
-            QJsonObject{{"op", "serverInfo"}, {"capabilities", capabilities}})
+        QJsonDocument(QJsonObject{{"op", "serverInfo"},
+                                  {"sessionId", "sess-autolink"},
+                                  {"capabilities", capabilities}})
             .toJson(QJsonDocument::Compact)));
+    if (pass == 0) {
+      if (!WaitFor([&] { return !service_lists.isEmpty(); }) ||
+          client.sessionId() != "sess-autolink" || !client.canCallServices() ||
+          !client.canWatchServiceCalls() ||
+          !client.canRateLimitSubscriptions() ||
+          !client.canPageConnectionGraph() || !client.canPublishRaw() ||
+          !client.canFetchAssetMetadata()) {
+        std::cerr << "Client did not page the remote service catalog\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(
+              QJsonObject{{"op", "serviceCatalog"},
+                          {"id", service_lists.front().value("id")},
+                          {"services", QJsonArray{}}})
+              .toJson(QJsonDocument::Compact)));
+    }
     peer->sendTextMessage(QStringLiteral(
         R"({"op":"advertise","channels":[{"id":9,"topic":"/status","encoding":"raw","schemaName":"raw"}]})"));
     if (!WaitFor([&] { return !request.isEmpty(); })) {
@@ -222,9 +269,85 @@ int main(int argc, char** argv) {
         (pass == 0 ? subscription.value("maxPayloadBytes").toInteger() !=
                          32 * 1024 * 1024 - 13
                    : subscription.contains("maxPayloadBytes")) ||
-        client.channels().size() != 1) {
+        (pass == 0 && subscription.contains("minIntervalMs")) ||
+        client.channels().size() != 1 ||
+        client.sessionId() != "sess-autolink" ||
+        (pass == 0) != client.canCallServices() ||
+        (pass == 0) != client.canPageConnectionGraph() ||
+        (pass == 0) != client.canPublishRaw() ||
+        (pass == 0) != client.canFetchAssetMetadata()) {
       std::cerr << "Client did not subscribe to the advertised channel\n";
       return 1;
+    }
+    if (pass == 0) {
+      request.clear();
+      client.setMinIntervalMs("/status", 50);
+      if (!WaitFor([&] { return !request.isEmpty(); })) {
+        std::cerr << "Client did not update the subscription rate limit\n";
+        return 1;
+      }
+      const auto limit_update =
+          QJsonDocument::fromJson(request.toUtf8()).object();
+      const auto limit_entry =
+          limit_update.value("subscriptions").toArray().at(0).toObject();
+      if (limit_update.value("op").toString() != "subscribe" ||
+          limit_entry.value("id").toInt() != 1 ||
+          limit_entry.value("channelId").toInt() != 9 ||
+          limit_entry.value("minIntervalMs").toInt() != 50) {
+        std::cerr << "Rate-limit update did not reuse the live subscription\n";
+        return 1;
+      }
+
+      const auto channel_diag =
+          std::make_shared<std::pair<QJsonObject, QString>>();
+      client.readChannelDiagnostics(9, [channel_diag](QJsonObject values,
+                                                      QString error) {
+        *channel_diag = {std::move(values), std::move(error)};
+      });
+      if (!WaitFor([&] { return !channel_diagnostics.isEmpty(); })) {
+        std::cerr << "Client did not request channel diagnostics\n";
+        return 1;
+      }
+      const auto probe = channel_diagnostics.front();
+      if (probe.value("op").toString() != "getChannelDiagnostics" ||
+          probe.value("channelId").toInt() != 9 ||
+          probe.value("id").toString().isEmpty()) {
+        std::cerr << "Channel diagnostics request was malformed\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(
+              QJsonObject{{"op", "channelDiagnostics"},
+                          {"id", probe.value("id")},
+                          {"channelId", 9},
+                          {"subscribers", 1},
+                          {"reader", QJsonObject{{"state", "active"}}}})
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return !channel_diag->first.isEmpty(); }) ||
+          !channel_diag->second.isEmpty() ||
+          channel_diag->first.value("subscribers").toInt() != 1 ||
+          channel_diag->first.value("reader").toObject().value("state") !=
+              "active") {
+        std::cerr << "Client did not ingest channel diagnostics\n";
+        return 1;
+      }
+
+      const auto events = std::make_shared<QList<QJsonObject>>();
+      client.setServiceCallEventsWanted(
+          true, [events](const QJsonObject& event) { events->append(event); });
+      if (!WaitFor([&] { return !service_call_event_subs.isEmpty(); }) ||
+          service_call_event_subs.front().value("op").toString() !=
+              "subscribeServiceCallEvents") {
+        std::cerr << "Client did not subscribe to service-call events\n";
+        return 1;
+      }
+      peer->sendTextMessage(QStringLiteral(
+          R"({"op":"serviceCallEvent","serviceId":17,"callId":1,"outcome":"ok","queueMs":2,"executionMs":4})"));
+      if (!WaitFor([&] { return !events->isEmpty(); }) ||
+          events->front().value("outcome").toString() != "ok") {
+        std::cerr << "Client did not route a service-call event\n";
+        return 1;
+      }
     }
     constexpr uint64_t remote_time = 1'783'123'456'987'654'321;
     QByteArray clock(9, '\0');
@@ -481,6 +604,43 @@ int main(int argc, char** argv) {
       std::cerr << "Client did not route only the watched parameter\n";
       return 1;
     }
+    if (pass == 0) {
+      watch_request = {};
+      updates->clear();
+      client.setParameterWatchAll([updates](const QJsonObject& parameter) {
+        updates->append(parameter);
+      });
+      if (!WaitFor([&] { return !watch_request.isEmpty(); }) ||
+          watch_request.value("op").toString() != "subscribeParameterUpdates" ||
+          watch_request.value("parameterNames").toArray() != QJsonArray{}) {
+        std::cerr << "Client did not watch every discovered parameter\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(QJsonObject{{"op", "parameterValues"},
+                                    {"parameters", QJsonArray{other, param}}})
+              .toJson()));
+      if (!WaitFor([&] { return updates->size() == 2; }) ||
+          *updates != QList<QJsonObject>{other, param}) {
+        std::cerr << "Watch-all did not route every parameter update\n";
+        return 1;
+      }
+      watch_request = {};
+      client.setParameterWatch("node/counter",
+                               [updates](const QJsonObject& parameter) {
+                                 updates->append(parameter);
+                               });
+      if (!WaitFor([&] {
+            return watch_request.value("op").toString() ==
+                       "subscribeParameterUpdates" &&
+                   watch_request.value("parameterNames").toArray() ==
+                       QJsonArray{"node/counter"};
+          })) {
+        std::cerr << "Client did not restore the named parameter watch\n";
+        return 1;
+      }
+      *updates = {param};
+    }
     if (pass == 1) {
       watch_request = {};
       client.setParameterWatch({});
@@ -548,12 +708,12 @@ int main(int argc, char** argv) {
     };
     request.clear();
     acknowledge("clientAdvertiseResult", publish_id);
+    const auto advertised_id = static_cast<uint32_t>(publish_id.toInteger());
     if (pass == 0) {
-      const auto id = static_cast<uint32_t>(publish_id.toInteger());
       if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc.size() < 9 ||
           rpc[0] != 3 ||
-          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != id ||
-          qFromLittleEndian<uint32_t>(rpc.constData() + 5) != id ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != advertised_id ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 5) != advertised_id ||
           rpc.mid(9) != QByteArray(payload.data(), payload.size()) ||
           !request.isEmpty() || publish->first) {
         std::cerr
@@ -561,23 +721,74 @@ int main(int argc, char** argv) {
         return 1;
       }
       rpc.clear();
-    } else {
-      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
-      const auto publication =
-          QJsonDocument::fromJson(request.toUtf8()).object();
-      if (publication.value("op").toString() != "publish" ||
-          publication.value("data").toString() != "AP8=" || publish->first)
+      request.clear();
+      acknowledge("publishResult", publish_id);
+      if (!WaitFor([&] { return publish->first && !request.isEmpty(); }) ||
+          !publish->second.empty() ||
+          QJsonDocument::fromJson(request.toUtf8())
+                  .object()
+                  .value("op")
+                  .toString() != "unadvertise")
         return 1;
+    } else {
+      if (!WaitFor([&] {
+            return !rpc.isEmpty() && publish->first && !request.isEmpty();
+          }) ||
+          rpc.size() < 5 || rpc[0] != 1 ||
+          qFromLittleEndian<uint32_t>(rpc.constData() + 1) != advertised_id ||
+          rpc.mid(5) != QByteArray(payload.data(), payload.size()) ||
+          !publish->second.empty() ||
+          QJsonDocument::fromJson(request.toUtf8())
+                  .object()
+                  .value("op")
+                  .toString() != "unadvertise") {
+        std::cerr << "Unacked publication did not use client opcode 0x01\n";
+        return 1;
+      }
     }
+
     request.clear();
-    acknowledge("publishResult", publish_id);
-    if (!WaitFor([&] { return publish->first && !request.isEmpty(); }) ||
-        !publish->second.empty() ||
-        QJsonDocument::fromJson(request.toUtf8())
-                .object()
-                .value("op")
-                .toString() != "unadvertise")
-      return 1;
+    rpc.clear();
+    *publish = {};
+    if (pass == 0) {
+      client.publishOnce(
+          "/raw-bytes", "autolink.message.RawMessage", "raw-payload",
+          [publish](auto error) { *publish = {true, std::move(error)}; });
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto raw_advertise =
+          QJsonDocument::fromJson(request.toUtf8()).object();
+      const auto raw_id = raw_advertise.value("id");
+      if (raw_advertise.value("op").toString() != "advertise" ||
+          raw_advertise.value("encoding").toString() != "raw" ||
+          raw_advertise.value("schemaName").toString() !=
+              "autolink.message.RawMessage" ||
+          raw_advertise.contains("schema") ||
+          raw_advertise.contains("schemaEncoding")) {
+        std::cerr << "Raw publication did not advertise encoding=raw\n";
+        return 1;
+      }
+      request.clear();
+      acknowledge("clientAdvertiseResult", raw_id);
+      if (!WaitFor([&] { return !rpc.isEmpty(); }) || rpc[0] != 3 ||
+          rpc.mid(9) != "raw-payload") {
+        std::cerr << "Raw publication did not send the payload bytes\n";
+        return 1;
+      }
+      rpc.clear();
+      request.clear();
+      acknowledge("publishResult", raw_id);
+      if (!WaitFor([&] { return publish->first && !request.isEmpty(); }) ||
+          !publish->second.empty())
+        return 1;
+    } else {
+      client.publishOnce(
+          "/raw-bytes", "autolink.message.RawMessage", "x",
+          [publish](auto error) { *publish = {true, std::move(error)}; });
+      if (!WaitFor([&] { return publish->first; }) || publish->second.empty()) {
+        std::cerr << "Client did not reject raw publishing without capability\n";
+        return 1;
+      }
+    }
 
     request.clear();
     const auto loop_error = std::make_shared<std::string>();
@@ -702,6 +913,104 @@ int main(int argc, char** argv) {
         !reply->second.empty()) {
       return 1;
     }
+    if (pass == 0) {
+      request.clear();
+      auto json_call = std::make_shared<std::pair<QJsonObject, QString>>();
+      client.callServiceJson(
+          "convert", QJsonObject{{"n", 1}},
+          std::chrono::steady_clock::now() + std::chrono::seconds(3),
+          [json_call](QJsonObject result, QString error) {
+            *json_call = {std::move(result), std::move(error)};
+          });
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto json_req = QJsonDocument::fromJson(request.toUtf8()).object();
+      if (json_req.value("op").toString() != "callService" ||
+          json_req.value("service").toString() != "convert" ||
+          json_req.value("encoding").toString() != "json" ||
+          json_req.value("value").toObject() != QJsonObject{{"n", 1}} ||
+          json_req.value("id").toString().isEmpty()) {
+        std::cerr << "JSON service call request was malformed\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(
+              QJsonObject{{"op", "serviceCallResponse"},
+                          {"id", json_req.value("id")},
+                          {"service", "convert"},
+                          {"encoding", "json"},
+                          {"value", QJsonObject{{"ok", true}}}})
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return !json_call->first.isEmpty(); }) ||
+          !json_call->second.isEmpty() ||
+          json_call->first.value("value").toObject() !=
+              QJsonObject{{"ok", true}}) {
+        std::cerr << "Client did not ingest the JSON service response\n";
+        return 1;
+      }
+      request.clear();
+      *json_call = {};
+      client.callServiceJson(
+          "missing", QJsonObject{{"n", 1}},
+          std::chrono::steady_clock::now() + std::chrono::seconds(3),
+          [json_call](QJsonObject result, QString error) {
+            *json_call = {std::move(result), std::move(error)};
+          });
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto failed_req =
+          QJsonDocument::fromJson(request.toUtf8()).object();
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(QJsonObject{{"op", "serviceCallFailure"},
+                                    {"id", failed_req.value("id")},
+                                    {"service", "missing"},
+                                    {"message", "Service is not allowed"}})
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return !json_call->second.isEmpty(); }) ||
+          json_call->second != "Service is not allowed") {
+        std::cerr << "Client did not surface JSON service-call failure\n";
+        return 1;
+      }
+    }
+    if (pass == 0) {
+      service_lists.clear();
+      client.refreshServiceCatalog();
+      if (!WaitFor([&] { return service_lists.size() == 1; }) ||
+          service_lists.front().value("op").toString() != "listServices" ||
+          service_lists.front().contains("afterServiceId")) {
+        std::cerr << "Client did not restart the service catalog\n";
+        return 1;
+      }
+      const auto page = [](const QJsonValue& id, qint64 service_id,
+                           const char* name, const char* request_type,
+                           const char* response_type, qint64 next) {
+        QJsonObject service{
+            {"id", service_id},
+            {"name", name},
+            {"request", QJsonObject{{"schemaName", request_type}}},
+            {"response", QJsonObject{{"schemaName", response_type}}}};
+        QJsonObject catalog{{"op", "serviceCatalog"},
+                            {"id", id},
+                            {"services", QJsonArray{service}}};
+        if (next != 0) catalog["nextAfterServiceId"] = next;
+        return catalog;
+      };
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(page(service_lists.front().value("id"), 17, "convert",
+                             "Request", "Response", 17))
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return service_lists.size() == 2; }) ||
+          service_lists.back().value("afterServiceId").toInteger() != 17) {
+        std::cerr << "Client did not continue the service catalog page\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(page(service_lists.back().value("id"), 18, "ping",
+                             "Ping", "Pong", 0))
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return client.services().size() == 2; })) {
+        std::cerr << "Client did not merge paged service catalogs\n";
+        return 1;
+      }
+    }
 
     rpc.clear();
     client.callService(
@@ -730,6 +1039,31 @@ int main(int argc, char** argv) {
     if (!WaitFor([&] { return !observed->isEmpty(); }) ||
         observed->value("parameters").toArray().at(0).toObject() != param ||
         updates->size() != 1)
+      return 1;
+
+    request.clear();
+    auto named = std::make_shared<QJsonObject>();
+    client.readParameters(
+        [named](auto result, auto error) {
+          if (error.isEmpty()) *named = result;
+        },
+        {"node/counter"});
+    if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+    const auto filtered = QJsonDocument::fromJson(request.toUtf8()).object();
+    if (filtered.value("op").toString() != "getParameters" ||
+        filtered.value("parameterNames").toArray() !=
+            QJsonArray{"node/counter"}) {
+      std::cerr << "Named parameter read did not send parameterNames\n";
+      return 1;
+    }
+    peer->sendTextMessage(QString::fromUtf8(
+        QJsonDocument(QJsonObject{{"op", "parameterValues"},
+                                  {"id", filtered.value("id")},
+                                  {"parameters", QJsonArray{param}},
+                                  {"partial", false}})
+            .toJson()));
+    if (!WaitFor([&] { return !named->isEmpty(); }) ||
+        named->value("parameters").toArray().at(0).toObject() != param)
       return 1;
 
     request.clear();
@@ -828,8 +1162,79 @@ int main(int argc, char** argv) {
           return asset->second == "Invalid Bridge resource response";
         }) ||
         !asset->first.isEmpty()) {
-      std::cerr << "Client accepted an incomplete resource error frame\n";
-      return 1;
+        std::cerr << "Client accepted an incomplete resource error frame\n";
+        return 1;
+      }
+    if (pass == 0) {
+      request.clear();
+      auto probe = std::make_shared<std::pair<QJsonObject, QString>>();
+      client.probeAsset("asset://large.bin",
+                        [probe](QJsonObject values, QString error) {
+                          *probe = {std::move(values), std::move(error)};
+                        });
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto meta_req = QJsonDocument::fromJson(request.toUtf8()).object();
+      if (meta_req.value("op") != "fetchAsset" ||
+          !meta_req.value("metadataOnly").toBool() ||
+          meta_req.contains("offset") || meta_req.contains("length") ||
+          meta_req.contains("requestId") ||
+          meta_req.value("encoding").toString() == "binary") {
+        std::cerr << "Asset metadata probe was malformed\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(QJsonObject{{"op", "fetchAssetResponse"},
+                                    {"id", meta_req.value("id")},
+                                    {"uri", "asset://large.bin"},
+                                    {"ok", true},
+                                    {"version", "version-one"},
+                                    {"totalSize", 13}})
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return !probe->first.isEmpty(); }) ||
+          !probe->second.isEmpty() ||
+          probe->first.value("totalSize").toInteger() != 13) {
+        std::cerr << "Client did not ingest asset metadata\n";
+        return 1;
+      }
+      request.clear();
+      auto json_asset = std::make_shared<std::pair<QByteArray, QString>>();
+      client.fetchAssetJson(
+          "package://robot/mesh.bin",
+          [json_asset](QByteArray bytes, QString error) {
+            *json_asset = {std::move(bytes), std::move(error)};
+          });
+      if (!WaitFor([&] { return !request.isEmpty(); })) return 1;
+      const auto json_asset_req =
+          QJsonDocument::fromJson(request.toUtf8()).object();
+      if (json_asset_req.value("op") != "fetchAsset" ||
+          json_asset_req.value("encoding") != "base64" ||
+          json_asset_req.contains("requestId")) {
+        std::cerr << "JSON asset fetch was malformed\n";
+        return 1;
+      }
+      peer->sendTextMessage(QString::fromUtf8(
+          QJsonDocument(
+              QJsonObject{{"op", "fetchAssetResponse"},
+                          {"id", json_asset_req.value("id")},
+                          {"uri", "package://robot/mesh.bin"},
+                          {"ok", true},
+                          {"data", QString::fromLatin1(QByteArray("ok").toBase64())}})
+              .toJson(QJsonDocument::Compact)));
+      if (!WaitFor([&] { return json_asset->first == "ok"; }) ||
+          !json_asset->second.isEmpty()) {
+        std::cerr << "Client did not decode the JSON resource payload\n";
+        return 1;
+      }
+    } else {
+      auto probe_error = std::make_shared<QString>();
+      client.probeAsset("asset://large.bin",
+                        [probe_error](QJsonObject, QString error) {
+                          *probe_error = std::move(error);
+                        });
+      if (!WaitFor([&] { return !probe_error->isEmpty(); })) {
+        std::cerr << "Client did not reject metadata probes without capability\n";
+        return 1;
+      }
     }
     if (pass == 0) {
       const QTemporaryDir downloads;

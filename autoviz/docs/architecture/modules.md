@@ -13,7 +13,7 @@ autoviz/
 ├── transform/               # TF（含 vendored tf2）
 ├── ui/                      # Qt 界面
 ├── commsgs/                 # 消息类型工具
-├── bridge/                  # 内嵌 WebSocket 服务端
+├── bridge/                  # Autolink WebSocket 客户端与内嵌简化服务端
 └── platform/                # OpenGL / 平台初始化
 ```
 
@@ -69,6 +69,13 @@ Channel 型 Display 多继承 `ChannelDisplay`：属性中的 Channel 名对应 
 
 - `plugins/tools/`（RViz 子目录布局）：`move/`、`select/`、`interaction/`、`pose/`、`goal_pose/`、`pose_estimate/`、`measure/`、`focus/`、`point/`、`common/`、`failed/`
 - `transform/`：`Buffer` + vendored tf2；订阅 TF 消息写入缓存
+
+## bridge/
+
+| 组件 | 职责 |
+|------|------|
+| `RemoteBridgeClient` | 连接独立 `autolink_bridge`（`autolink.websocket.v1`）。见 [remote-bridge.md](remote-bridge.md) |
+| `ws_server` / `ws_bridge` | Autoviz 内嵌的简化 WebSocket 服务，协议与上项不同 |
 
 ## 构建产物
 

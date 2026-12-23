@@ -18,6 +18,7 @@
 
 #include <automsgs/msgs/geometry_msgs/pose_stamped.pb.h>
 #include <automsgs/msgs/geometry_msgs/twist.pb.h>
+#include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
 #include <automsgs/msgs/geometry_msgs/transform_stamped.pb.h>
 
 #include <automsgs/msgs/status_msgs/status_msgs.pb.h>
@@ -187,6 +188,9 @@ struct ControllerServer::AutolinkActionServers {
     std::shared_ptr<SpinServer> spin;
     std::shared_ptr<BackUpServer> backup;
     std::shared_ptr<WaitServer> wait;
+    std::shared_ptr<autolink::Reader<
+        automsgs::msgs::geometry_msgs::TwistStamped>>
+        policy_cmd_vel_reader;
 };
 
 bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) {
@@ -508,6 +512,23 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
 
     autolink_actions_ = new AutolinkActionServers();
     ControllerServer* self = this;
+
+    // Heap-owned: do not add fields to ControllerServer (old autonomy.control binary).
+    if (!native_io_) {
+        autolink_actions_->policy_cmd_vel_reader = node_->CreateReader<
+            automsgs::msgs::geometry_msgs::TwistStamped>(
+            "/sru/cmd_vel",
+            [self](const std::shared_ptr<
+                   automsgs::msgs::geometry_msgs::TwistStamped>& msg) {
+                if (self != nullptr && msg) {
+                    self->PublishCommandToControllers(*msg);
+                }
+            });
+        if (autolink_actions_->policy_cmd_vel_reader) {
+            AINFO << "ControllerServer: policy command TwistStamped on "
+                  << "/sru/cmd_vel";
+        }
+    }
 
     autolink_actions_->follow_path = std::make_shared<FollowPathServer>(
         node, kFollowPathActionName, [self]() {

@@ -97,19 +97,19 @@ autoviz --bridge-url wss://robot.example:8765/ --bridge-token-file /path/to/toke
 
 服务端声明 `subscriptionMaxPayload` 时，Autoviz 会协商单条话题消息的上限，含订阅头共 32 MiB。超限样本在服务端跳过，可在诊断窗口查看计数。
 
-通过 **Bridge → Diagnostics** 可手动刷新服务端诊断。窗口显示当前连接的发送与丢帧计数、限频和样本合并计数，以及服务端报告的控制和资源请求积压。服务端拒绝订阅时，窗口会显示最近一次拒绝涉及的话题和原因。
+通过 **Bridge → Diagnostics** 可手动刷新服务端诊断。窗口显示当前连接的发送与丢帧计数、限频和样本合并计数，以及服务端报告的控制和资源请求积压。声明 `diagnostics` 时可选频道并读取 `getChannelDiagnostics`；声明 `subscriptionRateLimit` 时可对该话题设置 `minIntervalMs`。声明 `serviceCallEvents` 时可监视本连接的服务调用事件。关闭窗口后取消事件订阅。服务端拒绝订阅时，窗口会显示最近一次拒绝涉及的话题和原因。
 
 服务端启用 `--publish-time` 后，**Time** 面板中的 **Bridge Time** 显示最新收到的远端时间。断线或连续两秒未收到时钟时清空该读数。本地时间、回放和 TF 继续使用已有时钟逻辑。
 
 打开 **Channel Graph** 可查看服务端报告的节点、话题发布与订阅、服务提供方与调用方。支持原有筛选项和节点详情。服务端支持图增量和重新同步时，客户端在收到首个完整快照后应用后续增量。版本断档时自动请求完整快照。其他服务端继续发送完整图快照。多个可见面板共用一个订阅，关闭最后一个面板时退订，断线重连后恢复订阅。
 
-发布面板支持手动单次发布和循环发布，服务端须配置 `--client-topic-whitelist`。单次发布收到服务端确认后才显示成功。循环发布通过复选框手动启动，复用一个远端发布端，上一条样本未确认时跳过当前节拍。断线、超时或服务端拒绝时停止，重连和加载配置时需手动重新启动。支持 `clientPublishAck` 时使用带确认的二进制请求，帧头与载荷合计最多 16 MiB。连接旧服务端时使用 Base64 文本请求，上限 256 KiB。远程遥控仍待接入。
+发布面板支持手动单次发布和循环发布，服务端须配置 `--client-topic-whitelist`。声明 `clientPublishAck` 时使用带确认的二进制请求（opcode `0x03` / `0x04`），帧头与载荷合计最多 16 MiB，单次发布在 `publishResult` 后显示成功。未声明 Ack 时使用无确认二进制帧（opcode `0x01`），发送成功即完成本地发布。消息类型为 `autolink.message.RawMessage` 且服务端声明 `clientPublishRaw` 时，公告 `encoding: raw`，不附带 schema。循环发布通过复选框手动启动，复用一个远端发布端；有 Ack 时上一条样本未确认则跳过当前节拍。断线、超时或服务端拒绝时停止，重连和加载配置时需手动重新启动。远程遥控仍待接入。
 
 发布面板刷新话题后会列出已发现的自定义 Protobuf 类型。向目录中尚未公告的话题发布时，若服务端声明 `clientPublishSchema`，客户端可随消息公告提供对应的描述符及其依赖。服务端仍会核对发布白名单和已知类型定义。
 
-通过 **Bridge → Remote parameters** 可查看服务端白名单允许访问的参数。服务端开启 `--allow-parameter-write` 后，可选中一行、输入 JSON 值并应用。若服务端声明 `parameterUnset`，可通过 **Delete…** 确认删除所选参数。服务端确认写入或删除成功后，界面会重新读取远端值。服务端支持参数订阅时，勾选 **Watch selected** 可持续监听当前参数，重连后会恢复订阅。收到更新时，表格会显示远端值，编辑框保留尚未提交的输入。
+通过 **Bridge → Remote parameters** 可查看服务端白名单允许访问的参数。过滤框可填写逗号分隔的参数名，刷新时随 `getParameters.parameterNames` 下发（最多 64 项）。服务端开启 `--allow-parameter-write` 后，可选中一行、输入 JSON 值并应用。若服务端声明 `parameterUnset`，可通过 **Delete…** 确认删除所选参数。服务端确认写入或删除成功后，界面会重新读取远端值。服务端支持参数订阅时，勾选 **Watch selected** 监听当前行，或勾选 **Watch all**（空 `parameterNames`）监听已发现参数。二者互斥。重连后恢复当前监听。收到更新时，表格会显示远端值，编辑框保留尚未提交的输入。
 
-通过 **Bridge → Download resource** 可下载服务端允许访问的 `asset://` 或 `package://` 文件。服务端需要配置 `--asset-root`。支持 `assetRanges` 和 `assetVersions` 时，客户端下载前读取文件大小和版本，随后每段最多读取 8 MiB，并校验同一版本。完整下载成功后才替换目标文件。连接旧服务端时使用单次下载，单文件最多 8 MiB。
+通过 **Bridge → Download resource** 可下载服务端允许访问的 `asset://` 或 `package://` 文件。服务端需要配置 `--asset-root`。支持 `assetRanges` 和 `assetVersions` 时，客户端下载前读取文件大小和版本，随后每段最多读取 8 MiB，并校验同一版本。声明 `assetMetadata` 时，探测请求使用 `metadataOnly`，不带字节范围。未声明该能力时，探测请求读取偏移 0、长度 1 的 JSON 元数据。完整下载成功后才替换目标文件。连接旧服务端时使用单次二进制下载，单文件最多 8 MiB。
 
 在 **Robot Model** 的 File 来源中，可填写 `asset://models/robot.urdf` 或 `package://robot_description/urdf/robot.urdf`。Description Topic 也可提供同样的 URDF URI。客户端会经 Bridge 下载 URDF 和其中直接引用的网格、纹理，再交给现有加载器。支持 OBJ 的首个 `mtllib`、MTL 的漫反射纹理 `map_Kd`，以及 COLLADA 图片库中的外部图片。COLLADA 贴图由现有的 Assimp 渲染路径读取。相对路径以包含该引用的文件所在目录为基准。每个模型最多暂存 256 个依赖和 256 MiB 的依赖数据。
 
@@ -141,4 +141,5 @@ Description Topic 直接发送 URDF XML 时，若服务端提供资源访问，�
 - [架构总览](docs/architecture/overview.md)
 - [构建与部署](docs/guide/build.md) · [docs/guide/deployment.md](docs/guide/deployment.md)
 - [RViz2 对齐](docs/parity/README.md)
+- [远程 Bridge 客户端](docs/architecture/remote-bridge.md)
 - [Autolink Bridge](../autolink/docs/source/tools/bridge.md)
