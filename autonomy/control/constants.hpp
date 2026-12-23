@@ -22,6 +22,9 @@ constexpr char kPolicyDiagnosticsTopicName[] = "/policy_controller/diagnostics";
 constexpr char kPolicyReloadConfigTopicName[] = "/policy_controller/reload_config";
 // MoGe LocalGrid (grid_map 2.5D) for person-follow MPPI.
 constexpr char kFollowGridTopicName[] = "/perception/follow/grid";
+constexpr char kJointStatesTopicName[] = "/joint_states";
+constexpr char kJointCommandsTopicName[] = "/joint_commands";
+constexpr char kImuTopicName[] = "/imu";
 constexpr char kFollowPathActionName[] = "/follow_path";
 constexpr char kSpinActionName[] = "/spin";
 constexpr char kBackUpActionName[] = "/backup";

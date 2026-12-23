@@ -157,6 +157,21 @@ def test_load_mujoco_yaml():
     assert settings.channel_map()["scan"] == "/scan"
 
 
+def test_load_dreamwaq_mujoco_yaml():
+    settings = Config.load(ROOT / "config" / "dreamwaq_mujoco.yaml")
+    assert settings["habitat"]["goal_follow"]["enabled"] is True
+    robot = settings["habitat"]["robot"]
+    assert robot["vmc"] is False
+    assert robot["gait"]["enabled"] is False
+    assert robot["root_height"] == 0.35
+    assert settings["habitat"]["mujoco"]["timestep"] == 0.005
+    assert settings["habitat"]["sensors"]["camera"]["rate_hz"] == 10.0
+    channels = settings.channel_map()
+    assert channels["goal_pose"] == "/goal_pose"
+    assert channels["plan"] == "/plan"
+    assert channels["depth_points"] == "/camera/depth/points"
+
+
 def test_load_gzsim_yaml():
     settings = Config.load(ROOT / "config" / "gzsim.yaml")
     assert settings["habitat"]["backend"] == "gzsim"

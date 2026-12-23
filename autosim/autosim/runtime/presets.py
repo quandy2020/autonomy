@@ -442,11 +442,10 @@ def _apply_backend_limits(data: dict) -> None:
             block = sensors.get("joint_states")
             if isinstance(block, dict) and block.get("enabled"):
                 block["enabled"] = False
-    if backend != "habitat" and isinstance(robot, dict):
+    if backend not in ("habitat", "mujoco") and isinstance(robot, dict):
         gait = robot.get("gait")
         if isinstance(gait, dict) and gait.get("enabled"):
-            # Only the Habitat URDF plant grows legs; elsewhere the gait would
-            # silently do nothing, so switch it off where --check-config sees it.
+            # Habitat URDF plant and MuJoCo shadow joints can drive a visual gait.
             gait["enabled"] = False
     if backend != "habitat" and isinstance(sensors, dict):
         for key in ("stereo", "range"):

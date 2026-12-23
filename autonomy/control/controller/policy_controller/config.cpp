@@ -99,13 +99,14 @@ bool ExpandObservationConfig(proto::PolicyConfig* proto, std::string* error) {
     const bool any = config.kinematic() || config.path() || config.costmap() ||
                      config.laser() || config.image() || config.point_cloud() ||
                      config.lidar_bev() || config.raw() || config.depth() ||
-                     config.goal() || config.previous_velocity();
+                     config.goal() || config.previous_velocity() ||
+                     config.proprio();
     if (!any) {
         if (error != nullptr) {
             *error =
                 "observation has no enabled modality "
                 "(set kinematic/path/costmap/laser/image/point_cloud/"
-                "lidar_bev/raw/depth/goal/previous_velocity to true)";
+                "lidar_bev/raw/depth/goal/previous_velocity/proprio to true)";
         }
         return false;
     }
@@ -188,7 +189,43 @@ bool ExpandObservationConfig(proto::PolicyConfig* proto, std::string* error) {
                  {1, 3},
                  nullptr},
                 proto);
+    MaybeExpand(config.proprio(),
+                config.has_proprio_input() ? &config.proprio_input() : nullptr,
+                {proto::OBSERVATION_PROPRIO, "current_obs", {1, 45}, nullptr},
+                proto);
     return true;
+}
+
+void FillGo2JointDefaults(proto::JointAction* joint) {
+    if (joint == nullptr || joint->joint_names_size() > 0) {
+        return;
+    }
+    static const char* kNames[] = {
+        "FL_hip_joint", "FL_thigh_joint", "FL_calf_joint",
+        "FR_hip_joint", "FR_thigh_joint", "FR_calf_joint",
+        "RL_hip_joint", "RL_thigh_joint", "RL_calf_joint",
+        "RR_hip_joint", "RR_thigh_joint", "RR_calf_joint"};
+    static const float kHome[] = {
+        0.1f, 0.8f, -1.5f, -0.1f, 0.8f, -1.5f,
+        0.1f, 1.0f, -1.5f, -0.1f, 1.0f, -1.5f};
+    for (const char* name : kNames) {
+        joint->add_joint_names(name);
+    }
+    for (float home : kHome) {
+        joint->add_default_pos(home);
+    }
+    if (joint->action_scale() <= 0.0f) {
+        joint->set_action_scale(0.25f);
+    }
+    if (joint->history_steps() <= 0) {
+        joint->set_history_steps(5);
+    }
+    if (joint->num_obs() <= 0) {
+        joint->set_num_obs(45);
+    }
+    if (joint->ang_vel_scale() <= 0.0f) {
+        joint->set_ang_vel_scale(0.2f);
+    }
 }
 
 }  // namespace
@@ -249,6 +286,16 @@ bool PolicyConfig::LoadFromProto(const proto::PolicyConfig& proto,
     proto::PolicyConfig normalized = proto;
     if (!ExpandObservationConfig(&normalized, error)) {
         return false;
+    }
+    if (normalized.action().type() == proto::ACTION_SPACE_JOINT) {
+        proto::JointAction* joint = normalized.mutable_action()->mutable_joint();
+        if (normalized.has_joint_action() &&
+            normalized.joint_action().joint_names_size() > 0 &&
+            joint->joint_names_size() == 0) {
+            joint->CopyFrom(normalized.joint_action());
+        }
+        FillGo2JointDefaults(joint);
+        *normalized.mutable_joint_action() = *joint;
     }
     std::string schema_error;
     ActionSchema schema = ActionSchema::FromConfig(normalized, &schema_error);

@@ -78,6 +78,7 @@ class Bridge:
                 "joint_trajectory",
                 "gripper_trajectory",
                 "object_pose",
+                "goal_pose",
             )
         }
         self.command_reader = CommandReader(

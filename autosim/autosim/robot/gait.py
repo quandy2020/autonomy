@@ -299,7 +299,10 @@ class KinematicGait:
                 side_scale = self._clamp(
                     1.0 - 0.22 * float(leg["side"]) * turn, 0.55, 1.35
                 )
-                swing = math.sin(leg_phase) * self.config.stride_rad
+                # Go2 thigh axis +Y: +q sends the foot aft. Forward walk is
+                # anterior reach in swing (cos>0) and stance retraction, so
+                # thigh offset is -sin(φ), not +sin (that is a reverse step).
+                swing = -math.sin(leg_phase) * self.config.stride_rad
                 swing *= self.strength * direction * side_scale
                 lift = max(0.0, math.cos(leg_phase))
                 lift *= self.config.knee_rad * self.strength * side_scale

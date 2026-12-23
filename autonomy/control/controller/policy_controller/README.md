@@ -85,6 +85,16 @@ policy_controller_options {
 | `/perception/policy_raw` | `SetRawTensorArray` |
 | `/policy_controller/reload_config` | `LoadConfigAsync`（`std_msgs/String` 路径） |
 | `/policy_controller/diagnostics` | `DiagnosticArray` 导出 |
+| `/joint_states` `/imu` | DreamWaQ proprio（`OBSERVATION_PROPRIO`） |
+| `/joint_commands` | `ACTION_SPACE_JOINT` 的 12 维 PD 目标 |
+
+DreamWaQ++（[论文](https://arxiv.org/pdf/2409.19709)）Go2 契约：输入 `obs` `[1,276]`（46 维本体感 × 6 步历史）+ 可选 `observation_point_cloud` `[1,512,3]`，输出 `action` `[1,12]`，`q* = q0 + 0.25 a`。MuJoCo 上下楼梯闭环：
+
+```bash
+python3 src/autonomy/autosim/scripts/run_dreamwaq_demo.py
+```
+
+把训练好的 `policy_dwaq.onnx` 放到 sidecar 的 `engine.model_path` 即可替换 stub。Autoviz 配置：`autoviz/config/dreamwaq.autoviz`。
 
 热切换：`LoadConfig` / `LoadConfigAsync`；运维可向 reload topic 发 sidecar 路径。可观测性：内存 `diagnostics()` + 上述 diagnostics topic。
 

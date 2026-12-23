@@ -225,6 +225,20 @@ void PolicyController::SetPointCloud(
     pipeline_.SetPointCloud(point_cloud);
 }
 
+void PolicyController::SetJointState(
+    const automsgs::msgs::sensor_msgs::JointState& joint_state) {
+    pipeline_.SetJointState(joint_state);
+}
+
+void PolicyController::SetImu(const automsgs::msgs::sensor_msgs::Imu& imu) {
+    pipeline_.SetImu(imu);
+}
+
+void PolicyController::SetCommand(
+    const automsgs::msgs::geometry_msgs::TwistStamped& command) {
+    pipeline_.SetCommand(command);
+}
+
 void PolicyController::SetLidarBev(const TensorFrame& lidar_bev) {
     pipeline_.SetLidarBev(lidar_bev);
 }

@@ -36,6 +36,8 @@ enum ObservationModality {
   OBSERVATION_GOAL = 10;
   // Previous-plan heading token (SanD-Planner v_prev).
   OBSERVATION_PREVIOUS_VELOCITY = 11;
+  // DreamWaQ / DreamWaQ++ proprioception (IMU + joints + command + history).
+  OBSERVATION_PROPRIO = 12;
 }
 
 // Action space (decoded to geometry_msgs/Twist).
@@ -48,6 +50,8 @@ enum ActionSpace {
   // SanD-Planner: diffusion over clamped cubic B-spline control points,
   // then ESDF critic → Twist along the selected curve.
   ACTION_SPACE_SAND_PLANNER = 4;
+  // Quadruped / humanoid joint position targets (PD tracked at the plant).
+  ACTION_SPACE_JOINT = 5;
 }
 
 // How the policy graph is invoked each control tick.
@@ -120,6 +124,7 @@ message Observation {
   bool depth = 17;
   bool goal = 19;
   bool previous_velocity = 21;
+  bool proprio = 23;
 
   optional ObservationInput kinematic_input = 6;
   optional ObservationInput path_input = 7;
@@ -134,6 +139,7 @@ message Observation {
   optional ObservationInput depth_input = 18;
   optional ObservationInput goal_input = 20;
   optional ObservationInput previous_velocity_input = 22;
+  optional ObservationInput proprio_input = 24;
 }
 
 // Runtime extras for ACTION_SPACE_SAND_PLANNER (paper IV-B / IV-D).
@@ -171,6 +177,22 @@ message SandPlanner {
   int32 clearance_samples = 29;    // ESDF query budget per candidate (default 40)
 }
 
+// DreamWaQ / DreamWaQ++ joint PD targets (paper: 50 Hz policy, 200 Hz PD).
+message JointAction {
+  repeated string joint_names = 1;
+  repeated float default_pos = 2;
+  float action_scale = 3;     // q_des = default + scale * action (default 0.25)
+  int32 history_steps = 4;    // flattened obs history (default 6)
+  int32 num_obs = 5;          // single-tick proprio size (Go2 default 46)
+  float ang_vel_scale = 6;    // default 0.25
+  float dof_pos_scale = 7;    // default 1.0
+  float dof_vel_scale = 8;    // default 0.05
+  float cmd_lin_scale = 9;    // default 2.0
+  float cmd_ang_scale = 10;   // default 0.25
+  // Also emit Twist from the locomotion command so kinematic plants translate.
+  bool publish_cmd_vel = 11;
+}
+
 // Advanced multi-head output entry. Prefer Action for single-head.
 message ModelOutput {
   string name = 1;
@@ -203,6 +225,7 @@ message Action {
   string name = 4;         // empty → "action"
   repeated string layout = 5;
   repeated float scale = 6;
+  JointAction joint = 7;
 }
 
 message Engine {
@@ -228,6 +251,7 @@ message PolicyConfig {
   Diffusion diffusion = 9;
   Observation observation = 10;
   SandPlanner sand_planner = 11;
+  JointAction joint_action = 12;
 }
 
 // Behavior when a required modality is briefly unavailable.
@@ -329,4 +353,9 @@ message PolicyControllerOptions {
   // Monotonic generation period in seconds, default 0.1, maximum 1.0.
   // Feedback control and safety still run at ControllerOptions.controller_frequency.
   double sand_replan_period = 43;
+
+  string joint_states_topic = 44;     // default /joint_states
+  string imu_topic = 45;              // default /imu
+  string joint_command_topic = 46;    // default /joint_commands
+  string command_topic = 47;          // locomotion command Twist (not /cmd_vel)
 }

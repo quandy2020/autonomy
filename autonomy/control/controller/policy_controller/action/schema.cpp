@@ -94,6 +94,27 @@ ActionSchema ActionSchema::FromConfig(const proto::PolicyConfig& config,
         return schema;
     }
 
+    if (schema.type == proto::ACTION_SPACE_JOINT) {
+        if (schema.tensor_name.empty()) {
+            schema.tensor_name = "action";
+        }
+        const auto& joint = config.action().has_joint()
+                                ? config.action().joint()
+                                : config.joint_action();
+        if (schema.slots.empty()) {
+            schema.slots.assign(joint.joint_names().begin(),
+                                joint.joint_names().end());
+        }
+        if (schema.action_dimension <= 0) {
+            if (!schema.slots.empty()) {
+                schema.action_dimension = static_cast<int>(schema.slots.size());
+            } else {
+                schema.action_dimension = 12;
+            }
+        }
+        return schema;
+    }
+
     ApplyTwistDefaults(&schema);
     ResolveActionIndices(&schema);
     if (schema.tensor_name.empty() && error != nullptr) {

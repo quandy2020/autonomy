@@ -223,11 +223,23 @@ bool FrameSession::loadConfig(const QString& path) {
   }
   frame_->panels_->applyPlotSettingsVisibilityFromSession();
   frame_->chrome_->applyActiveTool(frame_->manager_->tools().activeToolId());
-  // Config window-state may have hidden ImageDock; keep it available when a
-  // default image topic is configured (tutorial path).
-  if (frame_->panels_->image_dock_ != nullptr && frame_->panels_->image_panel_ != nullptr &&
-      !frame_->panels_->image_panel_->config().image_channel.isEmpty()) {
-    frame_->panels_->image_dock_->show();
+  // Config window-state / HideLeftDock may park extra ImageDocks on the
+  // hidden left rail (ImageDock_topdown, ImageDock_front). Show every image
+  // panel that has a channel so top-down is not dropped when mosaic restore
+  // leaves it off the center host.
+  if (frame_->panels_ != nullptr && frame_->layout_ != nullptr) {
+    for (PanelDockWidget* dock : frame_->layout_->orderedDockWidgets()) {
+      if (dock == nullptr ||
+          frame_->panels_->panelTypeId(dock) != QLatin1String("ImageDock")) {
+        continue;
+      }
+      auto* panel = qobject_cast<image::ImagePanel*>(dock->widget());
+      if (panel == nullptr || panel->config().image_channel.isEmpty()) {
+        continue;
+      }
+      frame_->layout_->ensureMainPanelDockAttached(dock);
+      dock->show();
+    }
   }
   frame_->layout_->ensureTimeDockAtBottom();
   frame_->panels_->syncDeletePanelMenu();

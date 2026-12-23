@@ -95,8 +95,9 @@ def test_trot_pairs_diagonal_legs():
     # FL and RR share a phase; FR and RL are half a cycle away.
     assert targets["FL_thigh_joint"] == pytest.approx(targets["RR_thigh_joint"])
     assert targets["FR_thigh_joint"] == pytest.approx(targets["RL_thigh_joint"])
-    assert targets["FL_thigh_joint"] > GO2_HOME["FL_thigh_joint"] + 0.1
-    assert targets["FR_thigh_joint"] < GO2_HOME["FR_thigh_joint"] - 0.1
+    # Quarter-cycle: FL/RR in swing reach (thigh −), FR/RL in stance retract (thigh +).
+    assert targets["FL_thigh_joint"] < GO2_HOME["FL_thigh_joint"] - 0.1
+    assert targets["FR_thigh_joint"] > GO2_HOME["FR_thigh_joint"] + 0.1
 
 
 def test_alternating_legs_and_arms_are_opposed():
@@ -240,3 +241,17 @@ def test_shipped_unitree_configs_enable_their_gait(profile, style):
     assert gait["enabled"] is True
     assert gait["style"] == style
     assert data["habitat"]["sensors"]["camera"]["optical_frame"].endswith("_frame")
+
+
+def test_go2_ik_home_and_forward_touchdown():
+    from autosim.robot.go2_ik import apply_go2_foot_ik, go2_leg_ik
+
+    thigh, calf = go2_leg_ik(0.0, -0.29)
+    assert thigh == pytest.approx(0.82, abs=0.08)
+    assert calf == pytest.approx(-1.64, abs=0.12)
+    td: dict[str, float] = {}
+    apply_go2_foot_ik(td, phase=math.pi / 2, linear=0.5, angular=0.0)
+    lo: dict[str, float] = {}
+    apply_go2_foot_ik(lo, phase=3.0 * math.pi / 2, linear=0.5, angular=0.0)
+    # Touchdown: foot anterior → thigh more flexed (smaller) than lift-off.
+    assert td["FL_thigh_joint"] < lo["FL_thigh_joint"] - 0.08

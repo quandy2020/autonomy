@@ -86,6 +86,7 @@ from automsgs.msgs.std_msgs.string_pb2 import String
 from automsgs.msgs.tf2_msgs.tf_message_pb2 import TFMessage
 from automsgs.msgs.geometry_msgs.transform_stamped_pb2 import TransformStamped
 from automsgs.msgs.visualization_msgs.marker_pb2 import Marker
+from automsgs.msgs.visualization_msgs.marker_array_pb2 import MarkerArray
 
 # Autolink /tf_static is volatile. Atlas subscribes after AutoSim starts and
 # needs the optical chain before the first map→odom publish.
@@ -585,6 +586,20 @@ class Runner:
             self.robot_cfg.get("urdf") or ""
         ).strip():
             types["robot_description"] = String
+        obstacle_cfg = (self.scenario_cfg or {}).get("obstacle") or {}
+        if isinstance(obstacle_cfg, dict) and obstacle_cfg.get("enabled", False):
+            types["dynamic_obstacles"] = MarkerArray
+        if str(
+            ((self.settings.data.get("habitat") or {}).get("mujoco") or {}).get(
+                "scene_markers_channel"
+            )
+            or ""
+        ).strip():
+            types["scene_markers"] = MarkerArray
+        goal_follow = (self.settings.data.get("habitat") or {}).get("goal_follow") or {}
+        if isinstance(goal_follow, dict) and goal_follow.get("enabled", False):
+            types["goal_pose"] = PoseStamped
+            types["plan"] = Path
         hunav_cfg = (self.settings.data.get("habitat") or {}).get("hunav")
         if isinstance(hunav_cfg, dict) and hunav_cfg.get("publish_agents", True):
             try:
@@ -658,6 +673,18 @@ class Runner:
             except Exception:
                 self.hunav_codec = None
         self.bind_hunav_manager(hunav_cfg)
+        self.goal_follow = None
+        try:
+            from autosim.bridge.goal_follow import from_settings as bind_goal_follow
+
+            self.goal_follow = bind_goal_follow(
+                self.node,
+                lambda: self.robot.pose(),
+                self.bridge.writers.get("plan"),
+                self.settings.data.get("habitat") or {},
+            )
+        except Exception as exc:
+            logger.warning("goal_follow not attached: %s", exc)
 
     def bind_hunav_manager(self, hunav_cfg: Dict[str, Any]) -> None:
         """Attach Isaac HuNavManager when ``habitat.hunav.manager`` is enabled."""
@@ -826,6 +853,12 @@ class Runner:
             dt: Period length in seconds (``1 / control_hz``).
         """
         self.poll_command(dt)
+        goal_follow = getattr(self, "goal_follow", None)
+        if goal_follow is not None:
+            try:
+                goal_follow.poll()
+            except Exception as exc:
+                logger.debug("goal_follow poll: %s", exc)
         self.poll_joint_command()
         self.poll_joint_trajectory()
         self.poll_gripper_trajectory()
@@ -834,6 +867,7 @@ class Runner:
         infer_sensors = self.heavy_sample_pending(dt)
         drive_wheels = getattr(self.simulator, "drive_wheels", None)
         wheeled = callable(drive_wheels) and getattr(self.simulator, "wheeled", None)
+        dynamic = bool(getattr(self.simulator, "dynamic_base", False))
         if wheeled:
             # Differential-drive PhysX: plant integrates cmd, wheels get twist.
             x, y, yaw = self.robot.step(dt=dt, t=self.clock.now() + dt)
@@ -854,6 +888,32 @@ class Runner:
                 self.robot.yaw = self.robot.odometry_yaw = heading
             else:
                 self.apply_simulator_pose(x, y, yaw, infer_sensors=infer_sensors)
+        elif dynamic:
+            # Contact plant skips Robot.step(), so velocity() stays 0. VMC and
+            # IK must track the last /cmd_vel command (FollowPath / policy).
+            v = float(getattr(self.robot, "cmd_linear", 0.0))
+            w = float(getattr(self.robot, "cmd_angular", 0.0))
+            set_cmd = getattr(self.simulator, "set_cmd_vel", None)
+            if callable(set_cmd):
+                set_cmd(v, w)
+            gait = getattr(self.simulator, "drive_gait", None)
+            if callable(gait):
+                try:
+                    gait(
+                        v,
+                        w,
+                        dt,
+                        manual_joints=self.joint_targets,
+                    )
+                except (RuntimeError, TypeError, ValueError) as exc:
+                    logger.debug("drive_gait failed: %s", exc)
+            self.world.step(dt, robot=self.simulator.pose())
+            self.simulator.step()
+            x, y, yaw = self.simulator.pose()
+            heading = self.robot.wrap_yaw(float(yaw))
+            self.robot.x = self.robot.odometry_x = float(x)
+            self.robot.y = self.robot.odometry_y = float(y)
+            self.robot.yaw = self.robot.odometry_yaw = heading
         else:
             start_x, start_y, _ = self.robot.pose()
             x, y, yaw = self.robot.step(dt=dt, t=self.clock.now() + dt)
@@ -887,7 +947,7 @@ class Runner:
                 try:
                     gait(
                         float(v), float(w), dt,
-                        manual_joints=tuple(self.joint_targets),
+                        manual_joints=self.joint_targets,
                     )
                 except (RuntimeError, TypeError, ValueError) as exc:
                     logger.debug("drive_gait failed: %s", exc)
@@ -926,6 +986,8 @@ class Runner:
         self.emit("tf", self.publish_tf, stamp)
         self.emit("clock", self.publish_clock, stamp)
         self.emit("robot_description", self.publish_robot_description, stamp)
+        self.emit("dynamic_obstacles", self.publish_dynamic_obstacles, stamp)
+        self.emit("scene_markers", self.publish_scene_markers, stamp)
         self.emit("stereo", self.publish_stereo, stamp)
         self.emit("range", self.publish_range, stamp)
         self.emit("hunav_agents", self.publish_hunav_agents, stamp)
@@ -965,8 +1027,10 @@ class Runner:
             self.emit("depth_points", self.submit_depth_points_only, stamp)
         if not skip_heavy:
             self.emit("surround", self.submit_surround, stamp)
-            self.emit("topdown", self.submit_topdown, stamp)
             self.emit("chase", self.submit_chase, stamp)
+        # Top-down is the second Autoviz image dock; do not let lidar/RGB
+        # cooldown starve /camera/topdown/image_raw into a blank panel.
+        self.emit("topdown", self.submit_topdown, stamp)
         self.emit("dataset", self.record_dataset_frame, stamp, dt)
         if self.status_cfg.get("enabled", False):
             rate = float(self.status_cfg.get("rate_hz", 1.0) or 1.0)
@@ -1312,8 +1376,11 @@ class Runner:
                 marker_near,
                 marker_far,
             )
+            plant_frame = getattr(self.simulator, "plant_world_frame", None)
             world_frame = str(
-                self.odom.get("child_frame") or "panda_link0"
+                plant_frame()
+                if callable(plant_frame)
+                else (self.odom.get("child_frame") or "map")
             )
             self.bridge.publish(
                 "fov_marker",
@@ -1492,14 +1559,18 @@ class Runner:
             min_depth = float(self.camera.get("range_min", 0.08))
             max_depth = float(self.camera.get("range_max", 1.6))
             world_unproject = getattr(self.simulator, "depth_to_world_points", None)
-            if callable(world_unproject):
+            plant_frame = getattr(self.simulator, "plant_world_frame", None)
+            plant_name = str(plant_frame() if callable(plant_frame) else "")
+            # Panda world == panda_link0. Go2/nav: keep the cloud in the URDF
+            # camera link so Autoviz uses the same TF as the robot mesh.
+            if callable(world_unproject) and plant_name == "panda_link0":
                 points = world_unproject(
                     depth_hw,
                     stride=stride,
                     min_depth=min_depth,
                     max_depth=max_depth,
                 )
-                cloud_frame = str(self.odom.get("child_frame") or "panda_link0")
+                cloud_frame = plant_name
             else:
                 points = Messages.optical_to_camera_link(
                     Messages.project_depth_to_points(
@@ -2082,6 +2153,76 @@ class Runner:
         self.robot_description_published = True
         self.bridge.publish("robot_description", Messages.encode_string(xml))
 
+    def publish_dynamic_obstacles(self, stamp: Tuple[int, int]) -> None:
+        """Publish moving cylinders for Autoviz (map frame)."""
+        if "dynamic_obstacles" not in getattr(self.bridge, "writers", {}):
+            return
+        obstacle = getattr(getattr(self, "traffic", None), "obstacle", None)
+        if obstacle is None:
+            return
+        positions = np.asarray(getattr(obstacle, "position", np.zeros((0, 2))))
+        if positions.ndim != 2 or int(positions.shape[0]) == 0:
+            return
+        settings = getattr(obstacle, "settings", {}) or {}
+        radius = float(settings.get("radius", 0.2) or 0.2)
+        height = float(settings.get("height", 0.6) or 0.6)
+        array = MarkerArray()
+        sec, nsec = stamp
+        for index, xy in enumerate(positions.reshape(-1, 2)):
+            marker = array.markers.add()
+            marker.header.frame_id = "map"
+            marker.header.stamp.sec = int(sec)
+            marker.header.stamp.nanosec = int(nsec)
+            marker.ns = "dyn_obs"
+            marker.id = int(index)
+            marker.type = Marker.CYLINDER
+            marker.action = Marker.ADD
+            marker.pose.position.x = float(xy[0])
+            marker.pose.position.y = float(xy[1])
+            marker.pose.position.z = 0.5 * height
+            marker.pose.orientation.w = 1.0
+            marker.scale.x = 2.0 * radius
+            marker.scale.y = 2.0 * radius
+            marker.scale.z = height
+            marker.color.r = 0.92
+            marker.color.g = 0.42
+            marker.color.b = 0.18
+            marker.color.a = 0.92
+        self.bridge.publish("dynamic_obstacles", array)
+
+    def publish_scene_markers(self, stamp: Tuple[int, int]) -> None:
+        """Publish MJCF boxes (stairs, walls, floor) for Autoviz 3D View."""
+        if "scene_markers" not in getattr(self.bridge, "writers", {}):
+            return
+        boxes = getattr(self.simulator, "scene_boxes", None) or ()
+        if not boxes:
+            return
+        array = MarkerArray()
+        sec, nsec = stamp
+        for index, item in enumerate(boxes):
+            name, cx, cy, cz, sx, sy, sz, rgb = item
+            marker = array.markers.add()
+            marker.header.frame_id = "map"
+            marker.header.stamp.sec = int(sec)
+            marker.header.stamp.nanosec = int(nsec)
+            marker.ns = "mjcf"
+            marker.id = int(index)
+            marker.type = Marker.CUBE
+            marker.action = Marker.ADD
+            marker.pose.position.x = float(cx)
+            marker.pose.position.y = float(cy)
+            marker.pose.position.z = float(cz)
+            marker.pose.orientation.w = 1.0
+            marker.scale.x = 2.0 * float(sx)
+            marker.scale.y = 2.0 * float(sy)
+            marker.scale.z = 2.0 * float(sz)
+            marker.color.r = float(rgb[0])
+            marker.color.g = float(rgb[1])
+            marker.color.b = float(rgb[2])
+            marker.color.a = 1.0 if str(name).startswith("stair_") else 0.92
+            marker.frame_locked = True
+        self.bridge.publish("scene_markers", array)
+
     def odom_child_frame(self) -> str:
         """Return the URDF root used by both ``/odom`` and dynamic TF."""
         fallback = str(self.odom.get("child_frame") or "base_link")
@@ -2213,8 +2354,10 @@ class Runner:
                 pose_variance=variance,
                 twist_variance=variance,
             )
-        # Planar wheel odom lives on z=0; mesh/root_height is Habitat-only.
-        message.pose.pose.pose.position.z = 0.0
+        # Planar wheel odom lives on z=0 unless the world reports terrain height.
+        message.pose.pose.pose.position.z = float(
+            getattr(self.simulator, "z", 0.0) or 0.0
+        )
         self.bridge.publish("odom", message)
         self.publish_odom_path(ox, oy, oyaw, stamp)
 
@@ -2618,13 +2761,21 @@ class Runner:
         mx, my, myaw = self.robot.map_to_odom(
             self.robot.pose(), self.robot.odometry_pose()
         )
+        terrain_z = float(getattr(self.simulator, "z", 0.0) or 0.0)
+        # URDF root (`base`) sits above the sole; placing it on the stair top
+        # drives legs through the tread. A free-base plant already stores base z.
+        root_h = float(self.robot_cfg.get("root_height", 0.0) or 0.0)
+        if bool(getattr(self.simulator, "dynamic_base", False)):
+            base_z = terrain_z
+        else:
+            base_z = terrain_z + root_h
         map_odom = Messages.encode_transform(
             stamp, map_frame, odom_frame, (mx, my, 0.0), myaw
         )
         dynamic = [
             Messages.encode_transform(
                 stamp, odom_frame, odom_child,
-                (ox, oy, 0.0), oyaw
+                (ox, oy, base_z), oyaw
             ),
         ]
         if publish_map_odom:

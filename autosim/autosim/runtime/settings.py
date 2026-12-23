@@ -189,6 +189,21 @@ class Config:
         ).strip()
         if urdf:
             channels["robot_description"] = desc_channel or "/robot_description"
+        scenario = self.data["habitat"].get("scenario") or {}
+        obstacle = scenario.get("obstacle") or {}
+        if isinstance(obstacle, Mapping) and obstacle.get("enabled", False):
+            channels["dynamic_obstacles"] = "/dynamic_obstacles"
+        mujoco = self.data["habitat"].get("mujoco") or {}
+        if isinstance(mujoco, Mapping):
+            scene_markers = str(mujoco.get("scene_markers_channel") or "").strip()
+            if scene_markers:
+                channels["scene_markers"] = scene_markers
+        goal_follow = self.data["habitat"].get("goal_follow") or {}
+        if isinstance(goal_follow, Mapping) and goal_follow.get("enabled", False):
+            channels["goal_pose"] = str(
+                goal_follow.get("goal_channel") or "/goal_pose"
+            )
+            channels["plan"] = str(goal_follow.get("plan_channel") or "/plan")
         hunav = self.data["habitat"].get("hunav")
         if isinstance(hunav, Mapping) and hunav.get("publish_agents", True):
             channels["hunav_agents"] = str(

@@ -26,6 +26,8 @@
 #include <automsgs/msgs/nav_msgs/odometry.pb.h>
 #include <automsgs/msgs/sensor_msgs/laser_scan.pb.h>
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
+#include <automsgs/msgs/sensor_msgs/imu.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
 #include <automsgs/msgs/std_msgs/float32_multi_array.pb.h>
 #include <automsgs/msgs/std_msgs/string.pb.h>
@@ -364,6 +366,61 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
         if (point_cloud_reader_) {
             AINFO << "ControllerServer: PointCloud2 on " << points_topic
                   << " (policy_controller)";
+        }
+    }
+
+    const std::string joints_topic = policy_opts.joint_states_topic().empty()
+                                         ? kJointStatesTopicName
+                                         : policy_opts.joint_states_topic();
+    const std::string imu_topic = policy_opts.imu_topic().empty()
+                                      ? kImuTopicName
+                                      : policy_opts.imu_topic();
+    const std::string joint_cmd_topic =
+        policy_opts.joint_command_topic().empty()
+            ? kJointCommandsTopicName
+            : policy_opts.joint_command_topic();
+
+    if (!joint_state_reader_ &&
+        (!native_io_ || !policy_opts.joint_states_topic().empty())) {
+        ControllerServer* self = this;
+        joint_state_reader_ =
+            node_->CreateReader<automsgs::msgs::sensor_msgs::JointState>(
+                joints_topic,
+                [self](const std::shared_ptr<
+                       automsgs::msgs::sensor_msgs::JointState>& msg) {
+                    if (self != nullptr && msg) {
+                        self->PublishJointStateToControllers(*msg);
+                    }
+                });
+        if (joint_state_reader_) {
+            AINFO << "ControllerServer: JointState on " << joints_topic
+                  << " (policy_controller)";
+        }
+    }
+
+    if (!imu_reader_ && (!native_io_ || !policy_opts.imu_topic().empty())) {
+        ControllerServer* self = this;
+        imu_reader_ = node_->CreateReader<automsgs::msgs::sensor_msgs::Imu>(
+            imu_topic,
+            [self](const std::shared_ptr<automsgs::msgs::sensor_msgs::Imu>&
+                       msg) {
+                if (self != nullptr && msg) {
+                    self->PublishImuToControllers(*msg);
+                }
+            });
+        if (imu_reader_) {
+            AINFO << "ControllerServer: Imu on " << imu_topic
+                  << " (policy_controller)";
+        }
+    }
+
+    if (!native_io_ && !joint_command_writer_) {
+        joint_command_writer_ =
+            node_->CreateWriter<automsgs::msgs::sensor_msgs::JointState>(
+                joint_cmd_topic);
+        if (joint_command_writer_) {
+            AINFO << "ControllerServer: JointState commands on "
+                  << joint_cmd_topic;
         }
     }
 

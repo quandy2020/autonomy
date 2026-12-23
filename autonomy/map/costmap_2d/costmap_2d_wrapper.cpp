@@ -219,8 +219,9 @@ void Costmap2DWrapper::init() {
     origin_x_ = 0.0;
     origin_y_ = 0.0;
 
-    // Initialize robot_base_frame (default to "base_link" if not specified)
-    robot_base_frame_ = "base_link";
+    robot_base_frame_ = options_.robot_base_frame().empty()
+                            ? "base_link"
+                            : options_.robot_base_frame();
 
     // Initialize transform tolerance (default to 0.3 if not specified)
     transform_tolerance_ = 0.3;

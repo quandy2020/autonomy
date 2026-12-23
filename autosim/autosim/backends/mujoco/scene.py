@@ -172,7 +172,14 @@ def boxes_from_mjcf(text: str) -> list[tuple[float, float, float, float, float, 
         if str(geom.get("type") or "sphere") != "box":
             continue
         name = str(geom.get("name") or "")
-        if name in {"floor", "ground", "robot_geom"}:
+        # Walkable treads/landings use stair_* so 2D occupancy stays a hallway.
+        # Go2 limb/torso ``*_col`` boxes are the robot, not walls.
+        if (
+            name in {"floor", "ground", "robot_geom", "base_col"}
+            or name.startswith("stair_")
+            or name.startswith("rail_")
+            or name.endswith("_col")
+        ):
             continue
         pose = (geom.get("pos") or "0 0 0").split()
         size = (geom.get("size") or "").split()
@@ -187,6 +194,82 @@ def boxes_from_mjcf(text: str) -> list[tuple[float, float, float, float, float, 
     return boxes
 
 
+_SCENE_RGB = {
+    "floor": (0.40, 0.38, 0.34),
+    "grid": (0.40, 0.38, 0.34),
+    "concrete": (0.62, 0.60, 0.56),
+    "conc": (0.62, 0.60, 0.56),
+    "tread": (0.72, 0.58, 0.38),
+    "riser": (0.55, 0.42, 0.28),
+    "wall": (0.78, 0.79, 0.80),
+    "rail": (0.18, 0.20, 0.22),
+}
+
+
+def visual_boxes_from_mjcf(
+    text: str,
+) -> list[tuple[str, float, float, float, float, float, float, tuple[float, float, float]]]:
+    """Axis-aligned boxes for Autoviz 3D View (includes stair_* / walls / floor)."""
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return []
+    materials: dict[str, tuple[float, float, float]] = dict(_SCENE_RGB)
+    for material in root.findall(".//material"):
+        name = str(material.get("name") or "")
+        rgba = (material.get("rgba") or "").split()
+        if name and len(rgba) >= 3:
+            try:
+                materials[name] = (float(rgba[0]), float(rgba[1]), float(rgba[2]))
+            except ValueError:
+                pass
+    boxes: list[
+        tuple[str, float, float, float, float, float, float, tuple[float, float, float]]
+    ] = []
+    for geom in root.findall(".//geom"):
+        name = str(geom.get("name") or "")
+        if name in {"robot_geom"} or name.startswith("dyn_"):
+            continue
+        gtype = str(geom.get("type") or "sphere")
+        pose = (geom.get("pos") or "0 0 0").split()
+        size = (geom.get("size") or "").split()
+        if len(pose) < 3 or len(size) < 2:
+            continue
+        try:
+            cx, cy, cz = (float(pose[i]) for i in range(3))
+            sx, sy = float(size[0]), float(size[1])
+            sz = float(size[2]) if len(size) > 2 else 0.02
+        except ValueError:
+            continue
+        if gtype == "plane":
+            sz = 0.02
+            cz = float(cz)
+        elif gtype != "box":
+            continue
+        rgb = materials.get("wall", (0.7, 0.7, 0.7))
+        mat = str(geom.get("material") or "")
+        if mat in materials:
+            rgb = materials[mat]
+        elif name.startswith("stair_up") or name.startswith("stair_dn"):
+            rgb = materials.get("tread", rgb)
+        elif name.startswith("stair_"):
+            rgb = materials.get("concrete", rgb)
+        elif name.startswith("wall"):
+            rgb = materials.get("wall", rgb)
+        elif name.startswith("rail"):
+            rgb = materials.get("rail", rgb)
+        elif name in {"floor", "ground"}:
+            rgb = materials.get("floor", rgb)
+        rgba = (geom.get("rgba") or "").split()
+        if len(rgba) >= 3:
+            try:
+                rgb = (float(rgba[0]), float(rgba[1]), float(rgba[2]))
+            except ValueError:
+                pass
+        boxes.append((name or f"geom_{len(boxes)}", cx, cy, cz, sx, sy, sz, rgb))
+    return boxes
+
+
 def occupancy_from_boxes(
     boxes: Iterable[tuple[float, float, float, float, float, float]],
     *,
@@ -198,8 +281,11 @@ def occupancy_from_boxes(
     items = list(boxes)
     res = max(float(resolution), 1e-3)
     if not items:
-        origin = np.array([-5.0, -5.0, 0.0], dtype=np.float64)
-        occupied = np.zeros((100, 100, max(1, int(z_length / res))), dtype=bool)
+        # Walkable MJCF (stairs, no walls): keep spawn inside free space.
+        origin = np.array([-16.0, -8.0, 0.0], dtype=np.float64)
+        nx = max(1, int(math.ceil(32.0 / res)))
+        ny = max(1, int(math.ceil(16.0 / res)))
+        occupied = np.zeros((nx, ny, 1), dtype=bool)
         return occupied, origin, np.zeros((0, 3), dtype=np.float32)
     xmin = min(cx - sx for cx, cy, cz, sx, sy, sz in items) - pad
     xmax = max(cx + sx for cx, cy, cz, sx, sy, sz in items) + pad

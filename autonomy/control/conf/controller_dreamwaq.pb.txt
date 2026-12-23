@@ -1,0 +1,94 @@
+# FollowPath + DreamWaQ++ PolicyController (50 Hz joint PD targets).
+controller_frequency: 50
+failure_tolerance: 60
+publish_zero_velocity: true
+
+controller_plugins: "policy_controller:PolicyController"
+
+costmap_2d_options {
+  robot_radius: 0.22
+  footprint {
+    points { x: 0.22 y: 0.16 }
+    points { x: 0.22 y: -0.16 }
+    points { x: -0.20 y: -0.16 }
+    points { x: -0.20 y: 0.16 }
+  }
+  name: "local_costmap"
+  frame_id: "map"
+  robot_base_frame: "base"
+  resolution: 0.05
+  width: 8
+  height: 8
+  update_frequency: 8
+  rolling_window: true
+  always_send_full_costmap: true
+  enabled: true
+  plugins: "static_layer"
+  plugins: "obstacle_layer"
+  plugins: "inflation_layer"
+  static_layer {
+    map_topic: "/map"
+    track_unknown_space: true
+    lethal_cost_threshold: 65
+    trinary_costmap: true
+    enabled: true
+    plugin: "libautonomy_map_layers_static_layer.so"
+    transform_tolerance: 0.2
+    subscribe_to_updates: false
+    footprint_clearing_enabled: false
+  }
+  obstacle_layer {
+    plugin: "libautonomy_map_layers_obstacle_layer.so"
+    enabled: false
+    footprint_clearing_enabled: true
+    sensor_sources {
+      key: "scan"
+      value {
+        topic: "/scan"
+        data_type: "LaserScan"
+        marking: true
+        clearing: true
+        raytrace_max_range: 8
+      }
+    }
+  }
+  inflation_layer {
+    cost_scaling_factor: 8
+    enabled: true
+    plugin: "libautonomy_map_layers_inflation_layer.so"
+    inflation_radius: 0.28
+  }
+}
+
+checker_options {
+  goal_checker {
+    yaw_goal_tolerance: 0.35
+    stateful: true
+    path_length_tolerance: 0.6
+    xy_goal_tolerance: 0.35
+  }
+  progress_checker {
+    movement_time_allowance: 40
+    required_movement_radius: 0.08
+  }
+}
+
+policy_controller_options {
+  config_path: "src/autonomy/autonomy/control/conf/policy_config_dreamwaq.pb.txt"
+  hold_on_failure: true
+  collision_check: false
+  collision_distance: 0.55
+  use_footprint_collision: true
+  require_model: true
+  robot_frame: "base"
+  point_cloud_points: 512
+  point_cloud_topic: "/camera/depth/points"
+  image_topic: "/camera/rgb/image_raw"
+  joint_states_topic: "/joint_states"
+  imu_topic: "/imu"
+  joint_command_topic: "/joint_commands"
+  missing_modality_grace: 0.4
+  missing_modality_policy: MISSING_MODALITY_ZERO_FILL
+  goal_xy_tolerance: 0.4
+  goal_yaw_tolerance: 0.4
+}

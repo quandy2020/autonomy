@@ -27,6 +27,7 @@ import numpy as np
 from autosim.backends.capabilities import MUJOCO_CAPABILITIES
 from autosim.backends.fake.map import Map as FakeMap
 from autosim.backends.fake.sensor import Sensor as FakeSensor
+from autosim.backends.mujoco.go2 import go2_home, install_go2_plant
 from autosim.backends.mujoco.scene import (
     boxes_from_mjcf,
     build_mjcf,
@@ -36,6 +37,7 @@ from autosim.backends.mujoco.scene import (
     occupancy_from_boxes,
     traffic_mocap_xml,
     traffic_slot_counts,
+    visual_boxes_from_mjcf,
     xml_scene_path,
 )
 from autosim.bridge.chase import chase_spec
@@ -93,11 +95,14 @@ class MujocoWorld:
         scenario_cfg: Mapping[str, Any] | None,
         mujoco_cfg: Mapping[str, Any] | None = None,
         sensors_cfg: Mapping[str, Any] | None = None,
+        gait_cfg: Mapping[str, Any] | None = None,
         path: str = "",
         urdf_path: str = "",
+        root_height: float = 0.32,
         robot_radius: float = 0.105,
         block_motion: bool = False,
         control_hz: float = 50.0,
+        use_vmc: bool = True,
         x: float = 0.0,
         y: float = 0.0,
         yaw: float = 0.0,
@@ -106,9 +111,29 @@ class MujocoWorld:
         os.environ.setdefault("MUJOCO_GL", "egl")
         self._qpos_adr: dict[str, int] = {}
         self._qvel_adr: dict[str, int] = {}
+        self._shadow_qpos: dict[str, float] = {}
+        self._shadow_qvel: dict[str, float] = {}
+        self._gait_cfg = dict(gait_cfg or {})
+        self._gait: Any = None
+        self.root_height = float(root_height)
+        self.dynamic_base = False
+        self._free_qpos = -1
+        self._act_adr: dict[str, int] = {}
+        self._cmd_lin = 0.0
+        self._cmd_ang = 0.0
+        self._use_vmc = bool(use_vmc)
+        self._policy_pd = False
+        self._joint_ref: dict[str, float] = {}
+        self.robot_radius = float(robot_radius)
         self.x = float(x)
         self.y = float(y)
+        self.z = 0.0
         self.yaw = float(yaw)
+        self._terrain: list[tuple[np.ndarray, np.ndarray]] = []
+        self._foot_body: list[int] = []
+        self.scene_boxes: list[
+            tuple[str, float, float, float, float, float, float, tuple[float, float, float]]
+        ] = []
         self.traffic: Any = None
         self.block_motion = bool(block_motion)
         self.sensors_cfg = dict(sensors_cfg or {})
@@ -139,8 +164,12 @@ class MujocoWorld:
             xml_text = inject_traffic_mocap(
                 xml_path.read_text(encoding="utf-8"), traffic_xml
             )
+            if "unitree_go2" in str(urdf_path):
+                xml_text = install_go2_plant(
+                    xml_text, root_height=float(root_height)
+                )
             xml = xml_text
-            if xml_text != xml_path.read_text(encoding="utf-8"):
+            if xml_text != xml_path.read_text(encoding="utf-8") or "name=\"root\"" in xml_text:
                 self._tmpdir = tempfile.TemporaryDirectory(prefix="autosim_mujoco_")
                 xml_load_path = Path(self._tmpdir.name) / xml_path.name
                 xml_load_path.write_text(xml_text, encoding="utf-8")
@@ -182,9 +211,13 @@ class MujocoWorld:
                 traffic_xml=traffic_xml,
             )
 
+        if xml:
+            self.scene_boxes = visual_boxes_from_mjcf(xml)
+
         # YAML spawn is often copied from fake.yaml and can sit inside a post.
         # mj_ray from inside a solid returns misses; snap to the nearest free cell.
-        if self.map_builder is not None:
+        # Authored MJCF (stairs hall) keeps YAML spawn — occupancy is empty/open.
+        if self.map_builder is not None and boxes and not self._xml_scene:
             self.x, self.y = self.nearest_free_xy(self.x, self.y)
 
         if xml_load_path is not None:
@@ -195,6 +228,10 @@ class MujocoWorld:
         self.robot_body = int(
             self.mujoco.mj_name2id(self.model, self.mujoco.mjtObj.mjOBJ_BODY, "robot")
         )
+        if self.robot_body < 0:
+            self.robot_body = int(
+                self.mujoco.mj_name2id(self.model, self.mujoco.mjtObj.mjOBJ_BODY, "base")
+            )
         self.mocap_id = -1
         if self.robot_body >= 0:
             self.mocap_id = int(self.model.body_mocapid[self.robot_body])
@@ -211,6 +248,14 @@ class MujocoWorld:
         self._geomid = np.zeros(1, dtype=np.int32)
         self.mujoco.mj_forward(self.model, self.data)
         self._index_hinge_joints()
+        self._index_shadow_joints()
+        self._index_actuators()
+        self._index_free_base()
+        self._index_terrain()
+        self._index_feet()
+        if self.dynamic_base:
+            self._joint_ref = go2_home()
+            self._write_ctrl(self._joint_ref)
         # Spawn must apply even when block_motion is on and the YAML cell is occupied.
         self.reset(self.x, self.y, self.yaw)
         sensors = self.sensors_cfg
@@ -246,11 +291,14 @@ class MujocoWorld:
             scenario_cfg=habitat.get("scenario"),
             mujoco_cfg=mj_cfg,
             sensors_cfg=sensors,
+            gait_cfg=robot.get("gait") or {},
             path=str(habitat.get("path") or ""),
             urdf_path=str(robot.get("urdf") or ""),
+            root_height=float(robot.get("root_height", 0.32) or 0.32),
             robot_radius=radius,
             block_motion=bool(mj_cfg.get("block_motion", False)),
             control_hz=float(robot.get("control_hz", 50.0) or 50.0),
+            use_vmc=bool(robot.get("vmc", True)),
             x=float(spawn[0]),
             y=float(spawn[1]),
             yaw=float(spawn[2]),
@@ -319,19 +367,26 @@ class MujocoWorld:
             self.renderer = None
             self.renderer_ok = False
 
+    def _offscreen_limits(self) -> tuple[int, int]:
+        vis = self.model.vis.global_
+        return max(1, int(vis.offwidth)), max(1, int(vis.offheight))
+
     def _renderer_for(self, width: int, height: int) -> Any:
+        off_w, off_h = self._offscreen_limits()
+        width = max(1, min(int(width), off_w))
+        height = max(1, min(int(height), off_h))
         if (
             self.renderer_ok
             and self.renderer is not None
-            and int(width) == self.width
-            and int(height) == self.height
+            and width == self.width
+            and height == self.height
         ):
             return self.renderer
-        key = (int(width), int(height))
+        key = (width, height)
         cached = self._aux_renderers.get(key)
         if cached is not None:
             return cached
-        renderer = self.mujoco.Renderer(self.model, height=int(height), width=int(width))
+        renderer = self.mujoco.Renderer(self.model, height=height, width=width)
         self._aux_renderers[key] = renderer
         return renderer
 
@@ -410,22 +465,164 @@ class MujocoWorld:
                     return True
         return False
 
+    def _dynamic_hit(self, x: float, y: float) -> bool:
+        """True when (x, y) overlaps a moving cylinder (no mesh clipping)."""
+        traffic = self.traffic
+        obstacle = getattr(traffic, "obstacle", None) if traffic is not None else None
+        if obstacle is None:
+            return False
+        positions = getattr(obstacle, "position", None)
+        if positions is None:
+            return False
+        settings = getattr(obstacle, "settings", {}) or {}
+        radius = float(settings.get("radius", 0.16) or 0.16) + max(
+            float(self.robot_radius), 0.18
+        )
+        r2 = radius * radius
+        for xy in np.asarray(positions).reshape(-1, 2):
+            dx = float(x) - float(xy[0])
+            dy = float(y) - float(xy[1])
+            if dx * dx + dy * dy <= r2:
+                return True
+        return False
+
+    def drive_gait(
+        self,
+        linear: float,
+        angular: float,
+        dt: float,
+        *,
+        manual_joints: object = (),
+    ) -> None:
+        """Apply policy q* (DreamWaQ++) or a visual IK gait fallback."""
+        policy_q: dict[str, float] = {}
+        if isinstance(manual_joints, Mapping):
+            owned = {str(name) for name in manual_joints}
+            for name, value in manual_joints.items():
+                try:
+                    policy_q[str(name)] = float(value)
+                except (TypeError, ValueError):
+                    continue
+        else:
+            owned = {str(name) for name in (manual_joints or ())}
+        # Paper: 50 Hz joint targets, PD torque. Never blend IK into q*.
+        if self.dynamic_base and len(policy_q) >= 8:
+            self._policy_pd = True
+            self.set_joint_positions(policy_q)
+            return
+        self._policy_pd = False
+        home = dict(self._joint_ref) if self._joint_ref else dict(self._shadow_qpos)
+        if not self._gait_cfg.get("enabled") or not home:
+            return
+        if self._gait is None:
+            from autosim.robot.gait import GaitConfig, KinematicGait
+            from autosim.robot.joints import load_joints
+
+            if self.urdf is None:
+                return
+            try:
+                self._gait = KinematicGait(
+                    GaitConfig.from_mapping(self._gait_cfg),
+                    home,
+                    load_joints(self.urdf.path),
+                )
+            except (OSError, ValueError):
+                self._gait_cfg["enabled"] = False
+                return
+        lin = float(linear)
+        ang = float(angular)
+        if abs(lin) < 0.04:
+            lin = float(self._cmd_lin)
+        if abs(ang) < 0.04:
+            ang = float(self._cmd_ang)
+        targets = self._gait.step(
+            lin,
+            ang,
+            float(dt),
+            manual_joints=() if self.dynamic_base else owned,
+        )
+        if targets:
+            if self.dynamic_base:
+                from autosim.robot.go2_ik import apply_go2_foot_ik
+                from autosim.backends.mujoco.go2 import _HIP
+
+                dh = float(self._stair_ahead(look=0.30))
+                on_stairs = abs(dh) > 0.03
+                gait_lin = lin
+                if on_stairs:
+                    gait_lin = math.copysign(min(abs(lin), 0.40), lin)
+                ik = dict(targets)
+                yaw_c, yaw_s = math.cos(self.yaw), math.sin(self.yaw)
+                stand_z_by_leg: dict[str, float] = {}
+                for prefix, hx, hy, _ty in _HIP:
+                    fx = float(self.x) + yaw_c * float(hx) - yaw_s * float(hy)
+                    fy = float(self.y) + yaw_s * float(hx) + yaw_c * float(hy)
+                    terr = self.terrain_height(fx, fy)
+                    stand_z_by_leg[prefix] = (terr + 0.022) - float(self.z)
+                apply_go2_foot_ik(
+                    ik,
+                    phase=float(self._gait.phase),
+                    linear=gait_lin,
+                    angular=ang,
+                    stand_z=-0.28,
+                    stand_z_by_leg=stand_z_by_leg,
+                    stride_m=max(
+                        0.06,
+                        min(0.18 if on_stairs else 0.16, 0.08 + 0.12 * abs(gait_lin)),
+                    ),
+                    lift_m=0.05
+                    + (
+                        min(0.12, 0.04 + 0.5 * abs(dh))
+                        if abs(dh) > 0.03
+                        else 0.0
+                    ),
+                    hip_roll_rad=float(self._gait.config.hip_roll_rad),
+                )
+                targets = ik
+            self.set_joint_positions(targets)
+
     def set_pose(
         self, x: float, y: float, yaw: float, *, force: bool = False
     ) -> None:
-        if (
-            not force
-            and self.block_motion
-            and self._occupied_hit(float(x), float(y))
+        if not force and self.block_motion and (
+            self._occupied_hit(float(x), float(y))
+            or self._dynamic_hit(float(x), float(y))
         ):
             return
         self.x = float(x)
         self.y = float(y)
         self.yaw = float(yaw)
+        if self.dynamic_base and self._free_qpos >= 0:
+            z = self.terrain_height(self.x, self.y) + float(self.root_height)
+            self.z = z
+            adr = self._free_qpos
+            self.data.qpos[adr : adr + 3] = (self.x, self.y, z)
+            half = 0.5 * self.yaw
+            self.data.qpos[adr + 3 : adr + 7] = (
+                math.cos(half),
+                0.0,
+                0.0,
+                math.sin(half),
+            )
+            self.data.qvel[:] = 0.0
+            if self._joint_ref:
+                for name, value in self._joint_ref.items():
+                    if name in self._qpos_adr:
+                        self.data.qpos[self._qpos_adr[name]] = float(value)
+            self.mujoco.mj_forward(self.model, self.data)
+            self._sync_traffic()
+            self._sync_object_mocap()
+            return
         self._sync_robot()
 
     def pose(self) -> Tuple[float, float, float]:
+        if self.dynamic_base:
+            self._read_free_pose()
         return self.x, self.y, self.yaw
+
+    def set_cmd_vel(self, linear: float, angular: float) -> None:
+        self._cmd_lin = float(linear)
+        self._cmd_ang = float(angular)
 
     def _sync_robot(self) -> None:
         half = 0.5 * self.yaw
@@ -433,7 +630,8 @@ class MujocoWorld:
             [math.cos(half), 0.0, 0.0, math.sin(half)], dtype=np.float64
         )
         if self.mocap_id >= 0:
-            self.data.mocap_pos[self.mocap_id] = (self.x, self.y, 0.0)
+            self.z = self.terrain_height(self.x, self.y)
+            self.data.mocap_pos[self.mocap_id] = (self.x, self.y, self.z)
             self.data.mocap_quat[self.mocap_id] = quat
         self._sync_traffic()
         self._sync_object_mocap()
@@ -468,8 +666,17 @@ class MujocoWorld:
             self.data.mocap_pos[mocap] = poses.get(name, (0.0, 0.0, -10.0))
 
     def step(self) -> None:
+        if self.dynamic_base:
+            self._sync_traffic()
+            self._sync_object_mocap()
+            self._apply_vmc()
+            self._write_ctrl(self._joint_ref)
+            for _ in range(self.steps_per_tick):
+                self.mujoco.mj_step(self.model, self.data)
+            self._read_free_pose()
+            return
         self._sync_robot()
-        # Hinge plants are kinematic: gravity would collapse an unactuated arm.
+        # Hinge plants (Panda) stay kinematic: gravity would collapse the arm.
         if self._qpos_adr:
             return
         for _ in range(self.steps_per_tick):
@@ -499,6 +706,43 @@ class MujocoWorld:
 
     def eye_height(self) -> float:
         return float(self.ray_sensor.sensor_height)
+
+    def plant_world_frame(self) -> str:
+        """Frame for world-XYZ clouds (depth unproject, FoV). Panda world is the arm root."""
+        root = getattr(self.urdf, "root", "") if self.urdf is not None else ""
+        if root == "panda_link0":
+            return "panda_link0"
+        return "map"
+
+    def _laser_offset(self) -> tuple[float, float, float]:
+        """Lidar mount in the URDF root (base) frame."""
+        if self.urdf is not None:
+            xyz = self.urdf.laser_xyz()
+            if any(abs(float(v)) > 1e-9 for v in xyz):
+                return (float(xyz[0]), float(xyz[1]), float(xyz[2]))
+        return (0.0, 0.0, float(self.eye_height()))
+
+    def _laser_world_origin(self) -> np.ndarray:
+        """World pose of ``laser_link`` so /scan and /points match TF."""
+        if self.dynamic_base:
+            self._read_free_pose()
+        lx, ly, lz = self._laser_offset()
+        yaw = float(self.yaw)
+        cosine, sine = math.cos(yaw), math.sin(yaw)
+        if self.dynamic_base:
+            base_z = float(self.z)
+        else:
+            base_z = float(self.terrain_height(self.x, self.y) + self.root_height)
+            if abs(base_z) < 1e-9:
+                base_z = 0.0
+        return np.array(
+            [
+                float(self.x) + cosine * lx - sine * ly,
+                float(self.y) + sine * lx + cosine * ly,
+                base_z + lz,
+            ],
+            dtype=np.float64,
+        )
 
     def linspace_angles(
         self, angle_min: float, angle_max: float, count: int
@@ -556,10 +800,12 @@ class MujocoWorld:
         num_beams: int,
         range_max: float,
     ) -> np.ndarray:
-        self._sync_robot()
+        if self.dynamic_base:
+            self._read_free_pose()
+        else:
+            self._sync_robot()
         angles = self.linspace_angles(angle_min, angle_max, num_beams)
-        eye = self.eye_height()
-        origin = np.array([self.x, self.y, eye], dtype=np.float64)
+        origin = self._laser_world_origin()
         depths = np.full((int(num_beams),), np.nan, dtype=np.float64)
         yaw0 = self.yaw
         rmax = float(range_max)
@@ -594,13 +840,16 @@ class MujocoWorld:
         **kwargs: Any,
     ) -> Tuple[np.ndarray, np.ndarray]:
         del kwargs
-        self._sync_robot()
+        if self.dynamic_base:
+            self._read_free_pose()
+        else:
+            self._sync_robot()
         h = self.linspace_angles(h_min, h_max, h_beams)
         v = self.linspace_angles(v_min, v_max, v_rings)
         yaw0 = self.yaw
-        eye = self.eye_height()
-        origin = np.array([self.x, self.y, eye], dtype=np.float64)
+        origin = self._laser_world_origin()
         rmax = float(range_max)
+        lx, ly, lz = self._laser_offset()
         points: list[tuple[float, float, float]] = []
         rings: list[float] = []
         for ring_id, pitch in enumerate(v):
@@ -624,11 +873,14 @@ class MujocoWorld:
                 if not np.isfinite(depth):
                     continue
                 local_yaw = float(h[i])
+                # Base frame (laser_link is fixed, rpy=0 on Go2): Autoviz uses
+                # the same odom→base TF as the robot mesh, so the cloud sits
+                # on the occupancy map instead of at the identity.
                 points.append(
                     (
-                        float(depth) * math.cos(local_yaw) * cp,
-                        float(depth) * math.sin(local_yaw) * cp,
-                        float(depth) * sp,
+                        lx + float(depth) * math.cos(local_yaw) * cp,
+                        ly + float(depth) * math.sin(local_yaw) * cp,
+                        lz + float(depth) * sp,
                     )
                 )
                 rings.append(float(ring_id))
@@ -779,18 +1031,37 @@ class MujocoWorld:
             camera.elevation = float(elevation)
             renderer.update_scene(self.data, camera=camera)
             color = np.asarray(renderer.render(), dtype=np.uint8)
-            if color.ndim == 3 and color.shape[0] == int(height):
-                return np.ascontiguousarray(color)
+            if color.ndim == 3 and color.shape[-1] >= 3 and color.size > 0:
+                return np.ascontiguousarray(color[..., :3])
         except Exception:
+            if (int(width), int(height)) != (int(self.width), int(self.height)):
+                return self._free_camera_rgb(
+                    width=int(self.width),
+                    height=int(self.height),
+                    lookat=lookat,
+                    distance=distance,
+                    azimuth=azimuth,
+                    elevation=elevation,
+                )
             return None
         return None
+
+    def _stair_ahead(self, look: float = 0.42) -> float:
+        """Tread height delta a look-ahead step in front of the base."""
+        yaw = float(self.yaw)
+        x2 = float(self.x) + math.cos(yaw) * float(look)
+        y2 = float(self.y) + math.sin(yaw) * float(look)
+        return float(self.terrain_height(x2, y2) - self.terrain_height(self.x, self.y))
 
     def render_chase(self) -> np.ndarray | None:
         """Third-person RGB behind the robot."""
         cfg = chase_spec(self.sensors_cfg)
         if cfg is None:
             return None
-        self._sync_robot()
+        if self.dynamic_base:
+            self._read_free_pose()
+        else:
+            self._sync_robot()
         distance_m = float(cfg["distance_m"])
         height_m = float(cfg["height_m"])
         look_z = float(cfg["look_at_height_m"])
@@ -808,14 +1079,17 @@ class MujocoWorld:
         cfg = topdown_spec(self.sensors_cfg)
         if cfg is None:
             return None
-        self._sync_robot()
+        if self.dynamic_base:
+            self._read_free_pose()
+        else:
+            self._sync_robot()
         height_m = float(cfg["height_m"])
         return self._free_camera_rgb(
             width=int(cfg["width"]),
             height=int(cfg["height"]),
-            lookat=(self.x, self.y, 0.0),
+            lookat=(self.x, self.y, float(self.z)),
             distance=max(height_m, 1.0),
-            azimuth=math.degrees(self.yaw),
+            azimuth=90.0,
             elevation=-89.0,
         )
 
@@ -908,6 +1182,147 @@ class MujocoWorld:
             max_depth=float(self.ray_sensor.range_max),
         )
 
+    def _index_terrain(self) -> None:
+        """Collect walkable stair_* box geoms for mocap height."""
+        self._terrain = []
+        box = int(self.mujoco.mjtGeom.mjGEOM_BOX)
+        for index in range(int(self.model.ngeom)):
+            if int(self.model.geom_type[index]) != box:
+                continue
+            name = self.mujoco.mj_id2name(
+                self.model, self.mujoco.mjtObj.mjOBJ_GEOM, index
+            )
+            if not name or not str(name).startswith("stair_"):
+                continue
+            self._terrain.append(
+                (
+                    np.array(self.model.geom_pos[index], dtype=np.float64),
+                    np.array(self.model.geom_size[index], dtype=np.float64),
+                )
+            )
+
+    def terrain_height(self, x: float, y: float) -> float:
+        """Highest stair/landing top under ``(x, y)``, else 0."""
+        height = 0.0
+        for pos, size in self._terrain:
+            if abs(float(x) - float(pos[0])) > float(size[0]):
+                continue
+            if abs(float(y) - float(pos[1])) > float(size[1]):
+                continue
+            height = max(height, float(pos[2] + size[2]))
+        return height
+
+    def _index_feet(self) -> None:
+        """Cache Go2 foot body ids for support-height queries."""
+        self._foot_body = []
+        for prefix in ("FL", "FR", "RL", "RR"):
+            body = int(
+                self.mujoco.mj_name2id(
+                    self.model, self.mujoco.mjtObj.mjOBJ_BODY, f"{prefix}_foot"
+                )
+            )
+            if body >= 0:
+                self._foot_body.append(body)
+
+    def _support_height(self) -> float:
+        """Lowest terrain under the four feet (stance, not torso)."""
+        if not self._foot_body:
+            return self.terrain_height(self.x, self.y)
+        heights = [
+            self.terrain_height(
+                float(self.data.xpos[body][0]),
+                float(self.data.xpos[body][1]),
+            )
+            for body in self._foot_body
+        ]
+        return min(heights) if heights else self.terrain_height(self.x, self.y)
+
+    def _index_actuators(self) -> None:
+        self._act_adr = {}
+        for index in range(int(self.model.nu)):
+            name = self.mujoco.mj_id2name(
+                self.model, self.mujoco.mjtObj.mjOBJ_ACTUATOR, index
+            )
+            if name:
+                self._act_adr[str(name)] = int(index)
+
+    def _index_free_base(self) -> None:
+        free = int(self.mujoco.mjtJoint.mjJNT_FREE)
+        for index in range(int(self.model.njnt)):
+            if int(self.model.jnt_type[index]) != free:
+                continue
+            self._free_qpos = int(self.model.jnt_qposadr[index])
+            self.dynamic_base = True
+            return
+        self._free_qpos = -1
+        self.dynamic_base = False
+
+    def _write_ctrl(self, positions: Mapping[str, float]) -> None:
+        for name, value in positions.items():
+            adr = self._act_adr.get(name)
+            if adr is None:
+                continue
+            self.data.ctrl[adr] = float(value)
+
+    def _read_free_pose(self) -> None:
+        if self._free_qpos < 0:
+            return
+        adr = self._free_qpos
+        self.x = float(self.data.qpos[adr])
+        self.y = float(self.data.qpos[adr + 1])
+        self.z = float(self.data.qpos[adr + 2])
+        w, x, y, z = (float(self.data.qpos[adr + i]) for i in range(3, 7))
+        self.yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+    def _apply_vmc(self) -> None:
+        """Torso wrench: track cmd_vel, hold height, level roll/pitch."""
+        if self.robot_body < 0 or self._free_qpos < 0:
+            return
+        if not self._use_vmc or self._policy_pd:
+            self.data.xfrc_applied[self.robot_body] = 0.0
+            return
+        vx, vy, vz = (float(self.data.qvel[i]) for i in range(3))
+        wx, wy, wz = (float(self.data.qvel[i]) for i in range(3, 6))
+        yaw = self.yaw
+        c, s = math.cos(yaw), math.sin(yaw)
+        v_fwd = c * vx + s * vy
+        v_lat = -s * vx + c * vy
+        cmd = float(self._cmd_lin)
+        wcmd = float(self._cmd_ang)
+        nx = self.x + c * 0.12
+        ny = self.y + s * 0.12
+        if self.block_motion and self._dynamic_hit(nx, ny):
+            cmd = min(cmd, 0.0) if cmd > 0 else cmd
+            if self._dynamic_hit(self.x, self.y):
+                cmd = 0.0
+                wcmd = 0.0
+        dh = float(self._stair_ahead(look=0.42))
+        support = float(self._support_height())
+        spread = abs(float(self.terrain_height(self.x, self.y)) - support)
+        on_stairs = abs(dh) > 0.03 or spread > 0.04
+        if on_stairs:
+            cmd = math.copysign(min(abs(cmd), 0.45), cmd)
+        # Height from the lowest foot, not the tread under the torso — otherwise
+        # the body is yanked onto the next step and the feet leave the ground.
+        z_des = support + float(self.root_height)
+        fx_b = 18.0 * cmd + 90.0 * (cmd - v_fwd) - 8.0 * v_fwd
+        fx_b = max(-160.0, min(160.0, fx_b))
+        fy_b = -50.0 * v_lat - 70.0 * float(self.y)
+        fz = 280.0 * (z_des - self.z) - 55.0 * vz
+        # Stay below mg (~160 N) so the body cannot hover without foot contact.
+        fz = max(-120.0, min(110.0, fz))
+        fx = c * fx_b - s * fy_b
+        fy = s * fx_b + c * fy_b
+        adr = self._free_qpos
+        qw, qx, qy, qz = (float(self.data.qpos[adr + i]) for i in range(3, 7))
+        roll = math.atan2(2.0 * (qw * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy))
+        pitch = math.asin(max(-1.0, min(1.0, 2.0 * (qw * qy - qz * qx))))
+        tx = -40.0 * roll - 4.0 * wx
+        pitch_k = 14.0 if on_stairs else 40.0
+        ty = -pitch_k * pitch - 4.0 * wy
+        tz = 25.0 * (wcmd - wz) - 20.0 * yaw
+        self.data.xfrc_applied[self.robot_body] = (fx, fy, fz, tx, ty, tz)
+
     def _index_hinge_joints(self) -> None:
         """Map hinge/slide joint names to qpos / qvel addresses."""
         self._qpos_adr: dict[str, int] = {}
@@ -926,31 +1341,50 @@ class MujocoWorld:
             self._qpos_adr[str(name)] = int(self.model.jnt_qposadr[index])
             self._qvel_adr[str(name)] = int(self.model.jnt_dofadr[index])
 
+    def _index_shadow_joints(self) -> None:
+        """Publish URDF hinge overlay when the MJCF plant is mocap-only."""
+        if self._qpos_adr or self.urdf is None:
+            return
+        from autosim.robot.joints import load_joints
+
+        try:
+            defs = load_joints(self.urdf.path)
+        except (OSError, ValueError):
+            return
+        for name, joint in defs.items():
+            self._shadow_qpos[str(name)] = float(joint.home())
+            self._shadow_qvel[str(name)] = 0.0
+
     def joint_states(self) -> dict[str, float]:
         """Return hinge/slide positions keyed by joint name."""
-        return {
-            name: float(self.data.qpos[adr])
-            for name, adr in self._qpos_adr.items()
-        }
+        if self._qpos_adr:
+            return {
+                name: float(self.data.qpos[adr])
+                for name, adr in self._qpos_adr.items()
+            }
+        return dict(self._shadow_qpos)
 
     def joint_velocities(self) -> dict[str, float]:
         """Return hinge/slide velocities keyed by joint name."""
-        return {
-            name: float(self.data.qvel[adr])
-            for name, adr in self._qvel_adr.items()
-        }
+        if self._qvel_adr:
+            return {
+                name: float(self.data.qvel[adr])
+                for name, adr in self._qvel_adr.items()
+            }
+        return dict(self._shadow_qvel)
 
     def set_joint_positions(self, positions: Mapping[str, float]) -> None:
         """Kinematically set named hinge/slide joints and ``mj_forward``."""
         if not positions:
             return
-        unknown = [name for name in positions if name not in self._qpos_adr]
+        plant = self._qpos_adr or self._shadow_qpos
+        unknown = [name for name in positions if name not in plant]
         if unknown:
             raise ValueError(f"unknown MuJoCo joints: {unknown}")
         if (
             "panda_finger_joint1" in positions
             and "panda_finger_joint2" not in positions
-            and "panda_finger_joint2" in self._qpos_adr
+            and "panda_finger_joint2" in plant
         ):
             positions = dict(positions)
             positions["panda_finger_joint2"] = float(positions["panda_finger_joint1"])
@@ -958,11 +1392,20 @@ class MujocoWorld:
             number = float(value)
             if not math.isfinite(number):
                 raise ValueError(f"joint {name} position must be finite")
-            self.data.qpos[self._qpos_adr[name]] = number
-            vel_adr = self._qvel_adr.get(name)
-            if vel_adr is not None:
-                self.data.qvel[vel_adr] = 0.0
-        self.mujoco.mj_forward(self.model, self.data)
+            self._joint_ref[name] = number
+            if self.dynamic_base and name in self._act_adr:
+                self.data.ctrl[self._act_adr[name]] = number
+                continue
+            if name in self._qpos_adr:
+                self.data.qpos[self._qpos_adr[name]] = number
+                vel_adr = self._qvel_adr.get(name)
+                if vel_adr is not None:
+                    self.data.qvel[vel_adr] = 0.0
+            else:
+                self._shadow_qpos[name] = number
+                self._shadow_qvel[name] = 0.0
+        if self._qpos_adr and not self.dynamic_base:
+            self.mujoco.mj_forward(self.model, self.data)
 
     def world_cloud(
         self,

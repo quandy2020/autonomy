@@ -35,6 +35,8 @@
 #include <automsgs/msgs/nav_msgs/path.pb.h>
 #include <automsgs/msgs/diagnostic_msgs/diagnostic_status.pb.h>
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
+#include <automsgs/msgs/sensor_msgs/imu.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/sensor_msgs/laser_scan.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
 #include <automsgs/msgs/std_msgs/header.pb.h>
@@ -147,6 +149,9 @@ struct ObservationSnapshot {
      * @brief Shared PointCloud2 frame.
      */
     std::shared_ptr<const automsgs::msgs::sensor_msgs::PointCloud2> point_cloud;
+    std::shared_ptr<const automsgs::msgs::sensor_msgs::JointState> joint_state;
+    std::shared_ptr<const automsgs::msgs::sensor_msgs::Imu> imu;
+    std::optional<automsgs::msgs::geometry_msgs::TwistStamped> command;
     /**
      * @brief Precomputed lidar BEV grid (single slot).
      */
@@ -228,6 +233,9 @@ struct ObservationEncodeContext {
      * @brief Whether @ref previous_plan_heading was set on a prior tick.
      */
     bool has_previous_plan_heading{false};
+    proto::JointAction joint_action;
+    std::vector<float> previous_joint_action;
+    std::vector<float> proprio_history;
 };
 
 /**
@@ -388,6 +396,9 @@ inline bool HasObservationModality(const ObservationSnapshot& snapshot,
                    !snapshot.path->poses().empty();
         case proto::OBSERVATION_PREVIOUS_VELOCITY:
             return true;
+        case proto::OBSERVATION_PROPRIO:
+            return snapshot.joint_state != nullptr &&
+                   snapshot.joint_state->name_size() > 0;
         case proto::OBSERVATION_POINT_CLOUD:
             return snapshot.point_cloud != nullptr &&
                    !snapshot.point_cloud->data().empty();

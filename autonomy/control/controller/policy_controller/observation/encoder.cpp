@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <string>
 
 #include "autonomy/control/controller/policy_controller/observation/costmap_encoder.hpp"
@@ -15,6 +16,7 @@
 #include "autonomy/control/controller/policy_controller/observation/laser_scan_encoder.hpp"
 #include "autonomy/control/controller/policy_controller/observation/path_encoder.hpp"
 #include "autonomy/control/controller/policy_controller/observation/point_cloud_encoder.hpp"
+#include "autonomy/control/controller/policy_controller/observation/proprio_encoder.hpp"
 #include "autonomy/control/controller/policy_controller/observation/tensor_frame_encoder.hpp"
 
 namespace autonomy {
@@ -78,6 +80,10 @@ double ModalityStamp(const ObservationSnapshot& snapshot,
             return snapshot.point_cloud != nullptr
                        ? HeaderStampSeconds(snapshot.point_cloud->header())
                        : 0.0;
+        case proto::OBSERVATION_PROPRIO:
+            return snapshot.joint_state != nullptr
+                       ? HeaderStampSeconds(snapshot.joint_state->header())
+                       : 0.0;
         case proto::OBSERVATION_LIDAR_BEV:
             return snapshot.lidar_bev != nullptr ? snapshot.lidar_bev->stamp_sec
                                                  : 0.0;
@@ -136,6 +142,18 @@ std::size_t ExpectedElements(const proto::ObservationInput& input,
         case proto::OBSERVATION_GOAL:
         case proto::OBSERVATION_PREVIOUS_VELOCITY:
             return 3;
+        case proto::OBSERVATION_PROPRIO: {
+            const int num_obs =
+                std::max(1, context.joint_action.num_obs() > 0
+                                ? context.joint_action.num_obs()
+                                : 45);
+            const int history =
+                std::max(1, context.joint_action.history_steps() > 0
+                                ? context.joint_action.history_steps()
+                                : 5);
+            return static_cast<std::size_t>(num_obs) *
+                   static_cast<std::size_t>(history);
+        }
         default:
             return 1;
     }
@@ -165,6 +183,8 @@ const char* DefaultModalityName(proto::ObservationModality modality) {
             return "observation_goal";
         case proto::OBSERVATION_PREVIOUS_VELOCITY:
             return "observation_previous_velocity";
+        case proto::OBSERVATION_PROPRIO:
+            return "obs";
         default:
             return "";
     }
@@ -308,6 +328,9 @@ bool EncodeOne(const ObservationSnapshot& snapshot,
         case proto::OBSERVATION_PREVIOUS_VELOCITY:
             ok = EncodePreviousVelocity(context, input, output, error);
             break;
+        case proto::OBSERVATION_PROPRIO:
+            ok = EncodeProprio(snapshot, input, context, output, error);
+            break;
         default:
             if (error != nullptr) {
                 *error = "Unknown modality for " + input.name();
@@ -373,6 +396,10 @@ bool EncodeObservations(const ObservationSnapshot& snapshot,
                                                zero_filled, error)) {
                     return false;
                 }
+            } else if (input.modality() == proto::OBSERVATION_POINT_CLOUD ||
+                       input.modality() == proto::OBSERVATION_PROPRIO) {
+                (*inputs)[input.name()] = std::vector<float>(
+                    ExpectedElements(input, context), 0.0f);
             }
             continue;
         }

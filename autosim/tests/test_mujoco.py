@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -23,7 +24,7 @@ import numpy as np
 import pytest
 
 from autosim.backends import WorldBackend, create_backend
-from autosim.backends.mujoco.scene import occupancy_boxes
+from autosim.backends.mujoco.scene import occupancy_boxes, visual_boxes_from_mjcf
 from autosim.runtime import Config
 from autosim.runtime.presets import backend_config_path, compose_config
 
@@ -42,6 +43,23 @@ def test_occupancy_boxes_merges_row_runs():
     assert cy == pytest.approx(2.0)
     assert sy == pytest.approx(1.0)
     assert sz == pytest.approx(1.0)
+
+
+def test_visual_boxes_from_mjcf_include_stairs():
+    xml = (ROOT / "config" / "mujoco" / "stairs.xml").read_text(encoding="utf-8")
+    boxes = visual_boxes_from_mjcf(xml)
+    names = {item[0] for item in boxes}
+    assert "stair_up_00" in names
+    assert "stair_dn_09" in names
+    assert "stair_upper" in names
+    assert "wall_py" not in names
+    assert "wall_ny" not in names
+    assert "floor" in names
+    up = next(item for item in boxes if item[0] == "stair_up_00")
+    # GB 50096: first tread surface 0.16 m (center z = 0.135, half-height 0.025).
+    assert up[3] == pytest.approx(0.110, abs=0.02)
+    assert up[6] == pytest.approx(0.05, abs=0.01)
+    assert up[5] == pytest.approx(4.0, abs=0.05)
 
 
 def test_load_mujoco_yaml():
@@ -96,6 +114,30 @@ def test_compose_burger_mujoco_scan_after_runner_reset():
         ranges = world.laser_ranges(-3.14, 3.14, 36, 20.0)
         assert int(np.isfinite(ranges).sum()) >= 24
         assert world.block_motion is False
+    finally:
+        world.close()
+
+
+def test_mujoco_stairs_walkable_and_height():
+    settings = Config.load(ROOT / "config" / "mujoco.yaml")
+    data = dict(settings.data)
+    habitat = dict(data["habitat"])
+    habitat["path"] = str(ROOT / "config" / "mujoco" / "stairs.xml")
+    habitat["scenario"] = dict(habitat["scenario"])
+    habitat["scenario"]["enabled"] = False
+    data["habitat"] = habitat
+    from autosim.backends.mujoco.world import MujocoWorld
+
+    world = MujocoWorld.from_settings(data)
+    try:
+        world.set_pose(-5.5, 0.0, 0.0)
+        assert world._grid_occupied(-5.5, 0.0) is False
+        assert world.terrain_height(-5.5, 0.0) < 0.1
+        world.set_pose(3.0, 0.0, 0.0)
+        assert world._grid_occupied(3.0, 0.0) is False
+        assert world.terrain_height(3.0, 0.0) == pytest.approx(1.60, abs=0.03)
+        assert world.z == pytest.approx(1.60, abs=0.03)
+        assert world._grid_occupied(2.0, 1.85) is False
     finally:
         world.close()
 
@@ -277,3 +319,59 @@ def test_mujoco_panda_runner_joint_states(monkeypatch):
     msg = writers["/joint_states"].msgs[-1]
     assert set(msg.name) >= {"panda_joint1", "panda_joint2"}
     assert "/arm_controller/joint_trajectory" in runner.link.node.readers
+
+
+def test_mujoco_go2_policy_pd_not_ik():
+    from autosim.backends.mujoco.world import MujocoWorld
+
+    settings = Config.load(ROOT / "config" / "dreamwaq_mujoco.yaml")
+    world = MujocoWorld.from_settings(settings.data)
+    try:
+        assert world.dynamic_base is True
+        assert world._use_vmc is False
+        names = set(world.joint_states())
+        assert names >= {
+            "FL_hip_joint",
+            "FL_thigh_joint",
+            "FL_calf_joint",
+            "RR_calf_joint",
+        }
+        world.set_cmd_vel(0.4, 0.0)
+        policy = {
+            "FL_hip_joint": 0.0,
+            "FL_thigh_joint": 1.15,
+            "FL_calf_joint": -1.64,
+            "FR_hip_joint": 0.0,
+            "FR_thigh_joint": 1.15,
+            "FR_calf_joint": -1.64,
+            "RL_hip_joint": 0.0,
+            "RL_thigh_joint": 1.15,
+            "RL_calf_joint": -1.64,
+            "RR_hip_joint": 0.0,
+            "RR_thigh_joint": 1.15,
+            "RR_calf_joint": -1.64,
+        }
+        world.drive_gait(0.4, 0.0, 0.02, manual_joints=policy)
+        assert world._joint_ref["FL_thigh_joint"] == pytest.approx(1.15)
+        assert world._policy_pd is True
+    finally:
+        world.close()
+
+
+def test_go2_settles_on_feet_not_hovering():
+    from autosim.backends.mujoco.world import MujocoWorld
+
+    settings = Config.load(ROOT / "config" / "dreamwaq_mujoco.yaml")
+    world = MujocoWorld.from_settings(settings.data)
+    try:
+        world.reset(-5.5, 0.0, 0.0)
+        world.set_cmd_vel(0.0, 0.0)
+        for _ in range(80):
+            world.drive_gait(0.0, 0.0, 0.02)
+            world.step()
+        gap = float(world.z) - world.terrain_height(world.x, world.y)
+        assert 0.22 < gap < 0.40
+        assert float(world.z) < 0.45
+    finally:
+        world.close()
+

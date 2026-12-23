@@ -4,6 +4,7 @@
 
 #include "autonomy/control/controller/policy_controller/runtime.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -35,6 +36,25 @@ bool RunSingleShotForward(const PolicyModel& model,
             *error = "Missing action output tensor: " + schema.tensor_name;
         }
         return false;
+    }
+    if (schema.type == proto::ACTION_SPACE_JOINT) {
+        const proto::JointAction& joint =
+            model.config().proto().action().has_joint()
+                ? model.config().proto().action().joint()
+                : model.config().proto().joint_action();
+        if (!JointActionSpace::Decode(it->second, joint, &buffers->joint_command,
+                                      error)) {
+            return false;
+        }
+        buffers->has_joint_command = true;
+        buffers->last_joint_action.assign(
+            it->second.begin(),
+            it->second.begin() +
+                std::min(it->second.size(),
+                         static_cast<std::size_t>(std::max(
+                             12, joint.joint_names_size()))));
+        action->Clear();
+        return true;
     }
     return TwistActionSpace::Decode(it->second, schema, action, error);
 }
@@ -261,6 +281,9 @@ bool PredictTwist(PolicyModel::ConstSharedPointer model,
             return false;
         }
         buffers->outputs = std::move(job_buffers->outputs);
+        buffers->joint_command = std::move(job_buffers->joint_command);
+        buffers->has_joint_command = job_buffers->has_joint_command;
+        buffers->last_joint_action = std::move(job_buffers->last_joint_action);
         *action = *job_action;
         watchdog->model.reset();
         watchdog->buffers.reset();

@@ -214,6 +214,30 @@ void ControllerServer::PublishPointCloudToControllers(
     }
 }
 
+void ControllerServer::PublishJointStateToControllers(
+    const automsgs::msgs::sensor_msgs::JointState& joint_state) {
+    for (const auto& entry : controllers_) {
+        auto* policy =
+            dynamic_cast<controller::policy_controller::PolicyController*>(
+                entry.second.get());
+        if (policy != nullptr) {
+            policy->SetJointState(joint_state);
+        }
+    }
+}
+
+void ControllerServer::PublishImuToControllers(
+    const automsgs::msgs::sensor_msgs::Imu& imu) {
+    for (const auto& entry : controllers_) {
+        auto* policy =
+            dynamic_cast<controller::policy_controller::PolicyController*>(
+                entry.second.get());
+        if (policy != nullptr) {
+            policy->SetImu(imu);
+        }
+    }
+}
+
 void ControllerServer::PublishLidarBevToControllers(
     const automsgs::msgs::std_msgs::Float32MultiArray& array) {
     for (const auto& entry : controllers_) {
@@ -453,6 +477,9 @@ void ControllerServer::Shutdown() {
     scan_reader_.reset();
     image_reader_.reset();
     point_cloud_reader_.reset();
+    joint_state_reader_.reset();
+    imu_reader_.reset();
+    joint_command_writer_.reset();
     lidar_bev_reader_.reset();
     raw_tensor_reader_.reset();
     policy_reload_reader_.reset();
@@ -647,6 +674,15 @@ void ControllerServer::PublishVelocity(
     if (cmd_vel_writer_) {
         cmd_vel_writer_->Write(cmd_vel);
     }
+    if (joint_command_writer_) {
+        if (auto* policy =
+                dynamic_cast<controller::policy_controller::PolicyController*>(
+                    GetActiveController())) {
+            if (policy->HasJointCommand()) {
+                joint_command_writer_->Write(policy->LastJointCommand());
+            }
+        }
+    }
 }
 
 void ControllerServer::PublishZeroVelocity() {
@@ -691,6 +727,9 @@ void ControllerServer::ComputeControl(bool reset_plugins) {
         controller->Reset();
     }
     controller->SetPlan(current_path_);
+    if (plan_clear_writer_ && !current_path_.poses().empty()) {
+        plan_clear_writer_->Write(current_path_);
+    }
 
     if (!current_path_.poses().empty()) {
         end_pose_ = current_path_.poses(current_path_.poses_size() - 1);
@@ -831,7 +870,8 @@ void ControllerServer::ComputeAndPublishVelocity() {
         // failure_tolerance is a retry window while stationary.
         PublishZeroVelocity();
         const bool retryable = code == proto::CONTROLLER_RESULT_NO_VALID_CMD ||
-                               code == proto::CONTROLLER_RESULT_FAILURE;
+                               code == proto::CONTROLLER_RESULT_FAILURE ||
+                               code == proto::CONTROLLER_RESULT_COLLISION;
         if (!retryable) {
             throw common::ControllerException("Controller stopped (code=" +
                                               std::to_string(code) + "): " + message);

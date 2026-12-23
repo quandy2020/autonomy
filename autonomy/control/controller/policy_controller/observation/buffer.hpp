@@ -56,6 +56,11 @@ public:
     void SetDepthHistoryCapacity(int capacity);
     void SetPointCloud(
         const automsgs::msgs::sensor_msgs::PointCloud2& point_cloud);
+    void SetJointState(
+        const automsgs::msgs::sensor_msgs::JointState& joint_state);
+    void SetImu(const automsgs::msgs::sensor_msgs::Imu& imu);
+    void SetCommand(
+        const automsgs::msgs::geometry_msgs::TwistStamped& command);
 
     /**
      * @brief Inject a precomputed lidar BEV float grid.
@@ -93,6 +98,9 @@ private:
         depth_history_;
     int depth_history_capacity_{4};
     std::shared_ptr<const automsgs::msgs::sensor_msgs::PointCloud2> point_cloud_;
+    std::shared_ptr<const automsgs::msgs::sensor_msgs::JointState> joint_state_;
+    std::shared_ptr<const automsgs::msgs::sensor_msgs::Imu> imu_;
+    std::optional<automsgs::msgs::geometry_msgs::TwistStamped> command_;
     std::shared_ptr<const TensorFrame> lidar_bev_;
     std::unordered_map<std::string, std::shared_ptr<const TensorFrame>>
         raw_tensors_;

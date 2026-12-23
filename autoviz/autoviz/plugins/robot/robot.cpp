@@ -319,14 +319,23 @@ void Robot::cacheGeometryMesh(
         model_.baseDirectory(), geometry.mesh_filename);
     ObjMesh mesh;
     if (loadMeshFile(mesh_path, &mesh)) {
-      // These OBJs were written by Assimp in Y-up. The URDF measures the same
-      // parts in Z-up (thigh length and the foot tube run along link Z, the
-      // shell thickness along Z). Rx(+90°): (x, y, z) -> (x, -z, y).
-      if (mesh_path.find("/legged_robot/meshes/") != std::string::npos) {
+      // Assimp/glTF is Y-up; URDF links are Z-up. Rx(+90°): (x,y,z)->(x,-z,y).
+      const bool y_up =
+          mesh_path.find("/legged_robot/meshes/") != std::string::npos ||
+          mesh_path.find("unitree_go2") != std::string::npos ||
+          mesh_path.find(".glb") != std::string::npos ||
+          mesh_path.find(".gltf") != std::string::npos;
+      if (y_up) {
+        auto rotate = [](QVector3D& v) {
+          const float y = v.y();
+          v.setY(-v.z());
+          v.setZ(y);
+        };
         for (QVector3D& vertex : mesh.vertices) {
-          const float y = vertex.y();
-          vertex.setY(-vertex.z());
-          vertex.setZ(y);
+          rotate(vertex);
+        }
+        for (QVector3D& normal : mesh.normals) {
+          rotate(normal);
         }
       }
       (*cache)[link_name] = std::move(mesh);

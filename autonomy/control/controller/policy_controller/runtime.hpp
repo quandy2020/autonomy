@@ -15,7 +15,7 @@
 #include <vector>
 
 #include <automsgs/msgs/geometry_msgs/twist.pb.h>
-#include <Eigen/Core>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <Eigen/Core>
 
 #include "autonomy/common/network/common/tensor.hpp"
@@ -45,6 +45,10 @@ struct PolicyRuntimeBuffers {
      */
     Eigen::Vector3d previous_plan_heading{Eigen::Vector3d::Zero()};
     bool has_previous_plan_heading{false};
+    automsgs::msgs::sensor_msgs::JointState joint_command;
+    bool has_joint_command{false};
+    std::vector<float> last_joint_action;
+    std::vector<float> proprio_history;
 };
 
 /**

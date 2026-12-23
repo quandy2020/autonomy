@@ -94,6 +94,30 @@ void ObservationBuffer::SetPointCloud(
     MarkModality("observation_point_cloud");
 }
 
+void ObservationBuffer::SetJointState(
+    const automsgs::msgs::sensor_msgs::JointState& joint_state) {
+    auto frame =
+        std::make_shared<automsgs::msgs::sensor_msgs::JointState>(joint_state);
+    std::lock_guard<std::mutex> lock(mutex_);
+    joint_state_ = std::move(frame);
+    MarkModality("obs");
+    MarkModality("observation_proprio");
+}
+
+void ObservationBuffer::SetImu(const automsgs::msgs::sensor_msgs::Imu& imu) {
+    auto frame = std::make_shared<automsgs::msgs::sensor_msgs::Imu>(imu);
+    std::lock_guard<std::mutex> lock(mutex_);
+    imu_ = std::move(frame);
+    MarkModality("obs");
+}
+
+void ObservationBuffer::SetCommand(
+    const automsgs::msgs::geometry_msgs::TwistStamped& command) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    command_ = command;
+    MarkModality("obs");
+}
+
 void ObservationBuffer::SetLidarBev(const TensorFrame& lidar_bev) {
     auto frame = std::make_shared<TensorFrame>(lidar_bev);
     std::lock_guard<std::mutex> lock(mutex_);
@@ -175,6 +199,9 @@ ObservationSnapshot ObservationBuffer::Snapshot() const {
     snapshot.image = image_;
     snapshot.depth_history.assign(depth_history_.begin(), depth_history_.end());
     snapshot.point_cloud = point_cloud_;
+    snapshot.joint_state = joint_state_;
+    snapshot.imu = imu_;
+    snapshot.command = command_;
     snapshot.lidar_bev = lidar_bev_;
     snapshot.raw_tensors = raw_tensors_;
     snapshot.costmap = costmap_;
@@ -211,6 +238,9 @@ void ObservationBuffer::Clear() {
     image_.reset();
     depth_history_.clear();
     point_cloud_.reset();
+    joint_state_.reset();
+    imu_.reset();
+    command_.reset();
     lidar_bev_.reset();
     raw_tensors_.clear();
     costmap_.reset();

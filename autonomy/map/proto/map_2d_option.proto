@@ -178,4 +178,7 @@ message Costmap2DOptions
 
     // range sensor layer
     RangeSensorLayer range_sensor_layer = 20;
+
+    // Robot body frame used for TF pose (Go2: "base"; default "base_link").
+    string robot_base_frame = 21;
 }

@@ -72,6 +72,9 @@ endif()
 autocmake_test(control.policy_action_schema_test
   SOURCES controller/policy_controller/action_schema_test.cpp
   DEPENDENCIES autonomy_control)
+autocmake_test(control.policy_proprio_encoder_test
+  SOURCES controller/policy_controller/proprio_encoder_test.cpp
+  DEPENDENCIES autonomy_control)
 autocmake_test(control.policy_safety_filter_test
   SOURCES controller/policy_controller/safety_filter_test.cpp
   DEPENDENCIES autonomy_control)

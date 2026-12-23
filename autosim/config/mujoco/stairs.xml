@@ -1,0 +1,63 @@
+<mujoco model="autosim_stairs">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast"/>
+  <visual>
+    <global offwidth="1280" offheight="960"/>
+    <headlight ambient="0.28 0.28 0.30" diffuse="0.45 0.45 0.46"/>
+    <map znear="0.05" zfar="20"/>
+  </visual>
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.22 0.26 0.32"
+             rgb2="0.62 0.70 0.78" width="256" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.40 0.38 0.34"
+             rgb2="0.28 0.27 0.24" width="512" height="512"/>
+    <texture name="conc" type="2d" builtin="flat" rgb1="0.62 0.60 0.56"
+             rgb2="0.50 0.48 0.44" width="64" height="64"/>
+    <material name="floor" texture="grid" texrepeat="16 8" reflectance="0.06"/>
+    <material name="concrete" texture="conc" reflectance="0.08"/>
+    <material name="tread" rgba="0.72 0.58 0.38 1" reflectance="0.12"/>
+    <material name="riser" rgba="0.55 0.42 0.28 1"/>
+  </asset>
+  <worldbody>
+    <light name="key" pos="2 4 8" dir="-0.2 -0.3 -1" diffuse="0.7 0.68 0.62"/>
+    <light name="fill" pos="-4 -2 6" dir="0.2 0.1 -1" diffuse="0.28 0.30 0.34"/>
+    <!-- Plane half-extents: hall is 28 m × 8 m. Stairs match that Y so Autoviz
+         has no side-wall / side-edge silhouettes. -->
+    <geom name="floor" type="plane" size="14 4 0.1" material="floor"
+          contype="1" conaffinity="1"/>
+
+    <!-- GB 50096 residential: rise 0.16 m, run 0.28 m. 10 treads → 1.60 m. -->
+    <geom name="stair_lower_a" type="box" size="4.2 4.0 0.03" pos="-5.7 0 0.03"
+          material="concrete" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_00" type="box" size="0.14 4.0 0.05" pos="-1.36 0 0.110" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_01" type="box" size="0.14 4.0 0.05" pos="-1.08 0 0.270" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_02" type="box" size="0.14 4.0 0.05" pos="-0.80 0 0.430" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_03" type="box" size="0.14 4.0 0.05" pos="-0.52 0 0.590" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_04" type="box" size="0.14 4.0 0.05" pos="-0.24 0 0.750" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_05" type="box" size="0.14 4.0 0.05" pos="0.04 0 0.910" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_06" type="box" size="0.14 4.0 0.05" pos="0.32 0 1.070" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_07" type="box" size="0.14 4.0 0.05" pos="0.60 0 1.230" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_08" type="box" size="0.14 4.0 0.05" pos="0.88 0 1.390" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_up_09" type="box" size="0.14 4.0 0.05" pos="1.16 0 1.550" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_upper" type="box" size="1.70 4.0 0.03" pos="3.00 0 1.57"
+          material="concrete" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_00" type="box" size="0.14 4.0 0.05" pos="4.84 0 1.550" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_01" type="box" size="0.14 4.0 0.05" pos="5.12 0 1.390" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_02" type="box" size="0.14 4.0 0.05" pos="5.40 0 1.230" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_03" type="box" size="0.14 4.0 0.05" pos="5.68 0 1.070" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_04" type="box" size="0.14 4.0 0.05" pos="5.96 0 0.910" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_05" type="box" size="0.14 4.0 0.05" pos="6.24 0 0.750" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_06" type="box" size="0.14 4.0 0.05" pos="6.52 0 0.590" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_07" type="box" size="0.14 4.0 0.05" pos="6.80 0 0.430" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_08" type="box" size="0.14 4.0 0.05" pos="7.08 0 0.270" material="tread" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_dn_09" type="box" size="0.14 4.0 0.05" pos="7.36 0 0.110" material="riser" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+    <geom name="stair_lower_b" type="box" size="3.20 4.0 0.03" pos="10.70 0 0.03"
+          material="concrete" contype="1" conaffinity="1" friction="1.2 0.05 0.01"/>
+
+    <body name="robot" mocap="true" pos="-5.5 0 0">
+      <geom name="robot_geom" type="cylinder" size="0.18 0.12" pos="0 0 0.20"
+            rgba="0.15 0.55 0.85 0.35" contype="0" conaffinity="0"/>
+      <camera name="onboard" pos="0.28 0 0.22" xyaxes="0 -1 0 0 0 1" fovy="73.74"/>
+    </body>
+  </worldbody>
+</mujoco>

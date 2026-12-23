@@ -945,9 +945,10 @@ bool loadMeshFile(const std::string& path, ObjMesh* mesh) {
   if (suffix == QLatin1String("stl")) {
     return loadStlFile(resolved, mesh);
   }
-  if (suffix == QLatin1String("dae")) {
+  if (suffix == QLatin1String("dae") || suffix == QLatin1String("glb") ||
+      suffix == QLatin1String("gltf")) {
 #ifdef AUTOVIZ_USE_ASSIMP
-    // Assimp reads COLLADA materials + embedded images (ANYmal C / RViz parity).
+    // Assimp reads COLLADA / glTF (Go2 Unitree meshes are `*.dae.glb`).
     if (loadColladaAssimp(resolved, mesh)) {
       return true;
     }

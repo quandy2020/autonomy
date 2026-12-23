@@ -32,6 +32,8 @@
 #include <automsgs/msgs/geometry_msgs/twist.pb.h>
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
 #include <automsgs/msgs/sensor_msgs/laser_scan.pb.h>
+#include <automsgs/msgs/sensor_msgs/imu.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
 #include <automsgs/msgs/std_msgs/float32_multi_array.pb.h>
 
@@ -134,6 +136,15 @@ public:
      */
     void SetPointCloud(
         const automsgs::msgs::sensor_msgs::PointCloud2& point_cloud);
+    void SetJointState(
+        const automsgs::msgs::sensor_msgs::JointState& joint_state);
+    void SetImu(const automsgs::msgs::sensor_msgs::Imu& imu);
+    void SetCommand(
+        const automsgs::msgs::geometry_msgs::TwistStamped& command);
+    bool HasJointCommand() const { return pipeline_.has_joint_command(); }
+    const automsgs::msgs::sensor_msgs::JointState& LastJointCommand() const {
+        return pipeline_.joint_command();
+    }
     /**
      * @brief Inject precomputed lidar BEV float grid.
      */

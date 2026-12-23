@@ -1,0 +1,181 @@
+# Unitree Go2 on a MuJoCo upstairs / downstairs hall.
+#
+#   python3 src/autonomy/autosim/scripts/run_dreamwaq_demo.py
+#   python3 src/autonomy/autosim/scripts/run.py -c src/autonomy/autosim/config/dreamwaq_mujoco.yaml
+
+extends: mujoco.yaml
+habitat:
+  backend: mujoco
+  mode: nav
+  path: config/mujoco/stairs.xml
+  spawn: [-5.5, 0.0, 0.0]
+  mujoco:
+    timestep: 0.005
+    block_motion: false
+    scene_markers_channel: /stairs/markers
+  goal_follow:
+    enabled: true
+    goal_channel: /goal_pose
+    plan_channel: /plan
+    action: /follow_path
+    controller_id: policy_controller
+    spacing_m: 0.30
+  scenario:
+    enabled: true
+    type: posts
+    obstacle_number: 0
+    x_length: 18.0
+    y_length: 8.0
+    obstacle:
+      enabled: false
+      count: 0
+      radius: 0.16
+      height: 0.55
+      speed_min: 0.12
+      speed_max: 0.28
+    pedestrian:
+      enabled: false
+  map:
+    enabled: true
+    publish: true
+    frame: map
+    rate_hz: 1.0
+    ply:
+      # Grid-only occupancy; MJCF stairs are not Habitat ray-cast ply.
+      # Explicit empty overrides mujoco.yaml `/overall/map` (no H/V beams).
+      channel: ""
+      file: ""
+      source: ""
+      stride: 1
+    grid:
+      channel: /map
+      resolution: 0.05
+      z_min: 0.15
+      z_max: 2.5
+  robot:
+    profile: unitree_go2
+    urdf: robot/unitree_go2/unitree_go2.urdf
+    instance: true
+    fixed_base: false
+    root_height: 0.35
+    cmd_vel: /cmd_vel
+    control_hz: 50.0
+    # Paper: PD on contact, no torso wrench. cmd_vel is policy observation only.
+    vmc: false
+    max_linear: 1.5
+    max_angular: 1.4
+    max_linear_accel: 4.0
+    max_linear_decel: 4.5
+    joint_positions:
+      FL_hip_joint: 0.1
+      FR_hip_joint: -0.1
+      RL_hip_joint: 0.1
+      RR_hip_joint: -0.1
+      FL_thigh_joint: 0.8
+      FR_thigh_joint: 0.8
+      RL_thigh_joint: 1.0
+      RR_thigh_joint: 1.0
+      FL_calf_joint: -1.5
+      FR_calf_joint: -1.5
+      RL_calf_joint: -1.5
+      RR_calf_joint: -1.5
+    robot_radius: 0.22
+    joint_command:
+      enabled: true
+      channel: /joint_commands
+      timeout_sec: 0.5
+      mode: hold
+      max_step: 0.25
+    gait:
+      enabled: false
+      style: trot
+      frequency_hz: 3.8
+      stride_rad: 0.42
+      knee_rad: 0.34
+      hip_roll_rad: 0.04
+      ramp_sec: 0.12
+      speed_ref: 0.85
+      turn_ref: 1.4
+    description_channel: /robot_description
+    tf:
+      enabled: true
+      channel: /tf
+      static_channel: /tf_static
+      publish_map_odom: true
+  sensors:
+    lidar_2d:
+      enabled: true
+      channel: /scan
+      frame: laser_link
+      rate_hz: 12.0
+    lidar_3d:
+      enabled: true
+      channel: /points
+      frame: base
+      rate_hz: 10.0
+      horizontal:
+        angle_min: -3.14159
+        angle_max: 3.14159
+        num_beams: 180
+      vertical:
+        angle_min: -0.45
+        angle_max: 0.35
+        num_rings: 8
+      range_min: 0.12
+      range_max: 12.0
+    camera:
+      enabled: true
+      width: 640
+      height: 480
+      hfov_deg: 87.0
+      vfov_deg: 58.0
+      sensor_height: 0.22
+      rgb_channel: /camera/rgb/image_raw
+      depth_channel: /camera/depth/image_raw
+      depth_points_channel: /camera/depth/points
+      depth_points_stride: 6
+      info_channel: /camera/camera_info
+      frame: front_camera
+      axes: body
+      optical_frame: front_camera_optical_frame
+      rate_hz: 10.0
+      range_min: 0.12
+      range_max: 8.0
+      fov_marker_channel: /camera/depth/fov
+      fov_marker_range: 0.6
+    imu:
+      enabled: true
+      channel: /imu
+      frame: imu
+      rate_hz: 200.0
+    odom:
+      enabled: true
+      channel: /odom
+      frame: odom
+      child_frame: base
+    joint_states:
+      enabled: true
+      channel: /joint_states
+    topdown:
+      enabled: true
+      width: 640
+      height: 480
+      height_m: 12.0
+      hfov_deg: 90.0
+      rate_hz: 10.0
+      fit_scene: false
+      align_navmesh: false
+      frame: topdown_link
+      channel: /camera/topdown/image_raw
+      info_channel: /camera/topdown/camera_info
+    chase:
+      enabled: true
+      width: 640
+      height: 400
+      distance_m: 3.2
+      height_m: 2.2
+      look_at_height_m: 0.45
+      rate_hz: 10.0
+      frame: chase_link
+      channel: /camera/chase/image_raw
+      info_channel: /camera/chase/camera_info

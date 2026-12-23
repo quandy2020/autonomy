@@ -62,6 +62,31 @@ TEST(ActionSchemaTest, Twist6Layout) {
     EXPECT_FLOAT_EQ(twist.angular().z(), 0.6f);
 }
 
+TEST(ActionSchemaTest, JointSpaceGo2Defaults) {
+    proto::PolicyConfig proto;
+    proto.set_name("dreamwaq");
+    proto.mutable_observation()->set_proprio(true);
+    proto.mutable_action()->set_type(proto::ACTION_SPACE_JOINT);
+    proto.mutable_engine()->set_model_path("/dev/null");
+
+    PolicyConfig config;
+    std::string error;
+    ASSERT_TRUE(PolicyConfig::LoadFromProto(proto, &config, &error)) << error;
+    EXPECT_EQ(config.action_schema().type, proto::ACTION_SPACE_JOINT);
+    EXPECT_EQ(config.action_schema().action_dimension, 12);
+    EXPECT_EQ(config.proto().action().joint().joint_names_size(), 12);
+    EXPECT_EQ(config.proto().inputs(0).name(), "current_obs");
+
+    std::vector<float> raw(12, 0.0f);
+    automsgs::msgs::sensor_msgs::JointState command;
+    ASSERT_TRUE(JointActionSpace::Decode(raw, config.proto().action().joint(),
+                                         &command, &error))
+        << error;
+    EXPECT_EQ(command.name_size(), 12);
+    EXPECT_STREQ(command.name(0).c_str(), "FL_hip_joint");
+    EXPECT_NEAR(command.position(1), 0.8, 1e-5);
+}
+
 TEST(PolicyConfigTest, RejectsEmptyObservation) {
     proto::PolicyConfig proto;
     proto.set_name("bad");

@@ -65,6 +65,12 @@ scripts/run_robot_viewer.sh --profile google_robot \
 python3 src/autonomy/autosim/scripts/run_manip_demo.py
 ```
 
+Go2 上下楼梯 + DreamWaQ++ `policy_controller` ONNX（C++）+ Autoviz：
+
+```bash
+python3 src/autonomy/autosim/scripts/run_dreamwaq_demo.py
+```
+
 活动关节发布 `/joint_states`，并在 `/tf` 上更新；固定关节进 `/tf_static`。`/robot_description` 发布带相对 mesh 路径的 URDF XML。
 
 ## 视觉步态（`/cmd_vel` 驱动双腿）

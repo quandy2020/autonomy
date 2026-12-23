@@ -51,6 +51,7 @@
 #include <automsgs/msgs/sensor_msgs/laser_scan.pb.h>
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
 #include <automsgs/msgs/sensor_msgs/imu.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud.pb.h>
 #include <automsgs/msgs/diagnostic_msgs/diagnostic_array.pb.h>
 #include <automsgs/msgs/std_msgs/float32_multi_array.pb.h>
@@ -137,6 +138,9 @@ public:
     /** Forward PointCloud2 to policy_controller instances. */
     void PublishPointCloudToControllers(
         const automsgs::msgs::sensor_msgs::PointCloud2& point_cloud);
+    void PublishJointStateToControllers(
+        const automsgs::msgs::sensor_msgs::JointState& joint_state);
+    void PublishImuToControllers(const automsgs::msgs::sensor_msgs::Imu& imu);
     void PublishLidarBevToControllers(
         const automsgs::msgs::std_msgs::Float32MultiArray& array);
     void PublishRawTensorToControllers(
@@ -297,6 +301,12 @@ protected:
         image_reader_;
     std::shared_ptr<autolink::Reader<automsgs::msgs::sensor_msgs::PointCloud2>>
         point_cloud_reader_;
+    std::shared_ptr<autolink::Reader<automsgs::msgs::sensor_msgs::JointState>>
+        joint_state_reader_;
+    std::shared_ptr<autolink::Reader<automsgs::msgs::sensor_msgs::Imu>>
+        imu_reader_;
+    std::shared_ptr<autolink::Writer<automsgs::msgs::sensor_msgs::JointState>>
+        joint_command_writer_;
     std::shared_ptr<autolink::Reader<automsgs::msgs::std_msgs::Float32MultiArray>>
         lidar_bev_reader_;
     std::shared_ptr<autolink::Reader<automsgs::msgs::std_msgs::Float32MultiArray>>

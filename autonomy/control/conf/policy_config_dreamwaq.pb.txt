@@ -1,0 +1,74 @@
+# Qinzx03/DreamWaQ_Lab deploy contract (Go2, Apache-2.0).
+# current_obs[1,45] + history_obs[1,225] → CENet + actor → actions[1,12]
+# q* = default_pos + 0.25 * a  (Isaac Lab JointPositionAction)
+# Official trained checkpoints live in Lab logs/; set DREAMWAQ_ONNX when you have one.
+name: "dreamwaq_lab_go2"
+version: "lab"
+
+inputs {
+  name: "current_obs"
+  modality: OBSERVATION_PROPRIO
+  shape: 1
+  shape: 45
+  required: true
+}
+
+inputs {
+  name: "history_obs"
+  modality: OBSERVATION_PROPRIO
+  shape: 1
+  shape: 225
+  required: true
+}
+
+action {
+  type: ACTION_SPACE_JOINT
+  name: "actions"
+  joint {
+    action_scale: 0.25
+    history_steps: 5
+    num_obs: 45
+    ang_vel_scale: 0.2
+    dof_pos_scale: 1.0
+    dof_vel_scale: 0.05
+    cmd_lin_scale: 1.0
+    cmd_ang_scale: 1.0
+    publish_cmd_vel: false
+    joint_names: "FL_hip_joint"
+    joint_names: "FL_thigh_joint"
+    joint_names: "FL_calf_joint"
+    joint_names: "FR_hip_joint"
+    joint_names: "FR_thigh_joint"
+    joint_names: "FR_calf_joint"
+    joint_names: "RL_hip_joint"
+    joint_names: "RL_thigh_joint"
+    joint_names: "RL_calf_joint"
+    joint_names: "RR_hip_joint"
+    joint_names: "RR_thigh_joint"
+    joint_names: "RR_calf_joint"
+    default_pos: 0.1
+    default_pos: 0.8
+    default_pos: -1.5
+    default_pos: -0.1
+    default_pos: 0.8
+    default_pos: -1.5
+    default_pos: 0.1
+    default_pos: 1.0
+    default_pos: -1.5
+    default_pos: -0.1
+    default_pos: 1.0
+    default_pos: -1.5
+  }
+  limits {
+    max_vx: 1.5
+    max_wz: 0.8
+    max_ax: 4.0
+    max_alpha_z: 4.0
+  }
+}
+
+engine {
+  backend: "onnx"
+  model_path: "testdata/dreamwaq/dreamwaq_stub.onnx"
+  provider: "cpu"
+}

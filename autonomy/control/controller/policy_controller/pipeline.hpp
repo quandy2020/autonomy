@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -34,6 +35,8 @@
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
 #include <automsgs/msgs/nav_msgs/path.pb.h>
 #include <automsgs/msgs/sensor_msgs/image.pb.h>
+#include <automsgs/msgs/sensor_msgs/imu.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 #include <automsgs/msgs/sensor_msgs/laser_scan.pb.h>
 #include <automsgs/msgs/sensor_msgs/point_cloud2.pb.h>
 
@@ -49,8 +52,13 @@
 #include "autonomy/control/controller/policy_controller/sand_planner/options.hpp"
 #include "autonomy/control/proto/controller_options.pb.h"
 #include "autonomy/control/proto/policy_controller.pb.h"
+#include "autonomy/map/costmap_2d/cost_values.hpp"
 #include "autonomy/map/costmap_2d/costmap_2d_wrapper.hpp"
 #include "autonomy/transform/buffer.hpp"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 namespace autonomy {
 namespace control {
@@ -203,6 +211,17 @@ public:
         const automsgs::msgs::sensor_msgs::PointCloud2& point_cloud) {
         observation_buffer_.SetPointCloud(point_cloud);
     }
+    void SetJointState(
+        const automsgs::msgs::sensor_msgs::JointState& joint_state) {
+        observation_buffer_.SetJointState(joint_state);
+    }
+    void SetImu(const automsgs::msgs::sensor_msgs::Imu& imu) {
+        observation_buffer_.SetImu(imu);
+    }
+    void SetCommand(
+        const automsgs::msgs::geometry_msgs::TwistStamped& command) {
+        observation_buffer_.SetCommand(command);
+    }
     void SetLidarBev(const TensorFrame& lidar_bev) {
         observation_buffer_.SetLidarBev(lidar_bev);
     }
@@ -345,6 +364,99 @@ public:
 
         observation_buffer_.SetEgoState(pose, velocity);
         UpdateCostmap(costmap_wrapper);
+        {
+            auto model_preview = policy_manager_.Active();
+            if (model_preview &&
+                model_preview->config().action_schema().type ==
+                    proto::ACTION_SPACE_JOINT) {
+                automsgs::msgs::geometry_msgs::TwistStamped command;
+                command.mutable_header()->CopyFrom(pose.header());
+                const auto path = observation_buffer_.Snapshot().path;
+                if (path && path->poses_size() > 0) {
+                    const auto& goal =
+                        path->poses(path->poses_size() - 1).pose().position();
+                    const double x0 = pose.pose().position().x();
+                    const double y0 = pose.pose().position().y();
+                    const double dx = goal.x() - x0;
+                    const double dy = goal.y() - y0;
+                    const double dist = std::hypot(dx, dy);
+                    const auto& q = pose.pose().orientation();
+                    const double yaw = std::atan2(
+                        2.0 * (q.w() * q.z() + q.x() * q.y()),
+                        1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
+                    const auto lethal = [&](double wx, double wy) {
+                        if (costmap_wrapper == nullptr ||
+                            costmap_wrapper->getCostmap() == nullptr) {
+                            return false;
+                        }
+                        auto* cmap = costmap_wrapper->getCostmap();
+                        unsigned int mx = 0;
+                        unsigned int my = 0;
+                        if (!cmap->worldToMap(wx, wy, mx, my)) {
+                            return true;
+                        }
+                        return cmap->getCost(mx, my) >=
+                               map::costmap_2d::LETHAL_OBSTACLE;
+                    };
+                    const double look = std::min(0.75, std::max(0.35, dist));
+                    double best_off = 0.0;
+                    // collision_check:false (DreamWaQ++ stairs): keep cruise.
+                    // Stair treads are skipped in /map but lidar/unknown cells
+                    // were treated as lethal and zeroed vx so the plant braked.
+                    bool found = !options_.collision_check();
+                    if (!found) {
+                        for (double off : {0.0, 0.35, -0.35, 0.55, -0.55}) {
+                            const double lx =
+                                x0 + look * std::cos(yaw) - off * std::sin(yaw);
+                            const double ly =
+                                y0 + look * std::sin(yaw) + off * std::cos(yaw);
+                            if (!lethal(lx, ly) &&
+                                !lethal(x0 - off * std::sin(yaw),
+                                        y0 + off * std::cos(yaw))) {
+                                best_off = off;
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    const double hx = dx + (found ? -best_off * std::sin(yaw) : 0.0);
+                    const double hy = dy + (found ? best_off * std::cos(yaw) : 0.0);
+                    const double heading = std::atan2(hy, hx);
+                    double yaw_err = heading - yaw;
+                    while (yaw_err > M_PI) {
+                        yaw_err -= 2.0 * M_PI;
+                    }
+                    while (yaw_err < -M_PI) {
+                        yaw_err += 2.0 * M_PI;
+                    }
+                    // DreamWaQ_Lab Go2 was trained near 0.4 m/s; 1.1 m/s cmd
+                    // flips yaw and walks off the hall.
+                    double speed = dist > 0.4 ? 0.45 : std::max(0.0, dist);
+                    if (!found) {
+                        speed = 0.0;
+                    } else if (std::fabs(best_off) > 0.05) {
+                        speed *= 0.85;
+                    }
+                    // Body-frame cruise. cos(yaw_err)*speed reversed/zeroed
+                    // vx on yaw wobble and the VMC then braked at the stairs.
+                    const double fwd =
+                        std::fabs(yaw_err) < (M_PI * 0.5) ? speed : 0.0;
+                    command.mutable_twist()->mutable_linear()->set_x(fwd);
+                    command.mutable_twist()->mutable_linear()->set_y(0.0);
+                    command.mutable_twist()->mutable_angular()->set_z(
+                        std::clamp(yaw_err * 1.8, -1.2, 1.2));
+                }
+                observation_buffer_.SetCommand(command);
+                encode_context_.joint_action =
+                    model_preview->config().proto().action().has_joint()
+                        ? model_preview->config().proto().action().joint()
+                        : model_preview->config().proto().joint_action();
+                encode_context_.previous_joint_action =
+                    runtime_buffers_.last_joint_action;
+                encode_context_.proprio_history =
+                    runtime_buffers_.proprio_history;
+            }
+        }
 
         if (command_velocity != nullptr) {
             command_velocity->mutable_header()->CopyFrom(pose.header());
@@ -425,6 +537,26 @@ public:
                 diagnostics_.skew_or_age_fail = true;
             }
             return RecordFailure(error, command_velocity, message, timed_out || is_sand);
+        }
+
+        const bool is_joint = model->config().action_schema().type ==
+                              proto::ACTION_SPACE_JOINT;
+        if (is_joint) {
+            const auto& joint = encode_context_.joint_action;
+            if (joint.publish_cmd_vel() && snapshot.command.has_value()) {
+                action = snapshot.command->twist();
+            }
+            auto it_hist = runtime_buffers_.inputs.find("history_obs");
+            if (it_hist == runtime_buffers_.inputs.end()) {
+                it_hist = runtime_buffers_.inputs.find("obs");
+            }
+            if (it_hist != runtime_buffers_.inputs.end()) {
+                runtime_buffers_.proprio_history = it_hist->second;
+            }
+            if (runtime_buffers_.has_joint_command) {
+                runtime_buffers_.joint_command.mutable_header()->CopyFrom(
+                    pose.header());
+            }
         }
 
         if (!ValidateRawTensorLifetimes(snapshot, model->config(),
@@ -526,6 +658,12 @@ public:
     PolicyManager& policy_manager() { return policy_manager_; }
     const proto::PolicyControllerOptions& options() const { return options_; }
     const PolicyDiagnostics& diagnostics() const { return diagnostics_; }
+    bool has_joint_command() const {
+        return runtime_buffers_.has_joint_command;
+    }
+    const automsgs::msgs::sensor_msgs::JointState& joint_command() const {
+        return runtime_buffers_.joint_command;
+    }
 
 private:
     void RefreshSandPlanner() {

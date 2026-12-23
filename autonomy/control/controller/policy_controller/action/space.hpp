@@ -30,6 +30,7 @@
 
 #include <automsgs/msgs/geometry_msgs/twist.pb.h>
 #include <automsgs/msgs/geometry_msgs/twist_stamped.pb.h>
+#include <automsgs/msgs/sensor_msgs/joint_state.pb.h>
 
 #include "autonomy/control/proto/policy_controller.pb.h"
 
@@ -297,6 +298,46 @@ struct TwistActionSpace {
                        automsgs::msgs::geometry_msgs::Twist* twist,
                        std::string* error) {
         return DecodeTwistComponents(raw, schema, /*offset=*/0, twist, error);
+    }
+};
+
+/**
+ * @struct JointActionSpace
+ * @brief Joint position targets: q_des = default + action_scale * action.
+ */
+struct JointActionSpace {
+    static constexpr proto::ActionSpace kType = proto::ACTION_SPACE_JOINT;
+
+    static bool Decode(
+        const std::vector<float>& raw, const proto::JointAction& joint,
+        automsgs::msgs::sensor_msgs::JointState* command, std::string* error) {
+        if (command == nullptr) {
+            return false;
+        }
+        const int count = joint.joint_names_size() > 0
+                              ? joint.joint_names_size()
+                              : (joint.default_pos_size() > 0
+                                     ? joint.default_pos_size()
+                                     : 12);
+        if (static_cast<int>(raw.size()) < count) {
+            if (error != nullptr) {
+                *error = "Joint action vector shorter than joint count";
+            }
+            return false;
+        }
+        const float scale = joint.action_scale() > 0.0f ? joint.action_scale()
+                                                        : 0.25f;
+        command->Clear();
+        for (int i = 0; i < count; ++i) {
+            const std::string name =
+                i < joint.joint_names_size() ? joint.joint_names(i)
+                                             : ("joint_" + std::to_string(i));
+            const float home =
+                i < joint.default_pos_size() ? joint.default_pos(i) : 0.0f;
+            command->add_name(name);
+            command->add_position(static_cast<double>(home + scale * raw[i]));
+        }
+        return true;
     }
 };
 
