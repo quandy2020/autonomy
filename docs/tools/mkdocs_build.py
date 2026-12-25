@@ -45,9 +45,9 @@ CHAPTER_BLURBS = {
     '09_Control': '七个控制器、检查器、速度平滑与机械臂操作栈。',
     '10_Perception': '检测、分割、深度与跟踪，八个任务头共用一套引擎。',
     '11_Prediction': '运动模型、外推误差与评估口径。',
-    '12_Simulation': 'Habitat、Isaac、Gazebo 三个后端与场景、机器人舞台。',
+    '12_Simulation': '五个后端（Habitat / Isaac / MuJoCo / Gazebo Sim / fake）、场景与机器人舞台。',
     '13_Visualization': 'autoviz 的插件体系、数据面板与 ROS 可视化对照。',
-    '14_Commsgs': 'protobuf 契约与逐字段参考，2105 个字段全部成表。',
+    '14_Commsgs': 'protobuf 契约与逐字段参考，2122 个字段全部成表。',
     '15_Bridge': 'gRPC 入口、十个服务、准入闸门与处理器模板。',
     '16_Navigator': '行为树、导航树、插件与故障恢复。',
     '17_Tasks': '导航任务、探索、跟随便携与执行模式。',
@@ -136,7 +136,20 @@ def protect_math(text: str) -> str:
     return text
 
 
-def convert(text: str, anchors: set[str]) -> str:
+def collect_label_pages(src: Path) -> dict[str, str]:
+    """Map explicit MyST label -> page path relative to the source root."""
+    pages: dict[str, str] = {}
+    for path in sorted(src.rglob('*.md')):
+        rel = path.relative_to(src).as_posix()
+        for line in read(path).splitlines():
+            m = re.match(r'^\(([A-Za-z0-9_.:-]+)\)=\s*$', line)
+            if m:
+                pages.setdefault(m.group(1), rel)
+    return pages
+
+
+def convert(text: str, anchors: set[str], label_pages: dict[str, str] | None = None,
+            current_rel: str | None = None) -> str:
     text = protect_math(text)
     # MyST toctree directives are consumed by Sphinx; Material would render them
     # as a code block, so they are stripped from the Material copy only.
@@ -196,9 +209,19 @@ def convert(text: str, anchors: set[str]) -> str:
         converted.extend(body)
     text = '\n'.join(converted)
 
-    # MyST roles -> plain Markdown.
-    text = re.sub(r'\{ref\}`([^`<]*?)\s*<([^>]+)>`', r'[\1](#\2)', text)
-    text = re.sub(r'\{ref\}`([^`<>]+)`', lambda m: '[%s](#%s)' % (m.group(1), m.group(1)), text)
+    # MyST roles -> plain Markdown. Explicit labels may live on another page.
+    def ref_href(label: str) -> str:
+        if label_pages and current_rel and label in label_pages:
+            page = label_pages[label]
+            if page != current_rel:
+                base = posixpath.dirname(current_rel) or '.'
+                return '%s#%s' % (posixpath.relpath(page, base), label)
+        return '#' + label
+
+    text = re.sub(r'\{ref\}`([^`<]*?)\s*<([^>]+)>`',
+                  lambda m: '[%s](%s)' % (m.group(1).strip(), ref_href(m.group(2).strip())), text)
+    text = re.sub(r'\{ref\}`([^`<>]+)`',
+                  lambda m: '[%s](%s)' % (m.group(1), ref_href(m.group(1).strip())), text)
 
     # Links to rst indexes now point at generated Markdown indexes.
     text = re.sub(r'\]\(([^)]*?)\.rst([)#]*)', r'](\1.md\2', text)
@@ -464,6 +487,14 @@ def write_assets(stage: Path) -> None:
   text-align: center;
 }
 .md-typeset .mermaid svg { max-width: 100%; height: auto; }
+.md-typeset mjx-container {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+.md-typeset mjx-container[display="true"] { display: block; }
 .md-grid { max-width: 82rem; }
 .md-typeset { max-width: 58rem; margin: 0 auto; }
 .md-header { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06); }
@@ -509,6 +540,7 @@ def stage_site(stage: Path) -> list:
     stage.mkdir(parents=True)
     md_files: set[Path] = set()
     anchors: set[str] = set()
+    label_pages = collect_label_pages(SRC)
     for path in sorted(SRC.rglob('*')):
         if not path.is_file() or path.suffix in ('.md', '.rst'):
             continue
@@ -519,7 +551,7 @@ def stage_site(stage: Path) -> list:
         rel = path.relative_to(SRC)
         target = stage / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(convert(read(path), anchors), encoding='utf-8')
+        target.write_text(convert(read(path), anchors, label_pages, rel.as_posix()), encoding='utf-8')
         md_files.add(path)
 
     # Section indexes: an rst toctree becomes a Material card grid page.

@@ -18,6 +18,7 @@
 ## 进程结构
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[localization_main] --> B[CLI 解析 + LocalizationOptions]
   B --> C[LocalizationServer]
@@ -28,6 +29,17 @@ flowchart TD
   E --> H[autolink 节点：位姿 / 变换 / 地图]
   F --> H
   G --> H
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,E,F,G process
+  class D decision
+  class H external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 `LocalizationServer` 是一个门面：`Start()` 里调用 `CreateBackend()` 造出唯一一个后端，

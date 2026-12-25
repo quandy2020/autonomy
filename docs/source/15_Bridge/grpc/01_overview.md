@@ -121,7 +121,7 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["连接建立"] --> B["Rpc::OnConnection"]
   B --> C["事件线程读请求体"]
@@ -129,6 +129,16 @@ flowchart TD
   D --> E["写通道 / 调 WorkScheduler"]
   E --> F["事件线程写响应"]
   F --> G["Finish"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,D,G process
+  class C,E,F data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 段 | 谁在执行 | 可做的 | 不可做的 |

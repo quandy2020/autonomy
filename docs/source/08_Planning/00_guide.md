@@ -24,14 +24,25 @@
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["规划架构"] --> B["规划器总览"]
   B --> C["具体规划器：NavFn / Dijkstra / Theta*"]
   C --> D["FAR"]
   D --> E["TARE：探索用，路线归 FAR"]
-  B --> F["覆盖作业规划：Fields2Cover，不走插件"]
+  B --> F["覆盖作业规划：Fields2Cover<br/>不走插件"]
   F --> G["规划综述"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class B,C,D process
+  class E,F,G data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 先看架构页理清「谁调插件、失败落在哪一步」，再用总览页选型，最后才进具体算法的参数。
@@ -55,8 +66,10 @@ flowchart TD
 
 ## 选型判断
 
+按路径形态与场景逐项判断：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   Q1{"需要最短路径保证？"} -->|是| A1["Dijkstra"]
   Q1 -->|否| Q2{"希望路径光滑少拐点？"}
@@ -64,6 +77,16 @@ flowchart TD
   Q2 -->|否| Q3{"未知环境探索？"}
   Q3 -->|是| A3["FAR（需路径优化则 TARE）"]
   Q3 -->|否| A4["NavFn（默认）"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A1,A2,A3,A4 data
+  class Q1,Q2,Q3 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 规划的输入与输出

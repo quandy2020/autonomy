@@ -6,11 +6,22 @@
 ## 数据流：在系统中的位置
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   P["感知"] --> T["跟踪"] --> D["预测"] --> PL["规划"] --> C["控制"]
   T --> ID["目标身份与历史"]
   D --> TR["动态障碍轨迹"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class ID entry
+  class P,T,D,PL,C process
+  class TR data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 没有跟踪就没有稳定输入；没有预测，规划只能把动态障碍当成静止障碍处理。

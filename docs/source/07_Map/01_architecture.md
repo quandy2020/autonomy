@@ -24,6 +24,7 @@
 ## 数据流
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   F[地图文件 pgm/yaml 或点云] --> S[地图服务器]
   S --> O[占据栅格] --> GP[全局规划]
@@ -31,6 +32,17 @@ flowchart TD
   C --> LC[局部规划 / 控制]
   L --> G[多层栅格：高程 / 坡度]
   G --> SC[控制器评分]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class L entry
+  class O,GP,LC,G,SC process
+  class F,S,C data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 两条支路：结构化路径（占据栅格到全局规划）与动态路径（传感器到代价地图）。全局规划

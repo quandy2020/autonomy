@@ -58,7 +58,7 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[RGB Image] --> B[letterbox + /255]
   B --> C[ONNX / TensorRT 引擎]
@@ -67,6 +67,17 @@ flowchart TD
   E --> F[坐标还原]
   F --> G[Detection2DArray]
   C --> H[分割 / 姿态 / 分类 / 深度头]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,D,E,G,H process
+  class F data
+  class C external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 八个任务头共享同一次预处理，但各自有独立模型文件：

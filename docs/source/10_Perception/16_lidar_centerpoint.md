@@ -133,16 +133,27 @@ NMS。两者不等价——池化在格子尺度（0.32 m）上压掉相邻峰�
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   P0["/lidar/points"] --> P1["x/y/z FLOAT32；intensity 可选"]
   P1 --> V["体素化：CPU，480×480，每格 ≤32 点"]
   V --> E["编码器 ONNX (N,32,9) → (N,1,32)"]
   E --> S["scatter → (1,32,480,480)"]
   S --> H["头部 ONNX：heatmap / reg / height / dim / rot / vel"]
-  H --> D["解码：sigmoid → 阈值 → 距离桶 → 朝向门"]
+  H --> D["解码：sigmoid → 阈值<br/>距离桶 → 朝向门"]
   D --> NMS["圆心 NMS 0.5 m"]
   NMS --> O["/perception/center_point/detections<br/>…/frame：分段耗时<br/>…/preview：BEV 图，可关"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class P1,V,S,D,NMS process
+  class P0,O data
+  class E,H external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 

@@ -5,8 +5,8 @@
 FAR 提供，它给出带方向的路线与长度。
 
 TARE 是 PlannerServer 的插件（`tare_planner`、`tare_explorer`、`TareExplorerPlanner` 三个 id 都解析到
-`TarePlanner`），但持续探索不由插件驱动：它由探索任务会话启动，会话按 `Select → Adapt → Observe →
-Return → Save` 推进。
+`TarePlanner`），但持续探索不由插件驱动：它由探索任务会话启动，会话按
+`Select → Adapt → Observe → Return → Save` 推进。
 
 ![滚动窗口、前沿三条件、两层选点与有向排序](images/fig_tare_exploration.png)
 
@@ -136,23 +136,33 @@ $L_{ij}$ 由 FAR 给出，而且是**有向的**：$i \to j$ 与 $j \to i$ 可�
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[深度或 LiDAR + 采集位姿] --> B[地图融合与版本化观测]
-  B --> C[实测网格与三维占用]
-  B --> E[观测匹配与覆盖回执]
-  C --> D[前沿与表面要求]
-  D --> F[覆盖台账]
+  A["深度 / LiDAR + 位姿"] -->|观测| B["融合与版本化观测"]
+  B -->|网格| C["实测网格与三维占用"]
+  B -->|回执| E["观测匹配与覆盖回执"]
+  C -->|体素| D["前沿与表面要求"]
+  D -->|要求| F["覆盖台账"]
   E --> F
-  F --> G[视点采样与两层选点]
+  F -->|候选| G["视点采样与两层选点"]
   C --> G
-  G --> H[FAR 路线查询]
-  H --> I[有向排序与前瞻]
-  I --> J[导航执行]
-  J --> A
-  F --> K[完成确认]
+  G -->|视点| H["FAR 路线查询"]
+  H -->|路线| I["有向排序与前瞻"]
+  I -->|目标| J["导航执行"]
+  J -->|新观测| A
+  F -->|齐| K["完成确认"]
   H --> K
-  K --> L[返航与保存]
+  K -->|完成 / 到期| L["返航与保存"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D,I,J process
+  class A,B,C,E,F,G,H,K,L data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 1. **融合**：实测观测与时间绑定的定位支撑生成只读地图视图；平面网格给占用与地板，可选的稀疏三维
@@ -248,8 +258,8 @@ planner_plugins: "tare_planner"
 旧 id `tare_explorer` 仍能解析，但持续探索不看这些兼容字段。
 
 持续探索走任务入口，启动时用 `--native_rgbd_config` 指定平台 YAML，该 YAML **必须**写
-`exploration_options_json`，否则加载器直接报 `native RGB-D configuration must name
- exploration_options_json`：
+`exploration_options_json`，否则加载器直接报
+`native RGB-D configuration must name exploration_options_json`：
 
 ```yaml
 # --native_rgbd_config 指向的平台 YAML

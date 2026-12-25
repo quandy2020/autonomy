@@ -1,12 +1,10 @@
 # 快速开始
 
-目标：在一个已仿真起来的栈上起任务栈、下一个目标、看到状态回传。本页所有路径与命令都取自
-`autonomy/task/launch/task.launch` 的头部注释与模块定义。
+目标：在一个已仿真起来的栈上起任务栈、下一个目标、看到状态回传。本页所有路径与命令都取自 `autonomy/task/launch/task.launch` 的头部注释与模块定义。
 
 ![task.launch 起三个进程、接两个目标通道](images/fig_task_launch.png)
 
-`task.launch` 不是「任务」一个进程，而是 `planning + control + task` 三个二进制的组合；
-模块全部带 `respawn_limit=3`。右下角那条是最容易踩的：它不能和 `autonomy.launch` 同时跑。
+`task.launch` 不是「任务」一个进程，而是 `planning + control + task` 三个二进制的组合；模块全部带 `respawn_limit=3`。右下角那条是最容易踩的：它不能和 `autonomy.launch` 同时跑。
 
 ## 起任务栈
 
@@ -31,15 +29,12 @@ autolink launch start task.launch
 | `cmake --preset autonomy-minimal` | `build/autonomy-minimal/bin` |
 | `cmake --preset jdr-board` | `build/jdr-board/bin` |
 
-`CMakePresets.json` 的 `binaryDir` 就是 `build/<预设名>`。先 `ls build/*/bin` 看清楚再 export，
-比记口诀可靠。
+`CMakePresets.json` 的 `binaryDir` 就是 `build/<预设名>`。先 `ls build/*/bin` 看清楚再 export，比记口诀可靠。
 
 三条命令的分工：第一条进仓库根，第二条让二进制可见，第三条才真正拉起进程。
 
 :::{warning}
-**路径是 `autonomy/task/launch/`，不是 `autonomy/system/launch/`。** 后者放的是
-`autonomy.launch`、`exploration.launch`、`safety.launch` 等整栈入口，里面**没有** `task.launch`。
-写错目录的症状是 `Cannot find launch file`。
+**路径是 `autonomy/task/launch/`，不是 `autonomy/system/launch/`。** 后者放的是 `autonomy.launch`、`exploration.launch`、`safety.launch` 等整栈入口，里面**没有** `task.launch`。写错目录的症状是 `Cannot find launch file`。
 :::
 
 ## 前置条件
@@ -50,8 +45,7 @@ autolink launch start task.launch
 | 配置就位 | `system/conf/autonomy.pb.txt`（规划/控制）、`task/conf/*`（BT） |
 | 二进制可见 | `which autonomy.task` 有输出 |
 
-`MODE=nav` 与 `MODE=slam` 的差别在这里很关键：`nav` 直接用真值地图，`slam` 由定位模块管
-`map→odom`。任务栈本身两种都能跑，但要先确定定位来源。
+`MODE=nav` 与 `MODE=slam` 的差别在这里很关键：`nav` 直接用真值地图，`slam` 由定位模块管 `map→odom`。任务栈本身两种都能跑，但要先确定定位来源。
 
 ## 确认起来了
 
@@ -59,8 +53,7 @@ autolink launch start task.launch
 autolink node list | grep -E 'planning|control|task'
 ```
 
-三个名字都应出现。少一个说明那个模块启动失败——因为三个模块各自独立起进程，一个失败不影响
-另外两个启动，所以「进程在但功能不全」是常见状态，必须逐个确认。
+三个名字都应出现。少一个说明那个模块启动失败——因为三个模块各自独立起进程，一个失败不影响另外两个启动，所以「进程在但功能不全」是常见状态，必须逐个确认。
 
 | 检查 | 方法 | 判据 |
 |---|---|---|
@@ -77,8 +70,7 @@ autolink node list | grep -E 'planning|control|task'
 | `/goal_pose` | 单点，一次一个 `PoseStamped` | autoviz 的 2D Goal Pose 工具 |
 | `/goal_poses` | 多点队列，整条替换；**发空数组即取消** | 上层调度 |
 
-`/goal_poses` 的「空数组即取消」是一处刻意设计：它让取消不需要额外的服务调用。反过来，误发一个
-空数组会把正在执行的多点任务直接取消掉。
+`/goal_poses` 的「空数组即取消」是一处刻意设计：它让取消不需要额外的服务调用。反过来，误发一个空数组会把正在执行的多点任务直接取消掉。
 
 也可以用 action 直接下发：
 
@@ -89,16 +81,12 @@ autolink action send_goal /navigate_to_pose '{"pose": {"header": {"frame_id": "m
   --type automsgs.actions.NavigateToPoseAction.Goal
 ```
 
-`send_goal` 有三个参数：动作名（位置参数）、JSON（位置参数，缺省 `{}`）、`--type`（目标类型）。
-`--descriptor-set` 用于在没有内置描述符时提供 `FileDescriptorSet`。
+`send_goal` 有三个参数：动作名（位置参数）、JSON（位置参数，缺省 `{}`）、`--type`（目标类型）。`--descriptor-set` 用于在没有内置描述符时提供 `FileDescriptorSet`。
 
-动作名带前导斜杠：`/navigate_to_pose` 与 `/navigate_through_poses` 分别对应单点与多点，取自
-`navigation/constants.hpp` 的 `kNavigatorNavigateToPose` / `kNavigatorNavigateThroughPoses`。
-少写斜杠就是另一个名字，症状是「动作找不到」。
+动作名带前导斜杠：`/navigate_to_pose` 与 `/navigate_through_poses` 分别对应单点与多点，取自 `navigation/constants.hpp` 的 `kNavigatorNavigateToPose` / `kNavigatorNavigateThroughPoses`。少写斜杠就是另一个名字，症状是「动作找不到」。
 
 :::{note}
-先 `action info` 看清目标类型再发。JSON 里的字段名必须与 proto 完全一致，写错的字段不会变成
-「默认值」那么无害——它会让你以为下发成功了，实际目标里少了那一项。
+**先 `action info` 看清目标类型再发。** JSON 里的字段名必须与 proto 完全一致，写错的字段不会变成「默认值」那么无害——它会让你以为下发成功了，实际目标里少了那一项。
 :::
 
 ## 观察状态
@@ -139,10 +127,7 @@ autolink launch stop task.launch
 
 ## 小结
 
-起任务栈三步：进仓库根、把实际产物目录（`build/autonomy/bin` 或 `build/<预设>/bin`）加进 `PATH`、
-`autolink launch start task.launch`。
-它拉起 planning/control/task 三个进程，接 `/goal_pose` 与 `/goal_poses` 两个目标通道，且不能与
-`autonomy.launch` 同时运行。
+起任务栈三步：进仓库根、把实际产物目录（`build/autonomy/bin` 或 `build/<预设>/bin`）加进 `PATH`、`autolink launch start task.launch`。它拉起 planning/control/task 三个进程，接 `/goal_pose` 与 `/goal_poses` 两个目标通道，且不能与 `autonomy.launch` 同时运行。
 
 ## 延伸阅读
 

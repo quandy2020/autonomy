@@ -86,7 +86,7 @@ controller_plugins: "mppi_controller:MppiController"
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[*.pb.txt 里的 id:ClassName] --> B[服务器初始化]
   B --> C[PluginManager::CreateInstance]
@@ -96,6 +96,17 @@ flowchart TD
   E --> F
   F --> G[实例从 proto 选项读参数]
   G --> H[注册进服务器插件表]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,C,E,F,H process
+  class A,G data
+  class D decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 阶段 | 负责方 | 失败后果 |

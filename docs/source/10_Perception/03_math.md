@@ -120,7 +120,7 @@ engine 级的尺寸与每个模型的尺寸是两套：前者决定预处理时�
 四个公式分别落在链路的不同位置，串起来就是一次推理：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["原图"] --> B["letterbox：缩放 + 补边"]
   B --> C["网络：感受野决定最小可检目标"]
@@ -129,6 +129,17 @@ flowchart TD
   E --> F["还原到原图坐标"]
   F --> G["单目深度反投影（可选）"]
   G --> H["点云"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class C entry
+  class A,B,D,E,G,H process
+  class F data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 用到的公式 |

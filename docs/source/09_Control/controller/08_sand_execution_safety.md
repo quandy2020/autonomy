@@ -149,6 +149,12 @@ stateDiagram-v2
   Wait --> Latched: 等待期间机器人已移动
   Track --> Latched: 反馈过期 / 心跳缺失 / 租约撤销 / 参考失效 / 误差越界
   Latched --> Wait: 新底盘授权 + 新 grant generation
+  classDef wait fill:#fff7ed,stroke:#d97706,color:#1e293b
+  classDef track fill:#eff6ff,stroke:#2563eb,color:#1e293b
+  classDef latched fill:#fef2f2,stroke:#dc2626,color:#1e293b
+  class Wait wait
+  class Track track
+  class Latched latched
 ```
 
 三个状态之外没有第四种出口：健康输入重试、写出零指令、收到取消确认都不会清除 `Latched`。
@@ -257,10 +263,9 @@ SanD 扩散按单调时钟的周期缓存；观测编码、新鲜度检查、反
 
 ## 严格准入后的原生求解入口
 
-`TrajectoryTracker::TickWithController(input, clock, verifier,
-native.TrackingCallback())` 将既有 NMPC/MPPI 接入原来的轨迹准入、授权与
-停稳状态机。它先通过私有 `AdmittedReference`、实测反馈、执行租约和
-物理 C2 切换检查，再调用原生控制器；启动停稳未确认、参考尚未开始或
+`TrajectoryTracker::TickWithController(input, clock, verifier, native.TrackingCallback())`
+将既有 NMPC/MPPI 接入原来的轨迹准入、授权与停稳状态机。它先通过私有 `AdmittedReference`、
+实测反馈、执行租约和物理 C2 切换检查，再调用原生控制器；启动停稳未确认、参考尚未开始或
 授权已撤销时不调用求解器。原有 `Tick` 接口继续保留。显式原生入口缺少
 回调、求解失败、超时或抛出异常时锁存停止请求，不回退原有反馈公式。
 
@@ -298,7 +303,7 @@ jerk 的必要过渡界，并把实际候选交给 `TrackingCommandVerifier` 验
 这一层把「几何参考」升级成「带身份与期限的执行参考」，每一步都有可拒绝的接口：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   IN["深度图 / 代价地图 / 轮速反馈"] --> GEO["执行几何快照：ESDF + 地面 + 标定版本"]
   GEO --> TS["TimedBSpline：帧、世代、lease、版本、生效时刻"]
@@ -313,6 +318,18 @@ flowchart TD
   TS -.->|lease 撤销或版本过期| X2["锁存停止"]
   TRK -.->|反馈过期或重放| X2
   VF -.->|错配、超时、未知几何| X2
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class AD,AR,TRK,TC,VF,CMD process
+  class IN,GEO,TS data
+  class X1,X2 failure
+  class CH external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 不匹配时 |

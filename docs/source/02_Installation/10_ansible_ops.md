@@ -45,7 +45,7 @@
 ## 一次发布经过什么
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["plan / check"] --> B["build 或 cross-build"]
   B --> C["制品：含 SHA-256"]
@@ -54,6 +54,17 @@ flowchart TD
   E --> F["配置快照"]
   F --> G["重启服务"]
   G --> H["verify"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,D,E,G,H process
+  class F data
+  class B external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 每一步都能单独执行：`plan` 验证目标、`cross-build` 只出制品、`deploy` 只发归档、`verify` 只核对。

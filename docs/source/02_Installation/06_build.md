@@ -46,8 +46,9 @@ cmake --build --preset release -j"$(nproc)"
 
 两层正交：关可视化不影响规划，关规划则依赖它的任务域无法配置。混用是最常见的裁剪错误——写
 `-DBUILD_PLANNING=OFF` 不会关掉规划域，因为规划域读的是 `AUTONOMY_BUILD_PLANNING`；那个
-`BUILD_PLANNING` 根本不存在——CMake 会在配置末尾列一条 `Manually-specified variables were not
-used by the project: BUILD_PLANNING`，但构建照常进行，于是很容易被当成「已生效」。
+`BUILD_PLANNING` 根本不存在——CMake 会在配置末尾列一条
+`Manually-specified variables were not used by the project: BUILD_PLANNING`，但构建照常进行，
+于是很容易被当成「已生效」。
 
 $$
 \text{域是否编译}:\ \texttt{AUTONOMY\_BUILD\_}<MOD>\qquad
@@ -96,7 +97,7 @@ scripts/build_autonomy_autocmake.sh select automsgs autolink autonomy
 域之间是单向依赖，配置阶段就会暴露缺失：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   transform["transform"] --> map["map"]
   transform --> localization["localization"]
@@ -111,6 +112,16 @@ flowchart TD
     perception["perception"]
     prediction["prediction"]
   end
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class transform,localization,planning,control,task,sensor,base,vehicle,perception,prediction process
+  class map data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 只开 `planning` 而不开 `map` 时，配置阶段就会因为找不到地图目标而失败，而不是编到链接期才炸。
@@ -118,6 +129,7 @@ flowchart TD
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[CMakePresets.json] --> B[cmake --preset]
   B --> C[autonomy_modules]
@@ -127,6 +139,17 @@ flowchart TD
   F --> G[autonomy::autonomy]
   G --> H[companions]
   H --> I[install / Config]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class C,D,E,G,H,I process
+  class F data
+  class A,B external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 参数

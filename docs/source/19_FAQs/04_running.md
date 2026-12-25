@@ -92,7 +92,7 @@ autolink recorder play run.record
 回放不改代码就能重现，比反复重启进程可靠得多。
 
 :::{note}
-`autolink_channel`、`autolink_node` 这类下划线名字是 Apollo 遗留别名，CMake 与 Bazel 目标表里
+**下划线名字是 Apollo 遗留别名，不产出可执行文件。** `autolink_channel`、`autolink_node` 在 CMake 与 Bazel 目标表里
 都没有，构建不产出。可执行文件只有一个 `autolink`，其余都是它的子命令。
 :::
 

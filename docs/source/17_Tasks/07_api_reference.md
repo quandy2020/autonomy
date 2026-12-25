@@ -1,13 +1,10 @@
 # 任务接口参考
 
-写客户端只需要四样东西：`Status` 怎么判、`NavigateRequest` 有哪些字段、八个状态各是什么、
-错误码落在哪一段。字段定义在 `automsgs/proto/rpcs/*.proto`，状态码在
-`automsgs/proto/msgs/status_msgs/status_msgs.proto`。
+写客户端只需要四样东西：`Status` 怎么判、`NavigateRequest` 有哪些字段、八个状态各是什么、错误码落在哪一段。字段定义在 `automsgs/proto/rpcs/*.proto`，状态码在 `automsgs/proto/msgs/status_msgs/status_msgs.proto`。
 
 ![导航状态机与状态码分带](images/fig_task_api.png)
 
-左图是 `NavigationState` 的八个值及合法迁移，注意 `ARRIVED` 之后流还开着；右图是状态码的分带，
-RPC 只返回「细码」，细粒度诊断码不出现对外接口上。
+左图是 `NavigationState` 的八个值及合法迁移，注意 `ARRIVED` 之后流还开着；右图是状态码的分带，RPC 只返回「细码」，细粒度诊断码不出现对外接口上。
 
 ## 统一返回
 
@@ -48,8 +45,7 @@ message Status {
 | `options.maximum_angular_speed` | `optional float` | 角速度上限，rad/s | 用控制器配置 |
 | `options.timeout_seconds` | `optional float` | 写进 goal 的 `timeout_sec`：**点到点导航不读，覆盖任务按它计时** | 点到点设多少都不会超时，需自己在上层计时 |
 
-`waypoints` 长度决定语义：1 个点是单点导航，N 个点是多点导航，**中间航点只推进
-`waypoint_index`，不判定到达**，到达只发生在最后一个点。
+`waypoints` 长度决定语义：1 个点是单点导航，N 个点是多点导航，**中间航点只推进 `waypoint_index`，不判定到达**，到达只发生在最后一个点。
 
 ## Navigate 响应
 
@@ -81,8 +77,7 @@ message Status {
 | 6 | `NAVIGATION_STATE_FAILED` | 失败，流关闭 |
 | 7 | `NAVIGATION_STATE_CANCELLED` | 已取消，流关闭 |
 
-「持有槽位」的状态是 `PLANNING` / `RUNNING` / `PAUSED` / `ARRIVED` 四个：到点没取消时，新任务
-会被判忙（`NAVIGATION_BUSY = 105`）。这是多点任务与连续调度最容易踩的地方。
+「持有槽位」的状态是 `PLANNING` / `RUNNING` / `PAUSED` / `ARRIVED` 四个：到点没取消时，新任务会被判忙（`NAVIGATION_BUSY = 105`）。这是多点任务与连续调度最容易踩的地方。
 
 ## 生命周期方法
 
@@ -94,8 +89,7 @@ message Status {
 | `Cancel` | `GoalRequest` | `Status` | 释放槽位与运动所有权 |
 | `GetStatus` | 空 | `NavigateResponse` | 只回答「在跑还是空闲」，见下节 |
 
-`GoalRequest` 只有一个 `goal_id`：**留空表示「当前目标」**。取消的返回值只有状态码，取消是否
-真的生效要看流上的终止帧或下一次 `GetStatus`。
+`GoalRequest` 只有一个 `goal_id`：**留空表示「当前目标」**。取消的返回值只有状态码，取消是否真的生效要看流上的终止帧或下一次 `GetStatus`。
 
 ### GetStatus 只分两态
 
@@ -116,9 +110,7 @@ response.set_state(context->navigator().IsNavigating()
 | 已到达 | `ARRIVED` | `IDLE` 或 `RUNNING` |
 | 失败 / 取消 | `FAILED` / `CANCELLED` | `IDLE` |
 
-真值只在流里。若客户端必须区分这四种，要么保持流开着读终止帧，要么另建一条状态通道；不要指望
-`GetStatus`。充电服务的 `ActiveStatus` 同理（只区分 `RETURNING` 与 `IDLE`），探索的
-`GetSnapshot` 例外——它返回最近一帧流式响应的完整快照。
+真值只在流里。若客户端必须区分这四种，要么保持流开着读终止帧，要么另建一条状态通道；不要指望 `GetStatus`。充电服务的 `ActiveStatus` 同理（只区分 `RETURNING` 与 `IDLE`），探索的 `GetSnapshot` 例外——它返回最近一帧流式响应的完整快照。
 
 ## 五个命令类服务
 
@@ -131,8 +123,7 @@ response.set_state(context->navigator().IsNavigating()
 | `TeleopService` | `Velocity`（双向）/ `DriveOnHeading` / `BackUp` / `Spin` | `TeleopState` | 9 |
 | `VoiceService` | `Execute` | `VoiceState` | 7 |
 
-骨架相同：一个流式入口 + `Pause` / `Resume` / `Cancel` / `GetStatus`。差异在额外方法：
-导航独有 `Replan`（当前无处理器，调用返回 `UNIMPLEMENTED`），探索独有 `SetArea` / `SaveMap`，充电是两个方向相反的流式入口。
+骨架相同：一个流式入口 + `Pause` / `Resume` / `Cancel` / `GetStatus`。差异在额外方法：导航独有 `Replan`（当前无处理器，调用返回 `UNIMPLEMENTED`），探索独有 `SetArea` / `SaveMap`，充电是两个方向相反的流式入口。
 
 ## 错误码
 
@@ -172,8 +163,7 @@ autonomy.bridge call NavigationService/Cancel -d '{"goal_id":"g1"}'
 
 ## 小结
 
-接口面只有三样东西要记：`Status.code` 只认 0，`waypoints` 决定单点还是多点，`ARRIVED` 不释放
-槽位。状态码按百位分带，细码不下发。
+接口面只有三样东西要记：`Status.code` 只认 0，`waypoints` 决定单点还是多点，`ARRIVED` 不释放槽位。状态码按百位分带，细码不下发。
 
 ## 延伸阅读
 

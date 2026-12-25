@@ -99,7 +99,7 @@ PolicyController 的输入还有一条：两点或多点路径按**弧长均匀*
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["read_odometry：实测位姿"] --> B{"六项身份检查"}
   M["共享 Costmap 与高度证据"] --> C["VerifyNativeCommand"]
@@ -108,6 +108,19 @@ flowchart TD
   D --> C
   C -->|通过| E["publish_command 写底盘"]
   C -->|拒绝且非零| F["同一出口发零速 + 报失败"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class C,D process
+  class A,M,X data
+  class B decision
+  class F failure
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 

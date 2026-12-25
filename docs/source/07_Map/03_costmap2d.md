@@ -40,7 +40,7 @@ $r_{\text{inscribed}}$ 是由足迹算出的内切半径。
 `inflation_layer` 配置块时回落到 0.55 / 10。改之前先确认改的是哪一份配置。
 
 :::{note}
-`inflation_radius` 小于内切半径时只打一条 `AERROR`，**不会自动钳位**：膨胀照旧按配置半径执行，
+**`inflation_radius` 小于内切半径时不会自动钳位。** 只打一条 `AERROR`：膨胀照旧按配置半径执行，
 内切圈仍是 253。日志里出现这行说明配置本身不合法，不是程序已经纠正过。
 :::
 
@@ -60,7 +60,7 @@ $252e^{-12\times 0.04}\approx 156$。系数是 252 而不是 253，因为源码�
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   M["/map 占据栅格"] --> S["static_layer"]
   L["LaserScan"] --> O["obstacle_layer"]
@@ -75,6 +75,17 @@ flowchart TD
   I --> F["denoise_layer / filter"]
   F --> G["/global_costmap"]
   F --> LC["/local_costmap"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class R entry
+  class S,O,P,V,RS,U,I,F process
+  class M,L,G,LC data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 层按 `plugins` 列表的顺序叠加，膨胀层必须最后。顺序错的表现是障碍未被膨胀，或膨胀被后续层

@@ -18,8 +18,8 @@
 | 74 | RPC | `automsgs/proto/rpcs/*.proto` 里的 `rpc` 行，逐条统计 |
 | 10 | 服务 | `rpcs/` 下有 `service` 定义的 `.proto` 文件数（`common.proto` 不算） |
 | 8 | 可编包 | `autonomy` 本身 + 7 个卫星包（6 个 CMake + `autosim` 为 Python） |
-| 3 | 仿真后端 | `habitat` / `fake` / `isaac`（`gzsim`、`holoocean` 未注册） |
-| 5 | 机器人 profile | `robot/profiles.py` 里的 `PROFILES`；2 个带 USD、3 个仅 URDF |
+| 5 | 仿真后端 | `BACKENDS`：`habitat` / `fake` / `isaac` / `mujoco` / `gzsim` |
+| 7 | 机器人 profile | `robot/profiles.py` 里的 `PROFILES`；2 个带 USD、5 个仅 URDF |
 | 3 | 构建预设 | `CMakePresets.json` 的 configurePresets |
 
 :::{note}

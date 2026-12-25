@@ -61,15 +61,27 @@ Server 与插件之间只有两件事：注册表（谁可用）与实例（用�
 ## 装配顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A["CLI11 App + BindCommonOptions：解析 --conf 等"] --> B["ParseOrExit：失败即 std::_Exit"]
+  A["CLI11 App + BindCommonOptions<br/>解析 --conf 等"] --> B["ParseOrExit：失败即 std::_Exit"]
   B --> C["autolink::Init：节点基础设施 + glog"]
   C --> D["LoadModuleConf：五道闸找到并解析 pb.txt"]
   D --> E["InitTransformStack（可选）：静态外参 → Buffer"]
   E --> F["AutolinkTfListener::Start：失败只告警"]
   F --> G["域 Server 装配插件"]
   G --> H["WaitForShutdown"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,E,G process
+  class D,H data
+  class B,F failure
+  class C external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 与某些文档里「先解析配置再接通信」的顺序不同，真实代码是**先 `autolink::Init` 再读配置**：
@@ -91,7 +103,7 @@ flowchart TD
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[main] --> B[公共工具]
   B --> C[autolink::Init]
@@ -100,6 +112,16 @@ flowchart TD
   E --> F[插件实例]
   F -->|通道| G[其它域进程]
   E -->|action/service| H[任务层 / 桥接]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,D,E,F,G,H process
+  class C external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 跨进程只有一条路：通道。没有任何域直接持有另一个域的对象，因此按域重启不会牵连别人——这也是

@@ -46,18 +46,31 @@
 
 ## 选型判断
 
+先看是否只在平地跑，再看是否需要高程与语义：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  S["选地图表示"] --> Q1{"只在平地跑？"}
+  S(["选地图表示"]) --> Q1(["只在平地跑？"])
   Q1 -->|是| A["占据栅格 + 代价地图"]
-  Q1 -->|否| Q2{"有坡道与起伏？"}
+  Q1 -->|否| Q2(["有坡道与起伏？"])
   Q2 -->|是| B["多层高程栅格"]
   Q2 -->|否| A
-  A --> Q3{"需要语义与区域规则？"}
+  A --> Q3(["需要语义与区域规则？"])
   B --> Q3
   Q3 -->|是| C["叠加语义层"]
   Q3 -->|否| E["保持现有层"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B process
+  class S,A,C,E data
+  class Q1,Q2,Q3 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 三条可以叠加：平地场景也常需要语义层（例如禁行区），只是不必引入高程。
@@ -65,9 +78,20 @@ flowchart TD
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
   A["架构"] --> B["组件总览"] --> C["代价地图"] --> D["多层栅格"] --> E["综述"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class B,D process
+  class C,E data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 先看架构理解数据流，再看组件总览决定用哪种，最后按需深入两种实现。

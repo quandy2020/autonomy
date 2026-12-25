@@ -124,7 +124,7 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["深度图 96×160"] --> C["预处理：缩放 + 反投影"]
   B["里程计 /odom"] --> C
@@ -137,6 +137,18 @@ flowchart TD
   D --> I["卡尔曼门控"]
   I --> J["占用栅格与搜索"]
   J --> E
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class T,D entry
+  class A,C,F,G,H,I,J process
+  class B data
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 

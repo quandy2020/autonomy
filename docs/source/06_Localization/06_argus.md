@@ -161,7 +161,7 @@ autonomy.localization --localization_mode=argus \
 不落盘、不做多会话热启动。
 
 :::{note}
-`voxel_slam_frontend_only.yaml`、`voxel_slam_icp_lm.yaml`、`voxel_slam_multisession.yaml` 三个文件
+**三个 voxel_slam 配置当前都是 0 字节。** `voxel_slam_frontend_only.yaml`、`voxel_slam_icp_lm.yaml`、`voxel_slam_multisession.yaml`
 当前都是 0 字节。名字暗示的能力（纯前端、ICP-LM、多会话）在配置层并不存在，要实现得先填文件。
 :::
 

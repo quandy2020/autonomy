@@ -146,15 +146,24 @@ echo 'runtime ok'
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[autolink doctor] --> B{层 1 进程}
-  B --> C{层 2 通道 info}
-  C --> D{层 3 频率 hz}
-  D --> E{层 4 闭环}
-  E --> F["/goal_pose 目标"]
-  F --> G["/plan 轨迹"]
-  G --> H["/cmd_vel 速度"]
-  H --> I[健康快照 hazard_level]
+  A["autolink doctor"] --> B["层 1 进程：node list 无缺失、无重复"]
+  B -->|通过| C["层 2 通道：channel info<br/>写者与读者齐全"]
+  C -->|通过| D["层 3 频率：hz 落在 0.8–1.2 倍配置"]
+  D -->|通过| E["层 4 闭环<br/>/goal_pose → /plan → /cmd_vel → hazard_level = OK"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D entry
+  class B process
+  class C,E data
+  class A external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 判据

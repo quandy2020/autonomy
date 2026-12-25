@@ -98,22 +98,26 @@ burst 决定突发容量：`qps=50`、`burst=50` 意味着最多允许 50 个瞬
 
 ## 数据流与接口
 
+RPC 进入处理器前依次经过四个可选拦截器，顺序固定，关闭的拦截器直接跳过：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[RPC 到达] --> B[Logging]
-  B --> C{AUTH_MODE_BEARER_TOKEN?}
-  C -->|是| D[Auth：比对 authorization]
-  C -->|否| E[跳过]
-  D --> F{enable_metadata_interceptor?}
-  E --> F
-  F -->|是| G[Metadata：校验 x-robot-id]
-  F -->|否| H[跳过]
-  G --> I{enable_rate_limit?}
-  H --> I
-  I -->|是| J[RateLimit：令牌桶]
-  I -->|否| K[处理器]
-  J --> K
+  A["RPC 到达"] --> B["Logging"]
+  B --> C["认证：AUTH_MODE_BEARER_TOKEN<br/>开关开启时比对 authorization"]
+  C --> D["Metadata：开关开启时校验 x-robot-id"]
+  D --> E["RateLimit：开关开启时走令牌桶"]
+  E --> F["处理器"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,D,E,F process
+  class B data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 被拒的请求在拦截器里就返回，不会进入处理器——所以「平台层拒绝」与「业务失败」在客户端看起来都是

@@ -59,17 +59,31 @@
 
 ## 排查顺序
 
+按信号从上游到下游逐项检查，第一个断点就是问题所在：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  Q1{"/tf 有 map→odom？"} -->|没有| R1["查定位与驱动"]
-  Q1 -->|有| Q2{"/plan 有输出？"}
+  Q1{{"/tf 有 map→odom？"}} -->|没有| R1["查定位与驱动"]
+  Q1 -->|有| Q2{{"/plan 有输出？"}}
   Q2 -->|没有| R2["查目标与代价地图"]
-  Q2 -->|有| Q3{"/cmd_vel 非零？"}
+  Q2 -->|有| Q3{{"/cmd_vel 非零？"}}
   Q3 -->|没有| R3["查控制器激活与检查器"]
-  Q3 -->|有| Q4{"机器人动了吗？"}
+  Q3 -->|有| Q4{{"机器人动了吗？"}}
   Q4 -->|没动| R4["查底盘驱动与使能"]
   Q4 -->|动了| OK["链路正常"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class R3,OK process
+  class R2 data
+  class Q1,Q2,Q3,Q4 decision
+  class R1,R4 external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 四步里每步只问一个问题，答案要么是「有」要么是「没有」，不给模糊空间。

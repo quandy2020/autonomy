@@ -55,7 +55,7 @@
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["proto 生成的消息"] --> B["处理器 OnRequest"]
   B --> C["Context 取域上下文"]
@@ -64,6 +64,18 @@ flowchart TD
   E --> F["业务域"]
   F --> G["响应 / 反馈帧"]
   G --> H["处理器回写"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B entry
+  class C,D,F,H process
+  class A,G data
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 链路里每一段都能单独验证：proto 用编译，stub 用单元测试，通道用 `autolink channel echo`，处理器用

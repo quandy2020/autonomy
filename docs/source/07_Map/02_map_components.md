@@ -85,21 +85,52 @@ $\lfloor 252e^{-0.405}\rfloor=168$，规划器会更强烈地远离墙。
 
 ## 选择流程
 
+基础层的选择只问两个问题：是否只在平地跑、是否有高度信息。
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  S["选组件"] --> Q1{"平地导航？"}
+  S(["选基础层"]) --> Q1(["只在平地跑？"])
   Q1 -->|是| A["占据栅格 + 代价地图 + 膨胀"]
-  Q1 -->|否| Q2{"有高度信息？"}
-  Q2 -->|是| B["追加多层高程"]
+  Q1 -->|否| Q2(["有坡道或高度信息？"])
+  Q2 -->|是| B["基础层 + 多层高程栅格"]
   Q2 -->|否| A
-  A --> Q3{"需要区域规则：禁行、限速？"}
-  B --> Q3
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class S,B process
+  class A data
+  class Q1,Q2 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
+```
+
+可选层按需叠加，两类需求可以同时存在：
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
+flowchart TD
+  BASE(["基础层已定"]) --> Q3(["需要禁行、限速等区域规则？"])
   Q3 -->|是| C["追加语义层"]
-  Q3 -->|否| Q4{"需要快速距离查询？"}
+  Q3 -->|否| Q4(["需要快速距离查询？"])
   C --> Q4
   Q4 -->|是| D["追加距离场"]
   Q4 -->|否| E["选型完成"]
+  D --> E
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class BASE,C,D process
+  class E data
+  class Q3,Q4 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 四步顺序即成本顺序：越往后越贵，越少用。

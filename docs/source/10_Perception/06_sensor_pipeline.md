@@ -11,13 +11,24 @@
 ## 链路
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   D["设备"] --> DR["驱动"]
   DR --> TS["时间戳"]
   TS --> F["坐标系"]
   F --> SZ["格式尺寸"]
   SZ --> ALG["算法"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D,TS,SZ,ALG process
+  class F data
+  class DR external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 前三段由驱动与标定决定，后两段由感知组件决定。问题几乎都出在交接处：驱动打的戳、标定给的外参、

@@ -31,7 +31,7 @@
 ## 规划流水线
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["/automanip/move"] --> B["场景与模型"]
   B --> C["请求适配器"]
@@ -39,6 +39,18 @@ flowchart TD
   D --> E["响应适配器"]
   E --> F["执行"]
   F --> G["/joint_states"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,C entry
+  class D,E,F process
+  class G data
+  class A external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 请求适配器（规划前）：`resolve_constraint_frames` → `fix_workspace_bounds` →
@@ -47,7 +59,7 @@ flowchart TD
 
 响应适配器（规划后）：`dense_sample` → `time_parameterization` →
 `limit_max_cartesian_speed` → `validate_path` → `check_constraints` →
-`display_motion_path`。显示话题是 Autolink `/automanip/display_planned_path`。
+`display_motion_path`。显示话题是 autolink `/automanip/display_planned_path`。
 可选 `ruckig_smoothing`；默认 `time_parameterization` 已含 Ruckig。
 
 | 规划器 | 适合 | 说明 |
@@ -186,7 +198,7 @@ automanip.manipulation --flagfile=src/autonomy/automanip/automanip/conf/manipula
 automanip.cli move-named ready
 ```
 
-`manipulation_mujoco.pb.txt` 里 `enable_loopback: false`。Autoviz **Fixed Frame** = `base_link`（或 `odom`），显示 RobotModel。
+`manipulation_mujoco.pb.txt` 里 `enable_loopback: false`。autoviz 的 **Fixed Frame** 设为 `base_link`（或 `odom`），显示 RobotModel。
 
 点云占据默认关闭（`occupancy_from_point_cloud`）。有深度相机时打开，并设 `occupancy_point_cloud_topic`。碰撞配置写 `fcl`，未编译时进程回退 `aabb`。
 

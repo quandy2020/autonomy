@@ -73,12 +73,22 @@
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["YAML：task.mode + planner + sim"] --> B["create_mode() + make_planner() + create_simulator()"]
   B --> C["run_episode()：轨迹点"]
   C --> D["ArenaEvaluation.summarize()"]
   D --> E["data/eval_results/"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D process
+  class A,C,E data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 episode 是评测的最小单位：一次运行、一条轨迹、一份指标。多样本比较时看分布而不是单条结果，

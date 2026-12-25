@@ -77,7 +77,7 @@ $g$ 是 `cost_scaling_gain`，缺省 1.0，此时因子正好等于 $d/d_{\text{
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   FP["/follow_path"] --> TF["路径变换到车体坐标系"]
   TF --> LD["前视距离：固定或按速度缩放"]
@@ -87,6 +87,16 @@ flowchart TD
   CC --> COST["代价约束"]
   COST --> COL["碰撞投影"]
   COL --> CV["/cmd_vel"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class LD,CUR,CC,COST,COL process
+  class FP,TF,IP,CV data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 接口 | 名称 | 说明 |

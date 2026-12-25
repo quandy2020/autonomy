@@ -9,7 +9,7 @@
 ## 数据流：在系统中的位置
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   S["传感器"] --> L["定位"]
   L --> T["map → odom"]
@@ -17,6 +17,17 @@ flowchart TD
   P --> C["控制"]
   L --> M["地图"]
   M --> P
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class S entry
+  class L,P,C process
+  class T,M data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 定位是唯一同时输出「坐标变换」与「环境结构」的域。规划既需要位姿，也需要地图，两者

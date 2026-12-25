@@ -46,7 +46,7 @@
 没有中心服务器，也没有周期广播。节点启动时加入拓扑，退出时离开：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["节点 A 启动"] -->|JoinTheTopology| R["记录角色：读者 / 写者 / 服务"]
   B["节点 B 启动"] -->|订阅拓扑变化| K["得知 A 的存在"]
@@ -54,6 +54,18 @@ flowchart TD
   A -->|发布| Q{"有订阅者？"}
   Q -->|有| N["只通知当前订阅者"]
   Q -->|无| Z["不做任何写操作"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,N entry
+  class K,Z process
+  class R data
+  class Q decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 这与 DDS 的发现机制不同：DDS 需要周期性宣告与匹配，规模上去后发现流量本身成为负担。

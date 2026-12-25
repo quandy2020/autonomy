@@ -35,8 +35,10 @@
 
 ## 选型判断
 
+先看有没有激光，再看是否要栅格地图与是否需要抗剧烈运动：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   Q1{"有激光？"} -->|否| A1["Atlas：相机为主"]
   Q1 -->|是| Q2{"需要栅格地图给规划用？"}
@@ -44,6 +46,17 @@ flowchart TD
   Q2 -->|否| Q3{"运动剧烈 / 室外 / 长走廊？"}
   Q3 -->|是| A3["Argus"]
   Q3 -->|否| A4["Cartographer（默认）"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A1 entry
+  class A2,A3,A4 data
+  class Q1,Q2,Q3 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 长走廊是 Cartographer 的典型退化场景：几何约束几乎共线，扫描匹配无法约束沿走廊方向的
@@ -64,7 +77,7 @@ flowchart TD
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["概览"] --> B["快速开始"]
   B --> C["使用指南"]
@@ -74,6 +87,17 @@ flowchart TD
   E --> F["Cartographer"]
   E --> G["Atlas"]
   E --> H["Argus"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B entry
+  class C,D,E process
+  class F,G,H data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 先跑通默认后端，再读原理；换后端时直接看对应专题页。

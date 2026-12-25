@@ -3,10 +3,16 @@
 「舞台」是仿真里承载机器人与场景的那一层：机器人在哪、朝向如何、传感器挂在哪。在 autosim 里
 它由两个东西决定：一份 `RobotProfile`（几何与资产）和一份后端配置（场景与世界）。
 
-![5 个 profile 与坐标链](images/fig_vehicle_profiles.png)
+![7 个 profile 与坐标链](images/fig_vehicle_profiles.png)
 
-左表是 `autosim/autosim/robot/profiles.py` 里真实注册的 5 个机器人，右图是必须从第一段就对的坐标链。
-最右一列 `root_height` 与「USD 有没有」这两栏，决定了这个机器人能在哪个后端上跑起来。
+左表是 `autosim/autosim/robot/profiles.py` 里真实注册的 7 个机器人，右图是必须从第一段就对的
+坐标链。最右一列 `root_height` 与「USD 有没有」这两栏，决定了这个机器人能在哪个后端上跑。
+
+## 问题与适用场景
+
+同一个 7 个 profile 要服务五个后端与三条控制路径：差速积分、关节运动学与视觉步态。配置错在
+资产或帧名上通常不报错，只表现为机器人陷地、悬空或点云堆在原点。本页把 profile 字段、后端
+边界与坐标链放在一起，便于逐项对照。
 
 ## 数学原理
 
@@ -44,7 +50,7 @@ $\eta$ 是 `odometry_noise`（单位 m/√m），置 0 即关闭。用平方根�
 
 | 字段 | 含义 | 缺了会怎样 |
 |---|---|---|
-| `urdf` | 几何与关节定义 | Habitat 加载失败 |
+| `urdf` | 几何与关节定义 | 后端加载失败 |
 | `usd_robot` | Isaac 资产路径 | 为空时 Isaac 后端拒绝该 profile |
 | `wheel_separation` | 轮距，米 | 差速积分算出的角速度错 |
 | `base_link_height` | 基座相对地面的高度 | 车体陷地或悬空 |
@@ -54,27 +60,40 @@ $\eta$ 是 `odometry_noise`（单位 m/√m），置 0 即关闭。用平方根�
 | `root_height` | 静止姿态下最低点离地高度 | 见下一节 |
 | `max_linear` / `max_angular` | 速度缺省上限（0.5 / 1.0） | 用实现缺省值 |
 
-## 五个机器人
+## 七个机器人
 
-| profile | 轮距 | USD | articulated | root_height | 实际能跑的后端 |
+| profile | 类别 | 活动关节 | USD | `root_height` | 关节入口 |
 |---|---|---|---|---|---|
-| `turtlebot3_burger` | 0.160 | 有 | False | — | habitat / fake / isaac |
-| `husky` | 0.512 | 有 | False | — | habitat / fake / isaac |
-| `google_robot` | 0.500 | 无 | True | 0.1975 | habitat / fake |
-| `unitree_go2` | 0.500 | 无 | True | 0.3848 | habitat / fake |
-| `unitree_g1` | 0.500 | 无 | True | 0.7162 | habitat / fake |
+| `turtlebot3_burger` | 差速轮式 | 2 continuous | 有 | — | — |
+| `husky` | 四轮差速 | 4 continuous | 有 | — | — |
+| `google_robot` | 移动操作 | 15（4 轮 + 11 关节） | 无 | 0.1975 | `/joint_commands` |
+| `unitree_go2` | 四足 | 12 revolute | 无 | 0.3848 | `/joint_commands` |
+| `unitree_g1` | 人形 | 29 revolute | 无 | 0.7162 | `/joint_commands` |
+| `test_arm` | 简化机械臂 | 2 revolute | 无 | 0.0 | `/joint_commands`、`/arm_controller/joint_trajectory` |
+| `panda` | 七轴机械臂 | 9（7 revolute + 2 prismatic） | 无 | 0.0 | `/joint_commands`、`/arm_controller/joint_trajectory`、`/gripper_controller/joint_trajectory` |
 
-后三个的 `wheel_separation` 都是 0.5——它们不走差速积分，这个字段对它们没有意义。
+只有两台轮式底盘有 USD，轮距分别是 0.160 m 与 0.512 m。其余五个关节机器人的
+`wheel_separation` 都是缺省 0.5，它们不走差速积分，这个字段对它们没有意义。
+
+| 后端 | 能加载的 profile | 关节与步态 |
+|---|---|---|
+| `habitat` | 全部 7 个 | 关节控制与视觉步态可用 |
+| `mujoco` | 全部 7 个（URDF） | 关节运动学可用；步态自动关闭 |
+| `fake` / `gzsim` | 全部 profile，仅 kinematic 底盘 | 关节输入、`/joint_states` 与步态关闭 |
+| `isaac` | 仅 `turtlebot3_burger`、`husky` | 其余 5 个校验期拒绝：缺 `usd_robot` |
 
 ## root_height 不是随手填的
 
-三个关节机器人只有 URDF，没有 USD。`root_height` 的取值来自「把 URDF 静止姿态的最低点放到地面上」：
+五个关节机器人都只有 URDF，没有 USD。`root_height` 的取值来自「把 URDF 静止姿态的最低点放到
+地面上」：
 
 | 机器人 | 最低点 | 值 |
 |---|---|---|
 | `google_robot` | 轮半径 | 0.1975 |
 | `unitree_go2` | 足底 | 0.3848 |
 | `unitree_g1` | 踝底 | 0.7162 |
+| `test_arm` | 固定底座 | 0.0 |
+| `panda` | 固定底座 | 0.0 |
 
 填小了机器人陷进地面，碰撞体与地形互相穿插；填大了悬空，落体后才稳定，而传感器已经开始出数据。
 两种都不会报错，只表现为「起步瞬间位姿跳一下」。
@@ -87,21 +106,23 @@ $\eta$ 是 `odometry_noise`（单位 m/√m），置 0 即关闭。用平方根�
 profile google_robot provides Habitat URDF assets; Isaac requires robot.usd_robot
 ```
 
-也就是说上表里三个关节机器人在 Isaac 后端上**起不来**，能跑的是 `habitat` 与 `fake`。先跑
-`--check-config` 能看到这条，比启动到一半再看见要快。
+也就是说五个关节机器人在 Isaac 后端上**起不来**，能跑的是 `habitat`、`mujoco`、`fake` 与
+`gzsim`。先跑 `--check-config` 能看到这条，比启动到一半再看见要快。
 
-## 两条控制路径
+## 三条控制路径
 
 | 路径 | 谁走 | 做了什么 |
 |---|---|---|
 | 差速积分 | `articulated=False` | `Plant.integrate_unicycle` 走精确圆弧解 |
-| 关节指令 | `articulated=True` | 关节目标 / 策略驱动，`joint_command` 只对它们有效 |
+| 关节指令 | `articulated=True` 且后端为 `habitat` / `mujoco` | 关节目标 / 轨迹驱动，`joint_command` 只对它们有效 |
+| 视觉步态 | G1 与 Go2，仅 `habitat` | 腿按 `/cmd_vel` 做运动学摆动，不是平衡控制 |
 
 `integrate_unicycle` 在 $\lvert\omega\rvert$ 显著时按圆弧推进，而不是欧拉折线；这在原地转向与
 小半径转弯时差别明显。里程计噪声按路径长度累加，`odometry_noise=0` 时关闭。
 
 配置层还有一条约束：`habitat.robot.joint_command` 与 `habitat.sensors.joint_states` 都要求
 `articulated` 为真，否则校验期报错。差速底盘上填关节指令不会被忽略，而是直接失败。
+视觉步态只在 Habitat 的 URDF plant 上实现；其他后端启动时会自动把 `robot.gait.enabled` 关掉。
 
 ## 舞台职责
 
@@ -119,14 +140,26 @@ profile google_robot provides Habitat URDF assets; Isaac requires robot.usd_robo
 舞台把三份输入拼成一个可运行的机器人：profile 给几何与控制路径，场景给世界，预设给后端与传感器。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  P["RobotProfile：URDF / USD、轮距"] --> ST["舞台：出生位姿、坐标系、传感器挂载"]
-  W["场景 YAML：世界几何与出生点"] --> ST
-  D["后端预设：后端、模式、传感器清单"] --> ST
-  ST --> BE["仿真后端：Habitat / Isaac / fake"]
-  BE --> CH["传感器通道：/scan、/camera/…、/odom"]
-  CMD["指令通道：/cmd_vel 或 joint_command"] --> BE
+  P["RobotProfile<br/>URDF / USD、轮距"] --> ST["舞台<br/>位姿、坐标系、挂载"]
+  W["场景 YAML<br/>世界几何与出生点"] --> ST
+  D["后端预设<br/>后端与传感器"] --> ST
+  ST --> BE["仿真后端（5 个）"]
+  BE --> CH["传感通道<br/>/scan /camera /odom"]
+  CMD["指令通道<br/>/cmd_vel / joint_command"] --> BE
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D entry
+  class P process
+  class ST,W,CH,CMD data
+  class BE external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 缺了会怎样 |
@@ -139,7 +172,7 @@ flowchart TD
 |---|---|---|
 | 真值位姿 | 仿真内部状态 | 用于算 ATE，不直接当定位结果 |
 | 传感器数据 | 点云、图像、IMU | 走 autolink 通道，下游不区分真假 |
-| 关节状态 | 关节位置与速度 | 仅 `articulated=True` 的机型 |
+| 关节状态 | 关节位置与速度 | 仅 `articulated=True` 且后端支持关节时 |
 
 下游组件只认通道，不认后端：同一份规划控制代码在 `fake`、`habitat` 与真机上运行，差别只在这里的
 仿真保真度。
@@ -147,12 +180,23 @@ flowchart TD
 ## 坐标链
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["world"] --> B["map"]
   B --> C["odom"]
-  C --> D["base_link"]
-  D --> E["sensor"]
+  C --> D["base_footprint"]
+  D --> E["base_link"]
+  E --> F["sensor"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,D,E,F process
+  class B,C data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 仿真必须在第一段就对：世界系与地图系若不一致，定位会在启动时收敛到错误位置，而后续所有观测都
@@ -173,7 +217,7 @@ flowchart TD
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `wheel_separation` | float，0.5 | 差速积分里的轮距 | 关节机器人不走差速，此值无效 |
+| `wheel_separation` | float，0.160（turtlebot3_burger）/ 0.512（husky） | 差速积分里的轮距 | 关节机器人不走差速，此值无效 |
 | `root_height` | float，按机型 | 静止时最低点离地高度 | 小了陷地、大了悬空再落体 |
 | `max_linear` / `max_angular` | float，0.5 / 1.0 | 速度缺省上限 | 与真实底盘不符时指令被截断 |
 | `odometry_noise` | float，0.0 | 里程计噪声系数，m/√m | 调大后定位抖动，用于压测鲁棒性 |
@@ -187,6 +231,7 @@ flowchart TD
 ```bash
 autosim --list                                   # 看有哪些后端、场景、机器人
 autosim -b habitat -m nav -s kEZ7cmS4wCh -r unitree_go2
+autosim -b mujoco -m nav -r panda               # 机械臂：关节动作走 mujoco
 autosim -b habitat -s kEZ7cmS4wCh -r unitree_go2 --check-config
 ```
 
@@ -205,19 +250,21 @@ autosim -b habitat -s kEZ7cmS4wCh -r unitree_go2 --check-config
 | 用 `unitree_g1` 起 isaac | 校验期报 `Isaac requires robot.usd_robot` |
 | `root_height` 与 URDF 不匹配 | 起步瞬间下沉或先落地再稳定 |
 | 差速底盘填 `joint_command` | 校验期报需要 articulated |
+| 在 `fake` 或 `gzsim` 发关节指令 | 关节不生效，只移动 kinematic 底盘 |
 | `sensor_frames` 与 URDF 不一致 | 点云堆原点，无报错 |
 | 多机共用同一锁路径 | 第二个实例启动失败 |
 
 ## 小结
 
 autosim 的车辆抽象是一份 `RobotProfile`：URDF、USD、轮距、基座高度、传感器帧名与 `articulated`
-绑在一起。5 个机器人里 2 个带 USD、3 个只有 URDF；后者在 Isaac 上被校验直接拒绝。控制分差速积分与
-关节指令两条路径，坐标链必须从 `world` 起就对。
+绑在一起。7 个机器人里 2 个带 USD、5 个只有 URDF；后者在 Isaac 上被校验直接拒绝。控制分差速
+积分、关节指令与视觉步态三条路径，坐标链必须从 `world` 起就对。
 
 ## 延伸阅读
 
 - 仿真概览与后端：[仿真概览](01_overview.md)
 - 运动学与噪声：[仿真数学](03_math.md)
+- 外部引擎后端：[Gazebo Sim 与 MuJoCo 后端](07_gzsim_mujoco.md)
 - 静态外参与坐标系：[坐标变换（transform 域）](../05_Framework/09_transform.md)
 
 接下来读：[仿真综述](09_survey.md)。

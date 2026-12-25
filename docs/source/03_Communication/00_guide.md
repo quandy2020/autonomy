@@ -37,7 +37,7 @@
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["通信架构"] --> B["节点"]
   B --> C["通道"]
@@ -45,6 +45,17 @@ flowchart TD
   D --> E["动作"]
   B --> F["日志 · 启动 · 组件"]
   C --> G["参数 · 定时器 · 插件"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,G entry
+  class B,D process
+  class C,E,F data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 第一次读建议按顺序，第二次起按问题查表。每页末尾都有「小结」与「延伸阅读」。
@@ -52,11 +63,6 @@ flowchart TD
 ## 与 ROS 2 的概念映射
 
 概念对齐，语义不同。迁移时最容易踩的是第二、三行：
-
-发现机制要说清：默认 `AUTOLINK_TOPOLOGY_BACKEND=local`，同主机的节点通过一个
-共享事件文件互相看见；跨主机需要设成 `rtps`（编译要带 `AUTOLINK_ENABLE_FASTDDS`），
-此时 node / channel / service 的变更经 FastDDS 广播。`rtps` 起不来时会退回 `local` 并打 `AERROR`。
-所以不是「没有发现」，而是「默认不做跨机发现」。
 
 | ROS 2 | 本栈 | 差异 |
 |---|---|---|
@@ -66,6 +72,11 @@ flowchart TD
 | service | service | 同步语义，可延迟应答 |
 | action | action | 反馈只保留最新一帧 |
 | parameter | parameter | 节点内常量，分层配置 |
+
+发现机制要说清：默认 `AUTOLINK_TOPOLOGY_BACKEND=local`，同主机的节点通过一个共享事件文件
+互相看见；跨主机需要设成 `rtps`（编译要带 `AUTOLINK_ENABLE_FASTDDS`），此时 node /
+channel / service 的变更经 FastDDS 广播。`rtps` 起不来时会退回 `local` 并打 `AERROR`。
+所以不是「没有发现」，而是「默认不做跨机发现」。
 
 ## 常见误区
 

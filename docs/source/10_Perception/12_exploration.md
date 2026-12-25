@@ -47,7 +47,7 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 ## 预设：`perception_exploration.pb.txt`
 
 :::{warning}
-这份预设的探索字段当前没有消费者：`PerceptionOptions` 只有 `engine` 块被
+**这份预设的探索字段当前没有消费者。** `PerceptionOptions` 只有 `engine` 块被
 `engine_component.cpp` 读取，`enable_rgbd_exploration`、`depth_topic`、
 `planner_hz` 等在源码里没有 getter。原生 RGB-D 平台的入口是 YAML（`native_rgbd_platform.cpp`
 读 `depth_topic` 与 `camera_info_topic`）加 `exploration_options_json`，改这份 .pb.txt
@@ -127,12 +127,22 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 `enable_exploration_nav_bridge = true` 时，探索把观测点交给导航任务执行：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["探索会话"] -->|waypoint| B["导航任务：持槽"]
   B --> C["规划"]
   C --> D["控制"]
   D --> E["/cmd_vel"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,D process
+  class E data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 这条桥的后果是：探索与导航共用同一个互斥槽。探索跑着的时候，外部再下发导航会收到「忙」——不是

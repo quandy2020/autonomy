@@ -6,19 +6,28 @@
 ## 三层
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  BE["后端：habitat / isaac / fake（三者自我注册）"] --> BR["桥接：通道与消息转换"]
+  BE["后端：habitat / fake / isaac / mujoco / gzsim（各自注册）"] --> BR["桥接：通道与消息转换"]
   BR --> RT["运行时：推进循环、看门狗、状态"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class BR,RT data
+  class BE external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 后端之间不可见彼此的差异，桥接把它们统一成同一套通道，运行时决定节奏。
 
-![一个协议、三个后端、五个能力开关](images/fig_autosim_backends.png)
+![一个协议、五个后端、五个能力开关](images/fig_autosim_backends.png)
 
-`backends/` 下还有 `gzsim` 与 `holoocean` 两个目录，但都不调用 `register()`：前者只有一个空
-README，后者目录名带尾随空格、同样只有一个 README。它们查不到注册表，写进配置会直接报
-未知后端。
+左半是 `WorldBackend` 协议，右上是五个后端与各自的能力位，右下是五个能力开关的缺省值。
+能力位取自 `autosim/backends/capabilities.py`，后端只声明能力，Runner 不按后端名字分支。
 
 ## 后端注册
 
@@ -28,14 +37,26 @@ README，后者目录名带尾随空格、同样只有一个 README。它们查�
 | 能力声明 | 五个布尔开关，默认值随后端不同 | `backends/capabilities.py` |
 | 协议 | `WorldBackend`，引擎无关的感知与位姿生命周期 | `backends/protocol.py` |
 
-能力声明的作用是让 Runner 不按后端名分支。例如 `serialize_sensors` 为真时，每拍只采一个
+`ensure_builtins()` 依次导入 `fake`、`habitat`、`isaac`、`mujoco`、`gzsim` 五个包，每个包在
+导入时调用 `register()`。`backends/` 下还有一个未注册的 `holoocean ` 目录（目录名带尾随
+空格），它不在注册表里。
+
+能力声明的意义是让 Runner 不按后端名分支。例如 `serialize_sensors` 为真时，每拍只采一个
 重传感器：Habitat 的 GL 采样是串行的，不这样做会拖慢整拍；Isaac 的 `/scan` 走 CPU 投射，
 这条开关关掉后 RGB 才不会被激光饿着。
+
+| 能力 | habitat | isaac | fake | mujoco | gzsim |
+|---|---|---|---|---|---|
+| `surround` 环绕相机 | 开 | 开 | 关 | 关 | 关 |
+| `panorama` 全景 | 开 | 开 | 关 | 关 | 关 |
+| `navmesh_map_sample` 导航网格取图 | 开 | 开 | 关 | 关 | 关 |
+| `fallback_camera_tf` 相机 TF 兜底 | 关 | 关 | 开 | 开 | 开 |
+| `serialize_sensors` 每拍只采一个重传感器 | 开 | 关 | 关 | 关 | 关 |
 
 ## 桥接
 
 方向上只有两条：传感器写通道，`/cmd_vel` 读通道。配置里每个通道可以单独开关与改名，
-下表是 `config/habitat.yaml` 的缺省值。
+下表是 `config/habitat.yaml` 的缺省值，其余预设沿用同一组键。
 
 | 键 | 通道 | 方向 | 缺省 |
 |---|---|---|---|
@@ -55,7 +76,9 @@ README，后者目录名带尾随空格、同样只有一个 README。它们查�
 | `control_hz` | 50 | 与仿真推进绑定；和控制器 20 Hz 不同不冲突，但会改变指令生效的颗粒度 |
 
 Habitat 没有物理引擎，所以配了 `block_motion: true`：越出导航网格或地图的指令直接拒绝，
-代价是贴墙动作可能被整条丢弃，而不是擦着墙过去。
+代价是贴墙动作可能被整条丢弃，而不是擦着墙过去。`mujoco` 与 `gzsim` 的预设默认
+`block_motion: false`，需要拦截越界位移时分别打开 `mujoco.block_motion` 与
+`gzsim.block_motion`。
 
 ## 运行时
 
@@ -75,17 +98,28 @@ Habitat 没有物理引擎，所以配了 `block_motion: true`：越出导航网
 | 控制 | 速度到关节或轮速 |
 | 传感器 | 相机、激光、IMU 参数 |
 
-三者与真机共用描述文件，这是「同一份配置跑仿真与真机」的实现方式。
+三者与真机共用描述文件，这是「同一份配置跑仿真与真机」的实现方式。机器人档案与后端
+支持矩阵见[车辆抽象与舞台](08_vehicle_stage.md)。
 
 ## 数据流：循环顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["读指令"] --> B["推进物理"]
   B --> C["渲染与采样"]
   C --> D["发布通道"]
   D --> E["等待下一步"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,E process
+  class D data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 四步顺序固定。把「发布」放在「推进」之前会让上层拿到上一帧数据，表现为控制滞后一拍。
@@ -93,10 +127,11 @@ flowchart TD
 ## 小结
 
 仿真架构是「后端、桥接、运行时」三层，后端用注册表与能力声明管理，桥接统一通道，运行时
-控制节奏与安全。
+控制节奏与安全。五个后端只在引擎与能力位上有差异，上层只认通道。
 
 ## 延伸阅读
 
 - autosim 实现：[autosim](06_autosim.md)
-- Gazebo 对接： [Gazebo 与 ROS](07_gazebo_ros.md)
-- 车辆模型： [车辆抽象](08_vehicle_stage.md)
+- 外部引擎后端：[Gazebo Sim 与 MuJoCo 后端](07_gzsim_mujoco.md)
+- 车辆模型：[车辆抽象与舞台](08_vehicle_stage.md)
+- 后端能力对照：[仿真综述](09_survey.md)

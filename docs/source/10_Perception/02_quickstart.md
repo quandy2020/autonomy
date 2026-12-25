@@ -134,11 +134,22 @@ autolink launch start depth_estimator.launch
 感知输出要进入规划，必须经过障碍层：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["深度或激光"] --> B["障碍层"]
   B --> C["代价地图"]
   C --> D["规划"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class B,D process
+  class C data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 在感知里直接「加障碍」是错的：膨胀、清除与失效都发生在代价地图层，跳过它会让障碍要么不膨胀、

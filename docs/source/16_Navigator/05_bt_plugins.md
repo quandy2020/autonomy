@@ -112,7 +112,7 @@
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   BB[(Blackboard)] --> N[BT Node]
   N -->|goal 字段| AC[autolink action client]
@@ -120,6 +120,17 @@ flowchart TD
   AC -->|result| N
   N -->|error_code_id / error_msg| BB
   N -->|SUCCESS / FAILURE / RUNNING| T[父节点]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class BB,N,T process
+  class ST data
+  class AC external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 节点内部的状态只有三种：首次 tick 时发目标、后续 tick 轮询结果、取消时撤目标。三态映射到行为树

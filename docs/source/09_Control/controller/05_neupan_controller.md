@@ -50,7 +50,7 @@ MPC 的原因：网络不输出控制量，只输出约束的几何系数。
 从训练产物导出：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[激光点云 /scan] --> B[筛选最近 N 个点]
   B --> C[distance encoder ONNX]
@@ -59,6 +59,17 @@ flowchart TD
   F[参考路径] --> G[NRMP 凸优化]
   E --> G
   G --> H[Twist]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D,E,G,H process
+  class A,F data
+  class C external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 数据流与接口

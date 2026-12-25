@@ -92,7 +92,7 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["请求"] --> B["OnRequest(request)"]
   B --> C["Context 取域上下文"]
@@ -101,6 +101,18 @@ flowchart TD
   E --> F["回调帧"]
   F --> G["IsTerminal(frame)"]
   G --> H["Finish(OK)"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B entry
+  class C,D,H process
+  class F,G data
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 一元方法在第三步就返回，流式方法要走完后四步。`StreamHandler` 在 `OnRequest` 里先记一条 ingress

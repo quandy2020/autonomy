@@ -72,19 +72,30 @@ option(AUTONOMY_BUILD_${_u} "Build autonomy ${_name}" ON)
 前缀里又装了一份，链接器选了其中一份，运行期加载的是另一份。
 
 :::{note}
-构建日志打印的是**库目标名**，不是目录名：`autonomy_transform`、`autonomy_vehicle` 用的是下划线。
+**构建日志打印的是库目标名，不是目录名。** `autonomy_transform`、`autonomy_vehicle` 用的是下划线。
 按目录名去 grep 日志会找不到。
 :::
 
 ## 定位顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["首条错误"] --> B["判断阶段"]
   B --> C["查对应表"]
   C --> D["只改一处"]
   D --> E["重配：配置层改动时"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class E entry
+  class B,C,D process
+  class A failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 改的是 CMake 变量时必须重配；只改源码可以增量编译。混着改会导致「改了没生效」和「生效了但

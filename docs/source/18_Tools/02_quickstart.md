@@ -59,13 +59,23 @@ autolink recorder play -f /tmp/run.record
 ## 典型工作流
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["改代码"] --> B["构建"]
   B --> C["起栈"]
   C --> D["录制"]
   D --> E["分析"]
   E --> F["回放验证"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C process
+  class D,E,F data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 第五步常被跳过：改完之后用同一段录制回放，能确认修复是否真的生效。

@@ -85,7 +85,7 @@ def _algo_pages():
                     continue
                 if any(tok in name[:-3] for tok in ('overview', 'quickstart', 'architecture', 'guide', 'usage')):
                     continue
-                if name in ('07_gazebo_ros.md', '05_bt_plugins.md'):
+                if name in ('07_gzsim_mujoco.md', '05_bt_plugins.md'):
                     continue
                 out.append(os.path.join(dirpath, name))
     return out
@@ -862,8 +862,8 @@ FACTS = [
      '13_Visualization/03_data_types.md', r'`tools/` (\d+)'),
     ('autoviz.view_controllers', 7, lambda: _plugin_dirs('view_controllers'),
      '13_Visualization/03_data_types.md', r'`view_controllers/` (\d+)'),
-    ('autosim.backends', 3, derive_autosim_backends,
-     '12_Simulation/07_gazebo_ros.md', r'habitat、isaac、fake (\d+) 个后端'),
+    ('autosim.backends', 5, derive_autosim_backends,
+     '12_Simulation/07_gzsim_mujoco.md', r'合计 (\d+) 个后端'),
     ('planning.plugins', 5, derive_planner_plugins,
      '08_Planning/09_survey.md', r'(\d+) 个规划器对应'),
     ('task.plugins', 9, derive_task_plugins,
@@ -886,7 +886,7 @@ FACTS = [
      '18_Tools/06_autolink_tools.md', r'参数是运行期可改的状态，(\d+) 个子命令'),
     ('autosim.scene_files', 10, derive_autosim_scenes,
      '12_Simulation/04_usage.md', r'（当前 (\d+) 个）'),
-    ('autosim.robot_profiles', 5, derive_autosim_robot_profiles,
+    ('autosim.robot_profiles', 7, derive_autosim_robot_profiles,
      '12_Simulation/08_vehicle_stage.md', r'真实注册的 (\d+) 个机器人'),
     ('bt.navigate_nodes', 19, derive_nav_tree_nodes,
      '16_Navigator/04_navigate_to_pose.md', r'一共 (\d+) 个节点实例'),
@@ -978,7 +978,7 @@ FACTS = [
      '15_Bridge/rpcs/03_common_types.md', r'上排 (\d+) 个薄码'),
     ('status.fine', 110, derive_status_fine,
      '15_Bridge/rpcs/03_common_types.md', r'下排 (\d+) 个细码'),
-    ('params.names', 1084, derive_param_names,
+    ('params.names', 1094, derive_param_names,
      '20_Other/02_contributing.md', r'(\d+) 个名字'),
     ('autoviz.displays_default', 14, lambda p='default': derive_autoviz_displays(p),
      '13_Visualization/04_configuration.md', r'\| `default\.autoviz` \| 通用 \| (\d+) \|'),

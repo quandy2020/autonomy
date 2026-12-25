@@ -12,12 +12,22 @@
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   IN["LaserScan / PointCloud2"] --> SRC["SensorSource：每个源一条 Reader"]
-  SRC --> BUF["ObservationBuffer：按时间戳取最近一帧 + 查 TF"]
-  BUF --> UPD["updateBounds：先清除，再标记，最后清 footprint"]
+  SRC --> BUF["ObservationBuffer<br/>按时间戳取最近一帧 + 查 TF"]
+  BUF --> UPD["updateBounds：先清除，再标记<br/>最后清 footprint"]
   UPD --> OUT["代价地图：FREE_SPACE / LETHAL_OBSTACLE"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class SRC,UPD process
+  class IN,BUF,OUT data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 输入是各传感器源的原始扫描，输出是代价地图上的 `FREE_SPACE` 与 `LETHAL_OBSTACLE` 两类格子，
@@ -54,7 +64,7 @@ $$
 横梁、悬空管线）的点被直接丢弃。
 
 :::{note}
-高度过滤分两次，所以这两个字段的效果不对称。`SensorSource` 的值先写进 `ObservationBuffer`，
+**高度过滤分两次，所以这两个字段的效果不对称。** `SensorSource` 的值先写进 `ObservationBuffer`，
 缓冲在把点云转成观测时按它过滤（`observation_buffer.cpp:221`）；
 标记阶段又用层成员 `min_obstacle_height_`（0）与 `max_obstacle_height_`（2.0）过滤一次。
 

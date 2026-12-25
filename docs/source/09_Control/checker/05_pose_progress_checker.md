@@ -74,7 +74,7 @@ auto progress_checker = std::make_shared<checker::SimpleProgressChecker>();
 进度检查器每拍被调用一次，内部保存一个基准位姿；判定通过就刷新基准，不通过则累计时间。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["当前位姿"] --> B["与基准比：位置差 / 朝向差"]
   B --> C{"任一超过门限？"}
@@ -83,6 +83,17 @@ flowchart TD
   E --> F{"超过时限？"}
   F -->|是| G["返回卡住"]
   F -->|否| H["继续观察"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D,E,G,H process
+  class A data
+  class C,F decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 |

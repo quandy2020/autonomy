@@ -140,16 +140,27 @@ patch 网格不是固定的，导出时可以选预算：
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 200}}}%%
 flowchart TD
-  A["/perception/depth_estimation/rgb"] --> C["letterbox 640×480 与居中补零"]
+  A["/perception/depth_estimation/rgb"] --> C["letterbox 640×480<br/>与居中补零"]
   B["/perception/depth_estimation/raw_depth"] --> C
-  C --> D["整网 ONNX：键掩码与深度 log 域"]
+  C --> D["整网 ONNX：键掩码<br/>与深度 log 域"]
   D --> E["按 ROI 裁回，mask 大于 0.5"]
   E --> F["/depth 32FC1"]
   E --> G["/mask mono8"]
   E --> H["/preview bgr8"]
   E --> I["/frame：分段耗时、稀疏率、有效率"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,B,E,F,G,H process
+  class I data
+  class D external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 

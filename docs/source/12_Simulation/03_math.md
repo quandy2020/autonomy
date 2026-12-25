@@ -1,11 +1,9 @@
 # 仿真中的数学
 
-仿真需要把「速度指令」变成「下一时刻的位姿」，再把位姿变成「传感器看到的几何」。本页给
-出这两步的公式与常见偏差。
+仿真把「速度指令」变成下一时刻的位姿，再把位姿变成传感器看到的几何；两者之间还夹着时间步
+与噪声。下面的公式对应后端实现，参数变化后的偏差可直接据此估算。
 
-## 三组运算：积分、几何与噪声
-
-本页给出仿真里三组运算：时间步与积分、传感器几何、深度到点云。公式都对应后端实现，参数变化后的偏差可直接据此估算。
+## 积分与步长
 
 ### 积分
 
@@ -35,6 +33,8 @@ $$
 | 只用更小的 step | 误差下降，但墙钟时间随之下降 |
 
 判据：当 $|v_1 - v_0| / a_{\max}$ 接近或超过 step 时，平均近似的误差已经不能忽略。
+
+## 传感器几何与噪声
 
 ### 传感器几何
 
@@ -78,7 +78,7 @@ $$
 仿真数学只服务一件事：让传感器数据与真值在同一个时钟、同一个坐标系下自洽。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["真值状态"] --> B["积分推进"]
   B --> P["位姿"]
@@ -86,6 +86,17 @@ flowchart TD
   G --> O["观测"]
   O --> N["噪声模型"]
   N --> C["输出到通道"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class G entry
+  class B,N process
+  class A,P,O,C data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 说明 |

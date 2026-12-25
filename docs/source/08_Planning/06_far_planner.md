@@ -57,7 +57,7 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   M["/map Costmap"] --> MH["MapHandler 有界锁定复制"]
   MH --> MV["MapReadView"]
@@ -67,6 +67,17 @@ flowchart TD
   GU --> VG["VisibilityGraph"]
   VG --> QR["QueryRoute(start, goal)"]
   QR --> PE["Path + Evidence"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class QR entry
+  class CD,GU,VG process
+  class M,MH,MV,DR,PE data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 `autonomy/map` 的源码、接口与消息保持原样。`MapHandler` 在原有 Costmap 锁内复制尺寸、

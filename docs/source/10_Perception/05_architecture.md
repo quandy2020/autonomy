@@ -11,7 +11,7 @@
 ## 组件通用结构
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   CH["通道"] --> RD["Reader（qos depth）"]
   RD --> DV["DataVisitor"]
@@ -21,6 +21,16 @@ flowchart TD
   P1 --> P2["推理"]
   P2 --> P3["后处理"]
   P3 --> WR["Writer：每个启用的 task 一条"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class RD,DV,CO,P0,P1,P2,P3,WR process
+  class CH data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 五个位置顺序固定。`Proc()` 是唯一入口，签名是 `bool Proc(const std::shared_ptr<Image>&)`；

@@ -114,6 +114,7 @@ df -h /dev/shm | tail -1
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
   A[task.launch] --> B[planning]
   A --> C[control]
@@ -122,6 +123,17 @@ flowchart LR
   C --> E
   D --> E
   E -->|约 600 ms| F[可收发数据]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,D process
+  class F data
+  class E failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 规模

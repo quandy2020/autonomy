@@ -49,7 +49,7 @@ EXEMPT = ('overview', 'quickstart', 'architecture', 'guide', 'usage')
 # Documented exceptions: pages that are not derivations. They are listed in the
 # map so the omission stays visible instead of being skipped silently.
 EXCEPTIONS = {
-    '07_gazebo_ros': '能力缺口评估页：正文声明本仓库没有 Gazebo 后端',
+    '07_gzsim_mujoco': '外部引擎后端说明：Gazebo Sim 与 MuJoCo 的加载、传感与限制',
     '05_bt_plugins': '插件注册表：类名与注册名对照，不含推导',
 }
 

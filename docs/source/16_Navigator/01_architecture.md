@@ -31,16 +31,28 @@
 「撤销之后这个调用方还能不能发」。底栏说明一个容易误会的同名类为什么不起作用。
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["/navigate_to_pose action"] --> B[NavigationTask · BtTaskApp]
   B --> C[TaskScheduler · 互斥与抢占]
   C --> D[MotionAdmission · 一次性准入句柄]
   D --> E[BtRunner · 工作线程 tick]
   E --> F[行为树节点]
-  F --> G[MotionDispatchGate · 可撤销的运动所有权]
+  F --> G["MotionDispatchGate<br/>可撤销的运动所有权"]
   G --> H[规划 / 控制 action client]
   F --> I[反馈与结果]
   I --> A
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,C,D,E,F,H process
+  class A,I data
+  class G failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 层 | 实现 | 职责 |
@@ -80,14 +92,17 @@ $$
 `MotionDispatchGate` 是这层架构里最不显然的部分。它解决的问题是：
 
 ```mermaid
+%%{init: {'sequence': {'actorMargin': 24, 'messageMargin': 20, 'mirrorActors': false}}}%%
 sequenceDiagram
   participant U as 上层
   participant N as 导航节点
   participant G as 门控
   N->>G: t1 登记 Operation
   U->>N: t2 取消
-  N->>G: 逐条撤销，等待终止
-  Note over G: t3 结果作废
+  N->>G: t3 撤销并等待终止
+  Note over G: kMotion 等终止，kPlanning 只撤销
+  G-->>N: 完成
+  Note over G: 旧结果作废
 ```
 
 如果只靠一个 `cancel` 标志，t3 返回的结果仍可能被节点写回黑板并触发后续 `FollowPath`。门控
@@ -113,7 +128,7 @@ sequenceDiagram
 一次单点导航的数据只在三层之间走：调用方 → 编排 → 规划/控制。编排自己不产生路径，也不发速度。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   C["客户端 / Bridge"] --> N["/navigate_to_pose"]
   N --> ADM["准入：RequestActivation + MotionAdmission"]
@@ -122,8 +137,20 @@ flowchart TD
   CP --> PL["/plan"]
   PL --> FP["/follow_path"]
   FP --> CV["/cmd_vel"]
-  BT -->|feedback：剩余距离、恢复次数| C
+  BT -->|feedback：距离与恢复次数| C
   BT -->|result：错误码| C
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class ADM entry
+  class PL process
+  class N,BT,CP,FP,CV data
+  class C external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 方向 | 接口 | 类型 | 说明 |

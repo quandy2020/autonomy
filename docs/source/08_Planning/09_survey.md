@@ -71,7 +71,7 @@
 
 ## 小结
 
-结论如上。逐个规划器的公式见 [NavFn](03_navfn.md)；三条共同约束见[规划器总览](02_planner_algorithms.md)。
+五个规划器分两条线：NavFn、Dijkstra、Theta* 解决点到点，FAR 与 TARE 解决未知区域探索，覆盖作业由 Fields2Cover 单独承担。NavFn 的公式见 [NavFn](03_navfn.md)，三条共同约束见[规划器总览](02_planner_algorithms.md)。
 
 ## 延伸阅读
 

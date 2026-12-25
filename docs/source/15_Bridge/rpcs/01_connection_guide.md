@@ -125,7 +125,7 @@ grpcurl -plaintext -H 'x-robot-id: robot-1' \
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[autonomy.bridge] -->|无子命令| B[BridgeServer]
   B --> C[gRPC :5005]
@@ -133,6 +133,16 @@ flowchart TD
   A -->|call| E[客户端桩]
   E --> F[metadata: x-robot-id / authorization]
   F --> C
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,D,F process
+  class C,E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 客户端动作不经过服务端的处理器层，它直接对 `:5005` 发起真实调用——所以 `call` 成功就说明整条链路

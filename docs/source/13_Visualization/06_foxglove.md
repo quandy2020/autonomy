@@ -13,11 +13,22 @@ Foxglove 是浏览器里的可视化工具，通过 WebSocket 接收数据。它
 ## 接入结构
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   CH["通道"] --> BR["桥接进程"]
   BR --> WS["WebSocket"]
   WS --> B["浏览器"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class BR,WS process
+  class CH data
+  class B external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 桥接进程把通道数据转成 WebSocket 消息。它可以独立启停，也可以是 autoviz 自己：autoviz

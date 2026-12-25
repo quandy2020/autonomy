@@ -127,13 +127,23 @@ $$
 ## 数据流
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   F["Cells / Field"] --> I["地头内缩 → 核心区"]
-  I --> S["条带生成：方向打分 + 5 相位按面积择优"]
+  I --> S["条带生成：方向打分<br/>5 相位按面积择优"]
   S --> O["访问顺序：最短图 + 覆盖图 → 贪心 + 2-opt"]
   O --> T["转弯连接：DUBINS / RS / 姿态搜索"]
   T --> PS["PathState：航向、前进/后退、曲率"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class F,I,S,T process
+  class O,PS data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 `PlanCovRoute()` 返回 `Route`（条带组 + 连接折线），`PlanCovPath()` 在此基础上再调用

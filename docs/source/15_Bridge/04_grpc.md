@@ -23,7 +23,7 @@
 服务端有两种队列、三组线程，这是理解延迟来源的关键。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[网络线程 5 个] --> B[请求完成队列]
   B --> C[处理线程 5 个]
@@ -32,6 +32,17 @@ flowchart TD
   E --> F[事件完成队列]
   F --> C
   C --> G[worker 线程池 2 个]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,G process
+  class B,F data
+  class D,E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 `num_grpc_threads` 是完成队列的轮询线程，负责「有新请求了」这件事；`num_event_threads` 负责
@@ -97,13 +108,25 @@ worker 池只接阻塞型 action 的接受与取消。请求排队看 `num_grpc_
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["请求到达"] --> B["元数据校验：来源标识 + 能力检查"]
   B --> C["处理器"]
   C --> D["域客户端"]
   D --> E["通道"]
   C --> F["状态与结果回写"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class C process
+  class B,E,F data
+  class D external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 元数据校验包含来源标识与能力检查，它是拒绝请求的最早时机：在进入处理器之前就挡掉，避免

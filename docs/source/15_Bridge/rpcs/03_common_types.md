@@ -125,7 +125,7 @@ lookup alias when identifier is empty」。名字可改、标识不变，所以�
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[客户端] -->|goal_id / cmd_id| B[桥接准入]
   B -->|薄码| C[Status.code]
@@ -133,6 +133,17 @@ flowchart TD
   B --> E[域 stub]
   E -->|细码| F[内部 StatusPb 诊断]
   F --> G[日志 / 事件包]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,E process
+  class C,F,G data
+  class A,D external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 薄码出现在每个响应的 `status` 字段里；细码不出现在 RPC 响应中，只在日志与事件包里。这条边界决定

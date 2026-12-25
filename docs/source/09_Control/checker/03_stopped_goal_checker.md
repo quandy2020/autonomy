@@ -44,13 +44,25 @@ $$
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["位姿 + 目标 + 实测速度"] --> B["SimpleGoalChecker：位置与朝向判定"]
   B --> C["线速度模长 + 角速度绝对值"]
   C --> D{"四项同时为真？"}
   D -->|是| E["true"]
   D -->|否| F["false"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B entry
+  class C,E,F process
+  class A data
+  class D decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 用在哪一项 |

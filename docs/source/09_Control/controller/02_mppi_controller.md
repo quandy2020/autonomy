@@ -94,7 +94,7 @@ critic 在 `controller.pb.txt` 里的实际权重，其中 `GridObstaclesCritic`
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   FP["/follow_path"] --> PR["路径剪枝 prune_distance 1.5 m"]
   PR --> SAMP["采样 2000 条 × 48 步"]
@@ -102,6 +102,16 @@ flowchart TD
   SAMP --> CR["critic 栈打分"]
   CR --> SM["softmax 加权"]
   SM --> CV["/cmd_vel"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class SAMP,CR,SM process
+  class FP,PR,CM,CV data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 接口 | 名称 | 说明 |

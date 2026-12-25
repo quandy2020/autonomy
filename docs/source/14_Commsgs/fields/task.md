@@ -446,7 +446,7 @@ localization — SLAM / localization backend control.
 (msg-autonomy-task-proto-manipulationaction)=
 ### ManipulationAction
 
-完整名 `autonomy.task.proto.ManipulationAction`；定义于 `task/manipulation.proto:27`。
+完整名 `autonomy.task.proto.ManipulationAction`；定义于 `task/manipulation.proto:29`。
 
 manipulation — arm plan / execute (MoveIt move_group goals).
 
@@ -455,7 +455,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 (msg-autonomy-task-proto-manipulationaction-goal)=
 ### Goal
 
-完整名 `autonomy.task.proto.ManipulationAction.Goal`；定义于 `task/manipulation.proto:28`。
+完整名 `autonomy.task.proto.ManipulationAction.Goal`；定义于 `task/manipulation.proto:30`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -472,21 +472,25 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 11 | `replace_execution` | `bool` | — | If true, preempt an in-flight trajectory before executing. |
 | 12 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
 | 13 | `replan_attempts` | `uint32` | — | Additional attempts after scene invalidation. Zero disables replanning. |
+| 14 | `named_state` | `string` | — | SRDF <group_state> name; fills joint goal when joint_positions is empty. |
+| 15 | `collision_object` | [`automsgs.msgs.moveit_msgs.CollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-collisionobject) | — | If set, apply to the planning scene and return (no motion plan). |
 
 (msg-autonomy-task-proto-manipulationaction-feedback)=
 ### Feedback
 
-完整名 `autonomy.task.proto.ManipulationAction.Feedback`；定义于 `task/manipulation.proto:46`。
+完整名 `autonomy.task.proto.ManipulationAction.Feedback`；定义于 `task/manipulation.proto:52`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `status` | [`Status`](task.md#msg-autonomy-task-proto-status) | — | 执行状态 † |
 | 2 | `progress` | `float` | — | 进度，0 到 1 † |
+| 3 | `executing` | `bool` | — | — |
+| 4 | `phase` | `string` | — | — |
 
 (msg-autonomy-task-proto-manipulationaction-result)=
 ### Result
 
-完整名 `autonomy.task.proto.ManipulationAction.Result`；定义于 `task/manipulation.proto:50`。
+完整名 `autonomy.task.proto.ManipulationAction.Result`；定义于 `task/manipulation.proto:58`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -495,6 +499,19 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 3 | `error_code` | `int32` | — | 错误码 † |
 | 4 | `trajectory` | [`automsgs.msgs.moveit_msgs.RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | — | 求解出的机器人轨迹 † |
 | 5 | `cartesian_fraction` | `double` | — | 笛卡尔路径完成比例，0–1；非笛卡尔规划保持 0 † |
+| 6 | `detail` | `string` | — | — |
+| 7 | `protocol_version` | `uint32` | — | — |
+| 8 | `ready` | `bool` | — | — |
+| 9 | `executing` | `bool` | — | — |
+| 10 | `loopback` | `bool` | — | — |
+| 11 | `motion_stopped` | `bool` | — | True after cancel once Execute is idle. Not a certified e-stop. |
+| 12 | `joints` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | — |
+| 13 | `named_states` | `string` | repeated | — |
+| 14 | `object_ids` | `string` | repeated | — |
+| 15 | `pipelines` | `string` | repeated | — |
+| 16 | `planner_id` | `string` | — | — |
+| 17 | `group` | `string` | — | — |
+| 18 | `last_plan_duration_seconds` | `double` | — | — |
 
 ## `task/mapping.proto`
 
@@ -1098,7 +1115,7 @@ voice — Bridge VoiceService → single GoalChannel → domain tasks.
 
 ## 小结
 
-本页共 48 个消息、23 个枚举（149 个枚举值）、283 个字段；13 个字段在 proto 里有注释，另有 270 个字段的说明来自 notes 登记，合计 283 个有说明，占 100%。
+本页共 48 个消息、23 个枚举（149 个枚举值）、300 个字段；16 个字段在 proto 里有注释，另有 270 个字段的说明来自 notes 登记，合计 286 个有说明，占 95%。
 
 ## 延伸阅读
 

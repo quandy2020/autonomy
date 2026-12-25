@@ -67,7 +67,12 @@ $T$ 是 `movement_time_allowance`（默认 20 秒），$r$ 是 `required_movemen
 `stateful` 打开后，目标判定会记住「已经满足过」，避免机器人被推离后再次判为未到达。
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
 stateDiagram-v2
+  state "执行中" as Executing
+  state "已到达" as GoalReached
+  state "卡住" as Stuck
+  state "已取消" as Canceled
   [*] --> Executing
   Executing --> GoalReached: 位置/朝向/路径末端都满足
   Executing --> Stuck: 窗口内位移不足
@@ -75,6 +80,14 @@ stateDiagram-v2
   GoalReached --> [*]
   Stuck --> [*]
   Canceled --> [*]
+  classDef running fill:#eff6ff,stroke:#2563eb,color:#1e293b
+  classDef ok fill:#ecfdf5,stroke:#059669,color:#1e293b
+  classDef blocked fill:#fff7ed,stroke:#d97706,color:#1e293b
+  classDef canceled fill:#fef2f2,stroke:#dc2626,color:#1e293b
+  class Executing running
+  class GoalReached ok
+  class Stuck blocked
+  class Canceled canceled
 ```
 
 ## 数据流与接口

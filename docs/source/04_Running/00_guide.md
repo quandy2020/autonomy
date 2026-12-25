@@ -66,7 +66,7 @@ CMake 与 Bazel 两种构建产出的都是这个 `autolink`：CMake 的目标�
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["快速运行"] --> B["运行验证"]
   B --> C["多进程栈（按需裁剪）"]
@@ -74,6 +74,17 @@ flowchart TD
   B --> E["容器运行时"]
   D --> E
   E --> F["板端资源基线"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class B,D,E process
+  class C,F data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 第一次跑通只需「快速运行」与「运行验证」；要上车、裁剪或换平台再看中间几页；出问题直接翻

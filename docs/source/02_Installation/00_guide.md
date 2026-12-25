@@ -56,7 +56,7 @@ CMake 配置、运行时环境四层必须指向同一个位置。四层里任�
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["快速安装"] --> B["环境配置"]
   B --> C["编译与模块化（按需裁剪）"]
@@ -64,6 +64,17 @@ flowchart TD
   C --> E["嵌入式板端"]
   D --> E
   E --> F["故障排查"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B entry
+  class C,D,E process
+  class F failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 第一次装只用「快速安装」一条命令跑到底；要交付到板卡时先读「嵌入式板端」，再回来看依赖前缀；

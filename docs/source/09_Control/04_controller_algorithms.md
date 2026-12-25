@@ -31,13 +31,23 @@ id，跑的就是默认的 `mppi_controller`。
 控制器只负责「位姿 + 路径 → 速度」，其余判断在它两侧：上游给路径，下游由检查器决定何时停。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A["全局路径 + 当前位姿 + 本地代价地图"] --> B["ControllerServer 每拍第 5 步调用控制器"]
+  A["全局路径 + 当前位姿 + 本地代价地图"] --> B["ControllerServer 每拍第 5 步<br/>调用控制器"]
   B --> C["速度指令：原生通道"]
   C --> D["检查器判到点与进度"]
   D -->|到点| E["结束本段"]
   D -->|未到点| F["继续下一拍"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D,E,F process
+  class A,C data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 缺了会怎样 |

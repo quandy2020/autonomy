@@ -25,13 +25,24 @@
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["控制架构"] --> B["控制器总览"]
   B --> C["控制器专题（按选型结果）"]
   A --> D["检查器"]
   B --> E["速度平滑器（已实现，未接入）"]
   D --> E
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A entry
+  class B,D process
+  class C,E data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 先读架构页的每拍六步，再按场景在总览页选控制器。检查器与控制器独立，调错会盖掉控制器本身的
@@ -76,17 +87,29 @@ RPP 的类名在工厂里认（`RegulatedPurePursuitController`），但配置�
 
 ## 选型判断
 
+按算力、场景与模型条件逐项判断：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  Q1{"算力受限（板端单核）？"} -->|是| A1["Graceful"]
-  Q1 -->|否| Q2{"需要处理动态障碍？"}
+  Q1(["算力受限（板端单核）？"]) -->|是| A1["Graceful"]
+  Q1 -->|否| Q2(["需要处理动态障碍？"])
   Q2 -->|是| A2["Sando"]
-  Q2 -->|否| Q3{"需要显式约束（速度、加速度）？"}
+  Q2 -->|否| Q3(["需要显式约束（速度、加速度）？"])
   Q3 -->|是| A3["NMPC"]
-  Q3 -->|否| Q4{"有训练好的策略？"}
+  Q3 -->|否| Q4(["有训练好的策略？"])
   Q4 -->|是| A4["Policy"]
   Q4 -->|否| A5["MPPI（默认通用）"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A1,A2,A3,A4,A5 data
+  class Q1,Q2,Q3,Q4 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 三个关键量

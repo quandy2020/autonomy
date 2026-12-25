@@ -13,13 +13,25 @@ GLX 资源的销毁顺序。
 ## 数据流
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   R["autolink Reader 回调"] -->|push 原始字节| Q["MessageQueue"]
   Q -->|takeLatest| U["onUpdate：界面线程"]
   U --> PM["processMessage"]
   PM --> TF["TF 查询"]
   TF --> SG["场景图"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class SG entry
+  class Q,U,PM process
+  class TF data
+  class R external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 四个事实决定了它的行为：

@@ -108,9 +108,9 @@ $$
 | `jetauto` | `libautodriver_jetauto.so` · `JetAutoComponent` | 麦轮或差速 | `config/chassis/jetauto.yaml` · `dag/chassis_jetauto.dag` |
 | `l1w` | `libautodriver_l1w.so` · `L1wComponent` | 轮腿 | `config/chassis/l1w.yaml` · `dag/chassis_l1w.dag` |
 
-JetAuto 走 USB 串口直连 STM32 控制板（`/dev/ttyACM0`，1 Mbaud），帧头 `0xAA 0x55`；`params.simulate:
-true` 可跳过串口，供 CI 与无硬件环境使用。L1-W 需要 `autodriver/thirdparty/zsl1w` 或系统里的
-`/opt/genisom_l1_sdk`，缺 SDK 时组件加载失败而不是静默降级。
+JetAuto 走 USB 串口直连 STM32 控制板（`/dev/ttyACM0`，1 Mbaud），帧头 `0xAA 0x55`；
+`params.simulate: true` 可跳过串口，供 CI 与无硬件环境使用。L1-W 需要
+`autodriver/thirdparty/zsl1w` 或系统里的 `/opt/genisom_l1_sdk`，缺 SDK 时组件加载失败而不是静默降级。
 
 ## 参数
 

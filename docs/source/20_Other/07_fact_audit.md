@@ -92,7 +92,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `autoviz.displays` | 46 | `13_Visualization/03_data_types.md` |
 | `autoviz.tools` | 15 | `13_Visualization/03_data_types.md` |
 | `autoviz.view_controllers` | 7 | `13_Visualization/03_data_types.md` |
-| `autosim.backends` | 3 | `12_Simulation/07_gazebo_ros.md` |
+| `autosim.backends` | 5 | `12_Simulation/07_gzsim_mujoco.md` |
 | `planning.plugins` | 5 | `08_Planning/09_survey.md` |
 | `task.plugins` | 9 | `17_Tasks/03_task_types.md` |
 | `localization.modes` | 3 | `06_Localization/02_quickstart.md` |
@@ -104,7 +104,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `autolink.channel_subcommands` | 7 | `18_Tools/06_autolink_tools.md` |
 | `autolink.param_subcommands` | 3 | `18_Tools/06_autolink_tools.md` |
 | `autosim.scene_files` | 10 | `12_Simulation/04_usage.md` |
-| `autosim.robot_profiles` | 5 | `12_Simulation/08_vehicle_stage.md` |
+| `autosim.robot_profiles` | 7 | `12_Simulation/08_vehicle_stage.md` |
 | `bt.navigate_nodes` | 19 | `16_Navigator/04_navigate_to_pose.md` |
 | `bt.action_files` | 13 | `16_Navigator/05_bt_plugins.md` |
 | `bt.condition_files` | 6 | `16_Navigator/05_bt_plugins.md` |
@@ -148,7 +148,7 @@ FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9
 | `mppi.active` | 8 | `09_Control/controller/02_mppi_controller.md` |
 | `status.thin` | 79 | `15_Bridge/rpcs/03_common_types.md` |
 | `status.fine` | 110 | `15_Bridge/rpcs/03_common_types.md` |
-| `params.names` | 1084 | `20_Other/02_contributing.md` |
+| `params.names` | 1094 | `20_Other/02_contributing.md` |
 | `autoviz.displays_default` | 14 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_navigation` | 22 | `13_Visualization/04_configuration.md` |
 | `autoviz.displays_atlas` | 11 | `13_Visualization/04_configuration.md` |

@@ -67,8 +67,7 @@
 
 ## 小结
 
-结论如上。交付前按[接入与验证](rpcs/01_connection_guide.md)的四级台阶跑一遍，再对照
-[服务概述](rpcs/02_service_overview.md)确认暴露面。
+桥接选 gRPC 换取类型安全与双向流，代价是网关与调试工具；通道缺少认证与限流，不能直接对外。交付前按[接入与验证](rpcs/01_connection_guide.md)的四级台阶跑一遍，再对照 [服务概述](rpcs/02_service_overview.md)确认暴露面。
 
 ## 延伸阅读
 

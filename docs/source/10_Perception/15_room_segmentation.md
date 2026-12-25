@@ -127,7 +127,7 @@ $\psi$ 规整到 $(-90^\circ, 90^\circ]$。所以输出的 `yaw_rad` 是「房�
 ## 数据流
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   OG["OccupancyGrid"] --> CL["分级 -1 / ≤19 / ≥65"]
   CL --> HG["投影 Hough：0.5° 分箱，环形平滑取峰"]
@@ -137,6 +137,16 @@ flowchart TD
   FF --> MG["按 2w 合并"]
   MG --> OB["面积过滤 → 轮廓 → RDP → OBB"]
   OB --> RT["room_id 与房间表"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class OG,CL,HG,FL,BFS,MG,OB,RT process
+  class FF data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 整个过程是单帧、无状态：同一个请求两次得到同样的结果，没有跨帧记忆，也没有时间戳依赖。

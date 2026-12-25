@@ -126,17 +126,33 @@ $$
 
 ## 数据流与接口
 
+一条导航流的完整生命周期包括准入、反馈、到达保持与终止：
+
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[客户端 Start] --> B{准入}
-  B -->|busy/estop| R[拒绝帧，关流]
-  B -->|通过| C[域 stub 发起 action]
-  C --> D[反馈帧]
-  D --> E{状态判定}
-  E -->|非终止| D
-  E -->|ARRIVED| F[ARRIVED 帧，流保持]
-  F --> G[Cancel]
-  G --> H[终止帧，关流]
+  A["客户端 Start"] --> B(["准入"])
+  B -->|busy / estop| R["拒绝帧，关流"]
+  B -->|通过| C["域 stub 发起 action"]
+  C --> D["反馈帧：按状态更新"]
+  D --> E(["状态判定"])
+  E -->|PLANNING / RUNNING / PAUSED| D
+  E -->|ARRIVED| F["ARRIVED 帧，流保持"]
+  F -->|客户端 Cancel| G["终止帧，关流"]
+  E -->|FAILED / CANCELLED| G
+  C -.->|客户端断开| G
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,C process
+  class D,E,F,G data
+  class R failure
+  class A external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 组件 | 文件 | 作用 |

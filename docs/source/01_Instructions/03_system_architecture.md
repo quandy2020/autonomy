@@ -82,7 +82,7 @@
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[/goal_pose/] --> B[task 行为树]
   B -->|action| C[/compute_path_to_pose/]
@@ -93,6 +93,17 @@ flowchart TD
   G -.->|/odom| F
   H[localization] -.->|map→odom| D
   I[perception] -.->|障碍| D
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D,F,H,I process
+  class A,C,E data
+  class G external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 参数

@@ -53,7 +53,7 @@ SanD 模式（`ACTION_SPACE_SAND_PLANNER`）在控制点上扩散，扩散完成
 曲线，沿选中曲线输出 `Twist`。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[path / laser / costmap / depth] --> B[观测编码 observation_*]
   B --> C{推理模式}
@@ -64,6 +64,17 @@ flowchart TD
   F --> G
   G --> H[安全滤波]
   H --> I["/cmd_vel"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D,E,F,G,H process
+  class A,B,I data
+  class C decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 数据流与接口

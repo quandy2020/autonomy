@@ -58,7 +58,7 @@ autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 | `automsgs` | protobuf 消息与 RPC 定义 | 被所有域依赖 |
 | `autolink` | IPC 运行时与命令行 | 被所有域依赖 |
 | `autoviz` | 可视化，替代 RViz | 订阅通道，不参与控制回路 |
-| `autosim` | Habitat / Isaac 仿真 | 生产与真机同构的数据 |
+| `autosim` | 多后端仿真（Habitat / Isaac / MuJoCo / Gazebo Sim / fake） | 生产与真机同构的数据 |
 | `automanip` | 机械臂、四足、人形参考实现 | 复用消息与通信 |
 | `autodriver` | 底盘、雷达、相机驱动 | 生产传感器数据 |
 | `autoloop` | 数据闭环与录制 | 消费通道，产出数据集 |
@@ -79,14 +79,26 @@ autonomy 0.4.0 是一套面向移动机器人整机的 C++20 软件栈：一个�
 从部署视角看，一套完整系统分四层：
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TB
-  Cloud["云服务：任务下发 · 地图管理 · 数据回流"]
+  Cloud["云服务<br/>任务下发 · 地图管理 · 数据回流"]
   App["应用进程：task / navigator"]
   Core["核心进程：localization · map · planning · control · perception"]
   HW["硬件层：autodriver · autosim"]
   Cloud -->|gRPC| App
   App -->|channel| Core
   Core -->|channel| HW
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class App process
+  class Core data
+  class Cloud,HW external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 层与层之间只有两种接口：`channel` 传数据，gRPC 传命令。不存在第三种隐式耦合
@@ -122,7 +134,7 @@ flowchart TB
 | 消息 | ROS IDL，`.msg` | protobuf，`.proto` | 跨语言、向前兼容、gRPC 复用 |
 | 行为树 | BehaviorTree.CPP | Navigator 行为树 + 插件 | 行为树可配置，节点可插拔 |
 | 可视化 | RViz2 | autoviz | 纯 C++，无 Qt/ROS 依赖冲突 |
-| 仿真 | Gazebo | Habitat / Isaac | 大规模场景与照片级渲染 |
+| 仿真 | Gazebo | Habitat / Isaac / MuJoCo / Gazebo Sim（另有 fake） | 场景、物理与已有资产按需选择 |
 | 配置 | 参数 YAML，运行时可变 | 分层 YAML + proto 默认值 | 量产配置需可版本化、可审计 |
 
 :::{note}

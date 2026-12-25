@@ -30,7 +30,7 @@
 | `autodriver` | 底盘与传感器 HAL | 恒定嵌入 |
 | `automanip` | 机械臂 / 足式参考实现 | 默认嵌入 |
 | `autoviz` | Qt6 + Ogre 可视化 | `BUILD_AUTOVIZ` 控制 |
-| `autosim` | Habitat / Isaac 仿真（Python，不在 CMake 域图内） | 独立运行 |
+| `autosim` | 多后端仿真：Habitat / Isaac / MuJoCo / Gazebo Sim / fake（Python，不在 CMake 域图内） | 独立运行 |
 | `autoloop` | 数据闭环与录制 | 随启动文件使用 |
 | `ansible` | 部署编排与交叉发布 | 独立工具链 |
 
@@ -76,7 +76,7 @@
 域之间是单向依赖，`CMakeLists.txt` 的 `DEPENDENCIES` 是唯一声明处，代码里不允许「顺手 include」：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   transform["transform"] --> map["map"]
   transform --> localization["localization"]
@@ -91,6 +91,16 @@ flowchart TD
     perception["perception"]
     prediction["prediction"]
   end
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class transform,localization,planning,control,task,sensor,base,vehicle,perception,prediction process
+  class map data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 图去掉传递边：`task` 实际同时链接 `transform`、`map`、`planning`、`control`，画出来的只有直接上游。
@@ -118,7 +128,7 @@ flowchart TD
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[package.xml] --> B[autocmake_build]
   B --> C[embed siblings]
@@ -126,6 +136,17 @@ flowchart TD
   D --> E[autonomy_add_domains]
   E --> F[companions]
   F --> G[install]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,E,F,G process
+  class D data
+  class B external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 构建配置

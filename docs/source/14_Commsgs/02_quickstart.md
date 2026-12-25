@@ -87,7 +87,7 @@ writer->Write(msg);
 ```
 
 :::{warning}
-`AcquireMessage()` 返回的是 `shared_ptr<MessageT>`，而 `Publish()` 要的是
+**`AcquireMessage()` 与 `Publish()` 的指针类型不同。** `AcquireMessage()` 返回 `shared_ptr<MessageT>`，而 `Publish()` 要的是
 `transport::LoanedMessage<MessageT>&&`。把 `shared_ptr` 直接传给 `Publish` **编译不过**——这不是
 运行期问题，是类型不匹配。
 

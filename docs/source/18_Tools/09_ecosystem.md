@@ -26,12 +26,22 @@
 ## 依赖方向
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   D["autonomy 各域"] --> L["autolink"]
   L --> M["automsgs"]
-  T["autoviz · autosim · automanip · autodriver（按需）"] --> L
+  T["autoviz · autosim<br/>automanip · autodriver（按需）"] --> L
   T --> M
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D process
+  class L,M,T external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 箭头表示「左边被右边依赖」。三条规则：

@@ -85,12 +85,25 @@ CLASS_LOADER_REGISTER_CLASS(autonomy::control::controller::GracefulController, C
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
   A[配置 pb.txt] --> B[域进程]
   B -->|action/service| C[任务层]
   B -->|通道| D[其它域进程]
   B -->|gRPC| E[平台侧]
   A2[同一条配置] -.->|重启| B
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A2 entry
+  class B,C,D process
+  class A data
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 三条对外路径各有消费者：action/service 给行为树，通道给兄弟域，gRPC 给平台。框架本身不区分它们，
@@ -109,7 +122,7 @@ flowchart LR
 判断本项目是否适合当前任务，按顺序问三个问题：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   Q1{"单机为主、硬件受限？"} -->|否| R1["ROS 2 生态更省事"]
   Q1 -->|是| Q2{"研究阶段频繁热改参数？"}
@@ -117,6 +130,18 @@ flowchart TD
   Q2 -->|否| Q3{"需要与外部 ROS 生态互通？"}
   Q3 -->|是| R3["走 bridge / autolink 的 ROS 适配"]
   Q3 -->|否| R4["本栈更合适"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class R2 entry
+  class R4 process
+  class Q1,Q2,Q3 decision
+  class R1,R3 external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 三个问题都落在「本栈更合适」一侧时，收益主要来自：启动可预测、配置类型安全、单域可重启。

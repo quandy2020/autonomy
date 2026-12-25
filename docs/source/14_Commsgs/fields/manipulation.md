@@ -513,7 +513,7 @@ Cartesian interpolation in the planning group's base frame. Zero steps use plann
 
 完整名 `automsgs.msgs.moveit_msgs.MotionPlanRequest`；定义于 `msgs/moveit_msgs/motion_plan_request.proto:44`。
 
-Motion plan request. Fields 1-12 keep the existing automsgs layout used by plan_conversion; 13+ match ROS MotionPlanRequest extras.
+Motion plan request. Fields 1-12 keep the existing automsgs layout used by motion_plan_message_conversion; 13+ match ROS MotionPlanRequest extras.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -616,7 +616,7 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 
 完整名 `automsgs.msgs.moveit_msgs.MoveItErrorCodes`；定义于 `msgs/moveit_msgs/move_it_error_codes.proto:23`。
 
-MoveIt-compatible error codes on the automsgs wire (MotionPlanResponse). Internal manipulation codes live in automanip/automanip/proto/error_codes.proto; map at the module boundary (plan_conversion). Do not use as StatusCode.
+MoveIt-compatible error codes on the automsgs wire (MotionPlanResponse). Internal manipulation codes live in automanip/automanip/proto/error_codes.proto; map at the module boundary (motion_plan_message_conversion). Do not use as StatusCode.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|

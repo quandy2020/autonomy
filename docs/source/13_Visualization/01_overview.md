@@ -22,7 +22,7 @@
 各多一层。最后一条（RViz2）要同时换传输、消息与坐标系，所以它只在已经引入 ROS 2 时才值得。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   CH["autolink 通道"] --> AV["autoviz：直连"]
   CH --> WS["autoviz WS 服务器：自有帧格式"]
@@ -31,6 +31,16 @@ flowchart TD
   BR --> FG["Foxglove：另写转换"]
   CH --> CV["自写转换器"]
   CV --> RV["RViz2：ROS IDL"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class BR,CV process
+  class CH,AV,WS,RC,FG,RV external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 三条转换路径都会引入延迟与额外进程，因此它们适合「看」，不适合「测」。前两条的转换器仓库里没有现成实现，

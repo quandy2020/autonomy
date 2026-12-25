@@ -94,6 +94,7 @@ echo "AUTOLINK_SHM_MAX_MSG_SIZE=${AUTOLINK_SHM_MAX_MSG_SIZE:-（默认 64 MiB）
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[node list] -->|缺项| B[进程类]
   A -->|齐| C[channel info]
@@ -101,6 +102,16 @@ flowchart TD
   C -->|有| E[channel hz]
   E -->|偏低| F[数据类：回调耗时]
   E -->|正常| G[闭环：目标→/plan→/cmd_vel]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B process
+  class C,D,E,F,G data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 判据

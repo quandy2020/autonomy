@@ -142,12 +142,24 @@ autolink performance -i 2 -n 12 -p autonomy --json -o /tmp/perf.jsonl
 命令会看到空列表。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[autolink CLI] --> B[创建节点]
   B --> C[发现：通道/节点/服务/动作]
   C --> D[订阅或发布]
   D --> E[打印或退出]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D entry
+  class B,E process
+  class C data
+  class A external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 实测：在没有任何业务进程时，`channel list` 仍会打印 `channels=1` 与 `/autolink/rosout`——那是 CLI

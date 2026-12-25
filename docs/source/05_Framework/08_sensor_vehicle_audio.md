@@ -56,6 +56,30 @@
 2. **其余按传感器分队列**。每个 `sensor_id` 一条 `BlockingQueue`，先进先出。
 3. **每拍取各队列头部最早的一条**。
 
+三路数据进入传感器层后的合并与派发关系：
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
+flowchart TD
+  L["/scan 15 Hz"] --> C["SensorCollator"]
+  P["/points 10 Hz"] --> C
+  O["/odom 50 Hz"] -->|直通，不进队列| S["SensorConsumer"]
+  C --> Q["OrderedMultiQueue"]
+  Q -->|每拍取最早队头| S
+  S --> T["controller.UpdateOdometry"]
+  S -.->|可选钩子，默认空| M["地图 / 代价地图"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class C,S,Q process
+  class L,P,O,T,M data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
+```
+
 派发选择可以写成一个取最小值：
 
 $$
@@ -128,6 +152,26 @@ $$
 加速度同理：`max_linear_acceleration` 与 `max_angular_acceleration` 在 `> 0` 时才裁剪，且用的是
 对称界 $\pm a_{\max}$，没有「减速度单独设限」——真正的减速度限制在控制器的速度平滑里。
 
+限幅后的指令经 `VehicleInterface` 交给底盘驱动，这一层不实现厂商 SDK：
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
+flowchart TD
+  V["控制器 Twist"] --> K["KinematicsControl::ApplyLimits"]
+  K -->|按 VehicleModel 裁剪| H["VehicleInterface"]
+  H --> D["底盘驱动 / autodriver"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class V,K,H process
+  class D external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
+```
+
 `VehicleInterface` 只是模型侧抽象（初始化、读状态、下发指令），头文件注释明确写了
 「厂商 SDK / 真实底盘不在此实现」，硬件 HAL 在 `autodriver/chassis`，经 `/cmd_vel` 与 `/odom`
 解耦。所以换底盘不必改这一层，改的是驱动侧。
@@ -168,23 +212,35 @@ $[0,360°)$。这一步没有任何统计模型，是纯几何判别，因此轴
 `direction_detection` 需要至少四路 RAW 通道，不足时打 `needs 4 RAW channels` 并返回 0 弧度——
 不会抛异常，所以「方位恒为 0」往往是通道数不对而不是算法问题。
 
-## 数据流与接口
+四路 RAW 音频经 GCC-PHAT 与双对角象限判别得到方位角：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[/scan 15 Hz/] --> C[SensorCollator]
-  B[/points 10 Hz/] --> C
-  O[/odom 50 Hz/] -->|直通| S[SensorConsumer]
-  C --> Q[OrderedMultiQueue]
-  Q -->|按时间合并| S
-  S --> T[controller.UpdateOdometry]
-  S -.->|可选钩子| M[地图 / 代价地图]
-  V[控制器 Twist] --> K[KinematicsControl]
-  K --> H[VehicleInterface → 底盘]
-  M4[4 通道音频] --> G[GCC-PHAT]
-  G --> D[方位角 → 转过去]
+  M["4 通道 RAW 音频"] --> G["GCC-PHAT 互相关"]
+  G --> D["两对角 τ → 象限判别"]
+  D --> A["方位角 → 唤醒 / ASR"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class G,D,A process
+  class M data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
+
+## 数据流与接口
+
+三个域之间没有互相调用，接口都落在 autolink 通道与进程内回调上：
+
+| 域 | 输入 | 输出 | 边界 |
+|---|---|---|---|
+| sensor | `/scan`、`/points`、`/odom` | `SensorConsumer` 的回调或钩子 | 只做合流派发；地图/代价地图接线在上层 |
+| vehicle | 控制器 Twist | 限幅后的 Twist | 不做硬件 SDK；底盘 HAL 在 `autodriver` |
+| audio | 4 通道 RAW 音频 | 声源方位角 | 不足四路返回 0 弧度，不抛异常 |
 
 ## 参数
 

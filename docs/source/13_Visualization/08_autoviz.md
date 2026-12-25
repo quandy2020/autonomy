@@ -21,12 +21,24 @@ autoviz 是本栈的主力可视化工具：纯 C++、Qt 6 界面、Ogre 渲染�
 一个显示项就是「一条通道 + 一个绘制器」。数据到达时进入队列，绘制发生在 UI 线程：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[autolink 通道] --> B[Reader 回调 → MessageQueue]
   B --> C{onUpdate：UI 线程}
   C -->|取最新一帧| D[onDraw → SceneOverlay]
   C -->|无新数据| E[保持上一帧画面]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,D process
+  class E data
+  class C decision
+  class A external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 这条链上有两个关键约束：回调只入队，不做解析；绘制只取最新，不追历史。前者保证网络或订阅

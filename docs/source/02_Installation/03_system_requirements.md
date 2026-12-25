@@ -109,16 +109,28 @@ df -h /dev/shm
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[环境检查] --> B{CMake >= 3.20}
-  B -->|否| Z[配置失败]
-  B --> C{C++20 编译器}
-  C --> D[依赖安装]
-  D --> E[构建]
-  E --> F{/dev/shm 足够?}
-  F -->|否| Y[运行期映射失败]
-  F --> G[端口与时钟]
+  A["环境检查"] --> B(["CMake ≥ 3.20？"])
+  B -->|否| Z["配置失败"]
+  B -->|是| C(["C++20 编译器？"])
+  C -->|否| Z
+  C -->|是| D["依赖安装"]
+  D --> E["构建"]
+  E --> F(["/dev/shm 足够？"])
+  F -->|否| Y["运行期映射失败"]
+  F -->|是| G["端口与时钟检查"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,D,E,G process
+  class B,C,F decision
+  class Z,Y failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 判据

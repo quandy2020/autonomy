@@ -1,15 +1,10 @@
 # 任务架构
 
-任务层是「一个服务器 + 一个调度器 + 一组任务插件 + 每个插件一棵行为树」的组合。调度器负责
-所有权，插件负责执行，行为树引擎负责推进。本页按所有权这条主线展开——理解「谁持有底盘」，
-就理解了任务层一半的行为。
+任务层是「一个服务器 + 一个调度器 + 一组任务插件 + 每个插件一棵行为树」的组合。调度器负责所有权，插件负责执行，行为树引擎负责推进。本页按所有权这条主线展开——理解「谁持有底盘」，就理解了任务层一半的行为。
 
 ## 问题与适用场景
 
-九个任务共享一个底盘，因此必须有唯一的持有者。但「持有」不等于「正在执行」：任务可能在接受
-目标前就预占槽位、可能在暂停中仍需要底盘、可能把目标委派给另一个任务。用一把锁判断这些情况会
-卡死（在锁里等排空），用状态机判断又会漏掉「已终止但还没清理完」的窗口。调度器用**租约**
-（lease）解决这个问题：所有权是一个带待完成计数的对象，而不是一个布尔量。
+九个任务共享一个底盘，因此必须有唯一的持有者。但「持有」不等于「正在执行」：任务可能在接受目标前就预占槽位、可能在暂停中仍需要底盘、可能把目标委派给另一个任务。用一把锁判断这些情况会卡死（在锁里等排空），用状态机判断又会漏掉「已终止但还没清理完」的窗口。调度器用**租约**（lease）解决这个问题：所有权是一个带待完成计数的对象，而不是一个布尔量。
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
@@ -21,17 +16,25 @@
 
 ## 结构
 
+结构上，TaskServer 负责组装九个任务并交给 TaskScheduler 管理所有权：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["task_main"] --> B["TaskServer"]
-  B --> C["RegisterBuiltinTasks：九个任务"]
-  B --> E["TaskScheduler"]
-  E --> F["registry：按 RobotTaskType"]
-  E --> G["roots：Lease 树"]
-  E --> H["reclaim thread"]
-  C --> I["BtRunner：每人一棵树"]
-  C -->|Exploration 委托 Navigation| I
+  B --> C["RegisterBuiltinTasks<br/>按 enable_* 建九个任务"]
+  B --> E["TaskScheduler<br/>registry / roots Lease 树 / reclaim thread"]
+  C --> I["各任务 BtRunner<br/>每人一棵行为树"]
+  I -.->|探索委托导航| N["NavigationTask"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,E,I,N process
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 层 | 实现 | 职责 |
@@ -54,8 +57,7 @@ add(navigation, apps.enable_navigation());
 // … 其余八个任务同理
 ```
 
-只有 `enable_*` 为真才实例化。这解释了「配置里关掉的任务为什么连日志都没有」——它根本没被
-构造。
+只有 `enable_*` 为真才实例化。这解释了「配置里关掉的任务为什么连日志都没有」——它根本没被构造。
 
 ## 租约
 
@@ -63,8 +65,7 @@ add(navigation, apps.enable_navigation());
 
 ![租约的六个状态与三条判定规则](images/fig_task_lease.png)
 
-图上那条链就是一次导航的完整所有权生命周期：预占不释放、激活才计数、退役不可逆、回收在另一个
-线程。下面逐字段说明为什么需要这么多状态。
+图上那条链就是一次导航的完整所有权生命周期：预占不释放、激活才计数、退役不可逆、回收在另一个线程。下面逐字段说明为什么需要这么多状态。
 
 | 字段 | 类型 | 作用 |
 |---|---|---|
@@ -76,13 +77,9 @@ add(navigation, apps.enable_navigation());
 | `revision` | `uint64` | 让「锁外观测到的排空快照」失效 |
 | `children` | `vector<weak_ptr<Lease>>` | 委派出去的子租约，释放时要求它们也排空 |
 
-`pending` 与 `preliminary` 是两处容易被忽略的设计。前者记录「已经批准但同步交接还没完成」的
-准入次数——如果此时就释放所有权，新任务会和尚未落地的那次交接同时写底盘。后者是「预占」：
-调度器可能在任务真正提交目标之前就批准激活，这段窗口必须被标记，否则回收逻辑会误判。
+`pending` 与 `preliminary` 是两处容易被忽略的设计。前者记录「已经批准但同步交接还没完成」的准入次数——如果此时就释放所有权，新任务会和尚未落地的那次交接同时写底盘。后者是「预占」：调度器可能在任务真正提交目标之前就批准激活，这段窗口必须被标记，否则回收逻辑会误判。
 
-`revision` 解决的是锁外观测的正确性。排空判定必须看任务内部状态，而看状态不能持调度器锁
-（否则任务回调会阻塞）。于是流程是：锁内取 `revision` 与子租约快照 → 锁外查询任务状态 →
-重新加锁，若 `revision` 变了则整段判定作废重来。
+`revision` 解决的是锁外观测的正确性。排空判定必须看任务内部状态，而看状态不能持调度器锁（否则任务回调会阻塞）。于是流程是：锁内取 `revision` 与子租约快照 → 锁外查询任务状态 → 重新加锁，若 `revision` 变了则整段判定作废重来。
 
 ## 抢占
 
@@ -98,25 +95,36 @@ $$
 
 4. 回到锁内，若 `pending` 全清且 `revision` 未变，创建新租约；否则返回 `nullptr`。
 
-第 4 步的「返回 nullptr」是硬语义：**抢占失败不会排队，新任务直接被拒**。这与「踢掉旧的、
-新的顶上」的直觉不同，原因是排空未确认时无法保证底盘安全，宁可让上层重试。
+第 4 步的「返回 nullptr」是硬语义：**抢占失败不会排队，新任务直接被拒**。这与「踢掉旧的、新的顶上」的直觉不同，原因是排空未确认时无法保证底盘安全，宁可让上层重试。
 
-2 秒这个数字在源码里出现两处，含义相同：一处是调度器等待域排空，一处是探索委派方等待子导航
-排空。两处都用轮询加短 `wait_for`（5 ms 一次）而不是 `sleep_for`，这样 `wake` 变化能被及时
-感知。
+2 秒这个数字在源码里出现两处，含义相同：一处是调度器等待域排空，一处是探索委派方等待子导航排空。两处都用轮询加短 `wait_for`（5 ms 一次）而不是 `sleep_for`，这样 `wake` 变化能被及时感知。
 
 ## 委派
 
 探索任务不自己驱动底盘，它把目标交给同一个 `NavigationTask`。这层关系用子租约表达：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  E["ExplorationTask：根租约"] --> N["NavigationTask：子租约，type = NAVIGATION"]
+  E["ExplorationTask：根租约"] -->|附带父许可提交| N["NavigationTask：子租约<br/>type = NAVIGATION"]
+  N -->|按版本查询并取消| P["轮询 MotionDrained"]
+  P -->|≤ 2 s 排空| OK["交接完成"]
+  P -->|超时| ERR["抛错：delegated navigation cleanup unconfirmed"]
+  E -.->|根租约退役，子租约作废| N
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class E,N,P process
+  class OK data
+  class ERR failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
-子租约的存在解释了冲突矩阵里那条「始终冲突」的规则：`NAVIGATION` 与 `EXPLORATION` 抢的是
-同一个原生导航实例，与配置无关。
+子租约的存在解释了冲突矩阵里那条「始终冲突」的规则：`NAVIGATION` 与 `EXPLORATION` 抢的是同一个原生导航实例，与配置无关。
 
 委派通过三个钩子接线，都在 `InstallHooks` 里一次性装好：
 
@@ -126,10 +134,7 @@ flowchart TD
 | `SetGuardedSubmitNavigation(...)` | 探索提交目标时附带父任务的许可 |
 | `SetVersionedNavigationProbe(...)` | 按任务 id 查询子导航的结果与取消 |
 
-`SetVersionedNavigationProbe` 的取消路径里有一段值得注意的处理：调度器抢占与探索方可能同时
-取消同一个子目标，重复的 `Cancel` 会合法地返回、但第一次调用可能还在 join 工作线程。因此它在
-锁外轮询 `MotionDrained()` 直到真正排空，超时则抛出 `delegated navigation cleanup unconfirmed`，
-而不是把这次交接当成永久失败。
+`SetVersionedNavigationProbe` 的取消路径里有一段值得注意的处理：调度器抢占与探索方可能同时取消同一个子目标，重复的 `Cancel` 会合法地返回、但第一次调用可能还在 join 工作线程。因此它在锁外轮询 `MotionDrained()` 直到真正排空，超时则抛出 `delegated navigation cleanup unconfirmed`，而不是把这次交接当成永久失败。
 
 ## 回收
 
@@ -140,12 +145,9 @@ $$
 \forall v\in\text{roots},\ \text{if}\ \text{drain}(v)\ \wedge\ \text{terminal}(v)\ \rightarrow\ \text{Retire}(v)
 $$
 
-三个条件同时满足才退役：租约已排空、任务处于终止态、`pending` 为零。缺任何一条都保留所有权——
-这正是「任务显示完成但底盘还占着」这种现象的来源：它在等排空确认。
+三个条件同时满足才退役：租约已排空、任务处于终止态、`pending` 为零。缺任何一条都保留所有权——这正是「任务显示完成但底盘还占着」这种现象的来源：它在等排空确认。
 
-线程本身有 `run_epoch` 保护：`Stop()` 递增 epoch 并唤醒，旧线程看到 epoch 变化立即返回，避免
-重复 `Start` 后出现两个回收线程。`Stop()` 里还有个细节——若在回收线程自身调用 `Stop()`，
-会 `detach` 而不是 `join` 自己。
+线程本身有 `run_epoch` 保护：`Stop()` 递增 epoch 并唤醒，旧线程看到 epoch 变化立即返回，避免重复 `Start` 后出现两个回收线程。`Stop()` 里还有个细节——若在回收线程自身调用 `Stop()`，会 `detach` 而不是 `join` 自己。
 
 ## 数据流与接口
 
@@ -165,8 +167,7 @@ CancelTask(type)  // == InvokeIf(type, &TaskInterface::IsActive, &TaskInterface:
 ResumeTask(type)  // 前置条件改为「当前处于 kPaused」
 ```
 
-`GetActiveSnapshots()` 只返回 `roots` 里的非终止会话，每个快照含 `task_type`、`task_status`、
-`task_id`、`client_id`、`progress` 五个字段。
+`GetActiveSnapshots()` 只返回 `roots` 里的非终止会话，每个快照含 `task_type`、`task_status`、`task_id`、`client_id`、`progress` 五个字段。
 
 ## 参数
 
@@ -181,8 +182,7 @@ ResumeTask(type)  // 前置条件改为「当前处于 kPaused」
 
 ## 使用指南
 
-启动顺序：先 `Initialize`，再 `RegisterTask`。反过来的话，任务不会被初始化——
-`RegisterTask` 只在「已初始化」时才调用 `TaskInterface::Initialize`。
+启动顺序：先 `Initialize`，再 `RegisterTask`。反过来的话，任务不会被初始化——`RegisterTask` 只在「已初始化」时才调用 `TaskInterface::Initialize`。
 
 ```cpp
 TaskScheduler scheduler(options.scheduler());
@@ -225,9 +225,7 @@ for (const auto& s : snapshots)
 
 ## 小结
 
-调度器用租约而不是布尔量表达所有权：`pending` 管同步交接、`preliminary` 管预占、`revision`
-让锁外观测可验证。抢占是「锁外取消 + 2 秒排空 + 锁内确认」三段式，失败即拒绝。回收线程按
-三条件异步退役。理解这四个机制，就能解释任务层几乎所有「看起来卡住」的现象。
+调度器用租约而不是布尔量表达所有权：`pending` 管同步交接、`preliminary` 管预占、`revision` 让锁外观测可验证。抢占是「锁外取消 + 2 秒排空 + 锁内确认」三段式，失败即拒绝。回收线程按三条件异步退役。理解这四个机制，就能解释任务层几乎所有「看起来卡住」的现象。
 
 ## 延伸阅读
 

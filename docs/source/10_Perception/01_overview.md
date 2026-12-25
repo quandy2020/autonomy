@@ -41,7 +41,7 @@ Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑
 ## 与导航栈的关系
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   IMG["图像"] --> DET["检测"]
   DET --> SEM["语义：限速、禁行、目标识别"]
@@ -50,6 +50,17 @@ flowchart TD
   PCD --> CM["代价地图"]
   LIDAR["激光"] --> CM
   CM --> PLAN["规划"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class IMG,SEM,LIDAR entry
+  class DET,DEP,PCD,PLAN process
+  class CM data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 三条路径中，中间一条依赖标定：相机与基座的外参错了，点云就会整体偏移。

@@ -75,7 +75,7 @@ $$
 顺序放行。图上 0.32 的陀螺比 0.30 的轮速早到 8 ms，缓冲让它们仍以正确顺序进入滤波器。
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["/wheel/odometry"] --> C[入队：按时间戳排序]
   B["/imu"] --> C
@@ -83,6 +83,17 @@ flowchart TD
   D -->|是| E[EKF 预测 + 更新]
   E --> F["/odometry/filtered"]
   E --> G["/tf odom→base_link"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class C,B,E process
+  class A,F,G data
+  class D decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 接口 | 默认通道 | 说明 |

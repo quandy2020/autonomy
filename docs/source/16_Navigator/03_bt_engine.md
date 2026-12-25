@@ -35,6 +35,26 @@
 | 4 停树 | `HaltTreeSafely` 让所有节点归位 | 停不下来强制改判 `kFailed` |
 | 5 收尾 | 先写终态，再 flush 状态日志、调一次 `OnTick` | 回调抛异常则把终态改成 `kFailed` |
 
+WorkerLoop 的五段按固定顺序执行，任一段抛异常都收束到 `kFailed`：
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
+flowchart TD
+  S1["1 建黑板<br/>SetupBlackboard"] --> S2["2 建树<br/>CreateTreeFromFile"]
+  S2 --> S3["3 跑树<br/>RunTree 循环"]
+  S3 --> S4["4 停树<br/>HaltTreeSafely"]
+  S4 --> S5["5 收尾<br/>写终态 → flush → OnTick"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class S1,S2,S3,S4,S5 process
+  linkStyle default stroke:#64748b,stroke-width:1.4px
+```
+
 第 5 段的顺序值得单独说：`state_.store(outcome)` 发生在最后一次 `OnStatusLog` 与 `OnTick` **之前**。
 所以宿主在终止回调里读 `state()`，拿到的一定是这次调用的最终结果，不会是还在跑的 `kRunning`。
 
@@ -68,22 +88,32 @@
 `wait_mutex_`，就会自锁。因此取消走的是「设标志 + 唤醒 + 让拥有者 join」三段式。
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 200}}}%%
 flowchart TD
-  A[Run：StopWorker 回收上一个] --> B[置 kRunning，起工作线程]
-  B --> C{cancel?}
-  C -->|是| Z[kCanceled]
-  C -->|否| D{paused?}
-  D -->|是| E[跳过 tick]
-  D -->|否| F[BeforeTick 准入]
-  F --> G{cancel 或 paused 再查}
-  G -->|撤销| Z
-  G -->|放行| H[tickOnce]
-  H --> E
-  E --> I[status_logger.flush + OnTick]
-  I --> J{RUNNING?}
-  J -->|否| K[SUCCESS→kSucceeded / 否则 kFailed]
-  J -->|是| L[带谓词的定时等待]
-  L --> C
+  B(["cancel_requested？"]) -->|是| Z["返回 kCanceled"]
+  B -->|否| C(["paused_？"])
+  C -->|是| I["flush 状态日志 + OnTick"]
+  C -->|否| D["BeforeTick 准入，再查 cancel / paused"]
+  D -->|拒绝或撤销| Z
+  D -->|放行| H["tree->tickOnce()"]
+  H --> I
+  I -->|已取消| Z
+  I --> J(["result == RUNNING？"])
+  J -->|否| K["返回 SUCCESS / FAILURE"]
+  J -->|是| L["wait_for：下一拍 / 取消 / wake"]
+  L --> B
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class D,H,K,L process
+  class I data
+  class B,C,J decision
+  class Z failure
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 每拍的顺序

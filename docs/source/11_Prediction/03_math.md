@@ -91,12 +91,22 @@ $\sigma_a=0.3$ 已超预算 4 倍，2 秒末端误差 0.80 m——与表中一�
 预测只消费目标轨迹、输出未来位姿，不写任何控制指令：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["目标当前状态：位置、速度、角速度"] --> B["选模型：线性 / 差速 / 多模态"]
   B --> C["按步长外推 N 步"]
   C --> D["预测位姿序列"]
   D --> E["规划器按预测窗口消费"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,C,E process
+  class A,D data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 输入 | 内容 | 缺了会怎样 |
@@ -156,7 +166,7 @@ p(\tau) = \sum_{i} w_i\, p(\tau \mid \text{mode}_i), \qquad \sum_i w_i = 1
 $$
 
 :::{note}
-多模态在 `autonomy/prediction/` 里**没有实现**：`predictor/` 只有 README，proto 是空 message。
+**多模态在 `autonomy/prediction/` 里没有实现。** `predictor/` 只有 README，proto 是空 message。
 本节只说明公式与选型依据，不要据此判断仓库已有该能力。
 :::
 

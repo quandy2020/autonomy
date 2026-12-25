@@ -82,7 +82,7 @@ if (!has_shadow_target_ || !has_shadow_path_ || shadow_path_.poses().empty() ||
 `CANCELLED`、`PAUSED` 等）。
 
 :::{warning}
-RPC 的 `FollowState` 与上面 BT 节点的返回值是**两套东西**。`LOST_TARGET` 时流不关闭（等重新捕获），
+**先分清看的是哪一层。** RPC 的 `FollowState` 与上面 BT 节点的返回值是两套东西：`LOST_TARGET` 时流不关闭（等重新捕获），
 而 BT 侧对应的往往是 `TargetLocked` 返回失败——排查时要分清看的是哪一层。
 :::
 

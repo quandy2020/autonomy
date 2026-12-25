@@ -111,6 +111,7 @@ if (!planner) { /* 配置里的 id 不存在 */ }
 ## 数据流与接口
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A[main] --> B[autolink::Init]
   B --> C[LoadModuleConf]
@@ -121,6 +122,17 @@ flowchart TD
   G --> H[server.reset]
   H --> I[listener.Stop]
   I --> J[static_tf.reset]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,H,I process
+  class D,F,G,J data
+  class B,E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 退出顺序与启动相反，且 `server.reset()` 必须在 `listener.Stop()` 之前：Server 的 action 回调里可能

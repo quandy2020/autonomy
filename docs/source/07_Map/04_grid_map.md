@@ -78,7 +78,7 @@ $\hat{z}_i$ 是拟合平面在该格的高度。平面地形 $R \approx 0$，碎
 这层只负责「一张可以查询的 2.5D 图」，点云投影与发布通道由调用方接管：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["点云 + 位姿"] --> B["调用方栅格化"]
   B --> C["elevation 层"]
@@ -87,6 +87,17 @@ flowchart TD
   E --> F["GridMapWrapper::getGridMap()"]
   F --> G["publishMap() 准备 protobuf 快照"]
   G --> H["调用方的 Writer 发出"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,H entry
+  class C,D,E process
+  class A,F,G data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 接口 | 输入 | 输出 | 说明 |

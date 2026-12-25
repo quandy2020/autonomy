@@ -86,16 +86,45 @@ $$
 
 ## 数据流与接口
 
+配置路径只有一个入口：`setup_environment.bash` 导出布局，或由 shell 手设同名变量；二者都汇入 `conf_loader` 的五道闸，最终决定各域进程读哪份 `pb.txt`。
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A[setup_environment.bash] -->|导出| B[AUTONOMY_PATH / ROOT / BUILD_DIR]
-  C[shell 手设] --> B
-  B --> D[conf_loader 五道闸]
-  D --> E[各域进程读 pb.txt]
-  F[AUTOLINK_LAUNCH_PATH] --> G[autolink launch]
-  H[AUTOLINK_SHM_MAX_MSG_SIZE] --> I[共享内存分配器]
-  J[AUTONOMY_PERCEPTION_ONNX_EP] --> K[ONNX 会话]
+  A["setup_environment.bash"] -->|导出布局根| B["AUTONOMY_PATH / ROOT / BUILD_DIR"]
+  C["shell 手设"] -->|覆盖同名变量| B
+  B --> D["conf_loader 五道闸"]
+  D --> E["各域进程读取 pb.txt"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,D process
+  class B,E data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
+```
+
+另外三个旋钮不经 `conf_loader`，由各自的消费者直接读取：
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
+flowchart LR
+  F["AUTOLINK_LAUNCH_PATH"] --> G["autolink launch：定位 XML"]
+  H["AUTOLINK_SHM_MAX_MSG_SIZE"] --> I["共享内存分配器：单条上限"]
+  J["AUTONOMY_PERCEPTION_ONNX_EP"] --> K["ONNX 会话：cpu / cuda"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class I failure
+  class F,G,H,J,K external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 参数

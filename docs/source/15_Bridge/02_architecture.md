@@ -25,7 +25,7 @@
 ## 请求路径
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   C[客户端] --> E[服务入口]
   E --> P{策略检查}
@@ -33,6 +33,20 @@ flowchart TD
   P -->|通过| H[处理器]
   H --> N[节点客户端] --> CH[通道]
   H -->|结果与状态| C
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class E entry
+  class H process
+  class CH data
+  class P decision
+  class X failure
+  class C,N external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 策略检查放在处理器之前：拒绝应当尽早发生，而不是执行完再判断。

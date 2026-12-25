@@ -31,7 +31,7 @@ protobuf、gRPC、OpenCV、BehaviorTree.CPP 等都由 autocmake 的 Find 模块�
 但 profile 只跑其中一个子序列，顺序在 `scripts/install_dependencies.py` 里写死：
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["install_gtest.sh"] --> B["install_glog.sh"]
   B --> C["install_gflags.sh"]
@@ -44,6 +44,17 @@ flowchart TD
   I --> J["install_behaviortree_cpp.sh"]
   J --> K["install_python_modules.sh"]
   K --> L["install_ipopt.sh"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,C,F,G,H,I,J,K,L process
+  class B,D data
+  class E external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 `full` 在此之后再补 `install_assimp.sh` 与 `install_ogre.sh`——这两个是 autoviz 的渲染依赖，板端
@@ -87,7 +98,7 @@ profile 里的脚本分两类：一类「总是重跑」，一类「`--skip-inst
 ## 数据流与接口
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
   A["--profile"] --> B["select_lists"]
   B --> C["apt 列表"]
@@ -97,6 +108,17 @@ flowchart TD
   D --> F["docker/install/*.sh"]
   F --> G["/usr/local CONFIG"]
   G --> H["cmake find_package"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A,B,C,D,G process
+  class E failure
+  class F,H external
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 脚本有三处非完整执行：宿主不是 Ubuntu/Debian 时只告警不退出（此后 apt 步骤要人工核对）；

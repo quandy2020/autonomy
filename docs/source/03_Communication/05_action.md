@@ -37,16 +37,27 @@
 
 ## 数据流与接口
 
+一次动作调用在调用方与服务端之间的消息顺序如下：
+
 ```mermaid
+%%{init: {'sequence': {'actorMargin': 30, 'messageMargin': 26, 'mirrorActors': false}}}%%
 sequenceDiagram
-  participant C as client
-  participant S as server
+  participant C as 调用方
+  participant S as 服务端
   C->>S: goal
-  S-->>C: GoalResponse
-  S-->>C: feedback（可多次，只保留最新）
-  C->>S: cancel
-  S-->>C: CancelResponse
-  S-->>C: result（终止时一次）
+  alt 拒绝
+    S-->>C: GoalResponse(REJECT)
+  else 接受
+    S-->>C: GoalResponse(ACCEPT_AND_EXECUTE / DEFER)
+    loop 执行期间
+      S-->>C: feedback（只保留最新一帧）
+    end
+    opt 调用方主动取消
+      C->>S: cancel
+      S-->>C: CancelResponse(ACCEPT / REJECT)
+    end
+    S-->>C: result（终止时一次）
+  end
 ```
 
 下面四个枚举决定服务端的行为，取值与 ROS 2 一致：

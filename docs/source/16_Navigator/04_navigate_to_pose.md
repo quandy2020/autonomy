@@ -51,30 +51,39 @@ $3.15\approx\pi$，而 $\Delta\psi\in[-\pi,\pi]$，所以朝向项恒成立。�
 ## 树结构
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 200}}}%%
 flowchart TD
-  R[RecoveryNode · 3 次重试] --> F[ReactiveFallback · 每拍重估]
-  R --> RR[RoundRobin · 恢复动作轮转]
-  F --> G[GoalReached · 位置容差 0.20 m]
-  F --> S[Sequence · 前置条件]
-  S --> P[InitialPoseReceived]
-  S --> T[TransformAvailable · map→base_link]
-  S --> PS[PipelineSequence]
-  PS --> C1[ControllerSelector]
-  PS --> C2[PlannerSelector]
-  PS --> C3[SmootherSelector]
-  PS --> RC[RateController · 0.25 Hz]
-  RC --> PSP[Sequence · PlanAndSmooth]
-  PSP --> CP[ComputePathToPose]
-  PSP --> SP[SmoothPath]
-  PS --> FP[FollowPath]
-  RR --> B[BackUp · 0.55 m]
-  RR --> CC[ClearEntireCostmap]
-  RR --> SPN[Spin · 0.6 rad]
+  R["RecoveryNode · 3 次重试"] --> F["ReactiveFallback<br/>每拍重估"]
+  R --> RR["RoundRobin · 恢复轮转"]
+  F --> G["GoalReached<br/>位置容差 0.20 m"]
+  F --> S["Sequence · 前置条件"]
+  S --> P["InitialPoseReceived"]
+  P --> T["TransformAvailable<br/>map→base_link"]
+  T --> PS["PipelineSequence"]
+  PS --> SEL["三个选择器<br/>Controller / Planner / Smoother"]
+  PS --> RC["RateController · 0.25 Hz"]
+  PS --> FP["FollowPath"]
+  RC --> PSP["Sequence · PlanAndSmooth"]
+  PSP --> CP["ComputePathToPose"]
+  PSP --> SP["SmoothPath"]
+  RR --> REC["恢复动作<br/>BackUp / ClearEntireCostmap / Spin"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class SEL entry
+  class R,F,RR,S,PS,RC,PSP process
+  class G,P,T,FP,CP,SP,REC data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
-读这棵树的顺序是从左到右：先问「到了吗」，没到就检查前置条件，满足后进入并行段——选择器
+读这棵树的顺序是从上到下：先问「到了吗」，没到就检查前置条件，满足后进入并行段——选择器
 确定用哪个插件，`RateController` 每 4 秒放行一次规划，`FollowPath` 一直跟随。整段失败则走
-恢复子树，最多三轮。图里一共 19 个节点实例（`Sequence` 出现两次，其余各一次），对应 XML 里的 18 个不同节点名。
+恢复子树，最多三轮。XML 里一共 19 个节点实例（`Sequence` 出现两次，其余各一次）；按 XML 里的 18 个不同节点名计，
+图里为收窄画布把三个选择器合并为一个多行节点、三个恢复动作合并为一个多行节点，共画出 15 个节点框。
 
 ## 三个不显然的设计
 
@@ -146,7 +155,7 @@ flowchart TD
 | `default_server_timeout` | int，conf 20000 ms（不生效） | action 超时 | `BtDefaults` 固定 20000 ms，改这里不变 |
 
 :::{note}
-`RateController` 的注释提到「3 秒 action 超时」，那是源码里对旧配置的描述。`navigator.pb.txt`
+**超时与周期以代码里的固定值为准。** `RateController` 的注释提到「3 秒 action 超时」，那是源码里对旧配置的描述。`navigator.pb.txt`
 里写的 `default_server_timeout: 20000` 与 `bt_loop_duration: 10` 当前都没有读取点：超时由
 `BtDefaults` 固定为 20000 ms，周期按树类型给出（导航 10 ms）。不变式本身与数值无关：在途的规划必须每拍轮询。
 :::

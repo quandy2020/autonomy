@@ -71,8 +71,7 @@
 
 ## 小结
 
-结论如上。三套方案的接入步骤见 [autoviz](08_autoviz.md)、[Foxglove](06_foxglove.md) 与
-[RViz 2](07_rviz2_ros2.md)。
+三种方案的差别在数据路径层数：autoviz 直连延迟最低，Foxglove 多一层浏览器适合远程多端，RViz2 多一层转换器适合复用 ROS 生态。三套方案的接入步骤见 [autoviz](08_autoviz.md)、[Foxglove](06_foxglove.md) 与 [RViz 2](07_rviz2_ros2.md)。
 
 ## 延伸阅读
 

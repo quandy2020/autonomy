@@ -67,11 +67,22 @@ $\eta$ 只在 `scale_velocities` 打开时生效，缺省为 1。打开时每个
 且从未绑定。
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
   A[/cmd_vel 原始指令/] -.未接线.-> B[VelocitySmoother]
   C[里程计 /odom] -.未接线.-> B
   B -.无 writer.-> D[/cmd_vel 平滑后/]
   E[controller_server] --> F[原生通道准入] --> G[/cmd_vel 实际输出/]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class B,E process
+  class A,C,D,F,G data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 | 方法 | 作用 | 可见性 |

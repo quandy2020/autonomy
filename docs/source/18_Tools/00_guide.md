@@ -47,22 +47,36 @@
 
 ## 工具选择
 
+按手上的任务选工具，命中一项即可停止：
+
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  Q1{"要构建或测试？"} -->|是| A1["统一命令行"]
-  Q1 -->|否| Q2{"要看数据在不在？"}
+  Q1{{"要构建或测试？"}} -->|是| A1["统一命令行"]
+  Q1 -->|否| Q2{{"要看数据在不在？"}}
   Q2 -->|是| A2["命令行工具"]
-  Q2 -->|否| Q3{"要复现一段问题？"}
+  Q2 -->|否| Q3{{"要复现一段问题？"}}
   Q3 -->|是| A3["录制回放"]
-  Q3 -->|否| Q4{"要交付环境？"}
+  Q3 -->|否| Q4{{"要交付环境？"}}
   Q4 -->|是| A4["容器脚本"]
+  Q4 -->|否| A5["按页面目录检索"]
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class A1,A2 entry
+  class A3,A4,A5 data
+  class Q1,Q2,Q3,Q4 decision
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 阅读顺序
 
 ```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6}}}%%
+%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
   N0["概览"]
   N1["快速开始"]
@@ -73,6 +87,17 @@ flowchart LR
   N1 --> N2
   N2 --> N3
   N3 --> N4
+
+  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
+  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
+  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
+  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
+  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
+  class N0,N1,N3 entry
+  class N2 process
+  class N4 data
+  linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
 ## 常见误区
