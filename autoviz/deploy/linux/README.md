@@ -2,7 +2,7 @@
 
 Autoviz 在 **Ubuntu 24.04** 上作为独立 Qt 6 桌面应用构建与分发，**不依赖 ROS**（仅需同级 `autolink` / `automsgs`）。
 
-通用安装布局见 [docs/guide/deployment.md](../../docs/guide/deployment.md)。
+通用安装布局见 [部署与快速开始](../../../docs/source/08_autoviz/02_quickstart.md)。
 
 ## 目录
 
@@ -114,4 +114,4 @@ tar -xzf dist/linux/autoviz-0.1.0-$(uname -m).tar.gz
 
 ## 相关文档
 
-- [构建](../../docs/guide/build.md) · [部署总览](../../docs/guide/deployment.md) · [Docker](../docker/)
+- [构建](../../../docs/source/08_autoviz/02_quickstart.md) · [部署总览](../../../docs/source/08_autoviz/02_quickstart.md)

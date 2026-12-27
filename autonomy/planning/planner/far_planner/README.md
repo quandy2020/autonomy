@@ -13,9 +13,9 @@
 | 工程化/性能/复用说明 | [`FAR_ENGINEERING.md`](FAR_ENGINEERING.md) |
 | FAR 逐模块对齐矩阵 | [`FAR_ALIGNMENT.md`](FAR_ALIGNMENT.md) |
 | 兼容层与调参 | [`FAR_COMPATIBILITY.md`](FAR_COMPATIBILITY.md) |
-| 增量/凸包渲染 | [`render_far_incremental.py`](../../../autosim/scripts/render_far_incremental.py) |
+| 增量/凸包渲染 | [`render_far_incremental.py`](../../../../autosim/scripts/render_far_incremental.py) |
 
-上层使用/调参文档见 `autonomy/planning/docs/far_planner/`。
+上层使用与调参见 [Far Planner](../../../../docs/source/03_autonomy/planning/06_far_planner.md)。
 
 ## 架构
 

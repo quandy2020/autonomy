@@ -97,6 +97,7 @@ myst_enable_extensions = [
     "amsmath",
     "dollarmath",  # 支持 $...$ 和 $$...$$ 数学公式
     "colon_fence",  # 支持 ::: 代码块
+    "tasklist",  # 支持 - [ ] / - [x] 勾选清单，自检清单用得上
 ]
 myst_math_delimiters = [
     ("$$", "$$"),

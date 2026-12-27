@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="500" viewBox="0 0 1460 500">
+<rect width="1460" height="500" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">同一个 &lt;module&gt; 节点，两种写法</text>
+<rect x="40" y="110" width="360" height="96" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="138" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">xml &lt;module&gt;</text>
+<text x="54" y="164" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">name + dag_conf / process_name</text>
+<line x1="280" y1="206" x2="280" y2="268" stroke="#22292f" stroke-width="1.4"/><path d="M280 268 L276.1 259.9 L283.9 259.9 Z" fill="#22292f"/>
+<line x1="440" y1="158" x2="800" y2="158" stroke="#22292f" stroke-width="1.4"/><path d="M800 158 L791.9 161.9 L791.9 154.1 Z" fill="#22292f"/>
+<rect x="40" y="268" width="520" height="150" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="296" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">type=binary</text>
+<text x="54" y="322" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">按空白把 process_name 切成 argv，可换行</text>
+<text x="54" y="346" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">直接 exec 这条命令行</text>
+<rect x="800" y="110" width="560" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="814" y="138" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">不写 type → library</text>
+<text x="814" y="164" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">由 mainboard 加载 dag_conf 指定的 DAG</text>
+<rect x="800" y="240" width="270" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="814" y="268" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">plugin</text>
+<text x="814" y="294" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">追加 --plugin</text>
+<rect x="1090" y="240" width="270" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="1104" y="268" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">sched_name</text>
+<text x="1104" y="294" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">追加 -s</text>
+<line x1="940" y1="206" x2="940" y2="236" stroke="#22292f" stroke-width="1.4"/><path d="M940 236 L936.1 227.9 L943.9 227.9 Z" fill="#22292f"/>
+<line x1="1230" y1="206" x2="1230" y2="236" stroke="#22292f" stroke-width="1.4"/><path d="M1230 236 L1226.1 227.9 L1233.9 227.9 Z" fill="#22292f"/>
+<rect x="40" y="350" width="1320" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="54" y="378" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">&lt;environment&gt; 下的每个子节点 = 一个环境变量</text>
+<text x="64" y="400" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">在拉起任何模块之前写入本进程环境，子进程继承；写在这里而不是 shell 里，部署才可重放。</text>
+<line x1="40" y1="444" x2="1420" y2="444" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="478" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">binary 适合能独立启动的域进程；library 适合一个进程装多个组件，底盘驱动就是后者。</text>
+</svg>

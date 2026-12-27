@@ -10,4 +10,4 @@
 
 样本暂为 `MicrophoneSample`（用 `sensor_msgs/Image` 装 PCM 字节）。
 
-YAML 组：`microphone` → `MicrophoneModule`。详见 [backends](../../docs/source/guide/backends.md)。
+YAML 组：`microphone` → `MicrophoneModule`。详见 [backends](../../../docs/source/06_autodriver/01_chassis_hal.md)。

@@ -1,6 +1,6 @@
 # Autonomy Perception
 
-工程文档见 [docs/README.md](docs/README.md)。
+工程文档见 [感知指南](../../docs/source/03_autonomy/perception/00_guide.md)。
 
 > Open robots for everyone.
 

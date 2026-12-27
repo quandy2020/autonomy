@@ -1,6 +1,6 @@
 # Autonomy 完整区域覆盖导航
 
-本模块参考 Open Navigation 的 `opennav_coverage`，固定上游提交为 `c6fbf083d120f3c2ce3635e02caa33b5fa632559`，将规划流水线、路线方法、预标注行模式、BT 节点和覆盖导航适配为 Autonomy C++ / Autolink 实现。移植源码保留 Apache-2.0 许可，见 [LICENSE](LICENSE)。底层使用本仓库 [Fields2Cover](../../../planning/planner/fields2cover/fields2cover.hpp)，相关算法文档见 [planning/docs](../../../planning/docs/README.md)。
+本模块参考 Open Navigation 的 `opennav_coverage`，固定上游提交为 `c6fbf083d120f3c2ce3635e02caa33b5fa632559`，将规划流水线、路线方法、预标注行模式、BT 节点和覆盖导航适配为 Autonomy C++ / Autolink 实现。移植源码保留 Apache-2.0 许可，见 [LICENSE](LICENSE)。底层使用本仓库 [Fields2Cover](../../../planning/planner/fields2cover/fields2cover.hpp)，相关算法文档见 [Fields2Cover 覆盖规划](../../../../docs/source/03_autonomy/planning/08_coverage_fields2cover.md)。
 
 ## 接口与数据流
 

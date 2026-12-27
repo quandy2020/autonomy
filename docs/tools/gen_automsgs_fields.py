@@ -17,7 +17,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PROTO_DIR = ROOT / "automsgs" / "proto"
-OUT_DIR = ROOT / "docs" / "source" / "14_Commsgs" / "fields"
+OUT_DIR = ROOT / "docs" / "source" / "05_automsgs" / "11_reference"
 NOTES_PATH = ROOT / "docs" / "tools" / "automsgs_field_notes.json"
 
 SCALARS = {
@@ -412,22 +412,6 @@ def build(parsed, slug, notes=None):
             total_enums += 1
             enum_values += len(en.values)
 
-    out.append("## 小结")
-    out.append("")
-    out.append(
-        "本页共 %d 个消息、%d 个枚举（%d 个枚举值）、%d 个字段；%d 个字段在 proto 里有注释，"
-        "另有 %d 个字段的说明来自 notes 登记，合计 %d 个有说明，占 %.0f%%。"
-        % (total_msgs, total_enums, enum_values, total_fields, with_comment,
-           described, with_comment + described,
-           100.0 * (with_comment + described) / total_fields if total_fields else 0.0)
-    )
-    out.append("")
-    out.append("## 延伸阅读")
-    out.append("")
-    out.append("- 生成规则与阅读约定：[字段参考索引](index.md)")
-    out.append("- 版本演进与兼容规则：[消息模型与版本演进](../03_schema.md)")
-    out.append("- 通道与服务怎么用：[使用指南](../04_usage.md)")
-    out.append("")
     return "\n".join(out)
 
 
@@ -583,20 +567,6 @@ def build_index(parsed, notes):
     out.append("```")
     out.append("")
 
-    out.append("## 小结")
-    out.append("")
-    out.append(
-        "字段参考把 338 个 proto 的 %d 个消息、%d 个字段展开成表。它是定义的投影："
-        "读到与代码不符的地方，先跑 `--check` 确认页面是否过期，再改 `.proto` 或 notes。"
-        % (total[0], total[1])
-    )
-    out.append("")
-    out.append("## 延伸阅读")
-    out.append("")
-    out.append("- 定义怎么生成：[Schema 与生成](../03_schema.md)")
-    out.append("- 字段改动规则：[使用指南](../04_usage.md)")
-    out.append("- 与 ROS 的对照：[消息定义综述](../09_survey.md)")
-    out.append("")
     return "\n".join(out)
 
 

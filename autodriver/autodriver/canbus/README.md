@@ -12,4 +12,4 @@ CAN 协议栈，供 IMU/GPS CAN、未来 Conti radar 等复用。
 
 优先 `#include "autodriver/canbus/..."`。
 
-单测：`test/test_canbus_skeleton.cpp`（Byte、FakeCan、Sender）。API 见 [api/overview](../../docs/source/api/overview.md)。
+单测：`test/test_canbus_skeleton.cpp`（Byte、FakeCan、Sender）。API 见 [api/overview](../../../docs/source/06_autodriver/02_overview.md)。

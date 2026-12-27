@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="560" viewBox="0 0 1460 560">
+<rect width="1460" height="560" fill="#ffffff"/>
+<text x="40" y="58" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">回调读者：只留最新一帧</text>
+<text x="40" y="84" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">CreateReader&lt;T&gt;(name, cb)</text>
+<rect x="40" y="104" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="78" y="134" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f1</text>
+<line x1="46" y1="144" x2="110" y2="110" stroke="#6b7680" stroke-width="1.2"/>
+<rect x="136" y="104" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="174" y="134" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f2</text>
+<line x1="142" y1="144" x2="206" y2="110" stroke="#6b7680" stroke-width="1.2"/>
+<rect x="232" y="104" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="270" y="134" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f3</text>
+<line x1="238" y1="144" x2="302" y2="110" stroke="#6b7680" stroke-width="1.2"/>
+<rect x="328" y="104" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="366" y="134" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f4</text>
+<line x1="334" y1="144" x2="398" y2="110" stroke="#6b7680" stroke-width="1.2"/>
+<rect x="424" y="104" width="76" height="46" fill="none" stroke="#22292f" stroke-width="1.4"/>
+<text x="462" y="134" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#22292f" fill-opacity="1.0" text-anchor="middle" font-weight="400">f5</text>
+<line x1="530" y1="127" x2="700" y2="127" stroke="#22292f" stroke-width="1.4"/><path d="M700 127 L691.9 130.9 L691.9 123.1 Z" fill="#22292f"/>
+<text x="560" y="112" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">积压时丢中间帧</text>
+<rect x="710" y="104" width="160" height="46" fill="none" stroke="#22292f" stroke-width="1.4"/>
+<text x="790" y="133" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#22292f" fill-opacity="1.0" text-anchor="middle" font-weight="400">处理 f5</text>
+<text x="900" y="133" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">延迟不随积压增长</text>
+<line x1="40" y1="196" x2="1420" y2="196" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="240" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">队列读者：按深度排队</text>
+<text x="40" y="266" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">ReaderConfig{pending_queue_size = 3, read_fifo}</text>
+<rect x="40" y="286" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="78" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f1</text>
+<rect x="136" y="286" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="174" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f2</text>
+<rect x="232" y="286" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="270" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f3</text>
+<rect x="328" y="286" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="366" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f4</text>
+<rect x="424" y="286" width="76" height="46" fill="none" stroke="#c9d0d6" stroke-width="1.0"/>
+<text x="462" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="middle" font-weight="400">f5</text>
+<line x1="530" y1="309" x2="640" y2="309" stroke="#22292f" stroke-width="1.4"/><path d="M640 309 L631.9 312.9 L631.9 305.1 Z" fill="#22292f"/>
+<rect x="650" y="286" width="300" height="46" fill="none" stroke="#22292f" stroke-width="1.4"/>
+<text x="800" y="315" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" fill="#22292f" fill-opacity="1.0" text-anchor="middle" font-weight="400">f3 · f4 · f5</text>
+<text x="970" y="300" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">read_fifo = true：按写入顺序逐帧取</text>
+<text x="970" y="326" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">read_fifo = false：优先取最新，跳过旧的</text>
+<line x1="40" y1="372" x2="1420" y2="372" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="412" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">选哪种只看一件事：这帧丢了，事后能不能接受</text>
+<text x="40" y="446" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">控制、感知、状态用回调；录制、离线回放用队列。</text>
+<text x="40" y="474" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">深度调大只增加内存与延迟，不会降低端到端延迟。</text>
+</svg>

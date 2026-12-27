@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="500" viewBox="0 0 1460 500">
+<rect width="1460" height="500" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">两套策略，一个开关：scheduler_conf.policy</text>
+<text x="40" y="96" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">policy = classic ｜ choreography</text>
+<text x="40" y="124" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">改完必须重启进程；文件缺失回落 classic，取值非法打一条 WARN 再回落</text>
+<rect x="40" y="152" width="660" height="240" fill="none" stroke="#9aa4ad" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="54" y="180" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">classic：组 + 组内优先级</text>
+<rect x="64" y="196" width="612" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="78" y="224" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">control 组</text>
+<text x="78" y="250" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">cpuset: 8-15　affinity: range ｜ 1to1</text>
+<rect x="64" y="288" width="290" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="78" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">control_/autolink/planning</text>
+<text x="78" y="342" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">prio 10</text>
+<rect x="386" y="288" width="290" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="400" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">canbus_/autolink/control</text>
+<text x="400" y="342" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">prio 11</text>
+<rect x="760" y="152" width="660" height="240" fill="none" stroke="#9aa4ad" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="774" y="180" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">choreography：任务钉到处理器</text>
+<rect x="784" y="196" width="612" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="798" y="224" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">processor: 0</text>
+<text x="798" y="250" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">固定处理器，任务直接写编号</text>
+<rect x="784" y="288" width="612" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="798" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">pool_cpuset: 12-15</text>
+<text x="798" y="342" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">池化处理器只跑没被钉住的任务</text>
+<line x1="40" y1="424" x2="1420" y2="424" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="460" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">任务名必须与注册时一致：角色名_通道名，写错不会报错，任务会落到池里跑</text>
+<text x="40" y="486" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">“明明配了却还在抖”，先查这一条。</text>
+</svg>

@@ -10,7 +10,7 @@
 
 操作步骤（编译、下载数据、Atlas / Argus / Cartographer、Autoviz、排查）写在：
 
-**[docs/](docs/README.md)**
+**[定位指南](../../docs/source/03_autonomy/localization/00_guide.md)**
 
 同一时刻只起一个定位后端。launch 必须在 `/workspace/autonomy/src/autonomy` 启动，否则相对配置路径无法解析。
 
@@ -20,13 +20,13 @@ cd /workspace/autonomy
 colcon build --packages-up-to autonomy
 ```
 
-数据集一键下载：`scripts/download_datasets.sh`（参数见 [docs/03_datasets.md](docs/03_datasets.md)）。
+数据集一键下载：`scripts/download_datasets.sh`（参数见 [数据集](../../docs/source/07_autosim/10_dataset.md)）。
 
 ## 实现与仓库文档
 
 - [Atlas](atlas/README.md)
 - [Argus](argus/README.md)
 - [Argus Voxel-SLAM](argus/docs/13_voxel_slam.md)
-- [06 Localization](../../docs/source/06_Localization/00_guide.md)
-- [数据集发布](../../docs/source/18_Tools/08_datasets.md)
-- [AutoSim Atlas 验证](../../autosim/docs/13_atlas_validation.md)
+- [定位指南](../../docs/source/03_autonomy/localization/00_guide.md)
+- [数据集](../../docs/source/07_autosim/10_dataset.md)
+- [AutoSim Atlas 验证](../../docs/source/07_autosim/00_guide.md)

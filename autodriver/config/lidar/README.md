@@ -15,4 +15,4 @@
 - `$AUTODRIVER_PATH/config/lidar/hesai/xt32_calibration.yaml`
 - JT128 验证整机配置：`$AUTODRIVER_PATH/config/examples/jt128_verify.yaml`
 
-XT32 无 `calibration_path` 时用内置仰角表。JT128 必须配置角度校正（PTC 或 `correction_file_path`），见 [docs · Hesai](../../docs/source/sensor/lidar/hesai.md)。
+XT32 无 `calibration_path` 时用内置仰角表。JT128 必须配置角度校正（PTC 或 `correction_file_path`），见 [docs · Hesai](../../../docs/source/06_autodriver/04_sensors.md)。

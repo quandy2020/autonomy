@@ -4,7 +4,7 @@
 
 配置驱动、插件注册；仿真走 [autosim](../autosim)，栈内对接 `autonomy` / `autolink` / `automsgs` / `autodriver` / `automanip`。
 
-完整对照表见 [docs/arena_alignment.md](docs/arena_alignment.md)。
+能力对照与任务清单见 [任务与仿真器](../docs/source/11_benchmark/03_tasks.md)。
 
 ## Arena 能力对照
 
@@ -98,7 +98,6 @@ benchmark/
 ├── third_party/bic-map-src/
 ├── scripts/
 ├── tests/
-└── docs/
 ```
 
-更多：[architecture](docs/architecture.md) · [tasks](docs/tasks.md) · [bridge](docs/bridge.md) · [arena_alignment](docs/arena_alignment.md) · [Arena-Rosnav](https://github.com/Arena-Rosnav)
+更多：[评测指南](../docs/source/11_benchmark/00_guide.md) · [任务与仿真器](../docs/source/11_benchmark/03_tasks.md) · [Arena-Rosnav](https://github.com/Arena-Rosnav)

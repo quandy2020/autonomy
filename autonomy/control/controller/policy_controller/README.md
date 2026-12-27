@@ -4,7 +4,6 @@
 
 - 不绑定 PPO / SAC / TD3 / 具体 diffusion 训练框架
 - 推理仅通过 [`autonomy::common::network::Engine`](../../../common/network/README.md)（ONNX / TensorRT）
-- 导出 / 契约校验脚手架：[`tools/policy/`](../../../../tools/policy/)
 
 Proto 定义：[`autonomy/control/proto/policy_controller.proto`](../../proto/policy_controller.proto)
 

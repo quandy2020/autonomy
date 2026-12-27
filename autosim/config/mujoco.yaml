@@ -12,7 +12,7 @@ habitat:
     timestep: 0.002
     block_motion: false
 
-  # LeRobot v2.1 imitation-learning dump (see docs/11_dataset.md).
+  # LeRobot v2.1 imitation-learning dump (see docs/source/07_autosim/10_dataset.md).
   # dataset:
   #   enabled: true
   #   root: datasets/fake_demo

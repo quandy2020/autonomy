@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="520" viewBox="0 0 1460 520">
+<rect width="1460" height="520" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">子进程退出后，启动器按固定顺序判断</text>
+<rect x="40" y="110" width="320" height="84" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="138" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">子进程退出</text>
+<text x="54" y="164" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">exit code 只记账</text>
+<line x1="360" y1="152" x2="420" y2="152" stroke="#22292f" stroke-width="1.4"/><path d="M420 152 L411.9 155.9 L411.9 148.1 Z" fill="#22292f"/>
+<rect x="420" y="96" width="960" height="74" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="434" y="124" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">exception_handler = respawn</text>
+<text x="440" y="156" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">累计次数未到 respawn_limit：重启</text>
+<rect x="420" y="184" width="960" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="434" y="212" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">exception_handler = exit</text>
+<text x="440" y="244" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">停掉整组，启动器跟着退出</text>
+<line x1="900" y1="170" x2="900" y2="184" stroke="#22292f" stroke-width="1.4"/><path d="M900 184 L896.1 175.9 L903.9 175.9 Z" fill="#22292f"/>
+<rect x="420" y="272" width="960" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="434" y="300" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">respawn_limit 用完</text>
+<text x="440" y="332" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">只记账不重启，等别的子进程退出</text>
+<line x1="900" y1="258" x2="900" y2="272" stroke="#22292f" stroke-width="1.4"/><path d="M900 272 L896.1 263.9 L903.9 263.9 Z" fill="#22292f"/>
+<rect x="420" y="360" width="960" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="434" y="388" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">所有子进程都退出</text>
+<text x="440" y="420" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">启动器自己退出</text>
+<line x1="900" y1="346" x2="900" y2="360" stroke="#22292f" stroke-width="1.4"/><path d="M900 360 L896.1 351.9 L903.9 351.9 Z" fill="#22292f"/>
+<text x="40" y="470" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">handler=exit 是唯一会主动停掉整组的方式，适合“一个模块死了就不该继续跑”的场景。</text>
+<line x1="40" y1="492" x2="1420" y2="492" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="518" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">respawn_limit 是累计次数，不是每分钟次数；用完之后的退出不会再被拉起来。</text>
+</svg>

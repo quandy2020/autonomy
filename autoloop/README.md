@@ -10,7 +10,7 @@
 - `autoloop/common` 协议与薄封装（path/time 转发 autolink）
 - `autoloop/robot` 机上代理、同步、bringup
 - `autoloop/cloud` 入库 → 转换 → 治理 → 训练 → 发布
-- `docs/` 闭环设计（01–15 + recorder 16–20），见 [docs/README.md](docs/README.md)
+- 文档：[Autoloop 文档](../docs/source/10_autoloop/00_guide.md)（闭环分层与运行）
 
 包含根：`AUTOLOOP_SRC_ROOT` → `autoloop/`。头文件写成 `#include "common/..."`、`"robot/..."`、`"cloud/..."`。
 

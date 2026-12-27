@@ -39,11 +39,11 @@ FILESYSTEM = {
 }
 
 # Illustrative names used to explain a naming rule; they are not channels.
-# The example_msgs snippet in 14_Commsgs/02_quickstart.md uses this name on
+# The example_msgs snippet in 05_automsgs/02_quickstart.md uses this name on
 # purpose: the type it demonstrates is ExampleStatus, not a shipped message.
 ALLOW = {
     '/example/status',
-    '/map/query',    # 03_Communication/04_service.md: naming convention example
+    '/map/query',    # 04_autolink/04_service.md: naming convention example
     '/mode/switch',  # same table
 }
 

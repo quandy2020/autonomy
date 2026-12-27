@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="540" viewBox="0 0 1460 540">
+<rect width="1460" height="540" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">一次服务往返：客户端阻塞，服务端不等</text>
+<text x="80" y="110" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">Client</text>
+<text x="980" y="110" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">Service</text>
+<line x1="120" y1="124" x2="120" y2="452" stroke="#c9d0d6" stroke-width="1.2"/>
+<line x1="1020" y1="124" x2="1020" y2="452" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="128" y="150" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">调用线程</text>
+<text x="1028" y="150" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">处理线程</text>
+<line x1="120" y1="200" x2="1020" y2="200" stroke="#22292f" stroke-width="1.4"/><path d="M1020 200 L1011.9 203.9 L1011.9 196.1 Z" fill="#22292f"/>
+<text x="570.0" y="192.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">Request</text>
+<line x1="1020" y1="300" x2="120" y2="300" stroke="#22292f" stroke-width="1.4"/><path d="M120 300 L128.1 296.1 L128.1 303.9 Z" fill="#22292f"/>
+<text x="570.0" y="292.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">Response</text>
+<line x1="1020" y1="380" x2="120" y2="380" stroke="#22292f" stroke-width="1.4"/><path d="M120 380 L128.1 376.1 L128.1 383.9 Z" fill="#22292f"/>
+<text x="570.0" y="372.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">超时：客户端放弃</text>
+<text x="300" y="236" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">此后客户端一直在等，不处理别的数据</text>
+<text x="300" y="336" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">服务端算完才回，耗时由处理函数决定</text>
+<text x="300" y="416" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">服务端已经开始的计算不会被打断</text>
+<line x1="40" y1="452" x2="1420" y2="452" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="488" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">“明明算完了却没结果”，来源就是这两条线不重合</text>
+<text x="40" y="516" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">超时只结束调用方的等待；要中断计算，只能在处理函数里自己检查取消标记。</text>
+</svg>

@@ -12,7 +12,7 @@ Backend: `hesai`（alias `pandar`）。
 点云输出统一为 `PointCloud2`（`point_step=24`，x/y/z/intensity/timestamp）。
 SDK 路径还可发布板载 `sensor_msgs/Imu`（`send_imu: true`，JT128 默认开启）。
 
-完整使用说明（JT128 网络 / 校正 / autoviz）：[`docs/source/sensor/lidar/hesai.md`](../../../docs/source/sensor/lidar/hesai.md)。
+完整使用说明（JT128 网络 / 校正 / autoviz）：[`docs/source/sensor/lidar/hesai.md`](../../../../docs/source/06_autodriver/04_sensors.md)。
 
 ## UDP（PandarXT / XT32）
 

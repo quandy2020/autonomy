@@ -233,7 +233,7 @@ if (autostart_ids.size() <= 1) {
 已更新：
 
 - `autodriver/README.md`
-- `autodriver/docs/source/guide/architecture.md`
+- `docs/source/06_autodriver/02_overview.md`
 - （此前）`chassis/README.md` 与 Component / DAG 对齐
 
 覆盖：Component 表、插件库、双通道 Publisher、并行启动、`l1w`/`jetauto` launch、源码树。
@@ -365,7 +365,7 @@ CMake 开关（默认多为 OFF，缺 SDK 不挡编）：
 | `/diagnostics` | 出 | 含 `dropped_samples` |
 | 传感 `channel:` | 出 | 见各 YAML；相机旁路 `camera_info` |
 
-详细 YAML：`docs/source/guide/configuration.md` · 本体：`chassis/README.md` · 架构：`docs/source/guide/architecture.md`。
+详细 YAML：`docs/source/06_autodriver/02_overview.md` · 本体：`chassis/README.md` · 架构：`docs/source/06_autodriver/02_overview.md`。
 
 ---
 
@@ -374,11 +374,11 @@ CMake 开关（默认多为 OFF，缺 SDK 不挡编）：
 | 文档 | 用途 |
 |------|------|
 | [`autodriver/README.md`](../autodriver/README.md) | 总览、构建、启动 |
-| [`docs/source/guide/architecture.md`](../autodriver/docs/source/guide/architecture.md) | 分层、Registry、Component、插件 |
-| [`docs/source/guide/usage.md`](../autodriver/docs/source/guide/usage.md) | 进程与 DualSense |
-| [`docs/source/guide/chassis.md`](../autodriver/docs/source/guide/chassis.md) | 底盘通道与 DAG |
+| [`docs/source/06_autodriver/02_overview.md`](../docs/source/06_autodriver/02_overview.md) | 分层、Registry、Component、插件 |
+| [`docs/source/06_autodriver/03_ops.md`](../docs/source/06_autodriver/03_ops.md) | 进程与 DualSense |
+| [`docs/source/06_autodriver/01_chassis_hal.md`](../docs/source/06_autodriver/01_chassis_hal.md) | 底盘通道与 DAG |
 | [`chassis/README.md`](../autodriver/chassis/README.md) | 六概念抽象 + JetAuto / L1-W |
-| [`docs/source/sensor/lidar/hesai.md`](../autodriver/docs/source/sensor/lidar/hesai.md) | JT128 / 校正 / 网络 |
+| [`docs/source/06_autodriver/04_sensors.md`](../docs/source/06_autodriver/04_sensors.md) | JT128 / 校正 / 网络 |
 
 ---
 

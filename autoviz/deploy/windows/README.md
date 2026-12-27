@@ -1,6 +1,6 @@
 # Windows 部署
 
-Autoviz 可在 Windows（MSVC + Qt 6）上构建与运行，步骤见 [`docs/guide/deployment.md`](../../docs/guide/deployment.md)。
+Autoviz 可在 Windows（MSVC + Qt 6）上构建与运行，步骤见 [部署与快速开始](../../../docs/source/08_autoviz/02_quickstart.md)。
 
 ## 构建概要
 

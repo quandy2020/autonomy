@@ -45,7 +45,7 @@ bolza::Solve(options, &problem, &summary);   // 开环或短时域 MPC
 
 - 教程：`examples/tutorial/solve_double_integrator.cpp` → 目标 `bolza_tutorial_di`
 - 带可视化的机器人 demo：[`automanip/examples`](../examples/)（`double_integrator` / `cartpole` / `quadrotor` / `ballbot` / …）
-- 完整文档：[docs/README.md](docs/README.md)
+- 完整文档：[../../docs/source/09_automanip/05_bolza_usage.md)
 
 ## 求解器与模块（重点）
 

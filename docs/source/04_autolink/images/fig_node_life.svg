@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="600" viewBox="0 0 1460 600">
+<rect width="1460" height="600" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">节点的四个阶段，以及“声明”展开后节点持有的对象</text>
+<rect x="40" y="92" width="520" height="84" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="120" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">autolink::Init(name)</text>
+<text x="54" y="146" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">日志、调度器、拓扑，幂等</text>
+<line x1="300" y1="176" x2="300" y2="200" stroke="#22292f" stroke-width="1.4"/><path d="M300 200 L296.1 191.9 L303.9 191.9 Z" fill="#22292f"/>
+<rect x="40" y="200" width="520" height="84" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="228" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">autolink::CreateNode(name, ns)</text>
+<text x="54" y="254" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">成为拓扑中的一员</text>
+<line x1="300" y1="284" x2="300" y2="308" stroke="#22292f" stroke-width="1.4"/><path d="M300 308 L296.1 299.9 L303.9 299.9 Z" fill="#22292f"/>
+<rect x="40" y="308" width="520" height="84" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="336" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">node-&gt;Observe()</text>
+<text x="54" y="362" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">阻塞式入口，返回即已停止</text>
+<line x1="300" y1="392" x2="300" y2="416" stroke="#22292f" stroke-width="1.4"/><path d="M300 416 L296.1 407.9 L303.9 407.9 Z" fill="#22292f"/>
+<rect x="40" y="416" width="520" height="84" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="444" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">autolink::Clear()</text>
+<text x="54" y="470" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">释放通道与线程</text>
+<rect x="640" y="92" width="780" height="350" fill="none" stroke="#9aa4ad" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="654" y="120" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Node 声明后创建的对象</text>
+<rect x="664" y="136" width="348" height="92" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="678" y="164" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Reader&lt;T&gt;</text>
+<text x="678" y="190" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">CreateReader&lt;T&gt;(name, cb)</text>
+<rect x="1036" y="136" width="348" height="92" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="1050" y="164" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Writer&lt;T&gt;</text>
+<text x="1050" y="190" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">CreateWriter&lt;T&gt;(name)</text>
+<rect x="664" y="252" width="348" height="92" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="678" y="280" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Service / Client</text>
+<text x="678" y="306" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">按名字注册，成对出现</text>
+<rect x="1036" y="252" width="348" height="92" fill="none" stroke="#9aa4ad" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="1050" y="280" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Timer</text>
+<text x="1050" y="306" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">不在这里创建</text>
+<text x="664" y="384" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">定时器由 autolink::Timer 单独构造、Start() 启动，</text>
+<text x="664" y="412" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">因此不随节点的读者一起被清理。</text>
+<line x1="40" y1="500" x2="1420" y2="500" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="540" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">顺序不能换：先有运行时有节点，有节点才能声明读者，声明完才进分发</text>
+<text x="40" y="574" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">Init 重复调用不会创建第二套运行时；Clear 之后再 Observe 不会再触发回调。</text>
+</svg>

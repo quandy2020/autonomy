@@ -19,4 +19,4 @@ python3 scripts/download_humanoids.py
 
 `habitat.humanoids.root` defaults to `data/humanoids/humanoid_data` (relative to autosim).
 
-See [docs/14_habitat_humanoids.md](../../docs/14_habitat_humanoids.md).
+See [docs/source/07_autosim/04_usage.md](../../../docs/source/07_autosim/04_usage.md).

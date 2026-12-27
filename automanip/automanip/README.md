@@ -90,15 +90,15 @@ ctest --test-dir <build-dir> --output-on-failure -R 'automanip[.](trajectory_exe
 
 黄金 bring-up：`ctest -R automanip.bringup_demo_test`。开箱：`automanip.manipulation`（loopback 回放 `/joint_states`）→ `automanip.cli move-named ready` 或 Autoviz **Panels → Manipulation** 向导。真机或 AutoSim MuJoCo 植物把 `enable_loopback` 设为 false（`manipulation_mujoco.pb.txt`）。默认流水线 `pilz`，备选 `ompl`。
 
-MuJoCo Franka Panda 柜桌往返（腕部 RGB-D、YOLO、Autoviz）：[`docs/mujoco_panda_demo.md`](docs/mujoco_panda_demo.md)，入口 `autosim/scripts/run_manip_demo.py`。
+MuJoCo Franka Panda 柜桌往返（腕部 RGB-D、YOLO、Autoviz）：[`docs/mujoco_panda_demo.md`](../../docs/source/09_automanip/04_mujoco_demo.md)，入口 `autosim/scripts/run_manip_demo.py`。
 
 ## 文档
 
 | 文档 | 内容 |
 |------|------|
-| [docs/README.md](docs/README.md) | 索引 |
-| [docs/mujoco_panda_demo.md](docs/mujoco_panda_demo.md) | MuJoCo Panda 柜桌抓取 + Autoviz |
-| [docs/archify/README.md](docs/archify/README.md) | 运行时架构图 |
+| [Automanip 指南](../../docs/source/09_automanip/00_guide.md) | 本章有什么、读哪一页 |
+| [MuJoCo 抓取演示](../../docs/source/09_automanip/04_mujoco_demo.md) | Panda 柜桌抓取 + Autoviz |
+| [机械臂操作栈](../../docs/source/09_automanip/01_manipulation.md) | 分层与闭环 |
 
 ## 非本模块职责
 

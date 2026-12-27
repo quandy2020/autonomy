@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="520" viewBox="0 0 1460 520">
+<rect width="1460" height="520" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">参数三层来源，以及远程读写的路径</text>
+<rect x="40" y="96" width="520" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="124" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">代码内默认值</text>
+<text x="54" y="150" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">Parameter 构造时给的值，进程起来就有</text>
+<line x1="300" y1="172" x2="300" y2="212" stroke="#22292f" stroke-width="1.4"/><path d="M300 212 L296.1 203.9 L303.9 203.9 Z" fill="#22292f"/>
+<rect x="40" y="192" width="520" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="220" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">conf/${ProcessGroup}.conf</text>
+<text x="54" y="246" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">按名字覆盖默认，跟随进程启动</text>
+<line x1="300" y1="268" x2="300" y2="308" stroke="#22292f" stroke-width="1.4"/><path d="M300 308 L296.1 299.9 L303.9 299.9 Z" fill="#22292f"/>
+<rect x="40" y="288" width="520" height="76" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="316" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">远程 SetParameter</text>
+<text x="54" y="342" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">运行期改，只影响这个节点</text>
+<text x="576" y="116" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">覆盖顺序自上而下，后写者生效</text>
+<rect x="760" y="96" width="660" height="268" fill="none" stroke="#9aa4ad" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="774" y="124" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">远程读写只认节点名</text>
+<rect x="784" y="140" width="300" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="798" y="168" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Client</text>
+<text x="798" y="194" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">parameter_service_names.hpp</text>
+<rect x="1140" y="140" width="256" height="76" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="1154" y="168" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">Node 的参数服务</text>
+<text x="1154" y="194" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">按名字查</text>
+<line x1="1084" y1="178" x2="1136" y2="178" stroke="#22292f" stroke-width="1.4"/><path d="M1136 178 L1127.9 181.9 L1127.9 174.1 Z" fill="#22292f"/>
+<text x="784" y="250" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">客户端不关心参数在哪个进程的内存里；</text>
+<text x="784" y="276" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">节点不存在时返回失败，不是默认值。</text>
+<line x1="40" y1="430" x2="1420" y2="430" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="468" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">判断覆盖关系最快的方法：把同一项在三层各写一次，看谁最后生效</text>
+<text x="40" y="498" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">三层都写会让同一个值出现三份，排查时以实际读到的为准。</text>
+</svg>

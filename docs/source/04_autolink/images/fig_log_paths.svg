@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="460" viewBox="0 0 1460 460">
+<rect width="1460" height="460" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">两路日志是两条写路径，不是同一个 logger 的两种级别</text>
+<rect x="40" y="104" width="380" height="88" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="132" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">AERROR / AWARN</text>
+<text x="54" y="158" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">同步：调用点直接写</text>
+<line x1="420" y1="148" x2="560" y2="148" stroke="#22292f" stroke-width="1.4"/><path d="M560 148 L551.9 151.9 L551.9 144.1 Z" fill="#22292f"/>
+<rect x="560" y="104" width="300" height="88" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="574" y="132" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">磁盘</text>
+<text x="574" y="158" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">这一类丢了就没法查</text>
+<rect x="40" y="250" width="380" height="88" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="278" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">AINFO / ADEBUG</text>
+<text x="54" y="304" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">异步：先入队</text>
+<line x1="420" y1="294" x2="560" y2="294" stroke="#22292f" stroke-width="1.4"/><path d="M560 294 L551.9 297.9 L551.9 290.1 Z" fill="#22292f"/>
+<rect x="560" y="224" width="300" height="160" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="574" y="252" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">后台线程</text>
+<text x="574" y="278" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">队列满时按策略丢</text>
+<text x="574" y="302" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">不阻塞调用线程</text>
+<text x="574" y="326" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">运行期默认走这条</text>
+<line x1="860" y1="294" x2="960" y2="294" stroke="#22292f" stroke-width="1.4"/><path d="M960 294 L951.9 297.9 L951.9 290.1 Z" fill="#22292f"/>
+<text x="960" y="288" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">落盘</text>
+<text x="960" y="312" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">丢的是debug级，不是全部</text>
+<line x1="40" y1="384" x2="1420" y2="384" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="420" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">只有一件事决定用哪条：这行日志丢了，事后还能不能定位问题</text>
+</svg>

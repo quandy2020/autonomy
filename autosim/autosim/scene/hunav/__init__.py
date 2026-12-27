@@ -14,7 +14,7 @@
 
 """HuNav-compatible agent messages ↔ autosim SFM (Autolink).
 
-See ``automsgs/msgs/hunav_msgs`` and ``docs/12_hunav_isaac.md``.
+See ``automsgs/msgs/hunav_msgs`` and ``docs/source/07_autosim/04_usage.md``.
 """
 
 from autosim.scene.hunav.client import call_compute_agents, create_compute_agents_client

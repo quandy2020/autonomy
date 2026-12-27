@@ -309,10 +309,6 @@ if(AUTODRIVER_BUILD_TEST)
   autocmake_test(test_icl1122_protocol SOURCES test/test_icl1122_protocol.cpp DEPENDENCIES autodriver)
 endif()
 
-if(AUTODRIVER_BUILD_DOCS)
-  add_subdirectory(docs)
-endif()
-
 # Each directory installs its own headers or data files.
 add_subdirectory(autodriver)
 add_subdirectory(config)

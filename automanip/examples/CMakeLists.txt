@@ -7,7 +7,7 @@ if(NOT TARGET bolza)
   return()
 endif()
 
-# Pure libbolza tutorial (no Autolink): docs/04_robotic_examples.md §4.1
+# Pure libbolza tutorial (no Autolink): docs/source/09_automanip/05_bolza_usage.md
 if(TARGET bolza)
   add_executable(bolza_tutorial_di
     "${CMAKE_CURRENT_SOURCE_DIR}/tutorial/solve_double_integrator.cpp")

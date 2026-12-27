@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="470" viewBox="0 0 1460 470">
+<rect width="1460" height="470" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">动作目标：一条主路径，取消是唯一分叉</text>
+<rect x="40" y="150" width="200" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="178" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">UNKNOWN</text>
+<text x="54" y="204" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 0，不会停留</text>
+<rect x="300" y="150" width="200" height="74" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="314" y="178" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">ACCEPTED</text>
+<text x="314" y="204" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 1，已接受</text>
+<rect x="560" y="150" width="200" height="74" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="574" y="178" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">EXECUTING</text>
+<text x="574" y="204" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 2，发反馈</text>
+<rect x="560" y="320" width="200" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="574" y="348" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">CANCELING</text>
+<text x="574" y="374" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 3，收尾中</text>
+<rect x="880" y="70" width="200" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="894" y="98" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">SUCCEEDED</text>
+<text x="894" y="124" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 4，正常完成</text>
+<rect x="880" y="230" width="200" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="894" y="258" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">CANCELED</text>
+<text x="894" y="284" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 5，按请求取消</text>
+<rect x="880" y="320" width="200" height="74" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="894" y="348" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">ABORTED</text>
+<text x="894" y="374" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">值 6，执行失败</text>
+<line x1="240" y1="187" x2="296" y2="187" stroke="#22292f" stroke-width="1.4"/><path d="M296 187 L287.9 190.9 L287.9 183.1 Z" fill="#22292f"/>
+<line x1="500" y1="187" x2="556" y2="187" stroke="#22292f" stroke-width="1.4"/><path d="M556 187 L547.9 190.9 L547.9 183.1 Z" fill="#22292f"/>
+<line x1="660" y1="150" x2="660" y2="118" stroke="#22292f" stroke-width="1.4"/><path d="M660 118 L663.9 126.1 L656.1 126.1 Z" fill="#22292f"/>
+<line x1="660" y1="118" x2="876" y2="118" stroke="#22292f" stroke-width="1.4"/><path d="M876 118 L867.9 121.9 L867.9 114.1 Z" fill="#22292f"/>
+<text x="768.0" y="110.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">推进完成</text>
+<line x1="660" y1="224" x2="660" y2="316" stroke="#22292f" stroke-width="1.4"/><path d="M660 316 L656.1 307.9 L663.9 307.9 Z" fill="#22292f"/>
+<line x1="760" y1="357" x2="876" y2="357" stroke="#22292f" stroke-width="1.4"/><path d="M876 357 L867.9 360.9 L867.9 353.1 Z" fill="#22292f"/>
+<text x="818.0" y="349.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">收尾完成</text>
+<line x1="760" y1="190" x2="876" y2="190" stroke="#22292f" stroke-width="1.4"/><path d="M876 190 L867.9 193.9 L867.9 186.1 Z" fill="#22292f"/>
+<text x="818.0" y="182.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">正常结束</text>
+<line x1="660" y1="224" x2="700" y2="300" stroke="#22292f" stroke-width="1.4"/><path d="M700 300 L692.8 294.6 L699.7 291.0 Z" fill="#22292f"/>
+<text x="680.0" y="254.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">取消请求</text>
+<text x="1090" y="120" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">终态只有三个：</text>
+<text x="1090" y="146" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">SUCCEEDED / CANCELED / ABORTED</text>
+<text x="1090" y="190" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">CANCELING 是唯一中间态，</text>
+<text x="1090" y="216" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">期间仍会发反馈</text>
+<line x1="40" y1="420" x2="1420" y2="420" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="452" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">写状态机的人只要记住一条：任何时刻收到的目标，状态值就说明它走到哪一步了。</text>
+</svg>

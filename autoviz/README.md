@@ -2,7 +2,7 @@
 
 Autonomy 原生 3D 机器人可视化工具，**零 ROS 依赖**，直接接入 **Autolink** 通信层，**跨平台**：Linux / **macOS** / Windows 独立部署。
 
-> 文档索引：[docs/README.md](docs/README.md) · 架构：[docs/architecture/overview.md](docs/architecture/overview.md) · 部署：[docs/guide/deployment.md](docs/guide/deployment.md) · macOS：[deploy/macos/README.md](deploy/macos/README.md)
+> 文档：[Autoviz 指南](../docs/source/08_autoviz/00_guide.md) · macOS：[deploy/macos/README.md](deploy/macos/README.md)
 
 ## 定位
 
@@ -137,9 +137,8 @@ Description Topic 直接发送 URDF XML 时，若服务端提供资源访问，�
 
 ## 相关文档
 
-- [文档索引](docs/README.md)
-- [架构总览](docs/architecture/overview.md)
-- [构建与部署](docs/guide/build.md) · [docs/guide/deployment.md](docs/guide/deployment.md)
-- [RViz2 对齐](docs/parity/README.md)
-- [远程 Bridge 客户端](docs/architecture/remote-bridge.md)
+- [指南](../docs/source/08_autoviz/00_guide.md)
+- [架构总览](../docs/source/08_autoviz/05_architecture.md)
+- [快速开始](../docs/source/08_autoviz/02_quickstart.md) · [配置](../docs/source/08_autoviz/04_configuration.md)
+- [RViz2 与 ROS 2](../docs/source/08_autoviz/07_rviz2_ros2.md)
 - [Autolink Bridge](../autolink/docs/source/tools/bridge.md)

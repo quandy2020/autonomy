@@ -4,7 +4,7 @@
 
 - Module 按模态固定；Driver 按厂商 Registry 插拔
 - 版本：`autodriver -V`（构建时刷新 [`version.json`](version.json)）
-- 详设：[`docs/`](docs/source/index.md) · 本体：[`chassis/README.md`](chassis/README.md)
+- 文档：[Autodriver 文档](../docs/source/06_autodriver/00_guide.md) · 本体：[`chassis/README.md`](chassis/README.md)
 
 ## 一览
 
@@ -26,7 +26,7 @@
 | Radar | `icl1122`（EVB1122 串口）、`conti`（stub） | 内置于 `libautodriver.so` |
 | Mic / Range | stub | 占位 |
 
-完整表与排障：[`docs/source/sensor/`](docs/source/sensor/index.md) · [Hesai / JT128](docs/source/sensor/lidar/hesai.md)。
+完整表与排障：[传感器接入手册](../docs/source/06_autodriver/04_sensors.md)。
 
 ## Autolink Component 与 DAG
 
@@ -106,7 +106,7 @@ bazel test //...
 | 单进程 CLI | `autodriver` | 读 `config/autodriver_hardware.yaml`（默认 `chassis.enable: false`） |
 | DualSense | `joy.enable` + `bluetooth_connect`，或 `--pair-joy` | 正常启动即可连蓝牙；`--pair-joy` 会清掉旧绑定后退出 |
 
-手柄细节：[`docs` · 使用](docs/source/guide/usage.md#21-dualsense-遥操) · [配置 · joy](docs/source/guide/configuration.md#41-手柄遥操joy默认索尼-dualsenseps5)。
+手柄细节：[配置 · joy 段](../docs/source/06_autodriver/02_overview.md)。
 
 **整机按机型选 launch**：L1-W 用 [`launch/l1w.launch`](launch/l1w.launch)，JetAuto 用 [`launch/jetauto.launch`](launch/jetauto.launch)。不要同时跑 `autodriver` 与 launch（会抢 RealSense / 串口）。旧库路径会导致符号缺失 → 用 `build/autonomy/lib`。
 
@@ -133,7 +133,7 @@ autodriver --config-dir "$AUTODRIVER_PATH" --config-file examples/jt128_verify.y
 - 出厂常广播到 `255.255.255.255:2368` → `host_ip_address` 留空
 - 话题：点云 `/lidar/jt128/points`，IMU `/lidar/jt128/imu`（`send_imu: true`）
 - autoviz：Fixed Frame **`hesai_jt128`**
-- 详文：[docs · Hesai](docs/source/sensor/lidar/hesai.md)
+- 详文：[传感器接入手册 · Hesai](../docs/source/06_autodriver/04_sensors.md)
 
 ## 目录
 
@@ -143,23 +143,20 @@ chassis/        stub · jetauto · l1w + ChassisManager + ChassisComponent
 dag/            sensors · lidar · camera · peripherals · joy · chassis_{jetauto,l1w}.dag
 config/         YAML（chassis/ joy/ 厂商 params）
 launch/         l1w.launch · jetauto.launch · autodriver.launch
-docs/ test/ scripts/ examples/
+test/ scripts/ examples/
 ```
 
 ## 文档
 
+模块文档已并入主文档，唯一入口是 [Autodriver 指南](../docs/source/06_autodriver/00_guide.md)。
+
 | | |
 |---|---|
-| [快速开始](docs/source/guide/quickstart.md) | 构建 / 环境 / launch |
-| [使用](docs/source/guide/usage.md) · [配置](docs/source/guide/configuration.md) | 进程、YAML |
-| [后端](docs/source/guide/backends.md) · [架构](docs/source/guide/architecture.md) | Registry、加厂商 |
-| [本体](docs/source/guide/chassis.md) | chassis 通道、DAG、JetAuto / L1-W |
-| [传感器](docs/source/sensor/index.md) · [Hesai / JT128](docs/source/sensor/lidar/hesai.md) | 厂商手册 |
-| [FAQ](docs/source/faq.md) | 排障 |
-
-```bash
-cd docs && pip install -r requirements.txt && mkdocs serve
-```
+| [指南](../docs/source/06_autodriver/00_guide.md) | 本章有什么、读哪一页 |
+| [模块概览与配置](../docs/source/06_autodriver/02_overview.md) | 三段配置、Registry 插拔 |
+| [底盘驱动与安全门控](../docs/source/06_autodriver/01_chassis_hal.md) | chassis 通道、DAG、门控 |
+| [传感器接入手册](../docs/source/06_autodriver/04_sensors.md) | 相机、激光、IMU / GPS 的配置 |
+| [构建、启动与排障](../docs/source/06_autodriver/03_ops.md) | 编译、launch、常见故障 |
 
 ## 许可证
 

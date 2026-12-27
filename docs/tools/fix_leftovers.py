@@ -57,7 +57,7 @@ def main():
                 total += strip_dots(os.path.join(dirpath, name))
     print('headings de-dotted:', total)
 
-    target = os.path.join(ROOT, '06_Localization/07_cartographer/guide.md')
+    target = os.path.join(ROOT, '03_autonomy/localization/07_cartographer/guide.md')
     print('promoted sections:', promote(target))
 
 

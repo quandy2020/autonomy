@@ -77,14 +77,11 @@ python3 src/autonomy/autosim/scripts/run.py -s empty -r google_robot --check-con
 
 | 想了解… | 去看 |
 |---------|------|
-| 配置字段 / 选择器 | [05 配置](docs/05_configuration.md) |
-| 话题名 | [06 话题](docs/06_topics.md) |
-| 配方与遥控细节 | [16 使用](docs/16_usage.md) |
-| Atlas 联调 | [13 Atlas](docs/13_atlas_validation.md) |
-| Isaac / 行人 / 机器人 | [07](docs/07_isaac.md) · [14](docs/14_habitat_humanoids.md) · [15](docs/15_robot_articulation.md) |
-| 排错 | [10](docs/10_troubleshooting.md) |
-
-完整索引：[docs/README.md](docs/README.md)
+| 指南与读法 | [Autosim 指南](../docs/source/07_autosim/00_guide.md) |
+| 后端与配置 | [使用指南](../docs/source/07_autosim/04_usage.md) |
+| 架构与挂点 | [仿真架构](../docs/source/07_autosim/05_architecture.md) |
+| 车辆抽象与舞台 | [车辆抽象与舞台](../docs/source/07_autosim/08_vehicle_stage.md) |
+| 采模仿学习数据 | [数据采集与 LeRobot](../docs/source/07_autosim/10_dataset.md) |
 
 ---
 

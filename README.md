@@ -11,7 +11,7 @@
 <p align="center">
   <a href="version.json"><img src="https://img.shields.io/badge/version-0.4.0-2563EB" alt="Version"></a>
   <a href="CMakeLists.txt"><img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white" alt="C++20"></a>
-  <a href="docs/source/02_Installation/00_guide.md"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white" alt="Platform"></a>
+  <a href="docs/source/01_Build/00_guide.md"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0891B2" alt="License"></a>
   <a href="https://autonomy.readthedocs.io/en/latest/index.html"><img src="https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white" alt="Docs"></a>
 </p>
@@ -124,7 +124,7 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
 </table>
 
 <p align="center">
-  <a href="docs/source/16_Navigator/04_navigate_to_pose.md">Guide</a>
+  <a href="docs/source/03_autonomy/task/00_guide.md">Guide</a>
   ·
   <a href="autoviz/README.md">AutoViz</a>
 </p>
@@ -138,7 +138,7 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
       <p>
         <a href="https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click"><b>▶ 2D laser SLAM</b></a>
         ·
-        <a href="autonomy/localization/docs/06_cartographer.md">Guide</a>
+        <a href="docs/source/03_autonomy/localization/07_cartographer/guide.md">Guide</a>
       </p>
       <sub>Cartographer · 2D lidar</sub>
     </td>
@@ -149,7 +149,7 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
       <p>
         <a href="https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click"><b>▶ SLAM &amp; Nav</b></a>
         ·
-        <a href="docs/source/16_Navigator/04_navigate_to_pose.md">Guide</a>
+        <a href="docs/source/03_autonomy/task/00_guide.md">Guide</a>
       </p>
       <sub>Cartographer · plan · FollowPath</sub>
     </td>
@@ -160,7 +160,7 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
   <tr>
     <td align="center" width="50%" valign="top">
       <a href="https://www.bilibili.com/video/BV1qzxX62Ef2/">
-        <img src="docs/source/06_Localization/images/Atlas-SLAM-2azQ1b91cZZ.png" alt="Atlas-SLAM" width="100%"/>
+        <img src="docs/source/03_autonomy/localization/images/Atlas-SLAM-2azQ1b91cZZ.png" alt="Atlas-SLAM" width="100%"/>
       </a>
       <p>
         <a href="https://www.bilibili.com/video/BV1qzxX62Ef2/"><b>▶ Atlas-SLAM</b></a>
@@ -263,7 +263,7 @@ Registered scene ids: `17DRP5sb8fy`, `29hnd4uzFmX`, `2azQ1b91cZZ`, `S9hNv5qa7GM`
 
 | Package | Guide |
 |---------|--------|
-| autolink | [README](autolink/README.md) · [IPC](docs/source/03_Communication/00_guide.md) |
+| autolink | [README](autolink/README.md) · [IPC](docs/source/04_autolink/00_guide.md) |
 | automsgs | [README](automsgs/README.md) |
 | autodriver | [README](autodriver/README.md) |
 | automanip | [README](automanip/README.md) |
@@ -274,20 +274,20 @@ Registered scene ids: `17DRP5sb8fy`, `29hnd4uzFmX`, `2azQ1b91cZZ`, `S9hNv5qa7GM`
 
 | Core | Guide |
 |------|--------|
-| task | [README](autonomy/task/README.md) · [Navigator](docs/source/16_Navigator/00_guide.md) |
+| task | [README](autonomy/task/README.md) · [Navigator](docs/source/03_autonomy/task/00_guide.md) |
 | localization | [README](autonomy/localization/README.md) |
 | perception | [README](autonomy/perception/README.md) |
-| map | [Map](docs/source/07_Map/00_guide.md) |
-| planning | [Planning](docs/source/08_Planning/00_guide.md) |
-| control | [Control](docs/source/09_Control/00_guide.md) |
+| map | [Map](docs/source/03_autonomy/map/00_guide.md) |
+| planning | [Planning](docs/source/03_autonomy/planning/00_guide.md) |
+| control | [Control](docs/source/03_autonomy/control/00_guide.md) |
 | bridge | [README](autonomy/bridge/README.md) |
 | system | [README](autonomy/system/README.md) |
 
-[Install](docs/source/02_Installation/00_guide.md) ·
-[Run](docs/source/04_Running/00_guide.md) ·
-[Architecture](docs/source/01_Instructions/03_system_architecture.md) ·
-[Datasets](docs/source/18_Tools/08_datasets.md) ·
-[FAQs](docs/source/19_FAQs/00_guide.md) ·
+[Install](docs/source/01_Build/00_guide.md) ·
+[Run](docs/source/02_Run/00_guide.md) ·
+[Architecture](docs/source/00_Start/03_system_architecture.md) ·
+[Datasets](docs/source/07_autosim/10_dataset.md) ·
+[FAQs](docs/source/12_FAQ/00_guide.md) ·
 [CMake](cmake/README.md) ·
 [Docs](https://autonomy.readthedocs.io/en/latest/index.html)
 

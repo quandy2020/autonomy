@@ -40,8 +40,8 @@ CHECKS = [
 
 # Pages that document the same class must list the same option set.
 SAME_SET = [
-    ('09_Control/03_velocity_smoother.md',
-     '09_Control/smoother/01_velocity_smoother_impl.md',
+    ('03_autonomy/control/03_velocity_smoother.md',
+     '03_autonomy/control/smoother/01_velocity_smoother_impl.md',
      'VelocitySmoother'),
 ]
 

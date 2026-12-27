@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="460" viewBox="0 0 1460 460">
+<rect width="1460" height="460" fill="#ffffff"/>
+<text x="40" y="56" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">一页一件事，九页读完通信层</text>
+<text x="40" y="84" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">左起两页定架构，中间四页讲原语与运行，右侧三页是装配与工具</text>
+<text x="40" y="138" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">会用</text>
+<line x1="40" y1="150" x2="440" y2="150" stroke="#9aa4ad" stroke-width="1.2"/>
+<rect x="40" y="168" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="56" y="206" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">02</text>
+<text x="102" y="206" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">节点与通道</text>
+<rect x="40" y="250" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="56" y="288" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">03</text>
+<text x="102" y="288" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">服务与动作</text>
+<text x="516" y="138" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">会跑</text>
+<line x1="516" y1="150" x2="916" y2="150" stroke="#9aa4ad" stroke-width="1.2"/>
+<rect x="516" y="168" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="532" y="206" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">04</text>
+<text x="578" y="206" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">参数与日志</text>
+<rect x="516" y="250" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="532" y="288" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">05</text>
+<text x="578" y="288" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">定时器与调度</text>
+<text x="992" y="138" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">装配与工具</text>
+<line x1="992" y1="150" x2="1392" y2="150" stroke="#9aa4ad" stroke-width="1.2"/>
+<rect x="992" y="168" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="1008" y="206" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">06</text>
+<text x="1054" y="206" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">启动、组件与插件</text>
+<rect x="992" y="250" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="1008" y="288" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">07</text>
+<text x="1054" y="288" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">可选 FastDDS（跨机 RTPS）</text>
+<rect x="992" y="332" width="400" height="62" fill="none" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="1008" y="370" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">08</text>
+<text x="1054" y="370" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="400">autolink 工具</text>
+<text x="40" y="420" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">顺序即依赖：先看数据怎么走，再看谁按什么节奏跑，最后看怎么被拉起。</text>
+</svg>

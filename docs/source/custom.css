@@ -2785,3 +2785,135 @@
         max-height: 220px;
     }
 }
+
+/* ----------------------------------------------------------------------------
+   阅读舒适度调优
+   页面里标识符密度很高（参数名、通道名、路径），所以内联代码取中性灰蓝，
+   只留边框区分，不用彩色强调；彩色留给链接与告警。
+   ---------------------------------------------------------------------------- */
+
+.rst-content code.literal,
+.rst-content p code,
+.rst-content li code,
+.rst-content td code,
+.rst-content th code {
+    background-color: #f4f6f8;
+    border: 1px solid #e4e8ec;
+    color: #34424c;
+    font-size: 0.855em;
+    padding: 0.1em 0.36em;
+    border-radius: 4px;
+}
+
+.rst-content a code,
+.rst-content a code.literal {
+    color: inherit;
+    border-color: #cfe0d6;
+    background-color: #f2f8f4;
+}
+
+/* 表格：单元格内长标识符允许折行，不把表格顶宽 */
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.rst-content table.docutils td code {
+    overflow-wrap: anywhere;
+}
+
+.rst-content table.docutils thead th {
+    font-size: 0.9rem;
+    letter-spacing: 0.01em;
+}
+
+/* 段内独占一行的插图：居中，不要挂在文字流里 */
+.rst-content p > img:only-child {
+    display: block;
+    margin: 1.4rem auto;
+}
+
+/* 图片说明（Markdown 的 alt 会被渲染成前一段）弱化成说明文字 */
+.rst-content p:has(> img:only-child) {
+    text-align: center;
+}
+
+/* 勾选清单：- [ ] 由 myst tasklist 渲染为复选框，去掉默认圆点 */
+.rst-content ul.contains-task-list,
+.rst-content ul.task-list {
+    list-style: none;
+    padding-left: 0.4rem;
+}
+
+.rst-content ul.contains-task-list > li,
+.rst-content ul.task-list > li {
+    margin: 0.42rem 0;
+    padding-left: 1.6rem;
+    position: relative;
+    list-style: none;
+}
+
+.rst-content ul.contains-task-list > li::before,
+.rst-content ul.task-list > li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.52em;
+    width: 0.78em;
+    height: 0.78em;
+    border: 1.5px solid #b9c8c0;
+    border-radius: 3px;
+    background: #fff;
+}
+
+.rst-content ul.contains-task-list > li > p,
+.rst-content ul.task-list > li > p {
+    margin: 0;
+}
+
+.rst-content li.task-list-item input[type="checkbox"] {
+    position: absolute;
+    left: -0.1rem;
+    top: 0.35em;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    opacity: 0;
+}
+
+/* 标题节奏：章节之间留白更明显，小节之间收紧 */
+.rst-content h2 {
+    margin-top: 2.4rem;
+}
+
+.rst-content h3 {
+    margin-top: 1.7rem;
+}
+
+.rst-content h2 + p,
+.rst-content h3 + p {
+    margin-top: 0.2rem;
+}
+
+/* 正文行距与段距：中文长段落更易扫读 */
+.rst-content p {
+    line-height: 1.85;
+    margin-bottom: 1rem;
+}
+
+/* 表格与图之间的过渡留白，避免两块内容贴在一起 */
+.rst-content .wy-table-responsive + p,
+.rst-content p + .wy-table-responsive {
+    margin-top: 1.2rem;
+}
+
+@media screen and (max-width: 768px) {
+    .rst-content h2 {
+        margin-top: 1.8rem;
+    }
+
+    .rst-content p {
+        line-height: 1.8;
+    }
+}

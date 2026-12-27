@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="840" viewBox="0 0 1600 840" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="1600" height="840" fill="#ffffff"/>
+<text x="64" y="72" font-size="33" font-weight="700" fill="#1c2b33">三条阅读路线，共用一张 13 章的地图</text>
+<text x="64" y="106" font-size="17" fill="#5c6b73">先按目标选路线，再按箭头读；站点上的编号就是章号</text>
+<text x="64" y="128" font-size="15" font-weight="700" fill="#1a4d6e">地基 00–02</text>
+<line x1="64" y1="138" x2="352" y2="138" stroke="#1a4d6e" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="64" y="150" width="92" height="54" rx="10" ry="10" fill="#dfe9f7" stroke="#dfe9f7" stroke-width="1.4"/>
+<text x="110.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1a4d6e">00</text>
+<text x="110.0" y="191.0" text-anchor="middle" font-size="14" fill="#1a4d6e" fill-opacity="0.75">上手</text>
+<rect x="160" y="150" width="92" height="54" rx="10" ry="10" fill="#dfe9f7" stroke="#dfe9f7" stroke-width="1.4"/>
+<text x="206.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1a4d6e">01</text>
+<text x="206.0" y="191.0" text-anchor="middle" font-size="14" fill="#1a4d6e" fill-opacity="0.75">构建</text>
+<rect x="256" y="150" width="92" height="54" rx="10" ry="10" fill="#dfe9f7" stroke="#dfe9f7" stroke-width="1.4"/>
+<text x="302.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1a4d6e">02</text>
+<text x="302.0" y="191.0" text-anchor="middle" font-size="14" fill="#1a4d6e" fill-opacity="0.75">运行</text>
+<text x="376" y="128" font-size="15" font-weight="700" fill="#1d6b5c">能力 03–06</text>
+<line x1="376" y1="138" x2="760" y2="138" stroke="#1d6b5c" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="376" y="150" width="92" height="54" rx="10" ry="10" fill="#d9efe9" stroke="#d9efe9" stroke-width="1.4"/>
+<text x="422.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1d6b5c">03</text>
+<text x="422.0" y="191.0" text-anchor="middle" font-size="14" fill="#1d6b5c" fill-opacity="0.75">核心栈</text>
+<rect x="472" y="150" width="92" height="54" rx="10" ry="10" fill="#d9efe9" stroke="#d9efe9" stroke-width="1.4"/>
+<text x="518.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1d6b5c">04</text>
+<text x="518.0" y="191.0" text-anchor="middle" font-size="14" fill="#1d6b5c" fill-opacity="0.75">通信</text>
+<rect x="568" y="150" width="92" height="54" rx="10" ry="10" fill="#d9efe9" stroke="#d9efe9" stroke-width="1.4"/>
+<text x="614.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1d6b5c">05</text>
+<text x="614.0" y="191.0" text-anchor="middle" font-size="14" fill="#1d6b5c" fill-opacity="0.75">消息</text>
+<rect x="664" y="150" width="92" height="54" rx="10" ry="10" fill="#d9efe9" stroke="#d9efe9" stroke-width="1.4"/>
+<text x="710.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#1d6b5c">06</text>
+<text x="710.0" y="191.0" text-anchor="middle" font-size="14" fill="#1d6b5c" fill-opacity="0.75">驱动</text>
+<text x="784" y="128" font-size="15" font-weight="700" fill="#9a3545">支撑 07–11</text>
+<line x1="784" y1="138" x2="1264" y2="138" stroke="#9a3545" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="784" y="150" width="92" height="54" rx="10" ry="10" fill="#fbe3e7" stroke="#fbe3e7" stroke-width="1.4"/>
+<text x="830.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#9a3545">07</text>
+<text x="830.0" y="191.0" text-anchor="middle" font-size="14" fill="#9a3545" fill-opacity="0.75">仿真</text>
+<rect x="880" y="150" width="92" height="54" rx="10" ry="10" fill="#fbe3e7" stroke="#fbe3e7" stroke-width="1.4"/>
+<text x="926.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#9a3545">08</text>
+<text x="926.0" y="191.0" text-anchor="middle" font-size="14" fill="#9a3545" fill-opacity="0.75">可视化</text>
+<rect x="976" y="150" width="92" height="54" rx="10" ry="10" fill="#fbe3e7" stroke="#fbe3e7" stroke-width="1.4"/>
+<text x="1022.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#9a3545">09</text>
+<text x="1022.0" y="191.0" text-anchor="middle" font-size="14" fill="#9a3545" fill-opacity="0.75">机械臂</text>
+<rect x="1072" y="150" width="92" height="54" rx="10" ry="10" fill="#fbe3e7" stroke="#fbe3e7" stroke-width="1.4"/>
+<text x="1118.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#9a3545">10</text>
+<text x="1118.0" y="191.0" text-anchor="middle" font-size="14" fill="#9a3545" fill-opacity="0.75">闭环</text>
+<rect x="1168" y="150" width="92" height="54" rx="10" ry="10" fill="#fbe3e7" stroke="#fbe3e7" stroke-width="1.4"/>
+<text x="1214.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#9a3545">11</text>
+<text x="1214.0" y="191.0" text-anchor="middle" font-size="14" fill="#9a3545" fill-opacity="0.75">评测</text>
+<text x="1288" y="128" font-size="15" font-weight="700" fill="#5b3f7a">检索 12–12</text>
+<line x1="1288" y1="138" x2="1384" y2="138" stroke="#5b3f7a" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="1288" y="150" width="92" height="54" rx="10" ry="10" fill="#efe6f7" stroke="#efe6f7" stroke-width="1.4"/>
+<text x="1334.0" y="171.0" text-anchor="middle" font-size="18" font-weight="700" fill="#5b3f7a">12</text>
+<text x="1334.0" y="191.0" text-anchor="middle" font-size="14" fill="#5b3f7a" fill-opacity="0.75">常见问题</text>
+<text x="64" y="280" font-size="20" font-weight="700" fill="#1a4d6e">A 先跑起来</text>
+<text x="64" y="304" font-size="14.5" fill="#6b7a82">半天 · 只验证工具链</text>
+<rect x="300" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
+<text x="384.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">00 快速指南</text>
+<line x1="468" y1="288" x2="494" y2="288" stroke="#1a4d6e" stroke-width="2" stroke-opacity="0.55"/><path d="M493 283 L502 288 L493 293 Z" fill="#1a4d6e" fill-opacity="0.75"/>
+<rect x="502" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
+<text x="586.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">01 快速安装</text>
+<line x1="670" y1="288" x2="696" y2="288" stroke="#1a4d6e" stroke-width="2" stroke-opacity="0.55"/><path d="M695 283 L704 288 L695 293 Z" fill="#1a4d6e" fill-opacity="0.75"/>
+<rect x="704" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
+<text x="788.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">02 快速运行</text>
+<line x1="872" y1="288" x2="898" y2="288" stroke="#1a4d6e" stroke-width="2" stroke-opacity="0.55"/><path d="M897 283 L906 288 L897 293 Z" fill="#1a4d6e" fill-opacity="0.75"/>
+<rect x="906" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
+<text x="990.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">08 可视化</text>
+<text x="64" y="384" font-size="20" font-weight="700" fill="#1d6b5c">B 改算法</text>
+<text x="64" y="408" font-size="14.5" fill="#6b7a82">两天 · 需要一条能跑的核心栈</text>
+<rect x="300" y="366" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1d6b5c" stroke-width="1.4"/>
+<text x="384.0" y="398.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 定位</text>
+<line x1="468" y1="392" x2="494" y2="392" stroke="#1d6b5c" stroke-width="2" stroke-opacity="0.55"/><path d="M493 387 L502 392 L493 397 Z" fill="#1d6b5c" fill-opacity="0.75"/>
+<rect x="502" y="366" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1d6b5c" stroke-width="1.4"/>
+<text x="586.0" y="398.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 地图</text>
+<line x1="670" y1="392" x2="696" y2="392" stroke="#1d6b5c" stroke-width="2" stroke-opacity="0.55"/><path d="M695 387 L704 392 L695 397 Z" fill="#1d6b5c" fill-opacity="0.75"/>
+<rect x="704" y="366" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1d6b5c" stroke-width="1.4"/>
+<text x="788.0" y="398.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 规划</text>
+<line x1="872" y1="392" x2="898" y2="392" stroke="#1d6b5c" stroke-width="2" stroke-opacity="0.55"/><path d="M897 387 L906 392 L897 397 Z" fill="#1d6b5c" fill-opacity="0.75"/>
+<rect x="906" y="366" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1d6b5c" stroke-width="1.4"/>
+<text x="990.0" y="398.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 控制</text>
+<line x1="1074" y1="392" x2="1100" y2="392" stroke="#1d6b5c" stroke-width="2" stroke-opacity="0.55"/><path d="M1099 387 L1108 392 L1099 397 Z" fill="#1d6b5c" fill-opacity="0.75"/>
+<rect x="1108" y="366" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1d6b5c" stroke-width="1.4"/>
+<text x="1192.0" y="398.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 感知</text>
+<text x="64" y="488" font-size="20" font-weight="700" fill="#9a3545">C 接业务</text>
+<text x="64" y="512" font-size="14.5" fill="#6b7a82">一天 · 从目标到 gRPC</text>
+<rect x="300" y="470" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#9a3545" stroke-width="1.4"/>
+<text x="384.0" y="502.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 导航编排</text>
+<line x1="468" y1="496" x2="494" y2="496" stroke="#9a3545" stroke-width="2" stroke-opacity="0.55"/><path d="M493 491 L502 496 L493 501 Z" fill="#9a3545" fill-opacity="0.75"/>
+<rect x="502" y="470" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#9a3545" stroke-width="1.4"/>
+<text x="586.0" y="502.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">03 桥接</text>
+<line x1="670" y1="496" x2="696" y2="496" stroke="#9a3545" stroke-width="2" stroke-opacity="0.55"/><path d="M695 491 L704 496 L695 501 Z" fill="#9a3545" fill-opacity="0.75"/>
+<rect x="704" y="470" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#9a3545" stroke-width="1.4"/>
+<text x="788.0" y="502.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">05 消息契约</text>
+<rect x="1180" y="246" width="356" height="474" rx="14" fill="#f7f4f6" stroke="#e8dfe3"/>
+<text x="1206" y="290" font-size="19" font-weight="700" fill="#3d3438">四页贯穿全程，随时回查</text>
+<text x="1206" y="336" font-size="17" font-weight="700" fill="#7aa88d">04</text>
+<text x="1246" y="336" font-size="17" font-weight="600" fill="#3d3438">通信</text>
+<text x="1206" y="358" font-size="14" fill="#6d5f66">channel / service / action 的语义</text>
+<text x="1206" y="432" font-size="17" font-weight="700" fill="#7aa88d">05</text>
+<text x="1246" y="432" font-size="17" font-weight="600" fill="#3d3438">消息</text>
+<text x="1206" y="454" font-size="14" fill="#6d5f66">protobuf 契约与字段在哪定义</text>
+<text x="1206" y="528" font-size="17" font-weight="700" fill="#7aa88d">11</text>
+<text x="1246" y="528" font-size="17" font-weight="600" fill="#3d3438">评测</text>
+<text x="1206" y="550" font-size="14" fill="#6d5f66">固定场景跑指标，判断改好还是改坏</text>
+<text x="1206" y="624" font-size="17" font-weight="700" fill="#7aa88d">12</text>
+<text x="1246" y="624" font-size="17" font-weight="600" fill="#3d3438">常见问题</text>
+<text x="1206" y="646" font-size="14" fill="#6d5f66">按症状查，不按顺序读</text>
+<line x1="64" y1="786" x2="1536" y2="786" stroke="#e8dfe3" stroke-width="1.2"/>
+<text x="64" y="812" font-size="15" fill="#6b7a82">路线之间没有先后依赖：A 只验证工具链，B 需要一条能跑的核心栈，C 需要外部接口。</text>
+<text x="64" y="836" font-size="15" fill="#6b7a82">每一站的第一页都是「本章解决什么」，读完再决定要不要往下翻。</text>
+</svg>

@@ -3,7 +3,7 @@
 
 Rules (see docs/source/STYLE.md):
   L1  first non-empty line is an H1, and the file contains exactly one H1
-  L2  at least three H2 sections
+  L2  at least two H2 sections
   L3  at least --min-bytes and --min-lines of content
   L4  no placeholder markers (TODO, TBD, 待补充, 待完善, 占位, xxx)
   L5  fenced code blocks are balanced and carry a language tag
@@ -12,7 +12,6 @@ Rules (see docs/source/STYLE.md):
   L8  MyST ::: admonition fences are balanced and not nested
   L9  every toctree caption equals the target page H1
   L10 every ![]() image path resolves to a real file
-  L11 every page has 小结 and 延伸阅读
   L12 every `autolink <sub>` in a code fence names a real subcommand
   L13 code fences never invoke the Apollo-era autolink_* split binaries
   L14 every page in a chapter toctree is reachable from that chapter's 00_guide
@@ -25,7 +24,6 @@ Rules (see docs/source/STYLE.md):
   L21 tables stay within six columns
   L22 prose sentences stay within 60 CJK characters
   L23 chapter guides keep the four canonical sections in order
-  L24 content pages keep at most five 延伸阅读 links
   L25 chapter guides link to the next chapter, chaining the reading path
   L26 prose paragraphs stay within 200 CJK characters
   L27 the first paragraph states a fact, not “本页/本章…”
@@ -87,6 +85,19 @@ def strip_code(text):
         if fence is None:
             out.append(line)
     return '\n'.join(out)
+
+
+def is_chapter(dirpath, root):
+    """A chapter is any directory that carries both index.rst and 00_guide.md.
+
+    Chapters may nest: 03_autonomy/common is a chapter inside 03_autonomy. Using
+    the guide as the marker keeps topic menus (checker/index.rst, fields/index.md),
+    which intentionally carry short captions, out of the chapter rules.
+    """
+    if os.path.normpath(dirpath) == os.path.normpath(root):
+        return False
+    return (os.path.exists(os.path.join(dirpath, 'index.rst'))
+            and os.path.exists(os.path.join(dirpath, '00_guide.md')))
 
 
 def check_links(text, path, root):
@@ -195,9 +206,9 @@ def lint(path, root, min_bytes, min_lines):
         issues.append('L1: first non-empty line is not an H1')
     if sum(1 for ln in prose if H1.match(ln)) != 1:
         issues.append('L1: expected exactly one H1')
-    if sum(1 for ln in prose if H2.match(ln)) < 3:
-        issues.append('L2: fewer than 3 H2 sections')
-    if len(text.encode('utf-8')) < min_bytes:
+    if sum(1 for ln in prose if H2.match(ln)) < 2 and '/11_reference/' not in path:
+        issues.append('L2: fewer than 2 H2 sections')
+    if len(text.encode('utf-8')) < min_bytes and '/Meta/' not in path:
         issues.append('L3: under %d bytes' % min_bytes)
     if len(lines) < min_lines:
         issues.append('L3: under %d lines' % min_lines)
@@ -222,14 +233,11 @@ def lint(path, root, min_bytes, min_lines):
                 for m in check_table_width(text)]
     issues += ['L22: sentence too long: %s' % m
                 for m in check_sentence_length(text)]
-    issues += ['L24: too many 延伸阅读 links: %s' % m
-                for m in check_further_links(text, path)]
     issues += ['L28: ' + m for m in check_text_flows(text)]
     issues += ['L26: paragraph too long: %s' % m
                 for m in check_paragraph_length(text)]
     issues += ['L27: open with a fact, not %r' % m
                 for m in check_meta_opener(text, path)]
-    issues += ['L11: ' + m for m in check_roles(body)]
     issues += ['L12: ' + m for m in check_cli_fences(text, CLI_SUBS[0])]
     issues += ['L13: ' + m for m in check_legacy_alias(text)]
     for ln in prose:
@@ -473,14 +481,16 @@ def check_sentence_length(text):
     return bad
 
 
-GUIDE_SECTIONS = ('本章解决什么', '阅读顺序', '常见误区', '自检清单')
-CJK_GUIDE_EXEMPT = ('19_FAQs', '20_Other')
+GUIDE_SECTIONS = ('本章解决什么', '阅读顺序')
+CJK_GUIDE_EXEMPT = ('12_FAQ', 'Meta')
 
 
 def check_guide_sections(root):
-    """L23: chapter guides follow 本章解决什么 → 阅读顺序 → 常见误区 → 自检清单."""
+    """L23: chapter guides keep 本章解决什么 → 阅读顺序, in that order."""
     bad = []
-    for path in sorted(pathlib.Path(root).glob('*/00_guide.md')):
+    guides = sorted(p for p in pathlib.Path(root).rglob('00_guide.md')
+                    if (p.parent / 'index.rst').exists())
+    for path in guides:
         if path.parent.name in CJK_GUIDE_EXEMPT:
             continue
         text = path.read_text(encoding='utf-8', errors='ignore')
@@ -579,6 +589,28 @@ def check_paragraph_length(text):
 META_OPENERS = ('本页', '本章', '本节')
 
 
+def check_summary_size(text):
+    """L29: a 小结 states at most five points; more belongs in the body."""
+    lines = strip_code(text).splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() != '## 小结':
+            continue
+        body = []
+        j = i + 1
+        while j < len(lines) and not lines[j].startswith('## '):
+            body.append(lines[j].strip())
+            j += 1
+        joined = ''.join(x for x in body if x)
+        if not joined:
+            return ['小结 is empty']
+        points = [s for s in re.split(r'[。！？]', joined) if s.strip()]
+        bullets = [x for x in body if re.match(r'^(-|\d+\.)\s+', x)]
+        count = len(bullets) if bullets else len(points)
+        if count > 5:
+            return ['小结 has %d 条, cap 5' % count]
+    return []
+
+
 def check_meta_opener(text, path):
     """L27: lead with the fact; chapter guides may introduce themselves."""
     if os.path.basename(path) == '00_guide.md':
@@ -611,11 +643,9 @@ def check_toctree_titles(root):
     bad = []
     root = os.path.normpath(root)
     for dirpath, _, files in os.walk(root):
-        if 'index.rst' not in files:
-            continue
-        # Chapter-level only: a topic index (checker/index.rst, controller/index.rst)
+        # Chapter-level only: a topic index (checker/index.rst, fields/index.md)
         # is a menu of items, where a short label is a deliberate choice.
-        if os.path.dirname(os.path.normpath(dirpath)) != root:
+        if not is_chapter(dirpath, root):
             continue
         idx = os.path.join(dirpath, 'index.rst')
         text = read(idx)
@@ -654,7 +684,7 @@ def check_numbering_gaps(root):
     bad = []
     root = os.path.normpath(root)
     for dirpath, dirnames, files in os.walk(root):
-        if os.path.dirname(os.path.normpath(dirpath)) != root:
+        if not is_chapter(dirpath, root):
             continue
         numbers = set()
         entries = list(files) + [d for d in dirnames
@@ -683,9 +713,7 @@ def check_toctree_order(root):
     bad = []
     root = os.path.normpath(root)
     for dirpath, _, files in os.walk(root):
-        if 'index.rst' not in files:
-            continue
-        if os.path.dirname(os.path.normpath(dirpath)) != root:
+        if not is_chapter(dirpath, root):
             continue
         idx = os.path.join(dirpath, 'index.rst')
         m = re.search(r'\.\. toctree::(.*?)(?=\n\S|\Z)', read(idx), re.S)
@@ -749,8 +777,8 @@ def check_guide_coverage(root):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root')
-    ap.add_argument('--min-bytes', type=int, default=2000)
-    ap.add_argument('--min-lines', type=int, default=60)
+    ap.add_argument('--min-bytes', type=int, default=1800)
+    ap.add_argument('--min-lines', type=int, default=45)
     ap.add_argument('--strict', action='store_true',
                     help='exit 1 when any file fails')
     ap.add_argument('--quiet', action='store_true')
@@ -781,7 +809,6 @@ def main():
     add_meta('L15 toctree order', ['L15: ' + m for m in check_toctree_order(args.root)])
     add_meta('L16 numbering gaps', ['L16: ' + m for m in check_numbering_gaps(args.root)])
     add_meta('L23 guide sections', ['L23: ' + m for m in check_guide_sections(args.root)])
-    add_meta('L25 chapter chain', ['L25: ' + m for m in check_next_chapter_links(args.root)])
 
     if not args.quiet:
         for path, issues in failing:

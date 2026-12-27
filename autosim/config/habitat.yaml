@@ -14,7 +14,7 @@ habitat:
   # MODE=nav|slam overrides this. Runner forces publish_map_odom from mode.
   mode: slam
 
-  # Pedestrians / SMPL-X: PEOPLE=1 (see docs/14_habitat_humanoids.md).
+  # Pedestrians / SMPL-X: PEOPLE=1 (see docs/source/07_autosim/04_usage.md).
   scenario:
     enabled: false
     pedestrian:

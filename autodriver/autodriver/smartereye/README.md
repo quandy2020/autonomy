@@ -6,4 +6,4 @@
 
 后续可在本目录加 UDP/device hub；图像仍由 `CameraModule` 消费。
 
-YAML：`camera` + `backend: smartereye`。详见 [backends](../../docs/source/guide/backends.md)。
+YAML：`camera` + `backend: smartereye`。详见 [backends](../../../docs/source/06_autodriver/01_chassis_hal.md)。

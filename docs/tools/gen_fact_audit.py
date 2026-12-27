@@ -20,7 +20,7 @@ sys.path.insert(0, str(TOOLS))
 
 import audit_counts as A  # noqa: E402
 
-PAGE = ROOT / 'docs' / 'source' / '20_Other' / '07_fact_audit.md'
+PAGE = ROOT / 'docs' / 'source' / 'Meta' / 'validation' / '07_fact_audit.md'
 
 REPO_NOTES = {
     'domains.dirs': '`autonomy/` 下的域目录（不含 `docs`）',
@@ -71,7 +71,7 @@ def build() -> str:
     add('本页由 `docs/tools/gen_fact_audit.py` 从 `FACTS` 渲染，改登记表后重跑生成脚本；')
     add('`--check` 在页面过期时返回非零。下面每一行都来自那份清单，不是手抄。')
     add()
-    add('![%d 条事实分布在哪些章，以及核对到哪一层](images/fig_fact_audit.png)' % total)
+    add('![%d 条事实分布在哪些章，以及核对到哪一层](../images/fig_fact_audit.png)' % total)
     add()
     add('青色是按章分布、仓库与页面都对上的条目；底部那条蓝色是只核仓库的合计——它们的页面把数字')
     add('写成中文，匹配式盯不住中文数字。两类混在一起看会以为覆盖率更高，所以要分开画。')
@@ -103,7 +103,7 @@ def build() -> str:
     add('失败时每条一行，形如：')
     add()
     add('```text')
-    add('FAIL launch.modules: page 04_Running/03_autonomy_process.md says 8, repo has 9')
+    add('FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9')
     add('1 fact(s) drifted')
     add('```')
     add()
@@ -137,7 +137,7 @@ def build() -> str:
         add('当前没有「只核仓库」的条目：每一条都在页面上找到了可比的字面值。')
         add()
     covered = sorted(A.chapters_covered())
-    add('章覆盖：%d 个编号章每个至少 1 条事实（%s），缺章时脚本直接失败；19 常见问题与 20 参考页按检索使用，豁免。'
+    add('章覆盖：%d 个编号章每个至少 1 条事实（%s），缺章时脚本直接失败；12 常见问题与 Meta 参考页按检索使用，豁免。'
         % (len(covered), '、'.join(c.split('_')[0] for c in covered)))
     add()
     add('键名用 `<域>.<对象>` 的形式，便于失败信息里直接定位；新增一条时，先在 `FACTS` 里加一行，')
@@ -163,18 +163,6 @@ def build() -> str:
     add('| 语义一致性 | 两处都说 8，但说的不是同一件事，脚本看不出来 |')
     add()
     add('第三行是最常踩的：正文写「二十余个」时，脚本无从核对；改成「19 个」之后才进入可核范围。')
-    add()
-    add('## 小结')
-    add()
-    add('规模数字要么可被重算，要么就不写。这套脚本把「可重算」落成 %d 条登记：仓库侧给推导方法，' % total)
-    add('页面侧给匹配式，两侧都要一致才算通过。数字写中文、写成约数、或只在一个页面出现却不登记，')
-    add('都会掉出保护范围。')
-    add()
-    add('## 延伸阅读')
-    add()
-    add('- 门禁全表与自查命令：[写作规范](../STYLE.md)')
-    add('- 源码路径与证据引用审计：[相关链接](06_links.md)')
-    add('- 字段参考的自动生成：[字段参考](../14_Commsgs/fields/index.md)')
     add()
     return '\n'.join(out)
 

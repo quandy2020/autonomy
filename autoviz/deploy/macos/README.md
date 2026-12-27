@@ -2,7 +2,7 @@
 
 Autoviz 在 **Intel / Apple Silicon** 上作为独立 Qt 6 桌面应用构建与分发，**不依赖 ROS**（仅需同级 `autolink` / `automsgs`）。
 
-通用安装布局与环境变量见 [docs/guide/deployment.md](../../docs/guide/deployment.md)。
+通用安装布局与环境变量见 [部署与快速开始](../../../docs/source/08_autoviz/02_quickstart.md)。
 
 ## 目录
 
@@ -149,4 +149,4 @@ export DYLD_LIBRARY_PATH="$(pwd)/build/lib:${DYLD_LIBRARY_PATH:-}"
 
 ## 相关文档
 
-- [构建](../../docs/guide/build.md) · [部署总览](../../docs/guide/deployment.md) · [使用](../../docs/guide/usage.md)
+- [构建](../../../docs/source/08_autoviz/02_quickstart.md) · [部署总览](../../../docs/source/08_autoviz/02_quickstart.md) · [使用](../../../docs/source/08_autoviz/04_configuration.md)

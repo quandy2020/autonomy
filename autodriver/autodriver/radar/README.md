@@ -51,7 +51,7 @@
 - 发布：`/radar/front/{scan,tracks,points}`
 - 配置：`config/radar/icl1122.yaml`
 
-详见 [backends](../../docs/source/guide/backends.md)。
+详见 [backends](../../../docs/source/06_autodriver/01_chassis_hal.md)。
 
 ## UM10034P Rev.1.1 手册要点（本驱动据此校核）
 

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="560" viewBox="0 0 1500 560" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="1500" height="560" fill="#ffffff"/>
+<text x="56" y="60" font-size="30" fill="#1c2b33" font-weight="700" text-anchor="start">CMakePresets.json 只有三个预设</text>
+<text x="56" y="92" font-size="17" fill="#5c6b73" font-weight="400" text-anchor="start">三个都关掉了 BUILD_AUTOVIZ；域开关默认全 ON，所以「没写」等于「编」</text>
+<line x1="56" y1="112" x2="1444" y2="112" stroke="#d7dee3" stroke-width="1"/>
+<rect x="56" y="140" width="440" height="44" rx="6" fill="#2563eb"/>
+<text x="74" y="169" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">autonomy-minimal</text>
+<rect x="56" y="184" width="440" height="220" rx="6" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
+<text x="74" y="214" font-size="14.5" fill="#5c6b73" font-weight="400" text-anchor="start">Debug · 只编四个域 + 单测</text>
+<text x="74" y="246" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CMAKE_BUILD_TYPE=Debug</text>
+<text x="74" y="270" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_TEST=ON</text>
+<text x="74" y="294" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_TOOLS=OFF</text>
+<text x="74" y="318" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_GRPC=OFF</text>
+<text x="74" y="342" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_AUTOVIZ=OFF</text>
+<text x="74" y="366" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">COMMON / TRANSFORM / VEHICLE = ON</text>
+<text x="74" y="390" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">其余域 = OFF</text>
+<rect x="528" y="140" width="440" height="44" rx="6" fill="#1d6b5c"/>
+<text x="546" y="169" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">板端交叉</text>
+<rect x="528" y="184" width="440" height="220" rx="6" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
+<text x="546" y="214" font-size="14.5" fill="#5c6b73" font-weight="400" text-anchor="start">Release · 交叉编译到板端</text>
+<text x="546" y="246" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CMAKE_BUILD_TYPE=Release</text>
+<text x="546" y="270" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CMAKE_TOOLCHAIN_FILE</text>
+<text x="546" y="294" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">  =/opt/cross/toolchain.cmake</text>
+<text x="546" y="318" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_TOOLS=ON</text>
+<text x="546" y="342" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_GRPC=ON</text>
+<text x="546" y="366" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_TEST=OFF</text>
+<text x="546" y="390" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_AUTOVIZ=OFF</text>
+<rect x="1000" y="140" width="440" height="44" rx="6" fill="#9a6218"/>
+<text x="1018" y="169" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">release</text>
+<rect x="1000" y="184" width="440" height="172" rx="6" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
+<text x="1018" y="214" font-size="14.5" fill="#5c6b73" font-weight="400" text-anchor="start">Release · 桌面发布</text>
+<text x="1018" y="246" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CMAKE_BUILD_TYPE=Release</text>
+<text x="1018" y="270" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_AUTOVIZ=OFF</text>
+<text x="1018" y="294" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BUILD_DOCS=OFF</text>
+<text x="1018" y="318" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">其余取缺省</text>
+<text x="1018" y="342" font-size="14" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">（域开关全 ON）</text>
+<rect x="56" y="438" width="1388" height="42" rx="6" fill="#f5f7f8"/>
+<text x="76" y="465" font-size="14.5" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">cmake --preset autonomy-minimal &amp;&amp; cmake --build --preset autonomy-minimal</text>
+<text x="1424" y="465" font-size="14" fill="#5c6b73" font-weight="400" text-anchor="end">三个预设名在 configurePresets 与 buildPresets 里同名。</text>
+<text x="56" y="514" font-size="14" fill="#5c6b73" font-weight="400" text-anchor="start">autonomy_modules() 扫描 autonomy/*/CMakeLists.txt，为每个域声明 AUTONOMY_BUILD_&lt;MOD&gt; 且缺省 ON。</text>
+<text x="56" y="536" font-size="14" fill="#5c6b73" font-weight="400" text-anchor="start">要裁剪就显式置 OFF 或用 AUTONOMY_BUILD_MODULES 选子集；这就是只留接口的 prediction 也会被编译的原因。</text>
+</svg>

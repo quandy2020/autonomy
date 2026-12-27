@@ -2,7 +2,7 @@
 
 离线数据集目录通过 AutoMsgs/Autolink 话题回放，可驱动 Atlas 视觉 SLAM 或 Argus。
 
-正文：[docs/18_Tools/08_datasets.md](../../../docs/source/18_Tools/08_datasets.md)
+正文：[docs/18_Tools/08_datasets.md](../../../docs/source/07_autosim/10_dataset.md)
 
 ## 环境
 

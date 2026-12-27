@@ -13,22 +13,23 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / 'docs' / 'source'
-PAGE = SRC / '20_Other' / '08_algorithm_map.md'
+PAGE = SRC / 'Meta' / 'validation' / '08_algorithm_map.md'
 CHAPTERS = [
-    ('06_Localization', '定位'),
-    ('07_Map', '地图'),
-    ('08_Planning', '规划'),
-    ('09_Control', '控制'),
-    ('10_Perception', '感知'),
-    ('11_Prediction', '预测'),
-    ('12_Simulation', '仿真'),
-    ('16_Navigator', '导航编排'),
+    ('03_autonomy/localization', '定位'),
+    ('03_autonomy/map', '地图'),
+    ('03_autonomy/planning', '规划'),
+    ('03_autonomy/control', '控制'),
+    ('03_autonomy/perception', '感知'),
+    ('03_autonomy/prediction', '预测'),
+    ('07_autosim', '仿真'),
+    ('03_autonomy/task/navigator', '导航编排'),
 ]
 
 
@@ -141,9 +142,10 @@ def build() -> str:
                 '| 页面 | 数学 | 数据流 | 参数 | 使用 | 失败 |',
                 '|---|---|---|---|---|---|']
         for _d, _l, path, flags in group:
-            rel = path.relative_to(SRC / dirname).with_suffix('').as_posix()
-            out.append('| [%s](../%s/%s.md) | %s | %s | %s | %s | %s |'
-                       % (rel, dirname, rel, math_cell(flags), mark(flags[1]),
+            rel = path.stem
+            link = os.path.relpath(path, PAGE.parent).replace(os.sep, '/')
+            out.append('| [%s](%s) | %s | %s | %s | %s | %s |'
+                       % (rel, link, math_cell(flags), mark(flags[1]),
                           mark(flags[2]), mark(flags[3]), mark(flags[4])))
         out.append('')
     out += [
@@ -156,8 +158,9 @@ def build() -> str:
         '|---|---|',
     ]
     for name, reason in exception_rows():
-        rel = next((pp.relative_to(SRC).as_posix() for pp in SRC.rglob(name + '.md')), name)
-        out.append('| [%s](../%s) | %s |' % (name, rel, reason))
+        found = next(SRC.rglob(name + '.md'), None)
+        rel = os.path.relpath(found, PAGE.parent).replace(os.sep, '/') if found else name
+        out.append('| [%s](%s) | %s |' % (name, rel, reason))
     out += [
         '',
         '角色页（`overview`、`quickstart`、`architecture`、`guide`、`usage`）按章节骨架只负责导航与上手，'
@@ -176,23 +179,9 @@ def build() -> str:
     for dirname, label, path, flags in gaps:
         missing = [name for name, ok in zip(('数学', '数据流', '参数', '使用', '失败'), flags[:5]) if not ok]
         out.append('| [%s](%s) | %s |'
-                   % (path.stem, '../' + path.relative_to(SRC).as_posix(), '、'.join(missing)))
-    out += [
-        '',
-        '## 小结',
-        '',
-        '矩阵把「结构完整」变成可重算的事实：纳入 %d 页，五节齐全 %d 页，全部配图。' % (len(rows), len(full)),
-        '新增算法页时，缺口会自动出现在清单里；补的顺序是先数学与数据流，再参数与使用。',
-        '',
-        '## 延伸阅读',
-        '',
-        '- 写作规范与小节词表：[文档写作规范](../STYLE.md)',
-        '- 规模数字如何复核：[数字复核](07_fact_audit.md)',
-        '- 七段门禁与两套渲染：[贡献流程](02_contributing.md)',
-        '',
-        '接下来读：[定义了却没人读的配置](09_inert_settings.md)。',
-        '',
-    ]
+                   % (path.stem,
+                      os.path.relpath(path, PAGE.parent).replace(os.sep, '/'),
+                      '、'.join(missing)))
     return '\n'.join(out)
 
 

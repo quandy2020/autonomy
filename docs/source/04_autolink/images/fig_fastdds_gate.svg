@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="440" viewBox="0 0 1460 440">
+<rect width="1460" height="440" fill="#ffffff"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">一条判断决定要不要编 Fast DDS</text>
+<rect x="40" y="120" width="340" height="84" fill="none" stroke="#22292f" stroke-width="1.6"/>
+<text x="54" y="148" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">通道两端在同一台机器？</text>
+<line x1="380" y1="162" x2="470" y2="162" stroke="#22292f" stroke-width="1.4"/><path d="M470 162 L461.9 165.9 L461.9 158.1 Z" fill="#22292f"/>
+<text x="425.0" y="154.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">是</text>
+<line x1="210" y1="204" x2="210" y2="268" stroke="#22292f" stroke-width="1.4"/><path d="M210 268 L206.1 259.9 L213.9 259.9 Z" fill="#22292f"/>
+<text x="210.0" y="228.0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">否</text>
+<rect x="470" y="120" width="420" height="84" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="484" y="148" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">什么都不用做</text>
+<text x="484" y="174" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">INTRA / SHM 已够</text>
+<text x="920" y="152" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">同机不编 Fast DDS，latency 与运维成本都更低</text>
+<rect x="40" y="268" width="380" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="54" y="296" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">编 AUTOLINK_ENABLE_FASTDDS</text>
+<text x="54" y="322" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">构建开关</text>
+<line x1="420" y1="316" x2="500" y2="316" stroke="#22292f" stroke-width="1.4"/><path d="M500 316 L491.9 319.9 L491.9 312.1 Z" fill="#22292f"/>
+<rect x="500" y="268" width="380" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="514" y="296" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">配 FastRTPS 环境变量</text>
+<text x="514" y="322" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">运行时开关，指向对端</text>
+<line x1="880" y1="316" x2="960" y2="316" stroke="#22292f" stroke-width="1.4"/><path d="M960 316 L951.9 319.9 L951.9 312.1 Z" fill="#22292f"/>
+<rect x="960" y="268" width="380" height="96" fill="none" stroke="#9aa4ad" stroke-width="1.1"/>
+<text x="974" y="296" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="19" fill="#22292f" fill-opacity="1.0" text-anchor="start" font-weight="600">连通与 QoS 验证</text>
+<text x="974" y="322" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">通过后再上车</text>
+<line x1="40" y1="396" x2="1420" y2="396" stroke="#c9d0d6" stroke-width="1.2"/>
+<text x="40" y="428" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#6b7680" fill-opacity="1.0" text-anchor="start" font-weight="400">两个开关缺一不可：只编不配，进程起得来但发现不了对端；只配不编，参数被忽略。</text>
+</svg>

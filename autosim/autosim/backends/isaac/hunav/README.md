@@ -17,4 +17,4 @@
 `habitat.hunav.manager: true` 时，`HuNavManager` 禁用 `PeopleSync` 镜像，自行在 `{World\|Root}/Characters` 下生成角色。
 
 消息与服务：`automsgs/msgs/hunav_msgs`、`automsgs/srvs/compute_agents`。  
-文档：`docs/12_hunav_isaac.md`。
+文档：`docs/source/07_autosim/04_usage.md`。

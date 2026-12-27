@@ -15,24 +15,30 @@ python3 "$ROOT/docs/tools/doc_lint.py" "$SRC" --quiet
 echo "[2/7] numbering contract"
 python3 "$ROOT/docs/tools/doc_numbering_check.py" "$SRC"
 
-echo "[3/7] counted facts, paths, flags, inert claims"
+echo "[3/7] counted facts, paths, flags, usage, inert claims"
 python3 "$ROOT/docs/tools/audit_counts.py"
 python3 "$ROOT/docs/tools/audit_counts.py" --verify-presets
 python3 "$ROOT/docs/tools/audit_param_names.py"
 python3 "$ROOT/docs/tools/audit_cli_usage.py"
 python3 "$ROOT/docs/tools/audit_terms.py"
 python3 "$ROOT/docs/tools/audit_symbols.py"
-python3 "$ROOT/docs/tools/audit_flow.py"
 python3 "$ROOT/docs/tools/audit_channels.py"
 python3 "$ROOT/docs/tools/audit_flags.py"
 python3 "$ROOT/docs/tools/audit_consistency.py"
 python3 "$ROOT/docs/tools/audit_inert_claims.py"
+python3 "$ROOT/docs/tools/audit_usage.py" "$SRC"
+python3 "$ROOT/docs/tools/audit_layout.py" "$SRC"
 python3 "$ROOT/docs/tools/audit_references.py" --strict
 
 echo "[4/7] generated pages are current"
 python3 "$ROOT/docs/tools/gen_automsgs_fields.py" --check
 python3 "$ROOT/docs/tools/gen_fact_audit.py" --check
 python3 "$ROOT/docs/tools/gen_algorithm_map.py" --check
+python3 "$ROOT/docs/tools/gen_param_index.py" --check
+python3 "$ROOT/docs/tools/gen_reading_path_svg.py" --check
+python3 "$ROOT/docs/tools/gen_comm_figures.py" --check
+python3 "$ROOT/docs/tools/gen_chapter_figures.py" --check
+python3 "$ROOT/docs/tools/gen_build_figures.py" --check
 
 echo "[5/7] sphinx build (-W: warnings are errors)"
 if ! python3 -c "import sphinx" >/dev/null 2>&1; then

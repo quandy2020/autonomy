@@ -68,6 +68,11 @@ def build_index():
     return words
 
 
+# Generated index pages only restate names defined on other pages; those pages
+# are audited at the source, so the index is skipped to avoid double reporting.
+INDEX_PAGES = ('08_param_index.md',)
+
+
 def param_names():
     """Yield (page, name) for every backticked cell in a parameter table."""
     tick = chr(96)
@@ -75,7 +80,7 @@ def param_names():
     sep = re.compile(r'^\s*\|?[\s:|-]+\|?\s*$')
     for dirpath, _dirs, files in os.walk(SRC):
         for name in sorted(files):
-            if not name.endswith('.md'):
+            if not name.endswith('.md') or name in INDEX_PAGES:
                 continue
             path = os.path.join(dirpath, name)
             lines = open(path, encoding='utf-8', errors='ignore').read().splitlines()

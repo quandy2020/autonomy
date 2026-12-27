@@ -49,7 +49,7 @@ CASE_OK = (
 
 SKIP_FILES = {
     'STYLE.md',
-    os.path.join('20_Other', '03_glossary.md'),
+    os.path.join('Meta', '03_glossary.md'),
 }
 
 FENCE = re.compile(r'^```.*?^```', re.S | re.M)

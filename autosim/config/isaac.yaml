@@ -50,7 +50,7 @@ habitat:
       animation_root: usd/people/Animations
 
   # HuNavSim-compatible Autolink services (automsgs hunav_msgs).
-  # Off by default (ground-nav); PEOPLE=1 turns them on. See docs/12_hunav_isaac.md.
+  # Off by default (ground-nav); PEOPLE=1 turns them on. See docs/source/07_autosim/04_usage.md.
   hunav:
     service: false
     publish_agents: false
@@ -64,7 +64,7 @@ habitat:
     # remote_compute: false
     # agents: config/scenarios/hunav/warehouse_agents.yaml
 
-  # Optional ONNX planar-twist policy (docs/07_isaac.md).
+  # Optional ONNX planar-twist policy (docs/source/07_autosim/04_usage.md).
   policy:
     enabled: false
     action_space: twist
@@ -77,7 +77,7 @@ habitat:
     use_laser: true
     laser_bins: 360
 
-  # LeRobot v2.1 dataset recording for imitation learning (docs/11_dataset.md).
+  # LeRobot v2.1 dataset recording for imitation learning (docs/source/07_autosim/10_dataset.md).
   dataset:
     enabled: false
     root: datasets/isaac_demo
@@ -99,7 +99,7 @@ habitat:
     # Static procedural map off; use floorplan OccupancyGrid for walls.
     enabled: false
     # Dynamic agents: agents YAML → SFM + robot reactions (no ROS).
-    # See config/scenarios/agents_isaac.yaml and docs/07_isaac.md §7.
+    # See config/scenarios/agents_isaac.yaml and docs/source/07_autosim/04_usage.md §7.
     obstacle:
       enabled: false                  # no dynamic cylinders
       count: 4

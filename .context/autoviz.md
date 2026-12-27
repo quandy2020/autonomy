@@ -181,7 +181,7 @@ Teleop HUD：无父 `Qt::Tool` 圆盘；**仅 Autoviz 处于前台** 时 Stay-On
 | `autoviz/ui/frame_chrome.cpp` | Bridge 诊断（计数、频道、限频、服务调用事件） |
 | `autoviz/ui/service/remote_parameters_dialog.cpp` | 参数过滤、Watch selected / Watch all |
 | `autoviz/test/core/remote_bridge_client_test.cpp` | `autolink.websocket.v1` 双通道夹具 |
-| `autoviz/docs/architecture/remote-bridge.md` | 客户端协议对照（对外文档） |
+| `docs/source/08_autoviz/05_architecture.md` | 客户端协议对照（对外文档） |
 
 ---
 
@@ -251,7 +251,7 @@ Autosim `constrain_motion` 若仍否决平移，再查 navmesh `floor_y` / `try_
 
 ## 12. 远程 Autolink Bridge 客户端（2026-12-23）
 
-对外文档：[autoviz/docs/architecture/remote-bridge.md](../autoviz/docs/architecture/remote-bridge.md)。服务端：[autolink/docs/source/tools/bridge.md](../autolink/docs/source/tools/bridge.md)。
+对外文档：[架构](../docs/source/08_autoviz/05_architecture.md)。服务端：[autolink/docs/source/tools/bridge.md](../autolink/docs/source/tools/bridge.md)。
 
 ### 12.1 结论
 

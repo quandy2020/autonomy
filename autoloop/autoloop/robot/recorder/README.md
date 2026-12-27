@@ -2,7 +2,7 @@
 
 旁路进程：订阅 autolink，不修改 planning / control / perception。MCAP 容器 + Protobuf 载荷；缺版本四元组进诊断队列，不进训练。
 
-长文：[`../../../../docs/recorder/`](../../../../docs/recorder/)（需求 / 方案 / 架构 / 数据流 / 使用）。
+使用与数据格式：[回放与录制](../../../../docs/source/03_autonomy/tools/04_rosbag.md)。
 
 开关：`-DAUTOLOOP_BUILD_RECORDER=ON`（默认 ON）。
 
