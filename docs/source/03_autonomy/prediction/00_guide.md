@@ -1,68 +1,49 @@
 # 预测指南
 
-预测回答一个问题：**别人接下来会往哪走。** 它把当前观测外推成未来几秒的轨迹，供规划在
-动态环境里提前避让。没有预测，规划只能对「此刻在哪」反应，永远慢半拍。
-
-本章同时承担一个说明义务：预测域在当前版本只有接口与骨架，运动模型已经可用，完整流水线
-尚未接通。文档必须把这件事讲清楚，而不是留一个看似可用的入口。
+预测把当前观测外推成未来几秒的轨迹。当前版本只有接口与骨架，完整流水线尚未接通。
 
 ## 本章解决什么
 
-| 你手上的问题 | 读哪一页 |
+| 你要做的事 | 读哪一页 |
 |---|---|
-| 预测在系统中做什么、输出什么 | [概览](01_overview.md) |
-| 当前版本能跑什么、不能跑什么 | [概览](01_overview.md)、[快速开始](02_quickstart.md) |
-| 运动模型有哪些、怎么选 | [运动模型](06_motion_models.md) |
-| 要接入自己的预测器，接口在哪 | [架构](05_architecture.md) |
-| 预测结果怎么被规划使用 | [使用指南](04_usage.md) |
-| 外推公式与误差增长怎么算 | [数学原理](03_math.md) |
-| 与文献方法的对照 | [预测综述](07_survey.md) |
+| 看预测输出什么、现在能跑什么 | [预测概览](01_overview.md) |
+| 确认当前版本边界 | [预测快速开始](02_quickstart.md) |
+| 看外推与误差公式 | [预测数学原理](03_math.md) |
+| 看预测结果怎么给规划用 | [预测使用指南](04_usage.md) |
+| 找接入自己预测器的接口 | [预测架构](05_architecture.md) |
+| 选运动模型 | [运动模型](06_motion_models.md) |
+| 对照文献方法 | [预测综述](07_survey.md) |
 
-## 三个概念
-
-| 概念 | 含义 | 与预测的关系 |
-|---|---|---|
-| 跟踪 | 把检测串成同一目标的轨迹 | 预测的输入 |
-| 运动模型 | 描述目标如何运动 | 预测的假设 |
-| 评估 | 衡量预测好坏 | 预测的验收 |
-
-三者构成一条链：跟踪给历史，模型给外推，评估给反馈。
-
-## 现状与边界
+## 现状
 
 | 能力 | 状态 |
 |---|---|
-| 预测接口 | 已定义（虚接口，仅析构函数） |
-| 预测库 `autonomy_prediction` | 默认参与构建并编过，只含接口与服务器声明 |
+| 预测接口 | 已定义 |
+| `autonomy_prediction` | 默认参与构建，只含接口与服务器声明 |
 | `PredictionServer` | 构造与析构未定义，实例化会在链接期失败 |
-| 预测组件 | `prediction_component.*` 三个文件均为 0 行，不注册组件 |
-| 运动模型 | 已实现三种（线性、差速、静止），在 `autonomy/common/motion_model/` |
-| 预测流水线 | 目录与说明就位，实现待接入 |
-| 评估器 | 同上 |
+| 预测组件 | `prediction_component.*` 为 0 行，不注册组件 |
+| 运动模型 | 已实现线性、差速、静止三种 |
+| 预测流水线 | 实现待接入 |
 
-这张表比任何承诺都重要：读者据此判断「能不能拿它做验收」。
+运动模型在 `autonomy/common/motion_model/`。当前唯一可用的实质内容是这三种模型。
 
 ## 阅读顺序
 
 ```mermaid
 %%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A["概览"] --> B["运动模型"]
-  B --> C["架构"]
-  C --> D["使用指南"]
-  D --> E["综述"]
-  B --> F["数学原理（外推与误差）"]
+  A["预测概览"] --> B["运动模型"]
+  B --> C["预测架构"]
+  C --> D["预测使用指南"]
+  B --> E["预测数学原理"]
 
   classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
   classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
   classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
   class A entry
   class B,C,D process
-  class E,F data
+  class E data
   linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
-先读运动模型，因为它是当前唯一可用的实质内容；架构页说明接口在哪里扩展。
+先读运动模型，再看架构页的扩展点。不要把当前版本当成可验收的预测流水线。

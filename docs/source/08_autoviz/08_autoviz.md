@@ -161,3 +161,5 @@ autoviz --config autoviz/config/default.autoviz
 | 模型飘在半空或穿地 | TF 链缺段 | 检查 `map → odom → base_link` 是否完整 |
 | 帧率随运行时间下降 | 队列深度大于 1 且解析慢 | 改回 1，或关闭点云显示项 |
 | 画面卡在旧数据 | 上游停发 | 看通道 `hz`，不是界面问题 |
+
+下一步：[可视化综述](09_survey.md)。

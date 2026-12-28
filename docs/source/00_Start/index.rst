@@ -6,6 +6,6 @@
 .. toctree::
    :maxdepth: 2
 
-   系统介绍 <00_guide>
-   快速指南 <01_quickstart>
+   入门指南 <00_guide>
+   快速上手 <01_quickstart>
    系统架构 <02_architecture>

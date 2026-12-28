@@ -104,3 +104,5 @@ if (MessageT::descriptor()->full_name() != message_type) {
 | 丢帧是网络问题 | 同机不走网络 |
 | 类型不符会收不到 | 会收到，只是解析不出来 |
 | 通了就说明下游在消费 | `hz` 只反映写入端 |
+
+下一步：[导航问题](07_navigation.md)。

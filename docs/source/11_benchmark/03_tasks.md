@@ -59,3 +59,5 @@ benchmark multi-robot --robots 2 --planner pure_pursuit
 
 机器人模型在 `configs/robots/`，覆盖 turtlebot、jackal、husky、waffle、ridgeback、tiago、dingo、
 youbot、go1、cob4。换机器人只改 `robot.name`，任务与场景不变。
+
+下一章：[常见问题指南](../12_FAQ/00_guide.md)。

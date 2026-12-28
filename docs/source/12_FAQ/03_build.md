@@ -5,7 +5,7 @@
 
 ![三个预设与它们真正的差别](images/fig_build_presets_faq.svg)
 
-`CMakePresets.json` 里只有三个预设：`autonomy-minimal`、`release`，以及一个板端交叉预设。三者都设了
+`CMakePresets.json` 把配置固定成 3 个预设：`autonomy-minimal`、`release`，以及一个板端交叉预设。三者都设了
 `BUILD_AUTOVIZ=OFF`；域开关默认全 ON——这是「我只想编一个域，怎么全在编」的根源。
 
 ## 配置阶段
@@ -46,7 +46,7 @@ option(AUTONOMY_BUILD_${_u} "Build autonomy ${_name}" ON)
 
 写法是分号分隔、带 `autonomy/` 前缀（CMake 列表的天然分隔符是 `;`，不是逗号）。配置成功时会打印
 `Selected projects: ...; autonomy domains: ...`，用这行核对实际选中了什么。列表为空时产物为空、
-构建仍然「成功」——这是最容易误判的一条。完整说明见[构建与裁剪](../01_Build/04_build.md)。
+构建仍然「成功」——这是最容易误判的一条。完整说明见[编译与部署](../01_Build/02_build_deploy.md)。
 
 ## 编译阶段
 
@@ -109,3 +109,5 @@ flowchart TD
 | 用 `release` 预设想跑 autoviz | 编不出来，因为 `BUILD_AUTOVIZ=OFF` |
 | `AUTONOMY_BUILD_MODULES` 写错名字 | 配置阶段报 `Unknown build module` |
 | 并行度按核数给 | 编译进程被 OOM killer 杀掉 |
+
+下一步：[运行问题](04_running.md)。

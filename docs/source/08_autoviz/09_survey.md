@@ -68,3 +68,5 @@
 | 需要低延迟与扩展？ | autoviz | 重新确认需求 |
 
 第三行是默认答案：本栈的大多数调试场景都落在 autoviz 上，另外两者是补充。
+
+下一章：[Automanip 指南](../09_automanip/00_guide.md)。

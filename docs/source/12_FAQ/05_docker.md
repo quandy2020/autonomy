@@ -108,3 +108,5 @@ docker run -it --name SpaceHero-shm \
 | `/dev/shm` 保持缺省 64 MB | 大点云传输失败，小消息正常 |
 | host 网络下写 `-p` | 映射被忽略，服务仍占原端口 |
 | 宿主与镜像库版本不同 | 启动即崩，日志里只有信号 |
+
+下一步：[通信问题](06_autolink.md)。

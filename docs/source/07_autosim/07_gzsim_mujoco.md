@@ -129,3 +129,5 @@ python3 src/autonomy/autosim/scripts/run.py -b gzsim -m nav
 | 关节指令无反应 | `gzsim` 只驱动底盘 | 换 `habitat` 或 `mujoco` |
 | 模型不在预期位置 | 场景文件原点或 spawn 不一致 | 用 `--print-config` 核对 spawn |
 | 点云堆在原点 | `sensor_frames` 与 URDF 不一致 | 核对传感器帧名与模型 |
+
+下一步：[车辆抽象与舞台](08_vehicle_stage.md)。

@@ -85,3 +85,5 @@ python3 -m autosim --config autosim/config/gzsim.yaml       # Gazebo Sim SDF 世
 | 报缺 `mujoco` 模块 | 没装 MuJoCo extra | 执行 `pip install -e "autosim[mujoco]"` |
 | `gzsim` 报找不到 `ign` | 没装 Gazebo Sim 或不在 PATH | 安装 ignition-fortress 并检查 PATH |
 | `isaac` 报缺 USD | 选了无 USD 的 profile | 换 `turtlebot3_burger` 或 `husky` |
+
+下一步：[仿真中的数学](03_math.md)。

@@ -1,54 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="640" viewBox="0 0 1500 640" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
-<rect width="1500" height="640" fill="#ffffff"/>
-<text x="56" y="64" font-size="30" fill="#1c2b33" font-weight="700" text-anchor="start">三个预设：两个决定「编什么」，一个决定「怎么编」</text>
-<text x="56" y="96" font-size="17" fill="#5c6b73" font-weight="400" text-anchor="start">minimal 只留三个基础域用于验工具链；release 全开域只关可视化；板端换交叉工具链</text>
-<line x1="56" y1="116" x2="1444" y2="116" stroke="#d7dee3" stroke-width="1"/>
-<rect x="56" y="148" width="860" height="128" rx="10" fill="#dfe9f7" stroke="#1a4d6e" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="80" y="184" font-size="22" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">autonomy-minimal</text>
-<text x="80" y="212" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/autonomy-minimal</text>
-<text x="386" y="212" font-size="15" fill="#5c6b73" font-weight="400" text-anchor="start">Debug · Ninja</text>
-<text x="80" y="248" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start">开 COMMON / TRANSFORM / VEHICLE，其余 11 个域 OFF；BUILD_TEST=ON</text>
-<rect x="56" y="298" width="860" height="128" rx="10" fill="#d9efe9" stroke="#1d6b5c" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="80" y="334" font-size="22" fill="#1d6b5c" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">release</text>
-<text x="80" y="362" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/release</text>
-<text x="386" y="362" font-size="15" fill="#5c6b73" font-weight="400" text-anchor="start">Release · Ninja</text>
-<text x="80" y="398" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start">域开关全开，BUILD_AUTOVIZ=OFF</text>
-<rect x="56" y="448" width="860" height="128" rx="10" fill="#fbe3e7" stroke="#9a3545" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="80" y="484" font-size="22" fill="#9a3545" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">板端交叉</text>
-<text x="80" y="512" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/board</text>
-<text x="386" y="512" font-size="15" fill="#5c6b73" font-weight="400" text-anchor="start">Release · Ninja</text>
-<text x="80" y="548" font-size="15" fill="#1c2b33" font-weight="400" text-anchor="start">CMAKE_TOOLCHAIN_FILE=/opt/cross/toolchain.cmake，关测试与 GUI</text>
-<text x="960" y="168" font-size="18" fill="#1c2b33" font-weight="700" text-anchor="start">minimal 的 14 个域开关</text>
-<text x="960" y="200" font-size="14" fill="#1d6b5c" font-weight="700" text-anchor="start">ON</text>
-<rect x="1004" y="186" width="72.4" height="26" rx="4" fill="#e8f3ef" stroke="#1d6b5c" stroke-opacity="0.4" stroke-width="1"/>
-<text x="1012" y="204" font-size="12.5" fill="#1d6b5c" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">COMMON</text>
-<rect x="1084.4" y="186" width="100.60000000000001" height="26" rx="4" fill="#e8f3ef" stroke="#1d6b5c" stroke-opacity="0.4" stroke-width="1"/>
-<text x="1092.4" y="204" font-size="12.5" fill="#1d6b5c" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">TRANSFORM</text>
-<rect x="1193.0" y="186" width="81.8" height="26" rx="4" fill="#e8f3ef" stroke="#1d6b5c" stroke-opacity="0.4" stroke-width="1"/>
-<text x="1201.0" y="204" font-size="12.5" fill="#1d6b5c" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">VEHICLE</text>
-<text x="960" y="244" font-size="14" fill="#5c6b73" font-weight="700" text-anchor="start">OFF</text>
-<rect x="960" y="256" width="44.2" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="968" y="274" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">MAP</text>
-<rect x="1012.2" y="256" width="128.8" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1020.2" y="274" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">LOCALIZATION</text>
-<rect x="1149.0" y="256" width="91.2" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1157.0" y="274" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">PLANNING</text>
-<rect x="1248.2" y="256" width="81.8" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1256.2" y="274" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CONTROL</text>
-<rect x="1338.0" y="256" width="53.6" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1346.0" y="274" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">TASK</text>
-<rect x="960" y="290" width="72.4" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="968" y="308" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">SYSTEM</text>
-<rect x="1040.4" y="290" width="72.4" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1048.4" y="308" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">SENSOR</text>
-<rect x="1120.8000000000002" y="290" width="110.0" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1128.8000000000002" y="308" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">PERCEPTION</text>
-<rect x="1238.8000000000002" y="290" width="110.0" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1246.8000000000002" y="308" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">PREDICTION</text>
-<rect x="1356.8000000000002" y="290" width="72.4" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="1364.8000000000002" y="308" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">BRIDGE</text>
-<rect x="960" y="324" width="63.0" height="26" rx="4" fill="#ffffff" stroke="#d7dee3" stroke-width="1"/>
-<text x="968" y="342" font-size="12.5" fill="#5c6b73" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">AUDIO</text>
-<text x="960" y="386" font-size="13.5" fill="#5c6b73" font-weight="400" text-anchor="start">另有 7 个 AUTOLINK_ / AUTOMSGS_ 子包开关同步 OFF，</text>
-<text x="960" y="408" font-size="13.5" fill="#5c6b73" font-weight="400" text-anchor="start">BUILD_TEST=ON、FORCE_DEBUG_BUILD=ON。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="392" viewBox="0 0 740 392" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="740" height="392" fill="#ffffff"/>
+<text x="24" y="36" font-size="20" fill="#1c2b33" font-weight="700" text-anchor="start">全量编译都在 SpaceHero 里</text>
+<text x="24" y="60" font-size="13" fill="#5c6b73" font-weight="400" text-anchor="start">工作区挂到 /workspace/autonomy；宿主机不装依赖、不跑 colcon</text>
+<line x1="24" y1="76" x2="716" y2="76" stroke="#d7dee3" stroke-width="1"/>
+<rect x="24" y="96" width="692" height="136" rx="8" fill="#d9efe9" stroke="#1d6b5c" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="44" y="128" font-size="18" fill="#1d6b5c" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">colcon</text>
+<text x="44" y="156" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/autonomy</text>
+<text x="244" y="156" font-size="13" fill="#5c6b73" font-weight="400" text-anchor="start">SpaceHero · colcon</text>
+<text x="44" y="188" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start">colcon build --packages-up-to autonomy</text>
+<text x="44" y="212" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="start">日常开发</text>
+<rect x="24" y="248" width="692" height="136" rx="8" fill="#fbe3e7" stroke="#9a3545" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="44" y="280" font-size="18" fill="#9a3545" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">jdr-board</text>
+<text x="44" y="308" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/jdr-board</text>
+<text x="244" y="308" font-size="13" fill="#5c6b73" font-weight="400" text-anchor="start">nvidia + cross · Release</text>
+<text x="44" y="340" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start">SYSROOT_DIR 指向板端 rootfs，关测试与 GUI</text>
+<text x="44" y="364" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="start">板端交叉</text>
 </svg>

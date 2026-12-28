@@ -168,3 +168,5 @@ const auto ns = automsgs::msgs::builtin_interfaces::TimeToNanoseconds(t);
 
 最后一行值得展开：`geometry_msgs/Twist2D` 是 `float x/y/theta`，`Twist` 是两条 `Vector3`（`double`）。
 直接把一个塞进另一个字段不会报错，只会得到零值——控制端看到「指令恒为 0」。
+
+下一步：[消息体系综述](10_survey.md)。

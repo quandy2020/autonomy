@@ -136,3 +136,5 @@ autoloop.recorder replay -i ep.mcap --hil
 | 安全进程不刹车 | L4 只闩锁 | 制动由 monitor 的 MRM 负责，查闩锁是否置位 |
 | 观测进不了事件图 | 缺 `evidence_node_id` | 写回时绑定节点 id |
 | 回放精度不符预期 | 档位优先级记错 | 三者只生效一个，按优先级取最高 |
+
+下一步：[运行、回放与诊断](02_ops.md)。

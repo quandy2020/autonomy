@@ -41,7 +41,7 @@ Autonomy
      - 从哪进
      - 读完能做到
    * - 新人上手、跑通最小闭环
-     - :doc:`快速指南 <00_Start/01_quickstart>` → :doc:`快速安装 <01_Build/02_quickstart>` → :doc:`快速运行 <02_Run/02_quickstart>`
+     - :doc:`快速上手 <00_Start/01_quickstart>` → :doc:`快速安装 <01_Build/01_quickstart>` → :doc:`快速运行 <02_Run/02_quickstart>`
      - 在本机或容器里跑通整套栈，并判断它是否健康
    * - 改定位与地图
      - :doc:`定位选型 <03_autonomy/localization/00_guide>` → :doc:`定位使用指南 <03_autonomy/localization/04_usage>` → :doc:`代价地图 <03_autonomy/map/03_costmap2d>`
@@ -65,7 +65,7 @@ Autonomy
      - :doc:`autosim <07_autosim/06_autosim>` → :doc:`benchmark <11_benchmark/01_benchmark>`
      - 无实车复现任务并产出对比指标
    * - 上板与交付
-     - :doc:`板端与批量部署 <01_Build/06_embedded_ops>` → :doc:`多进程栈与容器运行时 <02_Run/03_process_docker>` → :doc:`安装故障排查 <12_FAQ/02_installation>`
+     - :doc:`编译与部署 <01_Build/02_build_deploy>` → :doc:`多进程栈与容器运行时 <02_Run/03_process_docker>` → :doc:`安装故障排查 <12_FAQ/02_installation>`
      - 交叉编译、部署、现场定位故障
 
 三条阅读约定

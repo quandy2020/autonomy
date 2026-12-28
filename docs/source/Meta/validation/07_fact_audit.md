@@ -96,7 +96,7 @@ FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9
 | `planning.plugins` | 5 | `03_autonomy/planning/09_survey.md` |
 | `task.plugins` | 9 | `03_autonomy/task/03_task_types.md` |
 | `localization.modes` | 3 | `03_autonomy/localization/02_quickstart.md` |
-| `build.presets` | 3 | `01_Build/04_build.md` |
+| `build.presets` | 3 | `12_FAQ/03_build.md` |
 | `config.gates` | 5 | `03_autonomy/common/04_configuration.md` |
 | `config.roots` | 3 | `03_autonomy/common/04_configuration.md` |
 | `config.layouts` | 2 | `03_autonomy/common/04_configuration.md` |
@@ -148,7 +148,7 @@ FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9
 | `mppi.active` | 8 | `03_autonomy/control/controller/02_mppi_controller.md` |
 | `status.thin` | 79 | `03_autonomy/bridge/rpcs/03_common_types.md` |
 | `status.fine` | 110 | `03_autonomy/bridge/rpcs/03_common_types.md` |
-| `params.names` | 1094 | `Meta/02_contributing.md` |
+| `params.names` | 1111 | `Meta/02_contributing.md` |
 | `autoviz.displays_default` | 14 | `08_autoviz/04_configuration.md` |
 | `autoviz.displays_navigation` | 22 | `08_autoviz/04_configuration.md` |
 | `autoviz.displays_atlas` | 11 | `08_autoviz/04_configuration.md` |
@@ -158,9 +158,9 @@ FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9
 | `autoviz.displays_far_planner` | 7 | `08_autoviz/04_configuration.md` |
 | `autoviz.displays_radar` | 6 | `08_autoviz/04_configuration.md` |
 | `autoviz.ws_port` | 8765 | `08_autoviz/04_configuration.md` |
-| `ansible.modes` | 12 | `01_Build/06_embedded_ops.md` |
-| `ansible.roles` | 10 | `01_Build/06_embedded_ops.md` |
-| `ansible.playbooks` | 6 | `01_Build/06_embedded_ops.md` |
+| `ansible.modes` | 12 | `01_Build/02_build_deploy.md` |
+| `ansible.roles` | 10 | `01_Build/02_build_deploy.md` |
+| `ansible.playbooks` | 6 | `01_Build/02_build_deploy.md` |
 | `autoloop.cloud_modules` | 9 | `10_autoloop/01_autoloop.md` |
 | `autodriver.config_sections` | 3 | `06_autodriver/02_overview.md` |
 | `bolza.solvers` | 11 | `09_automanip/02_bolza.md` |
@@ -176,7 +176,7 @@ FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9
 
 当前没有「只核仓库」的条目：每一条都在页面上找到了可比的字面值。
 
-章覆盖：13 个编号章每个至少 1 条事实（00、01、02、03、04、05、06、07、08、09、10、11、Meta），缺章时脚本直接失败；12 常见问题与 Meta 参考页按检索使用，豁免。
+章覆盖：14 个编号章每个至少 1 条事实（00、01、02、03、04、05、06、07、08、09、10、11、12、Meta），缺章时脚本直接失败；12 常见问题与 Meta 参考页按检索使用，豁免。
 
 键名用 `<域>.<对象>` 的形式，便于失败信息里直接定位；新增一条时，先在 `FACTS` 里加一行，
 再写引用它的正文。反过来做的话，正文先出现，脚本就管不到它。

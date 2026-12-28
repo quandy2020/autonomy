@@ -212,3 +212,5 @@ automanip.cli move-named ready
 | 执行到一半超时 | 轨迹时长超过 `execution_timeout_seconds` | 放宽超时或降速 |
 | 关节状态缺失 | `/joint_states` 没人发 | 先起驱动或仿真 |
 | 末端姿态总是差一点 | 容差与规划器不匹配 | 调 `goal_orientation_tolerance`，或换规划器 |
+
+下一步：[Bolza 最优控制子库](02_bolza.md)。

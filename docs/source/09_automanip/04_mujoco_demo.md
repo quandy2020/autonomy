@@ -68,3 +68,5 @@ python3 -u src/autonomy/autosim/scripts/run_manip_demo.py
 | `/autosim/object_pose` | TransformStamped |
 
 `label` 是 1–6 的类别编号，不是 COCO id。单色 `DetectionPoses` 默认关闭，避免盖住分色框。
+
+下一步：[Bolza 上手与配置](05_bolza_usage.md)。

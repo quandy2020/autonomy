@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="628" viewBox="0 0 740 628" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="740" height="628" fill="#ffffff"/>
+<text x="24" y="34" font-size="20" fill="#1c2b33" font-weight="700" text-anchor="start">六步装完，中途不换机器、不跳步</text>
+<text x="24" y="56" font-size="13" fill="#5c6b73" font-weight="400" text-anchor="start">首次执行包含第三方源码编译。每一步都有产物，可单独确认。</text>
+<line x1="24" y1="72" x2="716" y2="72" stroke="#d7dee3" stroke-width="1"/>
+<rect x="24" y="88" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="118" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">01</text>
+<text x="84" y="118" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">克隆工作区</text>
+<text x="700" y="118" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">视网络而定</text>
+<text x="84" y="146" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">mkdir -p autonomy/src &amp;&amp; git clone --recurse-submodules</text>
+<rect x="24" y="178" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="208" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">02</text>
+<text x="84" y="208" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">设工作区根</text>
+<text x="700" y="208" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">1 分钟</text>
+<text x="84" y="236" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">export AUTONOMY_ENV=$PWD</text>
+<rect x="24" y="268" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="298" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">03</text>
+<text x="84" y="298" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">拉取镜像</text>
+<text x="700" y="298" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">视网络而定</text>
+<text x="84" y="326" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">docker pull &amp;&amp; docker tag autonomy.platform.x86_64.nvidia</text>
+<rect x="24" y="358" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="388" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">04</text>
+<text x="84" y="388" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">启动容器</text>
+<text x="700" y="388" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">1 分钟</text>
+<text x="84" y="416" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes</text>
+<rect x="24" y="448" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="478" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">05</text>
+<text x="84" y="478" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">进入容器</text>
+<text x="700" y="478" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">1 分钟</text>
+<text x="84" y="506" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">docker exec -it SpaceHero bash</text>
+<rect x="24" y="538" width="692" height="82" rx="8" fill="#f8fafc" stroke="#d7dee3" stroke-width="1"/>
+<text x="40" y="568" font-size="16" fill="#1a4d6e" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">06</text>
+<text x="84" y="568" font-size="15" fill="#1c2b33" font-weight="700" text-anchor="start">colcon 编译</text>
+<text x="700" y="568" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="end">10–20 分钟</text>
+<text x="84" y="596" font-size="12" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">colcon build --packages-up-to autonomy</text>
+</svg>

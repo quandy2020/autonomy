@@ -49,8 +49,8 @@ SEGMENTS = [
 # 三条路线：每站是 (章目录, 页文件, 停靠名)。页文件必须存在，按名取标题。
 ROUTES = [
     ('A 先跑起来', '半天 · 只验证工具链', '#1a4d6e', [
-        ('00_Start', '01_quickstart.md', '快速指南'),
-        ('01_Build', '02_quickstart.md', '快速安装'),
+        ('00_Start', '01_quickstart.md', '快速上手'),
+        ('01_Build', '01_quickstart.md', '快速安装'),
         ('02_Run', '02_quickstart.md', '快速运行'),
         ('08_autoviz', '02_quickstart.md', '可视化'),
     ]),

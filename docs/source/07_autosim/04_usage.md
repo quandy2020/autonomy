@@ -231,3 +231,5 @@ z 上，不是光学坐标系。
 | 依赖缺省噪声做鲁棒性结论 | 结论只在干净数据上成立 |
 | `child_frame` 写成 `base_link` | TF 链断在里程计 |
 | 在 `mujoco` 里把期望的 `block_motion` 当成默认值 | 默认不拦截越界位移，需显式设 `mujoco.block_motion` |
+
+下一步：[仿真架构](05_architecture.md)。

@@ -107,3 +107,5 @@ bolza_tutorial_di
 
 性能剖析先开 `ddp { displayShortSummary true }` 看库内分段耗时，再用 `perf record -g` 看整进程；
 Release 构建加 `-march=native` 有明显收益。
+
+下一章：[Autoloop 指南](../10_autoloop/00_guide.md)。

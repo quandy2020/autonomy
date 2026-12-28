@@ -54,3 +54,5 @@ benchmark run --mode parametrized --set <键>=<值>
 任务名，`--set` 用来打点覆盖配置，可重复多次。每次运行建议显式写全模式与任务，便于事后对齐提交号。
 
 判据在产物里：`run` 结束把四组指标写到 `data/eval_results/` 的 JSON、Markdown 与 HTML，报告的数从那里取。
+
+下一步：[任务与仿真器](03_tasks.md)。

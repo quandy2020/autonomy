@@ -203,3 +203,5 @@ autolink channel echo /cmd_vel # 控制端发的类型与仿真端是否一致
 | 启动报缺 `mujoco` 包 | 未安装 MuJoCo extra | 安装 `autosim[mujoco]` |
 | `gzsim` 启动失败 | 找不到 `ign` / `gz` CLI | 安装 Gazebo Sim Fortress 并检查 PATH |
 | 关节指令不生效 | 选了只驱动底盘的 `fake` 或 `gzsim` | 改用 `habitat` 或 `mujoco` |
+
+下一步：[Gazebo Sim 与 MuJoCo 后端](07_gzsim_mujoco.md)。

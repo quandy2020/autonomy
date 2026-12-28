@@ -270,7 +270,7 @@ def landing_page(chapters: list[tuple[str, str, str]]) -> str:
         '',
         '![系统分层：云服务 → 应用 → 软件核心 → 硬件](assets/autonomy_architecture.png)',
         '',
-        '[快速安装](01_Build/02_quickstart.md){ .md-button .md-button--primary }',
+        '[快速安装](01_Build/01_quickstart.md){ .md-button .md-button--primary }',
         '[运行验证](02_Run/07_verification.md){ .md-button }',
         '[消息字段参考](05_automsgs/11_reference/index.md){ .md-button }',
         '',

@@ -1,103 +1,53 @@
 # 定位指南
 
-定位回答一个问题：**机器人在世界里的哪一位、朝哪个方向。** 它同时是规划的前提与控制的
-输入，一旦出错，下游全部失效，而且失败方式往往不是报错，而是「路径算出来但走不到」。
-
-本章按「先选后端、再看原理、最后调参」组织。
+定位输出机器人在世界里的位姿和朝向。下游规划与控制都吃这份输出。
 
 ## 本章解决什么
 
-| 你手上的问题 | 读哪一页 |
+| 你要做的事 | 读哪一页 |
 |---|---|
-| 该用激光、视觉还是激光惯性 | 本章「三个后端」与「选型判断」两节 |
-| 位姿漂、回环慢、到点前抖动 | [数学原理](03_math.md) |
-| 想跑通一个数据集或一段录包 | [快速开始](02_quickstart.md) |
-| 换场景、改 Lua、调外参与时间同步 | [使用指南](04_usage.md) |
-| 想知道三个后端在进程里怎么装配 | [定位架构](05_architecture.md) |
-| 轮速与 IMU 怎么融合成里程计 | [里程计融合（平面 EKF）](09_odometry_fusion.md) |
-| 激光惯性后端的具体配置 | [Argus 激光–惯性 Voxel-SLAM](06_argus.md) |
-| 2D / 3D 激光后端的建图与会话 | [Cartographer](07_cartographer/index.rst) |
-| 视觉后端还剩哪些限制 | [Atlas](08_atlas/index.rst) |
-| 三个后端的横向对照与演进 | [定位综述](10_survey.md) |
+| 看三个后端怎么选 | [定位概览](01_overview.md) |
+| 跑通数据集或录包 | [定位快速开始](02_quickstart.md) |
+| 查位姿漂、回环慢 | [定位数学原理](03_math.md) |
+| 换场景、改 Lua、调外参 | [定位使用指南](04_usage.md) |
+| 看三个后端怎么装配 | [定位架构](05_architecture.md) |
+| 配激光惯性后端 | [Argus 激光–惯性 Voxel-SLAM](06_argus.md) |
+| 配 2D / 3D 激光建图 | [Cartographer 激光 SLAM](07_cartographer/index.rst) |
+| 看视觉后端限制 | [Atlas 多传感器 SLAM](08_atlas/index.rst) |
+| 融合轮速与 IMU | [里程计融合（平面 EKF）](09_odometry_fusion.md) |
+| 对照三个后端 | [定位综述](10_survey.md) |
 
-三类失败要分开看：**不输出位姿**是数据链问题（话题、外参、时间同步）；**输出位姿但漂**是算法与
-标定问题；**位姿跳变**通常是回环或定位重置。把三者混在一起调参，通常会把好的一段也调坏。
+不输出位姿是数据链问题。输出位姿但漂是算法与标定问题。位姿跳变通常是回环或定位重置。
 
 ## 三个后端
 
-| 后端 | 输入 | 输出 | 适用 |
-|---|---|---|---|
-| Cartographer | 2D/3D 激光，可选 IMU | 栅格地图与位姿 | 室内、结构化环境、需要 `.pbstream` |
-| Atlas | 单目、双目、RGB-D，可选 IMU | 稀疏地图与位姿 | 纹理丰富、无激光或激光退化 |
-| Argus | 激光加 IMU | 体素地图与位姿 | 剧烈运动、室外、激光为主 |
-
-三者的差别不在精度高低，而在**传感器依赖**与**环境假设**。选错后端，调参救不回来。
-
-## 选型判断
-
-先看有没有激光，再看是否要栅格地图与是否需要抗剧烈运动：
-
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  Q1{"有激光？"} -->|否| A1["Atlas：相机为主"]
-  Q1 -->|是| Q2{"需要栅格地图给规划用？"}
-  Q2 -->|是| A2["Cartographer"]
-  Q2 -->|否| Q3{"运动剧烈 / 室外 / 长走廊？"}
-  Q3 -->|是| A3["Argus"]
-  Q3 -->|否| A4["Cartographer（默认）"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A1 entry
-  class A2,A3,A4 data
-  class Q1,Q2,Q3 decision
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
-
-长走廊是 Cartographer 的典型退化场景：几何约束几乎共线，扫描匹配无法约束沿走廊方向的
-位移。此时要么加 IMU，要么换 Argus。
-
-## 输出与契约
-
-定位对外的契约只有两项，其余都是内部实现：
-
-| 输出 | 形式 | 消费方 |
+| 后端 | 输入 | 适用 |
 |---|---|---|
-| `map → odom` 变换 | 变换树 | 规划、控制、可视化 |
-| 位姿与轨迹 | 通道消息 | 规划、任务、录制 |
+| Cartographer | 2D/3D 激光，可选 IMU | 室内、需要 `.pbstream` |
+| Atlas | 单目、双目、RGB-D | 纹理丰富、无激光 |
+| Argus | 激光加 IMU | 剧烈运动、室外 |
 
-注意 `map → odom` 由定位发布，`odom → base_link` 由载具发布。定位不发布后者，两者职责
-不能互换。
+选错后端，调参救不回来。长走廊是 Cartographer 的典型退化场景。
 
 ## 阅读顺序
 
 ```mermaid
 %%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart TD
-  A["概览"] --> B["快速开始"]
-  B --> C["使用指南"]
-  C --> D["数学原理"]
-  C --> E["架构"]
-  D --> E
-  E --> F["Cartographer"]
-  E --> G["Atlas"]
-  E --> H["Argus"]
+  A["定位概览"] --> B["定位快速开始"]
+  B --> C["定位使用指南"]
+  C --> D["定位架构"]
+  D --> E["Cartographer / Atlas / Argus"]
 
   classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
   classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
   classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
   class A,B entry
-  class C,D,E process
-  class F,G,H data
+  class C,D process
+  class E data
   linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
-先跑通默认后端，再读原理；换后端时直接看对应专题页。
+`map → odom` 由定位发布。`odom → base_link` 由载具发布。两者职责不能互换。
+
+先跑通默认后端，再读原理。换后端时直接看对应专题页。

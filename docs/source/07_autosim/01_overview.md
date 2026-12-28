@@ -95,3 +95,5 @@ flowchart TD
 | 未安装 Gazebo Sim | `gzsim` 启动时报 `ign gazebo` 不在 PATH |
 | `-p 1` 但未下载行人资产 | 启动时缺资产，按提示先跑下载脚本 |
 | 场景名拼错 | 后端加载失败，`--list` 可查可用场景 |
+
+下一步：[快速开始](02_quickstart.md)。

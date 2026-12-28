@@ -101,3 +101,5 @@ flowchart TD
 | `allow_unknown` 与预期不符 | 路径绕远或直接无解 |
 | 用 `GetStatus` 判断暂停或到达 | 永远只看到 `RUNNING` / `IDLE` |
 | 同时改两个参数 | 结果变好但无法归因 |
+
+下一步：[参数速查](08_param_index.md)。

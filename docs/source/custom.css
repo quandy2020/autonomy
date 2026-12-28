@@ -2823,6 +2823,15 @@
     overflow-wrap: anywhere;
 }
 
+/* 首列是参数名、路径或阶段名，保持整词，避免 `-p/--platform` 被拆成单字母 */
+.rst-content table.docutils td:first-child,
+.rst-content table.docutils th:first-child,
+.rst-content table.docutils td:first-child code {
+    overflow-wrap: normal;
+    word-break: keep-all;
+    white-space: nowrap;
+}
+
 .rst-content table.docutils thead th {
     font-size: 0.9rem;
     letter-spacing: 0.01em;

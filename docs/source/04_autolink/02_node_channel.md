@@ -1,31 +1,23 @@
 # 节点与通道
 
-在同一个进程里，节点是容器，通道是数据流动的唯一形式。两者合起来就是最小可用的一套通信。
+节点是容器，通道是数据流动的唯一形式。一个进程通常只有一个主节点。
 
-节点是通信层的容器：它持有读者、写者、服务、客户端与定时器，并负责把回调分发到执行器。
-一个进程通常只有一个主节点；需要隔离时再建第二个，而不是在一个节点里堆满回调。
-
-## 节点
-
-### 生命周期
-
-节点的四个阶段固定，顺序不能换：
+## 生命周期
 
 | 阶段 | 调用 | 作用 |
 |---|---|---|
-| 初始化运行时 | `autolink::Init(name)` | 日志、调度器、拓扑 |
-| 创建节点 | `autolink::CreateNode(name, ns)` | 成为拓扑中的一员 |
-| 观察数据 | `node->Observe()` | 进入分发，回调开始触发 |
+| 初始化 | `autolink::Init(name)` | 日志、调度器、拓扑 |
+| 创建节点 | `autolink::CreateNode(name, ns)` | 进入拓扑 |
+| 观察 | `node->Observe()` | 回调开始触发 |
 | 清理 | `autolink::Clear()` | 释放通道与线程 |
 
-`Init` 幂等，重复调用不会创建第二套运行时；`Observe` 是阻塞式入口，返回即表示节点已停止。
+`Init` 幂等。`Observe` 阻塞，返回即表示节点已停止。
 
 ![节点生命周期与它持有的对象](images/fig_node_life.svg)
 
-左侧五步是顺序，右侧五类对象是「声明」这一步展开后的结果。定时器不在节点里创建，
-它由 `autolink::Timer` 单独构造、`Start()` 启动，因此不随节点的读者一起被清理。
+定时器不在节点里创建，由 `autolink::Timer` 单独构造、`Start()` 启动。
 
-### 最小可运行节点
+## 最小节点
 
 ```cpp
 #include "autolink/autolink.hpp"
@@ -34,176 +26,99 @@
 int main(int argc, char** argv) {
   autolink::Init("demo");
   auto node = autolink::CreateNode("demo_node");
-
   auto writer = node->CreateWriter<automsgs::msgs::geometry_msgs::TwistStamped>("/cmd_vel");
   auto reader = node->CreateReader<automsgs::msgs::geometry_msgs::TwistStamped>(
       "/cmd_vel",
-      [](const std::shared_ptr<automsgs::msgs::geometry_msgs::TwistStamped>& msg) {
-        // 回调在分发线程上运行，保持短小
-      });
-
+      [](const std::shared_ptr<automsgs::msgs::geometry_msgs::TwistStamped>& msg) {});
   node->Observe();
   autolink::Clear();
   return 0;
 }
 ```
 
-编译时需要链接 `autolink` 与 `automsgs`，并让生成的头文件目录在包含路径中。
+`/cmd_vel` 的类型是 `TwistStamped`。控制域与底盘按同一类型收发。
 
-`/cmd_vel` 的契约是 `TwistStamped`，带采集时间戳与坐标系；控制域与底盘按同一个类型收发。
-
-### 命名
-
-节点名与通道名是拓扑里的唯一标识，规范如下：
+## 命名
 
 | 对象 | 规则 | 例子 |
 |---|---|---|
-| 节点名 | 小写、可含下划线，进程内唯一 | `planner`、`controller` |
-| 命名空间 | 小写，用于分组 | `/autonomy` |
-| 通道名 | 以斜杠分层的名词短语 | `/localization/odom` |
+| 节点名 | 小写、可含下划线，进程内唯一 | `planner` |
+| 命名空间 | 小写 | `/autonomy` |
+| 通道名 | 斜杠分层的名词短语 | `/localization/odom` |
 
-通道名一旦被录制、被远端订阅、被监控面板引用，就不能改名。改名等于断开所有既有订阅者，
-属于破坏性变更。
+通道名被录制、远端订阅或监控引用后不能改。改名等于断开既有订阅者。
 
-### 节点持有什么
+## 回调纪律
 
-| 成员 | 创建方式 | 删除方式 |
-|---|---|---|
-| 写者 | `CreateWriter<T>(name)` | 随节点销毁 |
-| 读者 | `CreateReader<T>(name[, callback])` | `DeleteReader` |
-| 服务 | `CreateService<Req, Res>(name, handler)` | 随节点销毁 |
-| 客户端 | `CreateClient<Req, Res>(name)` | 随节点销毁 |
-| 定时器 | 独立对象，绑定到调度器 | `Stop()` |
+回调只做校验、拷贝必要字段、投递。不要在回调里写盘、发网络、等另一个通道，也不要抛异常。
 
-读者可以显式删除，因为高频创建与销毁读者是常见模式（例如按需订阅某路传感器）。
-其余原语生命周期与节点相同。
+| 违反 | 症状 |
+|---|---|
+| 回调里做重活 | 控制周期抖动 |
+| 回调里等通道 | 启动顺序依赖 |
+| 回调抛异常 | 进程无日志退出 |
 
-### 回调与分发
-
-回调只应做三件事：校验、拷贝必要字段、投递到处理路径。三条约束：
-
-1. 不在回调里做磁盘写入、网络请求或大块内存分配。
-2. 不在回调里等待另一个通道，会形成隐式依赖与死锁风险。
-3. 不在回调里抛出异常，异常会终止分发线程。
-
-违反第一条的典型症状是控制周期抖动；违反第二条的症状是启动顺序依赖；违反第三条的症状
-是进程无日志退出。
-
-### 多节点与多进程
-
-| 场景 | 做法 | 代价 |
-|---|---|---|
-| 同进程多职责 | 一个节点 + 多个原语 | 回调互相影响 |
-| 故障隔离 | 每个域一个进程 | 跨进程走共享内存 |
-| 高频小数据 | 同进程 INTRA | 无法独立重启 |
-
-默认部署选择第二种：每个域一个进程、进程内一个主节点。这条规则让「重启控制」不影响
-「定位」，代价是一次跨进程的内存语义切换。
-
-### 调试
-
-```bash
-autolink node list              # 当前拓扑里的节点
-autolink node info planner -a   # 该节点的通道、服务、定时器
-```
-
-节点列表为空通常意味着：进程未启动、`Init` 失败、或两个进程使用了不同的运行时配置。
-先看进程是否在，再看 `Init` 的返回值。
-
-通道是数据流动的唯一形式：写者发布一次，任意多个读者接收。理解通道要抓住三件事——
-两种消费模式、内存如何借出与归还、以及跨进程时模式如何变化。
-
-## 通道
-
-### 两种消费模式
+## 两种消费模式
 
 | 模式 | 写法 | 语义 | 适用 |
 |---|---|---|---|
-| 回调 | `CreateReader<T>(name, callback)` | 只保留最新一帧，慢则丢中间帧 | 控制、感知、状态 |
-| 队列 | 读者持有缓冲区，显式取 | 先进先出，可按深度排队 | 录制、离线处理 |
-
-回调模式为控制回路设计：读到的永远是最新数据，延迟不会因为积压而累积。队列模式为完整
-性设计：每帧都要处理，代价是内存与延迟随积压增长。
+| 回调 | `CreateReader<T>(name, callback)` | 只留最新一帧 | 控制、感知 |
+| 队列 | 读者持有缓冲区，显式取 | 先进先出 | 录制、离线 |
 
 ![两种消费模式：回调只留最新一帧，队列按深度排队](images/fig_channel_modes.svg)
 
-左边是控制回路要的语义：只认最新一帧，积压不抬高延迟；右边是录制与离线要的语义：按深度
-排队、逐帧处理。同一份写入代码，读者选哪种模式，决定了丢的是中间帧还是内存。
-
-### 借出与发布
-
-写者不构造消息，而是借出一块内存：
+## 借出与发布
 
 ```cpp
-auto msg = writer->AcquireMessage();   // 借出：同进程是对象，共享内存是块
-msg->set_linear(...);                  // 填充：无锁、无拷贝
-writer->Write(msg);                    // 提交：更新序号并通知等待者
+auto msg = writer->AcquireMessage();
+msg->set_linear(...);
+writer->Write(msg);
 ```
 
-真零拷贝要走另一条路：`Loan()` 借出 `LoanedMessage`，写完由 `Publish()` 提交。
-`Publish()` 只接受 `Loan()` 借出的消息，`AcquireMessage()` 拿到的 `shared_ptr` 走 `Write()`。
+零拷贝走 `Loan()` / `Publish()`。`Publish()` 只接受 `Loan()` 借出的消息。
 
-这条路径解释了三个性能特征：大负载不线性变慢、无订阅者时几乎零成本、同进程几乎不产生
-复制。若改成「构造消息再发布」，性能特征会退化为拷贝语义。
-
-### 队列与丢帧
-
-回调读者的缓存深度由 `pending_queue_size` 决定，超出后按策略丢弃。两种读序：
+## 参数
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `pending_queue_size` | uint32（`ReaderOption`），1 | 回调读者的缓存上限，超出即丢 | 调大只增加内存与延迟，不会降低端到端延迟 |
-| `read_fifo` | bool，false | 读序：true 按写入顺序，false 优先最新 | 录制与离线分析要 true，否则中间帧被跳过 |
+| `pending_queue_size` | uint32（`ReaderOption`），1 | 回调读者缓存上限 | 调大只增加内存与延迟 |
+| `read_fifo` | bool，false | true 按写入顺序读 | 录制用 false 会跳过中间帧 |
 
-控制回路用默认值即可；录制、离线分析需要逐条处理时，显式提高深度并选择先进先出。
-提高深度会增加内存占用，且不会降低端到端延迟。
+控制回路用默认值。录制、离线分析要提高深度并设 `read_fifo=true`。
 
-### 三种传输
+## 三种传输
 
 同一段代码，部署形态决定实际路径，共有 3 条：
 
-| 路径 | 条件 | 延迟量级（16 B 单向，RTT/2） | 说明 |
-|---|---|---|---|
-| INTRA | 同进程 | 约 3 微秒 | 句柄传递，无拷贝 |
-| SHM | 同机跨进程 | 约 8 微秒 | 块内写入，读者持引用 |
-| RTPS | 跨主机 | 取决于网络 | 需显式编译开启 |
-
-延迟数字来自仓库基准（单机、三次取中位）。选择依据是部署边界：能同进程就同进程，
-需要隔离就跨进程，两条都不满足才考虑网络。
-
-### 订阅关系
-
-写者可以查询谁在听，读者也可以查询谁在写：
-
-| 方法 | 作用 | 典型用途 |
+| 路径 | 条件 | 16 B 单向 |
 |---|---|---|
-| `HasReader()` | 是否有订阅者 | 无订阅者时跳过昂贵计算 |
-| `GetReaders()` | 订阅者列表 | 诊断、按订阅者定制输出 |
-| `HasReceived()` | 读者是否收到过数据 | 启动自检 |
-| `GetWriters()` | 写者列表 | 判断数据源是否在线 |
+| INTRA | 同进程 | 约 3 微秒 |
+| SHM | 同机跨进程 | 约 8 微秒 |
+| RTPS | 跨主机 | 取决于网络 |
 
-「无订阅者时不做昂贵计算」是量产场景的常用优化：可视化未连接时，感知可以跳过渲染相关
-的后处理，而不改变数据语义。
-
-### 命令行观察
+## 使用指南
 
 ```bash
-autolink channel list                 # 所有通道与类型
-autolink channel info /localization/odom   # 读者、写者、队列状态
-autolink channel echo /localization/odom   # 打印消息
-autolink channel hz /localization/odom     # 发布频率
-autolink channel bw /localization/odom     # 带宽
+autolink node list
+autolink node info planner -a
+autolink channel list -v
+autolink channel info /localization/odom
+autolink channel echo /localization/odom
+autolink channel hz /localization/odom
 ```
 
-四条命令覆盖四类问题：有没有、谁在听、多快、多大。排查顺序通常是先 `info` 后 `hz`，
-频率正常再 `echo` 看内容。
+`channel list` 首行是 `The number of channels is: NN`。节点列表为空时，先看进程是否在，再看 `Init` 是否成功。
 
-### 失败模式
+写者可用 `HasReader()` 判断有没有订阅者。可视化未连接时，感知可以跳过渲染后处理。
+
+## 失败模式
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `channel list` 有通道但无数据 | 写者存在但未发布 | 查写者分支与 `HasReader` |
-| `hz` 明显低于期望 | 发布端被计算拖慢 | 看回调耗时，必要时移到独立线程 |
+| 有通道但无数据 | 写者未发布 | 查写者分支与 `HasReader` |
+| `hz` 明显偏低 | 发布端被计算拖慢 | 把重活移出回调 |
 | 订阅端偶发丢帧 | 队列深度不足 | 提高 `pending_queue_size` |
-| 跨进程收不到 | 两进程共享内存配置不一致 | 统一运行时配置，检查共享内存容量 |
-| 改名后订阅断链 | 通道名变更 | 保留旧名一段时间或同步更新订阅方 |
+| 跨进程收不到 | 共享内存配置不一致 | 统一运行时配置，检查 `/dev/shm` |
+| 改名后订阅断链 | 通道名变更 | 同步更新订阅方 |
+
+下一步：[服务与动作](03_service_action.md)。

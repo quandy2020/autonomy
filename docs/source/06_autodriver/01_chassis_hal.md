@@ -166,3 +166,5 @@ YAML 的 `backend` 改成 `stub`，同样的两条命令仍应看到位姿变化
 | 指令全部被拒 | `command_max_age_ms > 0` 但无时间戳 | 客户端补 Unix 时间戳 |
 | `arm` 之前不动 | `require_arm: true` | 先发 `/chassis/mode` 的 `arm` |
 | 组件加载失败 | 缺厂商库或 SDK 路径不对 | 查 `AUTOLINK_LIB_PATH` 与 SDK |
+
+下一步：[模块概览与配置](02_overview.md)。

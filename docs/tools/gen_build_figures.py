@@ -26,22 +26,24 @@ INK = '#1c2b33'
 SUB = '#5c6b73'
 LINE = '#d7dee3'
 
-# 三个预设：两个决定编什么，一个决定怎么编。
+# 01_Build：colcon 工作区 + SpaceHero + colcon build。
 CARDS = [
-    ('autonomy-minimal', 'build/autonomy-minimal', 'Debug · Ninja',
-     '开 COMMON / TRANSFORM / VEHICLE，其余 11 个域 OFF；BUILD_TEST=ON',
-     '#1a4d6e', '#dfe9f7'),
-    ('release', 'build/release', 'Release · Ninja',
-     '域开关全开，BUILD_AUTOVIZ=OFF',
+    ('colcon', 'build/autonomy', 'SpaceHero · colcon',
+     'colcon build --packages-up-to autonomy',
      '#1d6b5c', '#d9efe9'),
-    ('板端交叉', 'build/board', 'Release · Ninja',
-     'CMAKE_TOOLCHAIN_FILE=/opt/cross/toolchain.cmake，关测试与 GUI',
+    ('jdr-board', 'build/jdr-board', 'nvidia + cross · Release',
+     'SYSROOT_DIR 指向板端 rootfs，关测试与 GUI',
      '#9a3545', '#fbe3e7'),
 ]
 
-ON_DOMAINS = ['COMMON', 'TRANSFORM', 'VEHICLE']
-OFF_DOMAINS = ['MAP', 'LOCALIZATION', 'PLANNING', 'CONTROL', 'TASK', 'SYSTEM',
-               'SENSOR', 'PERCEPTION', 'PREDICTION', 'BRIDGE', 'AUDIO']
+INSTALL_STEPS = [
+    ('01', '克隆工作区', 'mkdir -p autonomy/src && git clone --recurse-submodules', '视网络而定'),
+    ('02', '设工作区根', 'export AUTONOMY_ENV=$PWD', '1 分钟'),
+    ('03', '拉取镜像', 'docker pull && docker tag autonomy.platform.x86_64.nvidia', '视网络而定'),
+    ('04', '启动容器', 'python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes', '1 分钟'),
+    ('05', '进入容器', 'docker exec -it SpaceHero bash', '1 分钟'),
+    ('06', 'colcon 编译', 'colcon build --packages-up-to autonomy', '10–20 分钟'),
+]
 
 # FAQ 图：三列开关清单。
 COLUMNS = [
@@ -84,51 +86,49 @@ def text(x, y, s, size=16, fill=INK, weight='400', anchor='start', mono=False):
 
 
 def presets_svg() -> str:
-    W, H = 1500, 640
+    # 正文栏约 690–760 px，按 1:1 绘制，避免 1500 px 画布被缩小后字号减半。
+    W, H = 740, 392
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
            f'viewBox="0 0 {W} {H}" font-family="{SANS}">',
            f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-           text(56, 64, '三个预设：两个决定「编什么」，一个决定「怎么编」', 30, INK, '700'),
-           text(56, 96, 'minimal 只留三个基础域用于验工具链；release 全开域只关可视化；板端换交叉工具链',
-                17, SUB),
-           f'<line x1="56" y1="116" x2="{W - 56}" y2="116" stroke="{LINE}" stroke-width="1"/>']
+           text(24, 36, '全量编译都在 SpaceHero 里', 20, INK, '700'),
+           text(24, 60, '工作区挂到 /workspace/autonomy；宿主机不装依赖、不跑 colcon',
+                13, SUB),
+           f'<line x1="24" y1="76" x2="{W - 24}" y2="76" stroke="{LINE}" stroke-width="1"/>']
 
-    # 左侧三张卡片
-    card_x, card_w, card_h, gap, top = 56, 860, 128, 22, 148
+    card_x, card_w, card_h, gap, top = 24, 692, 136, 16, 96
     for i, (name, build_dir, kind, detail, ink, fill) in enumerate(CARDS):
         y = top + i * (card_h + gap)
-        out.append(f'<rect x="{card_x}" y="{y}" width="{card_w}" height="{card_h}" rx="10" '
+        out.append(f'<rect x="{card_x}" y="{y}" width="{card_w}" height="{card_h}" rx="8" '
                    f'fill="{fill}" stroke="{ink}" stroke-opacity="0.35" stroke-width="1.2"/>')
-        out.append(text(card_x + 24, y + 36, name, 22, ink, '700', mono=True))
-        out.append(text(card_x + 24, y + 64, build_dir, 15, INK, '400', mono=True))
-        out.append(text(card_x + 330, y + 64, kind, 15, SUB))
-        out.append(text(card_x + 24, y + 100, detail, 15, INK))
+        out.append(text(card_x + 20, y + 32, name, 18, ink, '700', mono=True))
+        out.append(text(card_x + 20, y + 60, build_dir, 13, INK, '400', mono=True))
+        out.append(text(card_x + 220, y + 60, kind, 13, SUB))
+        out.append(text(card_x + 20, y + 92, detail, 13, INK))
+        where = '日常开发' if name == 'colcon' else '板端交叉'
+        out.append(text(card_x + 20, y + 116, where, 12, SUB))
 
-    # 右侧：minimal 的 14 个域开关
-    px = card_x + card_w + 44
-    out.append(text(px, top + 20, 'minimal 的 14 个域开关', 18, INK, '700'))
-    out.append(text(px, top + 52, 'ON', 14, '#1d6b5c', '700'))
-    cx = px + 44
-    for d in ON_DOMAINS:
-        w = 16 + len(d) * 9.4
-        out.append(f'<rect x="{cx}" y="{top + 38}" width="{w}" height="26" rx="4" fill="#e8f3ef" '
-                   f'stroke="#1d6b5c" stroke-opacity="0.4" stroke-width="1"/>')
-        out.append(text(cx + 8, top + 56, d, 12.5, '#1d6b5c', mono=True))
-        cx += w + 8
-    out.append(text(px, top + 96, 'OFF', 14, SUB, '700'))
-    cy = top + 108
-    cx = px
-    for d in OFF_DOMAINS:
-        w = 16 + len(d) * 9.4
-        if cx + w > W - 56:
-            cx = px
-            cy += 34
-        out.append(f'<rect x="{cx}" y="{cy}" width="{w}" height="26" rx="4" fill="#ffffff" '
-                   f'stroke="{LINE}" stroke-width="1"/>')
-        out.append(text(cx + 8, cy + 18, d, 12.5, SUB, mono=True))
-        cx += w + 8
-    out.append(text(px, cy + 62, '另有 7 个 AUTOLINK_ / AUTOMSGS_ 子包开关同步 OFF，', 13.5, SUB))
-    out.append(text(px, cy + 84, 'BUILD_TEST=ON、FORCE_DEBUG_BUILD=ON。', 13.5, SUB))
+    out.append('</svg>')
+    return '\n'.join(out) + '\n'
+
+
+def install_steps_svg() -> str:
+    W, H = 740, 628
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+           f'viewBox="0 0 {W} {H}" font-family="{SANS}">',
+           f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
+           text(24, 34, '六步装完，中途不换机器、不跳步', 20, INK, '700'),
+           text(24, 56, '首次执行包含第三方源码编译。每一步都有产物，可单独确认。', 13, SUB),
+           f'<line x1="24" y1="72" x2="{W - 24}" y2="72" stroke="{LINE}" stroke-width="1"/>']
+    top, row_h, gap = 88, 82, 8
+    for i, (num, title, cmd, cost) in enumerate(INSTALL_STEPS):
+        y = top + i * (row_h + gap)
+        out.append(f'<rect x="24" y="{y}" width="692" height="{row_h}" rx="8" '
+                   f'fill="#f8fafc" stroke="{LINE}" stroke-width="1"/>')
+        out.append(text(40, y + 30, num, 16, '#1a4d6e', '700', mono=True))
+        out.append(text(84, y + 30, title, 15, INK, '700'))
+        out.append(text(700, y + 30, cost, 12, SUB, anchor='end'))
+        out.append(text(84, y + 58, cmd, 12, INK, mono=True))
     out.append('</svg>')
     return '\n'.join(out) + '\n'
 
@@ -170,6 +170,7 @@ def faq_svg() -> str:
 
 TARGETS = [
     ('01_Build/images/fig_build_presets.svg', presets_svg),
+    ('01_Build/images/fig_install_steps.svg', install_steps_svg),
     ('12_FAQ/images/fig_build_presets_faq.svg', faq_svg),
 ]
 

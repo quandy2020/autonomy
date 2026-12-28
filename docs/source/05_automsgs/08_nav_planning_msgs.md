@@ -107,3 +107,5 @@ Result 只有 `error_code` 与 `error_msg`。
 | 忽略 `child_frame_id` | 位姿与地图错位 |
 | 用 `FollowPath` 期待自动恢复 | 没有恢复逻辑，失败即失败 |
 | 把 `Costmap` 当占据栅格 | 通行判断依据错，可能穿墙 |
+
+下一步：[消息集成](09_commsgs_integration.md)。

@@ -86,3 +86,5 @@ autoloop-convert check <episode_dir>
 5. 清空 `AUTOLOOP_POLICY_VERSION`，新 episode 进 `diagnostics/` 且接收端拒收。
 
 第 5 条最容易被跳过，但它验证的是准入链路真的在拦，而不是摆设。
+
+下一章：[Benchmark 指南](../11_benchmark/00_guide.md)。

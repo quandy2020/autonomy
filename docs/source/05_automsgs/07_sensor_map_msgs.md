@@ -110,3 +110,5 @@ proto3 没有 `int8`，所以 `data` 用 `repeated sint32` 并 packing：
 | `origin` 当格中心用 | 整体偏移半格 |
 | `data` 顺序当列优先 | 图像旋转 90° |
 | 增量更新的 `x/y` 写成米 | 贴到错误的角落 |
+
+下一步：[导航与规划消息](08_nav_planning_msgs.md)。

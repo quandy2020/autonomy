@@ -98,7 +98,7 @@ python3 docker/build_docker_aarch64.py -f docker/dockerfile/autonomy.aarch64.doc
 
 配置文件是 `docker/config/platforms.yaml`：`platforms` 表决定镜像与架构，`profiles` 表只写与默认
 不同的项（端口、环境变量、入口点）。平台与 profile 的组合、每个 profile 的具体内容见
-[Docker 安装](../../01_Build/05_environment_docker.md)。
+[编译与部署](../../01_Build/02_build_deploy.md)。
 
 `--as-host-user` 值得单独说明：不加时容器内是 root，编译产物与录制文件都归 root 所有，回到宿主
 后无法直接编辑。长期开发应始终带上它。

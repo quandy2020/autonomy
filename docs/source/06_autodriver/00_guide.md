@@ -1,52 +1,54 @@
 # Autodriver 指南
 
-`autodriver` 把配置文件里的传感器与底盘翻译成 autolink 通道，是本栈唯一直接接触硬件的模块。
+`autodriver` 把配置文件里的传感器与底盘翻译成 autolink 通道。算法层只看见消息，看不见厂商 SDK。
 
 ## 本章解决什么
 
-| 你手上的问题 | 读哪一页 |
+| 你要做的事 | 读哪一页 |
 |---|---|
-| 底盘指令从哪来、安全门控在哪一层生效 | [底盘驱动与安全门控](01_chassis_hal.md) |
-| 配置文件有几个段、每段管什么 | [模块概览与配置](02_overview.md) |
-| 怎么编、怎么起、起没起来怎么判断 | [构建、启动与排障](03_ops.md) |
-| 换一家厂商底盘要改哪里 | [模块概览与配置](02_overview.md) 的「后端插拔」一节 |
-| 接了相机或激光，通道怎么配 | [传感器接入手册](04_sensors.md) |
-| 传感器加了但算法层收不到 | [构建、启动与排障](03_ops.md) 的「验证」一节 |
+| 接底盘、看安全门控 | [底盘驱动与安全门控](01_chassis_hal.md) |
+| 改 `autodriver_hardware.yaml` | [模块概览与配置](02_overview.md) |
+| 编、起、判断有没有起来 | [构建、启动与排障](03_ops.md) |
+| 接相机或激光 | [传感器接入手册](04_sensors.md) |
+
+无硬件时把 `chassis.backend` 改成 `stub`，上层代码不用改。`/cmd_vel` 先过安全门控，再交给厂商驱动。`/odom` 由 `RobotState` 派生。
 
 ## 阅读顺序
 
 ```mermaid
 %%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
 flowchart LR
-  A["模块概览"] --> B["底盘驱动与安全门控"] --> C["构建、启动与排障"]
+  A["模块概览与配置"] --> B["底盘驱动与安全门控"] --> C["构建、启动与排障"]
+  C --> D["传感器接入手册"]
 
   classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
   classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
   classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
   class A entry
-  class B process
-  class C data
+  class B,C process
+  class D data
   linkStyle default stroke:#64748b,stroke-width:1.4px
 ```
 
-先把配置文件读懂，再看门控条件，最后才动手改后端。倒过来做，会在实机上反复试参数。
+先读配置，再看门控，最后改后端。收不到数据时，先对通道名，再查驱动。
 
-## 三页读完能做什么
+## 启动前检查
 
-读完这一章，下面三件事应当可以独立完成，不再需要翻代码：
+| 项 | 命令 | 期望 |
+|---|---|---|
+| 配置根 | `echo $AUTODRIVER_PATH` | 指向含 `config/` 的包根 |
+| 启动文件 | `ls $AUTODRIVER_PATH/launch` | 有 `autodriver.launch` |
+| 底盘状态 | `autolink channel echo /robot_state` | 时间戳递增 |
+| 里程计 | `autolink channel echo /odom` | 给速度后位姿连续变化 |
 
-1. 判断某个传感器是否已在配置里声明，并知道它出现在哪条通道上。
-2. 拿到一条底盘不动车的现场，按「配置加载 → 通道建立 → 执行链」三段定位。
-3. 接一家新底盘，说清要新增的注册表键与要实现的那个接口。
+配置加载失败时日志只有一行 `failed to load autodriver config`。这时先查 `AUTODRIVER_PATH`，不要先查底盘。
 
-判断标准很朴素：能不能对着日志说出下一步该看哪一行配置。说不出，说明还停在背概念阶段。
-
-## 与其他章的关系
+## 边界
 
 | 相邻章 | 边界 |
 |---|---|
-| [02_Run](../02_Run/00_guide.md) | 那里讲整机怎么起，这里只讲驱动进程本身 |
-| [04_autolink](../04_autolink/00_guide.md) | 通道协议归它，设备句柄与标定归这里 |
-| [07_autosim](../07_autosim/00_guide.md) | 仿真里没有真设备，`stub` 后端替代这一整层 |
+| [运行部署指南](../02_Run/00_guide.md) | 整机怎么起 |
+| [通信层指南](../04_autolink/00_guide.md) | 通道协议 |
+| [仿真指南](../07_autosim/00_guide.md) | 无真设备时用 `stub` |
 
-改驱动层之前先确认问题不在通道协议：同样是「收不到数据」，订阅名写错远比驱动崩了常见。
+下一章：[仿真指南](../07_autosim/00_guide.md)。

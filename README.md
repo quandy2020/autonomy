@@ -1,34 +1,14 @@
-<h1 align="center">Autonomy</h1>
+# Autonomy
 
-<p align="center">
-  <strong>A modular intelligence framework for autonomous mobile robots.</strong>
-</p>
+**A modular intelligence framework for autonomous mobile robots.**
 
-<p align="center">
-  Modern C++ · Autolink RT · Behavior trees · No ROS runtime required
-</p>
+Modern C++ · Autolink RT · Behavior trees · No ROS runtime required
 
-<p align="center">
-  <a href="version.json"><img src="https://img.shields.io/badge/version-0.4.0-2563EB" alt="Version"></a>
-  <a href="CMakeLists.txt"><img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white" alt="C++20"></a>
-  <a href="docs/source/01_Build/00_guide.md"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white" alt="Platform"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0891B2" alt="License"></a>
-  <a href="https://autonomy.readthedocs.io/en/latest/index.html"><img src="https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white" alt="Docs"></a>
-</p>
+[![Version](https://img.shields.io/badge/version-0.4.0-2563EB)![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](version.json)![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-0891B2)![Docs](https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white)](LICENSE)
 
-<p align="center">
-  <a href="https://autonomy.readthedocs.io/en/latest/index.html">Documentation</a>
-  ·
-  <a href="#demo">Demo</a>
-  ·
-  <a href="#quick-start">Quick start</a>
-  ·
-  <a href="#guides">Guides</a>
-</p>
+[Documentation](https://autonomy.readthedocs.io/en/latest/index.html) · [Demo](#demo) · [Quick start](#quick-start) · [Guides](#guides)
 
-<p align="center">
-  <img src="images/autonomy-cover-header.png" alt="Autonomy" width="100%"/>
-</p>
+![Autonomy](images/autonomy-cover-header.png)
 
 ---
 
@@ -36,9 +16,7 @@
 
 This tree is one robot product, split into packages that share **one message set** and **one IPC runtime**. It is not a ROS 2 workspace.
 
-<p align="center">
-  <img src="images/autonomy_stack.png" alt="Autonomy stack: tasks, robot core, automsgs, autolink, and satellite packages" width="100%"/>
-</p>
+![Autonomy stack: tasks, robot core, automsgs, autolink, and satellite packages](images/autonomy_stack.png)
 
 Hardware (or a simulator) never talks to planners directly. Drivers publish sensor streams; the core turns those into a map, a path, and `cmd_vel`; the chassis executes. Everything in between uses the same Protobuf types and the same Autolink channels.
 
@@ -54,7 +32,7 @@ Hardware (or a simulator) never talks to planners directly. Drivers publish sens
 | **autoloop** | Record, replay, datasets, training. |
 | **ansible** | Deploy and ship (with Docker). |
 
-**`autonomy/` is the on-robot brain.** Servers and plugins live here; Autolink only moves bytes.
+`autonomy/` **is the on-robot brain.** Servers and plugins live here; Autolink only moves bytes.
 
 | Domain | Role |
 |--------|------|
@@ -69,7 +47,7 @@ Hardware (or a simulator) never talks to planners directly. Drivers publish sens
 | **system** | Monitor, safety, OTA, launch. |
 | **audio / voice** | Speech → task. |
 
-Swap **autodriver** for **autosim** and the same core runs in simulation. **autoviz** and **autoloop** attach on Autolink without changing algorithms. Build only the domains you need (`AUTONOMY_BUILD_*` / `BUILD_*`). Linux x86_64 and ARM64 are the primary targets.
+Swap **autodriver** for **autosim** and the same core runs in simulation. **autoviz** and **autoloop** attach on Autolink without changing algorithms. Build only the domains you need (`AUTONOMY_BUILD_`* / `BUILD_*`). Linux x86_64 and ARM64 are the primary targets.
 
 ---
 
@@ -86,118 +64,27 @@ Swap **autodriver** for **autosim** and the same core runs in simulation. **auto
 
 ## Demo
 
-<table>
-  <tr>
-    <td align="center" width="100%" valign="top">
-      <a href="https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c">
-        <img src="docs/assets/autolink/autolink-cover.png" alt="Autolink vs DDS" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c"><b>▶ Autolink</b></a>
-        ·
-        <a href="autolink/README.md">Guide</a>
-      </p>
-      <sub>IPC · vs DDS · latency · throughput</sub>
-    </td>
-  </tr>
-</table>
+|                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [![Autolink vs DDS](docs/assets/autolink/autolink-cover.png)](https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c)**[▶ Autolink](https://www.bilibili.com/video/BV15XkzzbEw9?spm_id_from=333.788.player.switch&vd_source=493d217d2625b309ca438456365d4b6c)** · GuideIPC · vs DDS · latency · throughput |
 
-<table>
-  <tr>
-    <td align="center" width="50%" valign="top">
-      <a href="https://www.bilibili.com/video/BV1wnWe6cEDX/">
-        <img src="docs/assets/navigation/nav-1.png" alt="Navigation · AutoViz" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV1wnWe6cEDX/"><b>▶ Navigation demo</b></a>
-      </p>
-    </td>
-    <td align="center" width="50%" valign="top">
-      <a href="https://www.bilibili.com/video/BV11bsA67EcP/?spm_id_from=333.1387.homepage.video_card.click">
-        <img src="docs/assets/navigation/nav-2.png" alt="Navigation · RGB / semantic / depth / occupancy / costmap" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV11bsA67EcP/?spm_id_from=333.1387.homepage.video_card.click"><b>▶ Navigation (sensors + map)</b></a>
-      </p>
-    </td>
-  </tr>
-</table>
+|                                                                                                                                                                                 |                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [![Navigation · AutoViz](docs/assets/navigation/nav-1.png)](https://www.bilibili.com/video/BV1wnWe6cEDX/)**[▶ Navigation demo](https://www.bilibili.com/video/BV1wnWe6cEDX/)** | [![Navigation · RGB / semantic / depth / occupancy / costmap](docs/assets/navigation/nav-2.png)](https://www.bilibili.com/video/BV11bsA67EcP/?spm_id_from=333.1387.homepage.video_card.click)**[▶ Navigation (sensors + map)](https://www.bilibili.com/video/BV11bsA67EcP/?spm_id_from=333.1387.homepage.video_card.click)** |
 
-<p align="center">
-  <a href="docs/source/03_autonomy/task/00_guide.md">Guide</a>
-  ·
-  <a href="autoviz/README.md">AutoViz</a>
-</p>
+Guide · AutoViz
 
-<table>
-  <tr>
-    <td align="center" width="50%" valign="top">
-      <a href="https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click">
-        <img src="docs/assets/localization/cartographer-2026-11-27_12-28.png" alt="2D laser SLAM · Cartographer" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click"><b>▶ 2D laser SLAM</b></a>
-        ·
-        <a href="docs/source/03_autonomy/localization/07_cartographer/guide.md">Guide</a>
-      </p>
-      <sub>Cartographer · 2D lidar</sub>
-    </td>
-    <td align="center" width="50%" valign="top">
-      <a href="https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click">
-        <img src="docs/assets/navigation/nav-3.png" alt="SLAM &amp; Nav" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click"><b>▶ SLAM &amp; Nav</b></a>
-        ·
-        <a href="docs/source/03_autonomy/task/00_guide.md">Guide</a>
-      </p>
-      <sub>Cartographer · plan · FollowPath</sub>
-    </td>
-  </tr>
-</table>
+|                                                                                                                                                                                                                                                                                                                                           |                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [![2D laser SLAM · Cartographer](docs/assets/localization/cartographer-2026-11-27_12-28.png)](https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click)**[▶ 2D laser SLAM](https://www.bilibili.com/video/BV1hB1szpEV7/?spm_id_from=333.1387.upload.video_card.click)** · GuideCartographer · 2D lidar | [![SLAM & Nav](docs/assets/navigation/nav-3.png)](https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click)**[▶ SLAM & Nav](https://www.bilibili.com/video/BV1ct1hzsEk8/?spm_id_from=333.1387.upload.video_card.click)** · GuideCartographer · plan · FollowPath |
 
-<table>
-  <tr>
-    <td align="center" width="50%" valign="top">
-      <a href="https://www.bilibili.com/video/BV1qzxX62Ef2/">
-        <img src="docs/source/03_autonomy/localization/images/Atlas-SLAM-2azQ1b91cZZ.png" alt="Atlas-SLAM" width="100%"/>
-      </a>
-      <p>
-        <a href="https://www.bilibili.com/video/BV1qzxX62Ef2/"><b>▶ Atlas-SLAM</b></a>
-        ·
-        <a href="autonomy/localization/README.md">Guide</a>
-      </p>
-      <sub>Cartographer · Atlas · Argus (ESIKF)</sub>
-    </td>
-    <td align="center" width="50%" valign="top">
-      <a href="autosim/README.md">
-        <img src="autosim/images/isaac.png" alt="Isaac Sim + AutoViz" width="100%"/>
-      </a>
-      <p>
-        <a href="autosim/README.md"><b>▶ AutoSim</b></a>
-        ·
-        <a href="autoviz/README.md">AutoViz</a>
-      </p>
-      <sub>Habitat · Fake · Isaac Sim + PhysX</sub>
-    </td>
-  </tr>
-</table>
+|                                                                                                                                                                                                                                                     |                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [![Atlas-SLAM](docs/source/03_autonomy/localization/images/Atlas-SLAM-2azQ1b91cZZ.png)](https://www.bilibili.com/video/BV1qzxX62Ef2/)**[▶ Atlas-SLAM](https://www.bilibili.com/video/BV1qzxX62Ef2/)** · GuideCartographer · Atlas · Argus (ESIKF) | ![Isaac Sim + AutoViz](autosim/images/isaac.png)**▶ AutoSim** · AutoVizHabitat · Fake · Isaac Sim + PhysX |
 
-<table>
-  <tr>
-    <td align="center" width="100%" valign="top">
-      <img src="docs/assets/perception/perception-all-models-autoviz.png" alt="Perception · AutoViz (YOLO, SAM, depth, occupancy, semantic)" width="100%"/>
-      <p>
-        <b>Perception</b>
-        ·
-        <a href="autonomy/perception/README.md">Guide</a>
-        ·
-        <a href="autoviz/README.md">AutoViz</a>
-      </p>
-      <sub>YOLO · SAM · Depth · Occupancy · Semantic</sub>
-    </td>
-  </tr>
-</table>
+|                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Perception · AutoViz (YOLO, SAM, depth, occupancy, semantic)](docs/assets/perception/perception-all-models-autoviz.png)**Perception** · Guide · AutoVizYOLO · SAM · Depth · Occupancy · Semantic |
 
 ---
 
@@ -238,7 +125,7 @@ source src/autonomy/scripts/setup_environment.bash
 autolink_launch autonomy.launch
 ```
 
-**5. Download MP3D scenes into `autonomy/src`**
+**5. Download MP3D scenes into** `autonomy/src`
 
 Habitat defaults to `${AUTOSIM_SCENE_ROOT:-/workspace/autonomy/src}/<id>/<id>.glb`. Put Matterport3D rooms next to the repo (not inside `src/autonomy/`):
 
@@ -299,6 +186,4 @@ Autonomy is free software under [Apache-2.0](LICENSE).
 
 Inspired by Autoware · Cartographer · Navigation2 · ROS 2 · BehaviorTree.CPP.
 
-<p align="center">
-  <em>Autonomy — modular, observable, deployable robot intelligence</em>
-</p>
+*Autonomy — modular, observable, deployable robot intelligence*

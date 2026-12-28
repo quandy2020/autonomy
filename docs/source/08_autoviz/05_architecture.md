@@ -177,3 +177,5 @@ class MyPoseDisplay
 | 显示项注册了但没进 catalog | 「添加显示项」里找不到 |
 
 前三条都与线程和生命周期有关，后两条与命名有关。五条都不会给出明确错误提示。
+
+下一步：[Foxglove 远程可视化](06_foxglove.md)。

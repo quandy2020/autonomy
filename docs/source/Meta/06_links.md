@@ -31,7 +31,7 @@
 
 | 想找 | 去哪 |
 |---|---|
-| 上手 | [系统介绍](../00_Start/00_guide.md)、[快速安装](../01_Build/02_quickstart.md) |
+| 上手 | [入门指南](../00_Start/00_guide.md)、[快速安装](../01_Build/01_quickstart.md) |
 | 架构 | [框架核心](../03_autonomy/common/00_guide.md)、[通信层](../04_autolink/00_guide.md) |
 | 调定位与地图 | [定位](../03_autonomy/localization/00_guide.md)、[地图](../03_autonomy/map/00_guide.md) |
 | 调规划与控制 | [规划](../03_autonomy/planning/00_guide.md)、[控制](../03_autonomy/control/00_guide.md) |

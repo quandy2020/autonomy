@@ -253,3 +253,5 @@ autosim -b habitat -s kEZ7cmS4wCh -r unitree_go2 --check-config
 | 在 `fake` 或 `gzsim` 发关节指令 | 关节不生效，只移动 kinematic 底盘 |
 | `sensor_frames` 与 URDF 不一致 | 点云堆原点，无报错 |
 | 多机共用同一锁路径 | 第二个实例启动失败 |
+
+下一步：[仿真综述](09_survey.md)。
