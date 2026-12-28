@@ -52,7 +52,7 @@
 <text x="64" y="280" font-size="20" font-weight="700" fill="#1a4d6e">A 先跑起来</text>
 <text x="64" y="304" font-size="14.5" fill="#6b7a82">半天 · 只验证工具链</text>
 <rect x="300" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
-<text x="384.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">00 快速上手</text>
+<text x="384.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">00 系统架构</text>
 <line x1="468" y1="288" x2="494" y2="288" stroke="#1a4d6e" stroke-width="2" stroke-opacity="0.55"/><path d="M493 283 L502 288 L493 293 Z" fill="#1a4d6e" fill-opacity="0.75"/>
 <rect x="502" y="262" width="168" height="52" rx="10" ry="10" fill="#ffffff" stroke="#1a4d6e" stroke-width="1.4"/>
 <text x="586.0" y="294.0" text-anchor="middle" font-size="17" font-weight="600" fill="#22303c">01 快速安装</text>

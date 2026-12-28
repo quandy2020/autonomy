@@ -1,6 +1,6 @@
 # 参数速查
 
-按参数名找定义页：文档参数表里出现过的键共 659 个，第二列是页面写明的默认值，
+按参数名找定义页：文档参数表里出现过的键共 653 个，第二列是页面写明的默认值，
 第三列是定义它的页。键名大小写敏感，嵌套键用点号分隔。
 
 ## 怎么用这一页
@@ -9,17 +9,6 @@
 - 一个键出现在多页：先看第一页的默认值，其余页多是用到它的地方。
 - 默认值写出两个：说明不同模块同名不同值，按第三列的两页分别看。
 - 要改配置：改第三列的页里那段配置块，不要照本页手写一遍。
-
-## 入门（00_Start）
-
-| 参数 | 默认值 | 定义页 |
-|---|---|---|
-| `bt_loop_duration` | int，10 ms（不生效） | [系统架构](../00_Start/02_architecture.md) |
-| `build_depend` | package.xml 列表，Eigen3、glog、Threads、Ceres | [系统架构](../00_Start/02_architecture.md) |
-| `controller_frequency` | double，20 Hz（`controller.pb.txt`） | [系统架构](../00_Start/02_architecture.md) |
-| `default_planner_id` | string；任务层 `far_planner`，服务 `navfn_planner` | [系统架构](../00_Start/02_architecture.md) |
-| `goal_reached_tolerance` | double，0.20 m（不生效） | [系统架构](../00_Start/02_architecture.md) |
-| `model_dt` | double，0.05 s | [系统架构](../00_Start/02_architecture.md) |
 
 ## 构建（01_Build）
 

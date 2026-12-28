@@ -41,7 +41,7 @@ Autonomy
      - 从哪进
      - 读完能做到
    * - 新人上手、跑通最小闭环
-     - :doc:`快速上手 <00_Start/01_quickstart>` → :doc:`快速安装 <01_Build/01_quickstart>` → :doc:`快速运行 <02_Run/02_quickstart>`
+     - :doc:`入门指南 <00_Start/00_guide>` → :doc:`快速安装 <01_Build/01_quickstart>` → :doc:`快速运行 <02_Run/02_quickstart>`
      - 在本机或容器里跑通整套栈，并判断它是否健康
    * - 改定位与地图
      - :doc:`定位选型 <03_autonomy/localization/00_guide>` → :doc:`定位使用指南 <03_autonomy/localization/04_usage>` → :doc:`代价地图 <03_autonomy/map/03_costmap2d>`
