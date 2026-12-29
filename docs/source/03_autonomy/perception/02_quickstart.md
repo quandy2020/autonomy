@@ -18,21 +18,6 @@
 
 第三行的两个通道名不同：检测用 `color`，深度用 `depth_estimation` 前缀。换相机或换驱动时，两边要一起改。
 
-## 两个检测档位
-
-| 项 | `perception.launch` | `yolo_detector.launch` |
-|---|---|---|
-| dag | `perception/yolo_detector/dag/perception.dag` | `.../dag/yolo_detector.dag` |
-| 配置 | `conf/perception.pb.txt` | `conf/yolo_detector.pb.txt` |
-| 任务 | `DETECT`、`TRACK` | 八项全开 |
-| 类别 | 只暴露 `person` | 按各模型的标签文件 |
-| 模型格式 | `yolo26n-detect.engine`（TensorRT） | 7 个 `.onnx` |
-| 输出前缀 | `/perception/base/` | `/perception/onnx/` |
-| 会话数 | 1（检测与跟踪共用） | 每任务一个 |
-
-默认档只关心人：跟随、避让这两类业务够用，算力占用也最小。八项全开适合做数据采集与离线评测，
-在边缘设备上开齐通常跑不到实时。两者可以同时起——话题前缀不同，不会互相覆盖。
-
 ## 步骤
 
 `perception.launch` 与 `yolo_detector.launch` 的 dag 路径是 `perception/yolo_detector/dag/…`，深度那条是
@@ -61,7 +46,23 @@ autolink launch list
 换成八项全开只改 launch 名：`autolink launch start yolo_detector.launch`。两条 dag 都从 `$PWD/autonomy`
 起算，因此 `cd` 到 `src/autonomy` 这一步不能省。
 
-## 期望输出
+
+**两个档位。**
+
+| 项 | `perception.launch` | `yolo_detector.launch` |
+|---|---|---|
+| dag | `perception/yolo_detector/dag/perception.dag` | `.../dag/yolo_detector.dag` |
+| 配置 | `conf/perception.pb.txt` | `conf/yolo_detector.pb.txt` |
+| 任务 | `DETECT`、`TRACK` | 八项全开 |
+| 类别 | 只暴露 `person` | 按各模型的标签文件 |
+| 模型格式 | `yolo26n-detect.engine`（TensorRT） | 7 个 `.onnx` |
+| 输出前缀 | `/perception/base/` | `/perception/onnx/` |
+| 会话数 | 1（检测与跟踪共用） | 每任务一个 |
+
+默认档只关心人：跟随、避让这两类业务够用，算力占用也最小。八项全开适合做数据采集与离线评测，
+在边缘设备上开齐通常跑不到实时。两者可以同时起——话题前缀不同，不会互相覆盖。
+
+**期望输出。**
 
 | 档位 | 通道 | 判据 |
 |---|---|---|
@@ -78,8 +79,7 @@ autolink channel hz /perception/onnx/detect
 频率为零说明没有图像进来，而不是推理失败；频率明显低于相机帧率说明推理跟不上。这两种情况的
 处理方向完全不同，先看频率再翻日志。
 
-## 深度细化
-
+**深度细化。**
 ```bash
 autolink launch start depth_estimator.launch
 ```
@@ -99,7 +99,8 @@ autolink launch start depth_estimator.launch
 
 两份配置分属两个组件，参数不互通。混在一张表里读，很容易把深度的键填到检测块里。
 
-### 检测引擎
+
+**检测引擎。**
 
 位置：`perception/yolo_detector/conf/yolo_detector.pb.txt` 的 `engine` 与 `models[]`。
 
@@ -113,7 +114,8 @@ autolink launch start depth_estimator.launch
 | `engine.camera_frame` | string，`camera_color_optical_frame` | 结果坐标系 | 与 TF 不一致时投影失败 |
 | `models[].input_width` / `input_height` | uint32，各任务不同 | 该任务自己的输入尺寸 | 改错单个任务会只坏它一个通道 |
 
-### 深度估计
+
+**深度估计。**
 
 位置：`perception/depth_estimation/conf/depth_estimator.pb.txt`。它自有 proto，与检测引擎没有共用字段。
 
@@ -132,24 +134,7 @@ autolink launch start depth_estimator.launch
 
 感知输出要进入规划，必须经过障碍层：
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["深度或激光"] --> B["障碍层"]
-  B --> C["代价地图"]
-  C --> D["规划"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A entry
-  class B,D process
-  class C data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：深度或激光 → 障碍层 → 代价地图 → 规划
 
 在感知里直接「加障碍」是错的：膨胀、清除与失效都发生在代价地图层，跳过它会让障碍要么不膨胀、
 要么永远擦不掉。具体接口见[障碍感知](08_obstacle_perception.md)。

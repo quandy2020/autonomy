@@ -148,7 +148,7 @@ FAIL launch.modules: page 02_Run/03_process_docker.md says 8, repo has 9
 | `mppi.active` | 8 | `03_autonomy/control/controller/02_mppi_controller.md` |
 | `status.thin` | 79 | `03_autonomy/bridge/rpcs/03_common_types.md` |
 | `status.fine` | 110 | `03_autonomy/bridge/rpcs/03_common_types.md` |
-| `params.names` | 1104 | `Meta/02_contributing.md` |
+| `params.names` | 1088 | `Meta/02_contributing.md` |
 | `autoviz.displays_default` | 14 | `08_autoviz/04_configuration.md` |
 | `autoviz.displays_navigation` | 22 | `08_autoviz/04_configuration.md` |
 | `autoviz.displays_atlas` | 11 | `08_autoviz/04_configuration.md` |

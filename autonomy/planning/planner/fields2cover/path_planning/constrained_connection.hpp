@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
-#include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/turning_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp::detail {
 
@@ -34,28 +34,21 @@ class FreeSpace {
    * @param[in] cells Free-space polygons; holes follow their outer ring.
    */
   explicit FreeSpace(const F2CCells& cells) {
-    for (const auto& cell : cells) {
-      std::vector<Ring> rings;
-      for (const auto& ring : cell) {
-        Ring cached;
-        for (size_t i = 0; i < ring.size(); ++i) {
-          cached.points.push_back({ring[i].GetX(), ring[i].GetY()});
-        }
-        if (cached.points.size() <= 2) {
-          continue;
-        }
-        cached.box = BoxOf(cached.points);
-        rings.push_back(std::move(cached));
-      }
-      if (!rings.empty()) {
-        cells_.push_back(std::move(rings));
-      }
-    }
-    min_x = cells.GetDimMinX();
-    min_y = cells.GetDimMinY();
-    max_x = cells.GetDimMaxX();
-    max_y = cells.GetDimMaxY();
+    Init(cells);
   }
+
+  /**
+   * @brief Builds a C-space free region shrunk by @p clearance [m] so
+   *        centerline collision tests enforce circular robot footprint safety.
+   */
+  static FreeSpace WithClearance(const F2CCells& cells, double clearance) {
+    if (clearance > 0.0) {
+      return FreeSpace(cells.buffer(-clearance));
+    }
+    return FreeSpace(cells);
+  }
+
+  double min_x{0.0}, min_y{0.0}, max_x{0.0}, max_y{0.0};
 
   /**
    * @brief Point-in-free-space test.
@@ -109,11 +102,20 @@ class FreeSpace {
     const double ay = a.GetY();
     const double bx = b.GetX();
     const double by = b.GetY();
+    const double seg_min_x = std::min(ax, bx) - 1e-8;
+    const double seg_max_x = std::max(ax, bx) + 1e-8;
+    const double seg_min_y = std::min(ay, by) - 1e-8;
+    const double seg_max_y = std::max(ay, by) + 1e-8;
     // End points can lie inside while a long straight cuts a concave boundary
     // or a small hole. Check every boundary edge as well as the midpoint.
     for (const auto& rings : cells_)
       for (const auto& ring : rings) {
         if (ring.points.size() < 2) {
+          continue;
+        }
+        const Box& box = ring.box;
+        if (seg_max_x < box.min_x || seg_min_x > box.max_x ||
+            seg_max_y < box.min_y || seg_min_y > box.max_y) {
           continue;
         }
         for (size_t i = 0, j = ring.points.size() - 1; i < ring.points.size();
@@ -135,9 +137,31 @@ class FreeSpace {
     return true;
   }
 
-  double min_x, min_y, max_x, max_y;
-
  private:
+  void Init(const F2CCells& cells) {
+    for (const auto& cell : cells) {
+      std::vector<Ring> rings;
+      for (const auto& ring : cell) {
+        Ring cached;
+        for (size_t i = 0; i < ring.size(); ++i) {
+          cached.points.push_back({ring[i].GetX(), ring[i].GetY()});
+        }
+        if (cached.points.size() <= 2) {
+          continue;
+        }
+        cached.box = BoxOf(cached.points);
+        rings.push_back(std::move(cached));
+      }
+      if (!rings.empty()) {
+        cells_.push_back(std::move(rings));
+      }
+    }
+    min_x = cells.GetDimMinX();
+    min_y = cells.GetDimMinY();
+    max_x = cells.GetDimMaxX();
+    max_y = cells.GetDimMaxY();
+  }
+
   struct Box {
     double min_x, min_y, max_x, max_y;
   };
@@ -209,7 +233,9 @@ inline bool ValidPath(const F2CPath& path, const F2CRobot& robot,
     if (free && !free->Segment(s.point, s.AtEnd())) return false;
     if (i + 1 < path.size()) {
       if (s.AtEnd().Distance(path[i + 1].point) > .01) return false;
-      if (s.dir == path[i + 1].dir && s.len > 1e-5 &&
+      if (s.type != types::PathSectionType::SPIN &&
+          path[i + 1].type != types::PathSectionType::SPIN &&
+          s.dir == path[i + 1].dir && s.len > 1e-5 &&
           F2CPoint::GetAngleDiffAbs(s.angle, path[i + 1].angle) /
               s.len > 1.01 / robot.GetMinTurningRadius()) return false;
     }
@@ -268,12 +294,13 @@ inline F2CPath SearchConnection(const F2CRobot& robot, TurningBase& turn,
     return std::clamp(static_cast<int>(std::lround((p.GetY() - free.min_y) / grid)), 0, ny - 1) * nx +
         std::clamp(static_cast<int>(std::lround((p.GetX() - free.min_x) / grid)), 0, nx - 1);
   };
-  std::vector<bool> open(nx * ny);
-  for (int i = 0; i < nx * ny; ++i) open[i] = free.Contains(PointAt(i));
+  std::vector<uint8_t> open(static_cast<size_t>(nx) * static_cast<size_t>(ny), 0);
+  for (int i = 0; i < nx * ny; ++i) open[static_cast<size_t>(i)] = free.Contains(PointAt(i)) ? 1 : 0;
   std::vector<double> distance(nx * ny, std::numeric_limits<double>::infinity());
   using Item = std::pair<double, int>;
   std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
-  const int end = GridId(goal); distance[end] = 0.0; open[end] = true; queue.emplace(0.0, end);
+  const int end = GridId(goal); distance[end] = 0.0; open[static_cast<size_t>(end)] = 1; queue.emplace(0.0, end);
+  std::vector<int> grid_parent(static_cast<size_t>(nx) * static_cast<size_t>(ny), -1);
   while (!queue.empty()) {
     auto [cost, id] = queue.top(); queue.pop();
     if (cost > distance[id] + 1e-9) continue;
@@ -282,30 +309,94 @@ inline F2CPath SearchConnection(const F2CRobot& robot, TurningBase& turn,
       if ((dx == 0 && dy == 0) || x < 0 || y < 0 || x >= nx || y >= ny) continue;
       const int next = y * nx + x;
       const double value = cost + grid * std::hypot(dx, dy);
-      if (open[next] && value < distance[next] && free.Segment(PointAt(id), PointAt(next))) {
-        distance[next] = value; queue.emplace(value, next);
+      if (open[static_cast<size_t>(next)] && value < distance[next] && free.Segment(PointAt(id), PointAt(next))) {
+        distance[next] = value;
+        grid_parent[static_cast<size_t>(next)] = id;
+        queue.emplace(value, next);
       }
     }
+  }
+  // Fast exact path for differential-drive robots: trace the Dijkstra grid
+  // path, shortcut visible segments, and connect via in-place spins + straights.
+  if (turn.AllowsInPlaceTurn()) {
+    const int begin_id = GridId(start);
+    if (!std::isfinite(distance[begin_id])) {
+      throw std::runtime_error("No collision-free differential-drive connection");
+    }
+    std::vector<F2CPoint> raw{start};
+    int cur = begin_id;
+    size_t guard = 0;
+    const size_t max_steps = static_cast<size_t>(nx) * static_cast<size_t>(ny) + 1;
+    while (cur >= 0 && cur != end && guard++ < max_steps) {
+      raw.push_back(PointAt(cur));
+      cur = grid_parent[static_cast<size_t>(cur)];
+    }
+    raw.push_back(goal);
+    std::vector<F2CPoint> simplified;
+    simplified.push_back(raw.front());
+    size_t anchor = 0;
+    while (anchor + 1 < raw.size()) {
+      size_t farthest = anchor + 1;
+      for (size_t cand = raw.size() - 1; cand > anchor + 1; --cand) {
+        if (free.Segment(raw[anchor], raw[cand])) {
+          farthest = cand;
+          break;
+        }
+      }
+      simplified.push_back(raw[farthest]);
+      anchor = farthest;
+    }
+    F2CPath result;
+    double cur_angle = start_angle;
+    for (size_t i = 0; i + 1 < simplified.size(); ++i) {
+      const bool last = (i + 2 == simplified.size());
+      const double next_angle = last ?
+          goal_angle : (simplified[i + 1] - simplified[i]).GetAngleFromPoint();
+      result += turn.CreateTurn(robot, simplified[i], cur_angle,
+                                simplified[i + 1], next_angle);
+      cur_angle = next_angle;
+    }
+    if (ValidPath(result, robot, &free)) {
+      return result;
+    }
+    throw std::runtime_error("Failed to build valid differential-drive connection");
   }
   auto Heuristic = [&](const F2CPoint& p) {
     const double d = distance[GridId(p)];
     return std::isfinite(d) ? std::max(p.Distance(goal), d - grid) : p.Distance(goal);
+  };
+  struct StateKey {
+    int x{0};
+    int y{0};
+    int a{0};
+    int dir{0};
+    bool operator==(const StateKey& other) const {
+      return x == other.x && y == other.y && a == other.a && dir == other.dir;
+    }
+  };
+  struct StateKeyHash {
+    size_t operator()(const StateKey& k) const {
+      size_t h = std::hash<int>{}(k.x);
+      h ^= std::hash<int>{}(k.y) + 0x9e3779b9 + (h << 6) + (h >> 2);
+      h ^= std::hash<int>{}(k.a) + 0x9e3779b9 + (h << 6) + (h >> 2);
+      h ^= std::hash<int>{}(k.dir) + 0x9e3779b9 + (h << 6) + (h >> 2);
+      return h;
+    }
   };
   struct Node { Pose pose; double cost; int parent; double curvature; int dir; };
   std::vector<Node> nodes{{{start, start_angle}, 0.0, -1, 0.0, 1}};
   std::priority_queue<Item, std::vector<Item>, std::greater<Item>> frontier;
   frontier.emplace(Heuristic(start), 0);
   const double key_grid = .35 * radius;
-  auto Key = [&](const Pose& pose, int dir) {
+  auto Key = [&](const Pose& pose, int dir) -> StateKey {
     const int x = static_cast<int>(std::lround((pose.p.GetX() - free.min_x) / key_grid));
     const int y = static_cast<int>(std::lround((pose.p.GetY() - free.min_y) / key_grid));
     const int a = static_cast<int>(std::lround(F2CPoint::Mod2pi(pose.angle) * 72.0 / (2.0 * M_PI))) % 72;
-    return (static_cast<uint64_t>(y) << 32) | (static_cast<uint64_t>(x) << 8) |
-        static_cast<uint64_t>(a * 2 + (dir < 0));
+    return {x, y, a, dir < 0 ? 1 : 0};
   };
-  std::unordered_map<uint64_t, double> best;
+  std::unordered_map<StateKey, double, StateKeyHash> best;
   best.emplace(Key(nodes[0].pose, 1), 0.0);
-  const bool reverse = dynamic_cast<ReedsSheppCurves*>(&turn) != nullptr;
+  const bool reverse = turn.AllowsReverse();
   const double length = .8 * radius;
   const auto began = std::chrono::steady_clock::now();
   size_t expanded = 0;
@@ -336,7 +427,7 @@ inline F2CPath SearchConnection(const F2CRobot& robot, TurningBase& turn,
         Pose next = Advance(current.pose, length, curvature, dir);
         const double cost = current.cost + length * (dir < 0 ? 1.2 : 1.0) +
             (dir != current.dir ? .5 * radius : 0.0);
-        const uint64_t key = Key(next, dir);
+        const StateKey key = Key(next, dir);
         auto it = best.find(key);
         if (it != best.end() && cost >= it->second - 1e-9) continue;
         auto edge = Primitive(current.pose, length, curvature, dir, robot);

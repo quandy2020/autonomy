@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 394" width="760" height="394" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="760" height="394" fill="#ffffff"/>
+<rect x="24" y="46.0" width="712" height="58" rx="8" fill="#f4f1ea"/>
+<rect x="34" y="58.0" width="4" height="34" rx="2" fill="#8a6d3b"/>
+<text x="48" y="70.0" font-size="17" font-weight="700" fill="#8a6d3b">生态</text>
+<text x="48" y="89.0" font-size="12" fill="#5c6b73">换运行环境</text>
+<rect x="176.0" y="60.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#8a6d3b" stroke-opacity="0.35"/>
+<text x="189.0" y="80.0" font-size="15" fill="#1c2b33">仿真</text>
+<rect x="240.0" y="60.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#8a6d3b" stroke-opacity="0.35"/>
+<text x="253.0" y="80.0" font-size="15" fill="#1c2b33">数据</text>
+<rect x="304.0" y="60.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#8a6d3b" stroke-opacity="0.35"/>
+<text x="317.0" y="80.0" font-size="15" fill="#1c2b33">训练</text>
+<rect x="368.0" y="60.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#8a6d3b" stroke-opacity="0.35"/>
+<text x="381.0" y="80.0" font-size="15" fill="#1c2b33">容器</text>
+<rect x="432.0" y="60.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#8a6d3b" stroke-opacity="0.35"/>
+<text x="445.0" y="80.0" font-size="15" fill="#1c2b33">部署</text>
+<rect x="24" y="114.0" width="712" height="58" rx="8" fill="#e0f2f2"/>
+<rect x="34" y="126.0" width="4" height="34" rx="2" fill="#2d9294"/>
+<text x="48" y="138.0" font-size="17" font-weight="700" fill="#2d9294">应用</text>
+<text x="48" y="157.0" font-size="12" fill="#5c6b73">换业务流程</text>
+<rect x="176.0" y="128.0" width="86.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#2d9294" stroke-opacity="0.35"/>
+<text x="189.0" y="148.0" font-size="15" fill="#1c2b33">任务编排</text>
+<rect x="270.0" y="128.0" width="57.4" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#2d9294" stroke-opacity="0.35"/>
+<text x="283.0" y="148.0" font-size="14" fill="#1c2b33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">gRPC</text>
+<rect x="335.4" y="128.0" width="71.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#2d9294" stroke-opacity="0.35"/>
+<text x="348.4" y="148.0" font-size="15" fill="#1c2b33">可视化</text>
+<rect x="414.4" y="128.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#2d9294" stroke-opacity="0.35"/>
+<text x="427.4" y="148.0" font-size="15" fill="#1c2b33">工具</text>
+<rect x="24" y="182.0" width="712" height="58" rx="8" fill="#eef1f4"/>
+<rect x="34" y="194.0" width="4" height="34" rx="2" fill="#4a6278"/>
+<text x="48" y="206.0" font-size="17" font-weight="700" fill="#4a6278">核心能力</text>
+<text x="48" y="225.0" font-size="12" fill="#5c6b73">换后端或插件</text>
+<rect x="176.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="189.0" y="216.0" font-size="15" fill="#1c2b33">定位</text>
+<rect x="240.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="253.0" y="216.0" font-size="15" fill="#1c2b33">地图</text>
+<rect x="304.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="317.0" y="216.0" font-size="15" fill="#1c2b33">规划</text>
+<rect x="368.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="381.0" y="216.0" font-size="15" fill="#1c2b33">控制</text>
+<rect x="432.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="445.0" y="216.0" font-size="15" fill="#1c2b33">感知</text>
+<rect x="496.0" y="196.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="509.0" y="216.0" font-size="15" fill="#1c2b33">预测</text>
+<rect x="24" y="250.0" width="712" height="58" rx="8" fill="#e8eef4"/>
+<rect x="34" y="262.0" width="4" height="34" rx="2" fill="#1a4d6e"/>
+<text x="48" y="274.0" font-size="17" font-weight="700" fill="#1a4d6e">平台</text>
+<text x="48" y="293.0" font-size="12" fill="#5c6b73">换通信或驱动接口</text>
+<rect x="176.0" y="264.0" width="88.7" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#1a4d6e" stroke-opacity="0.35"/>
+<text x="189.0" y="284.0" font-size="14" fill="#1c2b33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">autolink</text>
+<rect x="272.7" y="264.0" width="88.7" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#1a4d6e" stroke-opacity="0.35"/>
+<text x="285.7" y="284.0" font-size="14" fill="#1c2b33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">automsgs</text>
+<rect x="369.4" y="264.0" width="104.4" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#1a4d6e" stroke-opacity="0.35"/>
+<text x="382.4" y="284.0" font-size="14" fill="#1c2b33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">autodriver</text>
+<rect x="24" y="318.0" width="712" height="58" rx="8" fill="#f3e6e8"/>
+<rect x="34" y="330.0" width="4" height="34" rx="2" fill="#9a3545"/>
+<text x="48" y="342.0" font-size="17" font-weight="700" fill="#9a3545">硬件</text>
+<text x="48" y="361.0" font-size="12" fill="#5c6b73">换设备</text>
+<rect x="176.0" y="332.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#9a3545" stroke-opacity="0.35"/>
+<text x="189.0" y="352.0" font-size="15" fill="#1c2b33">底盘</text>
+<rect x="240.0" y="332.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#9a3545" stroke-opacity="0.35"/>
+<text x="253.0" y="352.0" font-size="15" fill="#1c2b33">激光</text>
+<rect x="304.0" y="332.0" width="56.0" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#9a3545" stroke-opacity="0.35"/>
+<text x="317.0" y="352.0" font-size="15" fill="#1c2b33">相机</text>
+<rect x="368.0" y="332.0" width="49.5" height="30" rx="6" fill="#ffffff" fill-opacity="0.55" stroke="#9a3545" stroke-opacity="0.35"/>
+<text x="381.0" y="352.0" font-size="14" fill="#1c2b33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">IMU</text>
+<text x="728" y="366.0" font-size="13" fill="#5c6b73" text-anchor="end">进出：传感器通道 / /cmd_vel / /odom</text>
+</svg>

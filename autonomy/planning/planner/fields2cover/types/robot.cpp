@@ -63,6 +63,9 @@ double Robot::GetWidth() const {
 }
 
 void Robot::SetWidth(double w) {
+  if (!std::isfinite(w) || w <= 0.0) {
+    throw std::out_of_range("Robot width has to be positive and finite.");
+  }
   this->width_ = w;
 }
 
@@ -71,6 +74,9 @@ double Robot::GetCovWidth() const {
 }
 
 void Robot::SetCovWidth(double w) {
+  if (!std::isfinite(w) || w <= 0.0) {
+    throw std::out_of_range("Robot coverage width has to be positive and finite.");
+  }
   this->cov_width_ = w;
 }
 

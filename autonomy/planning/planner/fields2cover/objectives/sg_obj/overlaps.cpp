@@ -32,17 +32,24 @@ double Overlaps::ComputeCost(const F2CCell& poly, const F2CSwaths& swaths) {
 }
 
 double Overlaps::ComputeCost(const F2CCells& poly, const F2CSwaths& swaths) {
-  double area_overlaped {0.0};
+  const double poly_area = poly.Area();
+  if (poly_area <= 0.0 || swaths.size() <= 1) {
+    return 0.0;
+  }
   std::vector<F2CCells> areas;
-  for (int i = swaths.size() - 1; i >= 0; --i) {
+  areas.reserve(swaths.size());
+  for (size_t i = 0; i < swaths.size(); ++i) {
     areas.emplace_back(swaths[i].AreaCovered(poly));
-    for (int j = i + 1; j < areas.size(); ++j) {
+  }
+  double area_overlaped {0.0};
+  for (size_t i = 0; i < areas.size(); ++i) {
+    for (size_t j = i + 1; j < areas.size(); ++j) {
       if (areas[i].intersects(areas[j])) {
         area_overlaped += F2CCells(areas[i]).intersection(areas[j]).Area();
       }
     }
   }
-  return area_overlaped / poly.Area();
+  return area_overlaped / poly_area;
 }
 
 

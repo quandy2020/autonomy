@@ -1,0 +1,48 @@
+// Copyright 2026 The Openbot Authors (duyongquan)
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// FAR visibility-graph exchange messages. Field names match the original
+// visibility_graph_msg Graph and Node messages.
+
+syntax = "proto3";
+
+package automsgs.msgs.geometry_msgs;
+
+import "automsgs/msgs/std_msgs/header.proto";
+import "automsgs/msgs/geometry_msgs/point.proto";
+
+// One encoded navigation vertex and its retained connections.
+message Node {
+  automsgs.msgs.std_msgs.Header header = 1;
+  uint32 id = 2;
+  uint32 freetype = 3;
+  automsgs.msgs.geometry_msgs.Point position = 4;
+  repeated automsgs.msgs.geometry_msgs.Point surface_dirs = 5;
+  bool is_covered = 6;
+  bool is_frontier = 7;
+  bool is_navpoint = 8;
+  bool is_boundary = 9;
+  repeated uint32 connect_nodes = 10;
+  repeated uint32 poly_connects = 11;
+  repeated uint32 contour_connects = 12;
+  repeated uint32 trajectory_connects = 13;
+}
+
+// Encoded visibility graph published for multi-robot merge.
+message Graph {
+  automsgs.msgs.std_msgs.Header header = 1;
+  uint32 robot_id = 2;
+  repeated Node nodes = 3;
+  uint32 size = 4;
+}

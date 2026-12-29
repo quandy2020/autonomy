@@ -51,6 +51,12 @@ class ReedsSheppCurvesHC : public TurningBase {
    * @return Always true.
    */
   bool HasContinuousCurvature() const override;
+
+  /**
+   * @brief Whether this planner supports reverse motion.
+   * @return Always true.
+   */
+  bool AllowsReverse() const override;
 };
 
 }  // namespace autonomy::planning::planner::fields2cover::pp

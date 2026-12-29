@@ -828,7 +828,7 @@ class AutonomyRunner:
             "bash /opt/cross/ensure_cross_tools.sh && "
             "export SYSROOT_DIR=${SYSROOT_DIR:-/sysroot} "
             "CMAKE_TOOLCHAIN_FILE=/opt/cross/toolchain.cmake && "
-            f"cmake --preset jdr-board && cmake --build --preset jdr-board -j{jobs}",
+            f"cmake --preset board && cmake --build --preset board -j{jobs}",
         ]
         print_info("Cross --build: nvidia image + aarch64-linux-gnu + SYSROOT_DIR")
 
@@ -1010,7 +1010,7 @@ Examples:
         "--build",
         action="store_true",
         help=(
-            "进入容器后执行 cmake --preset jdr-board 并编译（主要用于 rockship）；"
+            "进入容器后执行 cmake --preset board 并编译（主要用于 rockship）；"
             "使用 docker run --rm 一次性运行。"
         ),
     )

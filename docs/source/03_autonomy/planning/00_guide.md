@@ -30,23 +30,18 @@
 
 `Fields2Cover` 不在规划插件里。传 `planner_id: "fields2cover"` 会找不到类。
 
+## 常见失败点
+
+| 现象 | 原因 | 先查 |
+|---|---|---|
+| 请求立刻失败 | 起点或目标在地图外 | 打印请求里的坐标与地图范围 |
+| 返回「未知 planner」 | id 没在 `planner_plugins` 里注册 | 查配置里的插件列表 |
+| 路径贴墙 | 代价地图没膨胀 | 查 `inflation_layer` 半径 |
+| 有路径但车走不动 | 折线曲率不连续 | 调 `/smooth_path` |
+| 大图规划超时 | 可通行格太多 | 降分辨率，或打开 `use_astar` |
+
+这五条都不在算法里。换了规划器现象还在，就说明问题在上游。
+
 ## 阅读顺序
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["规划架构"] --> B["规划器总览"]
-  B --> C["NavFn / Dijkstra / Theta*"]
-  C --> D["FAR"]
-  D --> E["TARE 探索规划"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  class A entry
-  class B,C,D process
-  class E data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
-
-TARE 只看该去哪，路线由 FAR 算。先读 FAR 再读 TARE。路径不含时间，控制自己生成带时间的轨迹。
+先读架构与总览定分工，再按需要往下读：NavFn、Dijkstra、Theta* 是点到点三条线，FAR 给未知区域的有向路线与长度，TARE 只看该去哪——路线仍由 FAR 算，所以先读 FAR 再读 TARE。路径不含时间，控制自己生成带时间的轨迹。

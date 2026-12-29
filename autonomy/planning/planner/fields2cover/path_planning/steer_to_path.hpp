@@ -42,7 +42,7 @@ namespace steer = autonomy::common::math::steering;
 inline types::Path SteerStatesToPath(
     const std::vector<steer::State>& curve, double const_vel) {
   types::Path path;
-  auto compute_dist = [&curve](int i) {
+  auto compute_dist = [&curve](size_t i) {
     return ((i + 1 < curve.size()) ?
         F2CPoint(curve[i].x, curve[i].y).Distance(
         F2CPoint(curve[i + 1].x, curve[i + 1].y)) : 0);

@@ -54,8 +54,8 @@
 #include "autonomy/planning/planner/navfn/navfn_planner.hpp"
 #include "autonomy/planning/planner/tare_planner/tare_planner.hpp"
 #include "autonomy/planning/planner/theta_star/theta_star_planner.hpp"
-#include "autonomy/planning/planner/far_planner/planner_visualizer.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/visualizer/planner_visualizer.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
 #include "autonomy/planning/utils/geometry_utils.hpp"
 #include "autonomy/planning/utils/simple_smoother.hpp"
 #include "autonomy/transform/tf2/utils.h"
@@ -576,12 +576,15 @@ void PlannerServer::PublishFarGraph(const std::string& planner_id) {
     if (!graph) {
         return;
     }
+    const auto polygons = routes->SharedPolygons();
     const auto route = vista->LastRoute();
     const bool published =
-        far_graph_visualizer_->Publish(*graph, route, frame_id);
-    AINFO_EVERY(5) << "VISTA_GRAPH publish nodes=" << graph->nodes.size()
-                   << " edges=" << graph->edges.size()
-                   << " route=" << (route ? route->path.poses.size() : 0)
+        far_graph_visualizer_->Publish(
+            *graph, polygons ? *polygons : automsgs::msgs::visualization_msgs::PolygonArray{},
+            route, frame_id);
+    AINFO_EVERY(5) << "VISTA_GRAPH publish nodes=" << graph->nodes_size()
+                   << " edges=" << planner::far_planner::FarRoutePlanner::CountEdges(*graph)
+                   << " route=" << (route ? route->path.poses_size() : 0)
                    << " accepted=" << published;
 }
 

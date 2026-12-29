@@ -19,7 +19,7 @@
 
 #include "autolink/autolink.hpp"
 #include "autonomy/common/observation/native_sensor_messages.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
 #include "autonomy/planning/planner_server.hpp"
 #include "autonomy/task/exploration/integration/native_session_factory.hpp"
 
@@ -557,6 +557,7 @@ void OwnerFactoryAndSharedGraph() {
     options.set_default_planner_id("far_planner");
     options.mutable_far_planner()->set_horizontal_margin(0);
     options.mutable_far_planner()->set_maximum_nodes(8);
+    options.mutable_far_planner()->set_robot_dim(0.2);
     auto* map = options.mutable_costmap();
     map->set_enabled(true);
     map->set_name("native_factory_map");

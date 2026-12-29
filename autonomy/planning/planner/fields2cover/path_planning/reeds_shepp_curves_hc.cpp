@@ -61,5 +61,9 @@ bool ReedsSheppCurvesHC::HasContinuousCurvature() const {
   return true;
 }
 
+bool ReedsSheppCurvesHC::AllowsReverse() const {
+  return true;
+}
+
 }  // namespace autonomy::planning::planner::fields2cover::pp
 

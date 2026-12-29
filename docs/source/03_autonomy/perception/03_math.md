@@ -8,7 +8,7 @@
 大目标稳而小目标漏、同一目标出两个框、点云随距离整体伸缩。四类现象都有正常输出，也都不抛
 异常。
 
-## 符号
+## 四个环节
 
 | 符号 | 含义 |
 |---|---|
@@ -19,8 +19,8 @@
 | $d$ | 深度值 |
 | $Z$ | 相机系轴向距离 |
 
-## 预处理：letterbox
 
+**letterbox。**
 保持长宽比的缩放与填充：
 
 $$
@@ -63,8 +63,8 @@ const cv::Rect content =
     autonomy::perception::base::LetterboxContent(m);
 ```
 
-## 卷积感受野
 
+**感受野。**
 第 $l$ 层的理论感受野：
 
 $$
@@ -74,8 +74,8 @@ $$
 感受野决定「一个输出点能看到多大范围」。输入尺寸小于训练尺寸时，等效感受野变小，小目标
 检出率下降；大于训练尺寸时，计算量按面积增长。
 
-## 非极大值抑制
 
+**NMS。**
 按置信度排序，逐个保留与已保留框交并比低于阈值的框：
 
 $$
@@ -84,8 +84,8 @@ $$
 
 阈值偏高会保留重复框，偏低会误删相邻目标。密集场景（货架、人群）应适当提高阈值。
 
-## 单目深度到点云
 
+**单目深度到点云。**
 像素 $(u, v)$ 与深度 $d$ 反投影：
 
 $$
@@ -117,28 +117,7 @@ engine 级的尺寸与每个模型的尺寸是两套：前者决定预处理时�
 
 四个公式分别落在链路的不同位置，串起来就是一次推理：
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["原图"] --> B["letterbox：缩放 + 补边"]
-  B --> C["网络：感受野决定最小可检目标"]
-  C --> D["解码出框与分数"]
-  D --> E["NMS 去重"]
-  E --> F["还原到原图坐标"]
-  F --> G["单目深度反投影（可选）"]
-  G --> H["点云"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class C entry
-  class A,B,D,E,G,H process
-  class F data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：原图 → letterbox：缩放 + 补边 → 网络：感受野决定最小可检目标 → 解码出框与分数 → NMS 去重 → 还原到原图坐标 → 单目深度反投影（可选） → 点云
 
 | 输入 | 内容 | 用到的公式 |
 |---|---|---|
@@ -166,8 +145,8 @@ flowchart TD
 
 每一条都只影响一个环节，改一处就该复测对应的那一项，而不是整体重训。
 
-## 数值示例
 
+**数值示例。**
 以 1280×720 原图、640×480 输入为例：
 
 | 量 | 值 | 说明 |

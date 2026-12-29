@@ -62,8 +62,8 @@
 | [04_dijkstra](../../03_autonomy/planning/04_dijkstra.md) | 是·1 | 是 | 是 | 是 | 是 |
 | [05_theta_star](../../03_autonomy/planning/05_theta_star.md) | 是·2 | 是 | 是 | 是 | 是 |
 | [06_far_planner](../../03_autonomy/planning/06_far_planner.md) | 是·1 | 是 | 是 | 是 | 是 |
-| [07_tare_exploration](../../03_autonomy/planning/07_tare_exploration.md) | 是·5 | 是 | 是 | 是 | 是 |
-| [08_coverage_fields2cover](../../03_autonomy/planning/08_coverage_fields2cover.md) | 是·5 | 是 | 是 | 是 | 是 |
+| [07_tare_exploration](../../03_autonomy/planning/07_tare_exploration.md) | 是·3 | 是 | 是 | 是 | 是 |
+| [08_coverage_fields2cover](../../03_autonomy/planning/08_coverage_fields2cover.md) | 是·4 | 是 | 是 | 是 | 是 |
 
 ### 控制
 
@@ -86,7 +86,7 @@
 | [05_neupan_controller](../../03_autonomy/control/controller/05_neupan_controller.md) | 是·2 | 是 | 是 | 是 | 是 |
 | [06_sando_controller](../../03_autonomy/control/controller/06_sando_controller.md) | 是·2 | 是 | 是 | 是 | 是 |
 | [07_policy_controller](../../03_autonomy/control/controller/07_policy_controller.md) | 是·2 | 是 | 是 | 是 | 是 |
-| [08_sand_execution_safety](../../03_autonomy/control/controller/08_sand_execution_safety.md) | 是·3 | 是 | 是 | 是 | 是 |
+| [08_sand_execution_safety](../../03_autonomy/control/controller/08_sand_execution_safety.md) | 是·2 | 是 | 是 | 是 | 是 |
 | [09_native_exploration_io](../../03_autonomy/control/controller/09_native_exploration_io.md) | 是·1 | 是 | 是 | 是 | 是 |
 | [10_defm_sand_training](../../03_autonomy/control/controller/10_defm_sand_training.md) | 是·3 | 是 | 是 | 是 | 是 |
 | [01_velocity_smoother_impl](../../03_autonomy/control/smoother/01_velocity_smoother_impl.md) | 是·1 | 是 | 是 | 是 | 是 |

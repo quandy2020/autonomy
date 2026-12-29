@@ -11,6 +11,7 @@
 
 #include "autonomy/task/exploration/integration/task_domain_path_provider.hpp"
 #include "autonomy/planning/planner/tare_planner/routing/visit_order_optimizer.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 namespace e = autonomy::task::exploration;
 namespace tare = ::autonomy::planning::planner::tare_planner;
@@ -42,9 +43,9 @@ public:
         route.map_epoch = 7;
         route.geometry_revision = 11;
         v::FarMapEvidence evidence;
-        evidence.map_epoch = 7;
-        evidence.geometry_revision = 11;
-        evidence.frame_id = "map";
+        evidence.set_map_epoch(7);
+        evidence.set_geometry_revision(11);
+        evidence.set_frame_id("map");
         route.evidence = evidence;
         return route;
     }
@@ -139,7 +140,7 @@ void DirectedCostsAndEvidenceArePreserved() {
             "time is composed from exact legs and observation dwell");
     for (const auto& leg : result.legs) {
         Require(leg.map_epoch == 7 && leg.geometry_revision == 11 &&
-                    leg.evidence && leg.evidence->frame_id == "map",
+                    leg.evidence && leg.evidence->frame_id() == "map",
                 "route provenance is preserved");
     }
 }
@@ -196,9 +197,9 @@ void TaskDomainValidatesCompleteVistaPolyline() {
     owned.map_epoch = 7;
     owned.geometry_revision = 11;
     v::FarMapEvidence evidence;
-    evidence.map_epoch = 7;
-    evidence.geometry_revision = 11;
-    evidence.frame_id = "map";
+    evidence.set_map_epoch(7);
+    evidence.set_geometry_revision(11);
+    evidence.set_frame_id("map");
     owned.evidence = evidence;
     auto delegate = std::make_shared<FixedRouteProvider>(owned);
     e::TaskDomainPathProvider allowed_paths(delegate, {}, allowed, {});
@@ -206,7 +207,7 @@ void TaskDomainValidatesCompleteVistaPolyline() {
     const auto concave_chord = allowed_paths.Route({1, 4, 0}, {4, 1, 0});
     Require(!concave_chord.success && concave_chord.length == 5 &&
                 concave_chord.evidence &&
-                concave_chord.evidence->geometry_revision == 11,
+                concave_chord.evidence->geometry_revision() == 11,
             "concave-domain chord was admitted or Vista evidence was mutated");
     Require(allowed_paths.Route({2, 4, 0}, {2, 2, 0}).success,
             "allowed-polygon boundary traversal was rejected");
@@ -227,13 +228,13 @@ void TaskDomainValidatesCompleteVistaPolyline() {
     Require(excluded_paths.Route({1, 1, 0}, {4, 1, 0}).success,
             "route disjoint from no-go polygon was rejected");
 
-    owned.path.poses.push_back(
-        {std::numeric_limits<double>::quiet_NaN(), 1, 0});
+    v::RouteProtocol::AppendPathPose(&owned.path,
+                      {std::numeric_limits<double>::quiet_NaN(), 1, 0}, "map");
     e::TaskDomainPathProvider malformed_paths(
         std::make_shared<FixedRouteProvider>(owned), {}, {}, {});
     const auto malformed = malformed_paths.Route({0, 0, 0}, {1, 1, 0});
     Require(
-        !malformed.success && malformed.path.poses.size() == 1 &&
+        !malformed.success && malformed.path.poses_size() == 1 &&
             malformed.evidence,
         "nonfinite Vista geometry did not fail closed with evidence intact");
 }

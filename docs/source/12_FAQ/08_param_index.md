@@ -1,6 +1,6 @@
 # 参数速查
 
-按参数名找定义页：文档参数表里出现过的键共 653 个，第二列是页面写明的默认值，
+按参数名找定义页：文档参数表里出现过的键共 658 个，第二列是页面写明的默认值，
 第三列是定义它的页。键名大小写敏感，嵌套键用点号分隔。
 
 ## 怎么用这一页
@@ -37,10 +37,10 @@
 | `acc_align` | float，6.0 / 6.0 / 6.0 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `acceleration_noise` | double，0.5 | [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) |
 | `ackermann_constraints.min_turning_r` | double，0.2 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `actuator_watchdog` | double，0.5 s / 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `actuator_watchdog` | double，0.5 s / 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `allow_backward` | bool，false | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `allow_preemption` | optional bool，未设置即 true | [任务类型](../03_autonomy/task/03_task_types.md) |
-| `allow_unknown` | bool，false / 有 / bool，代码 false / 部署 true | [几何安全与目标适配](../03_autonomy/common/11_geometry_safety.md) · [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) |
+| `allow_unknown` | bool，false / NavFn、Dijkstra、Theta* / bool，代码 false / 部署 true | [几何安全与目标适配](../03_autonomy/common/11_geometry_safety.md) · [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) |
 | `along_track` | double，多点树 XML 0.6 / 0.35 | [单点导航树](../03_autonomy/task/navigator/04_navigate_to_pose.md) |
 | `alpha_filter_dyaw` | double，0.8 | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
 | `alternate_tree_file` | string | [行为树引擎](../03_autonomy/task/navigator/03_bt_engine.md) |
@@ -61,9 +61,10 @@
 | `audio_detection_topic` | string，`/audio/detection` | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
 | `audio_event_topic` | string，`/audio/event` | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
 | `auth_mode` | AuthMode 枚举，`AUTH_MODE_NONE` | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [平台策略与测试](../03_autonomy/bridge/rpcs/12_integration_tests.md) |
+| `auto_smooth_after_plan` | false（不生效） | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) |
 | `auto_undock` | 由配置决定 | [自动回充](../03_autonomy/task/09_charging.md) |
-| `ax_max` | 1.2 / -1.5 / double，1.2 / -1.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `ax_min` | 1.2 / -1.5 / double，1.2 / -1.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `ax_max` | 1.2 / -1.5 / double，1.2 / -1.5 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `ax_min` | 1.2 / -1.5 / double，1.2 / -1.5 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `ay_max` | double，1.2 / -1.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `ay_min` | double，1.2 / -1.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `az_max` | 2.5 / double，2.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
@@ -72,21 +73,21 @@
 | `base_footprint_to_base_link` | 单位变换（两者重合） | [坐标变换（transform 域）](../03_autonomy/common/08_transform.md) |
 | `base_frame` | string，`odom` / `base_link` / `base_link` / `odom` / string，`base_link` / `odom` | [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [自动回充](../03_autonomy/task/09_charging.md) |
 | `basic_layers` | repeated string，空 | [多层栅格地图](../03_autonomy/map/04_grid_map.md) |
-| `batch_size` | int，2000 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `batch_size` | 2000 / int，2000 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `battery_stale_sec` | 5.0 s | [自动回充](../03_autonomy/task/09_charging.md) |
 | `battery_state_topic` | `/battery_state` | [自动回充](../03_autonomy/task/09_charging.md) |
 | `beta` | double，0.4 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `bt_loop_duration` | 10 ms（不生效） / int，10（不生效） / int，导航树 10（`BtDefaults`） / int，conf 10 ms（不生效） | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) · [行为树算法](../03_autonomy/task/navigator/02_bt_algorithms.md) |
 | `cache_signal_time_sec` | int32，3 | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
 | `camera.pitch_deg` | float，0.0 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
-| `camera_frame` | string，`camera_color_optical_frame` / string，`camera_depth_optical_frame` | [视觉检测](../03_autonomy/perception/07_vision_detection.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `camera_frame` | string，`camera_color_optical_frame` / string，`camera_depth_optical_frame` / `camera_depth_optical_frame` | [视觉检测](../03_autonomy/perception/07_vision_detection.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `camera_height_m` | double，非零时生效 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `camera_info_topic` | string | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `camera_info_topic` | string / `/camera/depth/camera_info` | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `capabilities` | 对外声明支持哪些能力 | [桥接参数配置](../03_autonomy/bridge/01_options.md) |
 | `ceres_scan_matcher` | `occupied_space_weight` | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) |
 | `circle_nms_dist_threshold` | float，0.5 m | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `class_names` | repeated string，5 类 | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
-| `class_names_file` | string，可空 | [感知基础任务](../03_autonomy/perception/10_base.md) |
+| `class_names_file` | 权重与类别名 / string，可空 | [感知基础任务](../03_autonomy/perception/10_base.md) |
 | `clearing` | false | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
 | `cmd_id` | 60 秒（`CommandIdempotencyCache` 构造参数） | [请求生命周期](../03_autonomy/bridge/grpc/03_rpc_lifecycle.md) |
 | `cmd_vel_topic` | string，`/cmd_vel` | [自动回充](../03_autonomy/task/09_charging.md) |
@@ -96,19 +97,19 @@
 | `collision_distance` | double，0.2 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `collision_radius_m` | double，> 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `collision_stop_distance` | double，0.1 | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
-| `command_duration` | double，0.04 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `command_topic` | 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `command_duration` | double，0.04 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `command_topic` | 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `conf_threshold` | double，按任务 | [感知基础任务](../03_autonomy/perception/10_base.md) |
 | `confidence_threshold` | 0.25 / double，0.25 | [感知数学原理](../03_autonomy/perception/03_math.md) · [视觉检测](../03_autonomy/perception/07_vision_detection.md) |
 | `config_directory` | string | [任务架构](../03_autonomy/task/05_architecture.md) |
 | `config_path` | string，沙盘示例 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `control_period` | double，0.1 | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
 | `control_rate_hz` | float，50 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
-| `controller_budget` | double，0.02 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `controller_camera_frame` | 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `controller_budget` | double，0.02 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `controller_camera_frame` | 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `controller_frequency` | double，`charging.pb.txt` 50.0 / 50.0 / double，50.0 Hz | [回充服务](../03_autonomy/bridge/rpcs/10_dock_command.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [自动回充](../03_autonomy/task/09_charging.md) |
-| `controller_image_topic` | 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
-| `controller_options_file` | 触发开关 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `controller_image_topic` | 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `controller_options_file` | 触发开关 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `controller_plugin_libraries` | repeated string，空 | [插件系统](../03_autonomy/common/06_plugin_system.md) |
 | `controller_plugins` | repeated string，`controller.pb.txt` 已登记 5 个 | [插件系统](../03_autonomy/common/06_plugin_system.md) |
 | `cooldown_sec` | 60 s | [自动回充](../03_autonomy/task/09_charging.md) |
@@ -124,22 +125,22 @@
 | `critical_processes` | 5 条 | [系统控制](../03_autonomy/bridge/rpcs/06_system_api.md) |
 | `cruise_speed_` | double，1.0 / `std::optional` 未设置 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
 | `data_type` | 空 → `PointCloud2` | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
-| `deadband_velocity` | double[3]，{0.0, 0.0, 0.0} / 3 元数组，`{0.0, 0.0, 0.0}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `deadband_velocity` | double[3]，{0.0, 0.0, 0.0} / 3 元数组，`{0.0, 0.0, 0.0}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `deceleration_max` | double，2.5 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
-| `decomp_alg` | DecompAlg 枚举 / double，`NONE` / 0.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
-| `decomp_angle` | DecompAlg 枚举 / double，`NONE` / 0.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `decomp_alg` | DecompAlg / double，`NONE` / 0.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `decomp_angle` | DecompAlg / double，`NONE` / 0.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
 | `default_controller_id` | string，`navigator.pb.txt` 等 / `policy_controller` / string，`policy_controller` / string，conf `policy_controller` | [插件系统](../03_autonomy/common/06_plugin_system.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) |
 | `default_goal_checker_id` | `goal_checker`（不生效） | [任务配置](../03_autonomy/task/04_configuration.md) |
 | `default_planner_id` | string，见各模块 conf / `far_planner` / string，`far_planner` / string，conf `far_planner` | [模块 Server](../03_autonomy/common/05_module_servers.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) |
 | `default_server_timeout` | 20000 ms（不生效） / int，20000（不生效） / int，20000（固定） / int，conf 20000 ms（不生效） | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) · [行为树算法](../03_autonomy/task/navigator/02_bt_algorithms.md) |
-| `default_smoother_id` | `simple_smoother` / string，`simple_smoother` / string，conf `simple_smoother` | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) · [单点导航树](../03_autonomy/task/navigator/04_navigate_to_pose.md) |
+| `default_smoother_id` | `simple_smoother` / string，`simple_smoother` / string，conf `simple_smoother` | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) |
 | `default_task_timeout_sec` | float，0 | [任务类型](../03_autonomy/task/03_task_types.md) |
 | `default_tree_file` | string | [行为树引擎](../03_autonomy/task/navigator/03_bt_engine.md) |
 | `depth_max_m` | double / double / int，非零时生效 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `depth_min_m` | double / double / int，非零时生效 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `depth_scale` | float，1000.0 / float，0.001 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) |
 | `depth_stride` | double / double / int，非零时生效 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `depth_topic` | string | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `depth_topic` | string / `/camera/depth/image_raw` | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `desired_distance_m` | optional float / optional float，`FollowOptions`，未设置取实现默认 | [跟随命令](../03_autonomy/bridge/rpcs/08_follow_command.md) |
 | `desired_linear_vel` | double，0.5 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `detections_topic` | string，`/perception/center_point/*` | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
@@ -158,7 +159,7 @@
 | `enable_autolink_action_servers` | true（不生效） / bool，true（不生效） | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) |
 | `enable_cpu_monitor` | bool，全开（GPU/NTP 关） | [系统控制](../03_autonomy/bridge/rpcs/06_system_api.md) |
 | `enable_direction` | bool，true | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
-| `enable_exploration_nav_bridge` | bool，true | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `enable_exploration_nav_bridge` | bool，true / true | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `enable_health_check` | bool，true / bool，配置 true / bool，配置 true（proto 未设时 false） / 链接的 gRPC 库必须有 `grpc::EnableDefaultHealthCheckService` | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [异步 gRPC 框架](../03_autonomy/bridge/grpc/01_overview.md) |
 | `enable_metadata_interceptor` | bool，true | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [平台策略与测试](../03_autonomy/bridge/rpcs/12_integration_tests.md) |
 | `enable_moving` | bool，true | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
@@ -166,11 +167,11 @@
 | `enable_opentelemetry` | bool，false | [平台策略与测试](../03_autonomy/bridge/rpcs/12_integration_tests.md) |
 | `enable_prometheus` | bool，true | [系统域：监控、安全与 OTA](../03_autonomy/system/01_system_domain.md) |
 | `enable_rate_limit` | bool，false | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [平台策略与测试](../03_autonomy/bridge/rpcs/12_integration_tests.md) |
-| `enable_rgbd_exploration` | bool，true | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `enable_rgbd_exploration` | bool，true / true | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `enable_search` | bool，true | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `enable_server_reflection` | bool，false / 编译期宏 `AUTONOMY_HAVE_GRPC_REFLECTION` / bool，默认关闭 | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [异步 gRPC 框架](../03_autonomy/bridge/grpc/01_overview.md) |
 | `enable_ssl_encryption` | bool，false / 证书与私钥可读 | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [异步 gRPC 框架](../03_autonomy/bridge/grpc/01_overview.md) |
-| `enabled` | bool，false / bool，true | [多层栅格地图](../03_autonomy/map/04_grid_map.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `enabled` | bool，false / bool，true / true | [多层栅格地图](../03_autonomy/map/04_grid_map.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `encoder_in_feature_size` | uint32，9 | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `encoder_path` | string，`models/base/*.onnx` | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `engine.backend` | 枚举，`BACKEND_ONNX` | [感知快速开始](../03_autonomy/perception/02_quickstart.md) |
@@ -179,21 +180,21 @@
 | `engine.input_width` | uint32，640×640 / uint32，640 × 640 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) |
 | `engine.max_detections` | uint32，100 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) |
 | `engine.nms_iou_threshold` | float，0.7 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) |
-| `escape_clearance_tolerance` | double，0.02 m / 可选 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `escape_clearance_tolerance` | double，0.02 m / 可选 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `exclusive_navigation_tasks` | bool，false | [任务类型](../03_autonomy/task/03_task_types.md) |
 | `execution_provider` | string，`cuda` / string，`onnx` / `cuda` | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) |
 | `expected_scan_points` | size_t，0 | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `explorer_backend` | string，`rgbd_tare` | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `explorer_backend` | string，`rgbd_tare` / `rgbd_tare` | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `extrinsic_file` | string，默认空（`transform_options.proto`） / string，空 | [框架架构](../03_autonomy/common/03_architecture.md) · [模块 Server](../03_autonomy/common/05_module_servers.md) |
 | `far_path_momentum_thred` | int，≥ 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `feedback` | string，`OPEN_LOOP` / string，`"OPEN_LOOP"` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `feedback` | string，`OPEN_LOOP` / string，`"OPEN_LOOP"` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `feedback_period_ms` | uint32，0 → 100 | [任务类型](../03_autonomy/task/03_task_types.md) |
 | `fixed_frame` | `base_link` / `odom` / string，`base_link` / `odom` | [任务配置](../03_autonomy/task/04_configuration.md) · [自动回充](../03_autonomy/task/09_charging.md) |
 | `footprint.points` | repeated Point2D，四个 0.105 角点 / 四个角点 | [地图组件总览](../03_autonomy/map/02_map_components.md) · [代价地图](../03_autonomy/map/03_costmap2d.md) |
 | `frame_id` | string，`map` / string，空 / string，`camera` / string，`lidar` | [地图组件总览](../03_autonomy/map/02_map_components.md) · [多层栅格地图](../03_autonomy/map/04_grid_map.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) |
 | `frame_topic` | string，`/perception/center_point/*` | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `frontier_cluster_tolerance_m` | double，> 0，缺省 1.0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `gamma` | double，0.015 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `gamma` | 0.015 / double，0.015 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `gba_merge_size` | 10 / 5 | [Argus 激光–惯性 Voxel-SLAM](../03_autonomy/localization/06_argus.md) |
 | `global_frame` | `map` / `base_link` / string，`map` | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) |
 | `global_planner` | string，`astar_heat` | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
@@ -234,7 +235,7 @@
 | `horizontal_margin` | double，0.05 m / double，代码 0.05 / 部署 0.15 | [几何安全与目标适配](../03_autonomy/common/11_geometry_safety.md) · [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
 | `host` | string，`127.0.0.1` | [桥接参数配置](../03_autonomy/bridge/01_options.md) |
 | `hover_d_trigger` | double，1.5 | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
-| `how_many_corners` | 无 / int32，8 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
+| `how_many_corners` | Theta* / int32，8 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
 | `identity` | 机器人标识、型号、序列号、版本、车队与站点 | [桥接参数配置](../03_autonomy/bridge/01_options.md) |
 | `imu` | IMU 安装位姿 | [坐标变换（transform 域）](../03_autonomy/common/08_transform.md) |
 | `imu_topic` | string，`/imu` | [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) |
@@ -253,7 +254,7 @@
 | `input_height` | uint32，640×640 / uint32，各任务不同 / 640×640（engine 级） / detect、segment、pose 为 640；classify 为 224；obb 与 cityscapes 为 1024；depth 为 768 / uint32，640 × 640 / uint32，640 / 480 / int，640 / 640 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知数学原理](../03_autonomy/perception/03_math.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) |
 | `input_width` | 640×640（engine 级） / detect、segment、pose 为 640；classify 为 224；obb 与 cityscapes 为 1024；depth 为 768 / uint32，640 / 480 / int，640 / 640 | [感知数学原理](../03_autonomy/perception/03_math.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) · [视觉检测](../03_autonomy/perception/07_vision_detection.md) |
 | `instantaneous_cloud` | bool，false | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `iteration_count` | 2 / int，2 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `iteration_count` | 2 / int，2 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `j_max` | double，5.0 | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
 | `jerk_weight` | double，10.0 | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
 | `k_delta` | double，1.0 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
@@ -261,7 +262,7 @@
 | `keepalive_time_ms` | int32，0 → 关闭 / int32，0 | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) |
 | `keypose_connect_dist_m` | 被忽略 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `keypose_spacing_m` | double，> 0，**必填** | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `kind` | enum，必填 | [感知基础任务](../03_autonomy/perception/10_base.md) |
+| `kind` | 选择解码分支 / enum，必填 | [感知基础任务](../03_autonomy/perception/10_base.md) |
 | `lambda` | double，2.0 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `laser` | 雷达安装位姿 | [坐标变换（transform 域）](../03_autonomy/common/08_transform.md) |
 | `laser_bins` | int，180 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
@@ -282,7 +283,7 @@
 | `loop_period_ms` | uint32，按树：导航 10、跟踪 20、遥操 50、建图与定位 100 | [行为树引擎](../03_autonomy/task/navigator/03_bt_engine.md) |
 | `lost_timeout` | float，2.0 s | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `map_file` | string，空 | [多层栅格地图](../03_autonomy/map/04_grid_map.md) |
-| `map_frame` | `map` / `odom` / string，`map` / string，可选 | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) · [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
+| `map_frame` | `map` / `odom` / string，`map` / `map` / string，可选 | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) · [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `map_resolution` | float / int32，0.5 m / 200 格 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `map_size` | Vector3d，(10, 10, 2) / float / int32，0.5 m / 200 格 | [ESDF 距离场](../03_autonomy/map/05_esdf.md) · [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `mapping_maximum_voxels` | YAML double / int | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
@@ -290,13 +291,13 @@
 | `mark_threshold` | int32，0 | [代价地图](../03_autonomy/map/03_costmap2d.md) |
 | `marking` | false | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
 | `mask_threshold` | float，0.5 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) |
-| `max_accel` | double[3]，{2.5, 0.0, 3.2} / 3 元数组，`{2.5, 0.0, 3.2}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `max_accel` | double[3]，{2.5, 0.0, 3.2} / 3 元数组，`{2.5, 0.0, 3.2}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `max_angular_accel` | double，3.2 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `max_angular_speed` | double，同上 / double，1.0 | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) · [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
 | `max_angular_vel` | double，1.5 / double，1.0 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) · [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
 | `max_consecutive_failures` | int，5 / 3 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) · [自动回充](../03_autonomy/task/09_charging.md) |
 | `max_curv` | double，1.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
-| `max_decel` | double[3]，{-2.5, 0.0, -3.2} / 3 元数组，`{-2.5, 0.0, -3.2}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `max_decel` | double[3]，{-2.5, 0.0, -3.2} / 3 元数组，`{-2.5, 0.0, -3.2}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `max_depth` | float，0.1 / 6.0 / float，0.04 / 20.0 | [感知快速开始](../03_autonomy/perception/02_quickstart.md) · [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) |
 | `max_detections` | 100 / int，100 | [感知数学原理](../03_autonomy/perception/03_math.md) · [视觉检测](../03_autonomy/perception/07_vision_detection.md) |
 | `max_diff_curv` | double，0.3 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
@@ -311,7 +312,7 @@
 | `max_lookahead_dist` | double，0.9 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `max_obs_age` | double，6.0 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `max_obs_skew` | double，3.0 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
-| `max_obstacle_height` | double，2.0 / 0 | [代价地图](../03_autonomy/map/03_costmap2d.md) · [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
+| `max_obstacle_height` | double，2.0 / 0 / 生效：缓冲先丢掉高点 / 无效：标记层仍在 2.0 处截断 | [代价地图](../03_autonomy/map/03_costmap2d.md) · [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
 | `max_obstacle_points_for_constraints` | int | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
 | `max_obstacle_points_for_encoder` | int | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
 | `max_plan_search_dist` | double，5.0 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
@@ -324,28 +325,28 @@
 | `max_robot_pose_search_dist` | double，8.0 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `max_send_message_bytes` | int32，0 → 100 MiB / int32，0 / int32，0（0 取 100 MiB） | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [异步 gRPC 框架](../03_autonomy/bridge/grpc/01_overview.md) |
 | `max_solver_iter` | int，30 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
-| `max_velocity` | double[3]，{0.50, 0.0, 2.5} / 3 元数组，`{0.50, 0.0, 2.5}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `max_velocity` | double[3]，{0.50, 0.0, 2.5} / 3 元数组，`{0.50, 0.0, 2.5}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `max_voxel_size` | uint32，40000 | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `maximum_angular_speed` | optional float | [导航命令](../03_autonomy/bridge/rpcs/07_navigation_command.md) · [遥控服务](../03_autonomy/bridge/rpcs/09_teleop_command.md) |
 | `maximum_bytes` | optional uint64，未设 | [查询接口](../03_autonomy/bridge/rpcs/04_query_api.md) |
 | `maximum_cells` | uint64，2000000 | [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
 | `maximum_cloud_points` | size_t，200000 | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
 | `maximum_connections` | uint32，24 | [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
-| `maximum_feedback_age` | double，0.05 s / double，0.25 s / 可选 | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) · [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `maximum_feedback_age` | double，0.05 s / double，0.25 s / 可选 | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) · [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `maximum_image_pixels` | size_t，1920×1080 | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `maximum_linear_deviation` | double，0.005 m | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `maximum_linear_speed` | optional float / double，0.4 m/s / 必填 | [导航命令](../03_autonomy/bridge/rpcs/07_navigation_command.md) · [遥控服务](../03_autonomy/bridge/rpcs/09_teleop_command.md) · [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
-| `maximum_map_age` | double，1.0 s / 可选 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `maximum_linear_deviation` | double，0.005 m | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_linear_speed` | optional float / double，0.4 m/s / 必填 | [导航命令](../03_autonomy/bridge/rpcs/07_navigation_command.md) · [遥控服务](../03_autonomy/bridge/rpcs/09_teleop_command.md) · [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `maximum_map_age` | double，1.0 s / 可选 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `maximum_nodes` | uint32，4096 | [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
 | `maximum_payload_bytes` | size_t，64 MiB | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `maximum_position_error` | double，0.02 m、0.05 rad | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_position_error` | double，0.02 m / 0.05 rad | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
 | `maximum_range` | double，0.1 / 30 m | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
 | `maximum_scan_duration` | double，0.5 s | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `maximum_segment_duration` | double，0.1 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `maximum_segments` | unsigned，4096，上限 65536 | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `maximum_yaw_deviation` | double，0.005 rad | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `maximum_yaw_error` | double，0.02 m、0.05 rad | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `maximum_yaw_rate` | double，0.8 rad/s / 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `maximum_segment_duration` | double，0.1 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_segments` | unsigned，4096，上限 65536 | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_yaw_deviation` | double，0.005 rad | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_yaw_error` | double，0.02 m / 0.05 rad | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `maximum_yaw_rate` | double，0.8 rad/s / 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `mic_distance` | float（`microphone.proto`），由阵列决定 | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
 | `min_approach_linear_vel` | double，0.05 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
 | `min_approach_linear_velocity` | double，0.05 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
@@ -354,20 +355,20 @@
 | `min_linear_vel` | double，-0.2 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
 | `min_lookahead` | double，0.25 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `min_lookahead_dist` | double，0.3 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
-| `min_obstacle_height` | 0 | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
+| `min_obstacle_height` | 0 / 生效：缓冲先丢掉低点，层默认 0 不会再拦回来 | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
 | `min_probability` | double，0.12 / 0.97 | [ESDF 距离场](../03_autonomy/map/05_esdf.md) |
 | `min_ray_length` | double，0.5 | [ESDF 距离场](../03_autonomy/map/05_esdf.md) |
-| `min_velocity` | double[3]，{-0.50, 0.0, -2.5} / 3 元数组，`{-0.50, 0.0, -2.5}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
-| `minimum_braking_deceleration` | double，0.5 m/s² / 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `min_velocity` | double[3]，{-0.50, 0.0, -2.5} / 3 元数组，`{-0.50, 0.0, -2.5}` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `minimum_braking_deceleration` | double，0.5 m/s² / 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `minimum_incremental_surface_gain` | double，[0, 1]，缺省 0.01 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `minimum_range` | double，0.1 / 30 m | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `minimum_stopped_duration` | double，0.002 m/s、0.1 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `minimum_stopped_duration` | double，0.002 m/s / 0.1 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
 | `miss_probability` | double，0.35 | [ESDF 距离场](../03_autonomy/map/05_esdf.md) |
 | `missing_modality_grace` | double，0.0 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `missing_modality_policy` | string，`FAIL` | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
-| `model_dt` | double，0.05 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) · [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
-| `model_id` | string，必填 | [感知基础任务](../03_autonomy/perception/10_base.md) |
-| `model_path` | string，LingBot-Depth ViT-L/14 / string，`models/lingbot_depth_vitl14_640x480_t1610.onnx` / string，必填 | [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) · [感知基础任务](../03_autonomy/perception/10_base.md) |
+| `model_dt` | 0.05 s / double，0.05 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) · [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
+| `model_id` | 指向 `models` 里的条目 / string，必填 | [感知基础任务](../03_autonomy/perception/10_base.md) |
+| `model_path` | string，LingBot-Depth ViT-L/14 / string，`models/lingbot_depth_vitl14_640x480_t1610.onnx` / 权重与类别名 / string，必填 | [感知使用指南](../03_autonomy/perception/04_usage.md) · [深度细化](../03_autonomy/perception/09_depth_estimation.md) · [感知基础任务](../03_autonomy/perception/10_base.md) |
 | `momentum_dist_m` | bool / double，启用时 > 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `momentum_distance` | double，0.5 | [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
 | `momentum_thred` | int，≥ 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
@@ -398,9 +399,9 @@
 | `obstacle_layer.raytrace_max_range` | double，8（全局）、5（局部） | [代价地图](../03_autonomy/map/03_costmap2d.md) |
 | `occupancy_grid_resolution` | double，0.05 m | [定位数学原理](../03_autonomy/localization/03_math.md) |
 | `occupancy_probability` | double，0.80 | [ESDF 距离场](../03_autonomy/map/05_esdf.md) |
-| `odom_duration` | double，0.1 / double，0.1 s（≤0 回落 0.1） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `odom_duration` | double，0.1 / double，0.1 s（≤0 回落 0.1） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `odom_frame` | `map` / `odom` / string，`odom` / `base_link` | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) · [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) |
-| `odom_topic` | string，`odom` / string，`"odom"` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `odom_topic` | string，`odom` / string，`"odom"` / `/odom` | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) · [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `open_loop` | bool，false | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `optional` | 需要显式声明，容易漏 | [框架综述](../03_autonomy/common/14_survey.md) |
 | `origin` | Vector3d，(-5, -5, -1) | [ESDF 距离场](../03_autonomy/map/05_esdf.md) |
@@ -411,8 +412,9 @@
 | `path_length_tolerance` | double，配置 0.35 / 代码兜底 0.35 | [简单目标检查器](../03_autonomy/control/checker/01_simple_goal_checker.md) |
 | `path_points` | int，20 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `path_search_window` | double，2.0 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
+| `path_simplify_epsilon` | 0（不生效） | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) |
 | `perception_topic` | string，`/perception/obstacles` | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
-| `planner_hz` | int，2 | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
+| `planner_hz` | int，2 / 2 | [探索的感知侧](../03_autonomy/perception/12_exploration.md) |
 | `planner_plugins` | repeated string，见 `planner.pb.txt` | [插件系统](../03_autonomy/common/06_plugin_system.md) |
 | `planning_horizon` | int，10 | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
 | `plugin_lib_path` | 空 / string，空 / string | [任务配置](../03_autonomy/task/04_configuration.md) · [模块架构](../03_autonomy/task/navigator/01_architecture.md) · [行为树引擎](../03_autonomy/task/navigator/03_bt_engine.md) |
@@ -429,7 +431,7 @@
 | `prefer_compressed` | bool，false | [查询接口](../03_autonomy/bridge/rpcs/04_query_api.md) |
 | `prefer_final_rotation` | bool，true | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `preview_every_n` | uint32，1 / bool / uint32，true / 1 | [深度细化](../03_autonomy/perception/09_depth_estimation.md) · [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
-| `preview_topic` | string，按任务 / string，`/perception/center_point/*` | [感知基础任务](../03_autonomy/perception/10_base.md) · [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
+| `preview_topic` | 可视化通道 / string，按任务 / string，`/perception/center_point/*` | [感知基础任务](../03_autonomy/perception/10_base.md) · [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
 | `progress_checker.movement_time_allowance` | double，20 | [检查器](../03_autonomy/control/02_checkers.md) |
 | `progress_checker.required_movement_radius` | double，0.10 | [检查器](../03_autonomy/control/02_checkers.md) |
 | `prometheus_bind_address` | string，`0.0.0.0:9090` | [系统控制](../03_autonomy/bridge/rpcs/06_system_api.md) · [系统域：监控、安全与 OTA](../03_autonomy/system/01_system_domain.md) |
@@ -446,7 +448,7 @@
 | `rate_limit_qps` | double，注释值 50 / double / double，`grpc` 配置，注释值 50 | [桥接参数配置](../03_autonomy/bridge/01_options.md) · [gRPC 服务端](../03_autonomy/bridge/04_grpc.md) · [流式接口](../03_autonomy/bridge/rpcs/05_stream_api.md) |
 | `raytrace_max_range` | 0 → 25.0 m | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
 | `raytrace_min_range` | 0 | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) |
-| `reaction_time` | double，0.1 s / 必填 | [探索局部控制的原生输入与命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
+| `reaction_time` | double，0.1 s / 必填 | [原生命令校验](../03_autonomy/control/controller/09_native_exploration_io.md) |
 | `realsense435i` | 前视 D435i，`0.3, 0, 0.1` | [坐标变换（transform 域）](../03_autonomy/common/08_transform.md) |
 | `realsense455` | 另一颗 RealSense | [坐标变换（transform 域）](../03_autonomy/common/08_transform.md) |
 | `reference_linear_speed` | double，0.5 | [NeuPAN 控制器](../03_autonomy/control/controller/05_neupan_controller.md) |
@@ -471,11 +473,11 @@
 | `rot_stopped_velocity` | double，0.25 硬编码 | [停止目标检查器](../03_autonomy/control/checker/03_stopped_goal_checker.md) |
 | `rotate_to_heading_min_angle` | double，0.785 | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `rotation_scaling_factor` | double，0.5 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
-| `rp_alg` | RPAlg 枚举，`SHORTEST_ROUTE` | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `rp_alg` | RPAlg 枚举 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
 | `rush_home` | 只能为 false | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `sand_replan_period` | double，0.2 / double，0.1 s，上限 1.0 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) · [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `sand_tracker` | string，空串 | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
-| `scale_velocities` | bool，false | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `sand_replan_period` | double，0.2 / double，0.1 s，上限 1.0 | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) · [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `sand_tracker` | string，空串 | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `scale_velocities` | bool，false | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `scheduler.allow_preemption` | optional bool，默认 true | [任务架构](../03_autonomy/task/05_architecture.md) |
 | `scheduler.default_task_timeout_sec` | float，0 | [任务架构](../03_autonomy/task/05_architecture.md) |
 | `scheduler.exclusive_navigation_tasks` | bool，false | [任务架构](../03_autonomy/task/05_architecture.md) |
@@ -487,13 +489,16 @@
 | `sensor_ids` | repeated string，空 | [查询接口](../03_autonomy/bridge/rpcs/04_query_api.md) |
 | `sensor_range_m` | double，0 表示用平台值 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `server_timeout_ms` | uint32，20000 | [行为树引擎](../03_autonomy/task/navigator/03_bt_engine.md) |
-| `sg_alg` | SGAlg 枚举，`BRUTE_FORCE` | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `sg_alg` | SGAlg，`BRUTE_FORCE` | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
 | `sg_angle` | double，0.0 | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
-| `sg_obj` | SGObjFunc 枚举，`N_SWATH_MOD` | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `sg_obj` | SGObjFunc，`N_SWATH_MOD` | [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
+| `simple_smoother.max_iterations` | 1000 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) |
+| `simple_smoother.w_data` | 0.2 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) |
+| `simple_smoother.w_smooth` | 0.3 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) |
 | `skip_if_teleop` | 由配置决定 | [自动回充](../03_autonomy/task/09_charging.md) |
 | `slowdown_radius` | double，1.5 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `smoother_plugins` | repeated string（不生效） | [插件系统](../03_autonomy/common/06_plugin_system.md) |
-| `smoothing_frequency` | double，20.0 / double，20.0（≤0 时回落 20.0） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `smoothing_frequency` | double，20.0 / double，20.0（≤0 时回落 20.0） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `solver_type` | string，`ddp` | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
 | `speech_recognition_topic` | string，`/speech_recognition` | [传感器、载具与语音](../03_autonomy/common/07_sensor_vehicle_audio.md) |
 | `startup_support` | std::optional<StartupSupportRegion>，空 | [几何安全与目标适配](../03_autonomy/common/11_geometry_safety.md) |
@@ -504,21 +509,21 @@
 | `static_layer.track_unknown_space` | bool，true | [代价地图](../03_autonomy/map/03_costmap2d.md) |
 | `static_layer.transform_tolerance` | double，0.1 s | [地图组件总览](../03_autonomy/map/02_map_components.md) |
 | `static_layer.trinary_costmap` | bool，true | [地图组件总览](../03_autonomy/map/02_map_components.md) · [代价地图](../03_autonomy/map/03_costmap2d.md) |
-| `stopped_velocity` | double，0.002 m/s、0.1 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `stopped_velocity` | double，0.002 m/s / 0.1 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
 | `submaps` | `num_range_data`、`resolution` | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) |
 | `submaps.num_range_data` | int，90 | [定位数学原理](../03_autonomy/localization/03_math.md) |
 | `target_id` | string，`FollowRequest`，空 | [跟随命令](../03_autonomy/bridge/rpcs/08_follow_command.md) |
 | `target_match_threshold` | float，0.5 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `target_radius` | float，0.3 m | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `target_type` | 枚举 `FollowTargetType`，`FollowRequest`，缺省 `UNKNOWN` | [跟随命令](../03_autonomy/bridge/rpcs/08_follow_command.md) |
-| `temperature` | 0.22 / double，0.22 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `terminal_checking_interval` | 无 / int32，5000 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
+| `temperature` | 0.22 / double，0.22 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `terminal_checking_interval` | Theta* / int32，5000 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
 | `terrain_corridor_radius` | double，0.6 | [FAR：增量可见性图规划器](../03_autonomy/planning/06_far_planner.md) |
 | `time_allowance` | double，XML 0.55 / 0.20 / 5.0 / double，XML 0.6 / 3.0 | [单点导航树](../03_autonomy/task/navigator/04_navigate_to_pose.md) |
-| `time_steps` | 48 / int，48 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `time_steps` | 48 / int，48 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `timeout_seconds` | optional float，`RelativeOptions` / `NavigateOptions`，未设置取实现默认 / optional float | [流式接口](../03_autonomy/bridge/rpcs/05_stream_api.md) · [导航命令](../03_autonomy/bridge/rpcs/07_navigation_command.md) |
-| `tolerance` | 有 / double，0.1 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) · [Dijkstra 规划器](../03_autonomy/planning/04_dijkstra.md) |
-| `topic` | 空 → 用 map 的键 / string，按任务 | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) · [感知基础任务](../03_autonomy/perception/10_base.md) |
+| `tolerance` | NavFn、Dijkstra / double，0.1 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) · [Dijkstra 规划器](../03_autonomy/planning/04_dijkstra.md) |
+| `topic` | 空 → 用 map 的键 / 结果通道 / string，按任务 | [障碍感知](../03_autonomy/perception/08_obstacle_perception.md) · [感知基础任务](../03_autonomy/perception/10_base.md) |
 | `tracking_frame` | `imu_link` | [Cartographer 激光 SLAM](../03_autonomy/localization/07_cartographer/guide.md) |
 | `traj_lifetime` | double，2.0 | [SANDO 控制器](../03_autonomy/control/controller/06_sando_controller.md) |
 | `trans_stopped_velocity` | double，0.25 硬编码 | [停止目标检查器](../03_autonomy/control/checker/03_stopped_goal_checker.md) |
@@ -532,15 +537,15 @@
 | `undock_linear_tolerance` | double，0.05 / 0.05 / 0.05 / double，0.05 m | [回充服务](../03_autonomy/bridge/rpcs/10_dock_command.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [自动回充](../03_autonomy/task/09_charging.md) |
 | `unknown_threshold` | int32，15 | [代价地图](../03_autonomy/map/03_costmap2d.md) |
 | `update_frequency` | double，5（全局）、10（局部） | [代价地图](../03_autonomy/map/03_costmap2d.md) |
-| `use_astar` | 有 / bool，false | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) |
+| `use_astar` | NavFn / bool，false | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) |
 | `use_collision_detection` | bool，false | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `use_cost_regulated_linear_velocity_scaling` | bool，true | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
-| `use_final_approach_orientation` | 有 / bool，false | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) · [Dijkstra 规划器](../03_autonomy/planning/04_dijkstra.md) |
+| `use_final_approach_orientation` | NavFn、Dijkstra / bool，false | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [NavFn 规划器](../03_autonomy/planning/03_navfn.md) · [Dijkstra 规划器](../03_autonomy/planning/04_dijkstra.md) |
 | `use_footprint_collision` | bool，false | [Policy 控制器](../03_autonomy/control/controller/07_policy_controller.md) |
 | `use_frontier_points` | bool | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `use_line_of_sight_lookahead` | bool | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `use_momentum` | bool / double，启用时 > 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
-| `use_realtime_priority` | bool，false | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `use_realtime_priority` | bool，false | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `use_regulated_linear_velocity_scaling` | bool，true | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `use_rotate_to_heading` | bool，true | [RPP 控制器](../03_autonomy/control/controller/03_rpp_controller.md) |
 | `use_terrain_height` | bool | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
@@ -549,10 +554,10 @@
 | `v_linear_max` | double，0.5 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `v_linear_min` | double，0.1 | [Graceful 控制器](../03_autonomy/control/controller/01_graceful_controller.md) |
 | `valid_for` | double，0.5 s | [探索任务的多传感器观测入口](../03_autonomy/perception/13_multisensor_observation.md) |
-| `validation_budget` | double，0.005 s | [SanD 的物理时间轨迹与执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
+| `validation_budget` | double，0.005 s | [SanD 执行安全](../03_autonomy/control/controller/08_sand_execution_safety.md) |
 | `vel_align` | float，6.0 / 6.0 / 6.0 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `velocity` | float，6.0 / 6.0 / 6.0 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
-| `velocity_timeout` | double，1.0 / double，1.0 s（≤0 回落 1.0） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器的算法与接线现状](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
+| `velocity_timeout` | double，1.0 / double，1.0 s（≤0 回落 1.0） | [速度平滑器](../03_autonomy/control/03_velocity_smoother.md) · [速度平滑器](../03_autonomy/control/smoother/01_velocity_smoother_impl.md) |
 | `vertical_fov_deg` | float，90 / 60 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
 | `vertical_margin` | double，0.05 m | [几何安全与目标适配](../03_autonomy/common/11_geometry_safety.md) |
 | `vertical_num` | uint32，5 / 3 | [目标跟踪](../03_autonomy/perception/17_tracking.md) |
@@ -560,13 +565,13 @@
 | `viewpoint_resolution_m` | double，> 0 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `viewpoint_yaw_samples` | int，1–360 | [TARE 探索规划](../03_autonomy/planning/07_tare_exploration.md) |
 | `voxel_size` | repeated double，0.32 / 0.32 / 10 | [激光 3D 检测（CenterPoint）](../03_autonomy/perception/16_lidar_centerpoint.md) |
-| `vx_max` | 0.8 / -0.15 / double，0.8 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `vx_min` | 0.8 / -0.15 / double，-0.15 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `vx_std` | 0.12 / 0.35 / double，0.12 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `vx_max` | 0.8 / 0.8 / -0.15 / double，0.8 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `vx_min` | -0.15 / 0.8 / -0.15 / double，-0.15 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `vx_std` | 0.12 / 0.12 / 0.35 / double，0.12 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `vy_max` | double，0.5 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `w_euc_cost` | 无 / double，2.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
-| `w_heuristic_cost` | 无 / double，1.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
-| `w_traversal_cost` | 无 / double，1.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
+| `w_euc_cost` | Theta* / double，2.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
+| `w_heuristic_cost` | Theta* / double，1.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
+| `w_traversal_cost` | Theta* / double，1.0 | [规划器总览](../03_autonomy/planning/02_planner_algorithms.md) · [Theta* 规划器](../03_autonomy/planning/05_theta_star.md) |
 | `wait_charge_timeout` | double，5.0 / 5.0 / double，5.0 s | [回充服务](../03_autonomy/bridge/rpcs/10_dock_command.md) · [任务配置](../03_autonomy/task/04_configuration.md) · [自动回充](../03_autonomy/task/09_charging.md) |
 | `watchdog_timeout_seconds` | optional float，`VelocityOptions`，未设置取实现默认 / optional float | [流式接口](../03_autonomy/bridge/rpcs/05_stream_api.md) · [遥控服务](../03_autonomy/bridge/rpcs/09_teleop_command.md) |
 | `weight_angular` | double，0.05 | [NMPC 控制器](../03_autonomy/control/controller/04_nmpc_controller.md) |
@@ -579,8 +584,8 @@
 | `wheel_topic` | string，`/wheel/odometry` | [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) |
 | `wheel_velocity_variance` | double[3]，[0.0025]*3 | [里程计融合（平面 EKF）](../03_autonomy/localization/09_odometry_fusion.md) |
 | `width` | int32，20 / 20 m / int，20 / 20（全局）、5 / 5（局部） / double，构造必填 | [地图组件总览](../03_autonomy/map/02_map_components.md) · [代价地图](../03_autonomy/map/03_costmap2d.md) · [覆盖作业规划（Fields2Cover）](../03_autonomy/planning/08_coverage_fields2cover.md) |
-| `wz_max` | 2.2 / double，2.2 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
-| `wz_std` | 0.12 / 0.35 / double，0.35 | [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `wz_max` | 2.2 / double，2.2 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
+| `wz_std` | 0.35 / 0.12 / 0.35 / double，0.35 | [控制器总览](../03_autonomy/control/04_controller_algorithms.md) · [MPPI 控制器](../03_autonomy/control/controller/02_mppi_controller.md) |
 | `xy_goal_tolerance` | double，配置 0.10 / 代码兜底 0.25 | [简单目标检查器](../03_autonomy/control/checker/01_simple_goal_checker.md) · [位置目标检查器](../03_autonomy/control/checker/02_position_goal_checker.md) · [停止目标检查器](../03_autonomy/control/checker/03_stopped_goal_checker.md) |
 | `xy_goal_tolerance_buffer` | double，0.0（代码成员，无配置项） | [简单目标检查器](../03_autonomy/control/checker/01_simple_goal_checker.md) |
 | `yaw_goal_tolerance` | double，配置 0.20 / 代码兜底 0.20 / double，字段存在但本实现不读 | [简单目标检查器](../03_autonomy/control/checker/01_simple_goal_checker.md) · [位置目标检查器](../03_autonomy/control/checker/02_position_goal_checker.md) |

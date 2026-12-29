@@ -8,36 +8,15 @@
 上面一排是数据必经的五个位置：通道、读队列、调度任务、管线、写出。下面两张卡片是仓库里
 实际存在的两份 DAG——它们注册同一个组件类，差别在配置文件与 launch 策略。
 
-## 组件通用结构
+## 组件与调度
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  CH["通道"] --> RD["Reader（qos depth）"]
-  RD --> DV["DataVisitor"]
-  DV --> CO["协程任务"]
-  CO --> P0["Proc()"]
-  P0 --> P1["预处理"]
-  P1 --> P2["推理"]
-  P2 --> P3["后处理"]
-  P3 --> WR["Writer：每个启用的 task 一条"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class RD,DV,CO,P0,P1,P2,P3,WR process
-  class CH data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：通道 → Reader（qos depth） → DataVisitor → 协程任务 → Proc() → 预处理 → 推理 → 后处理 → Writer：每个启用的 task 一条
 
 五个位置顺序固定。`Proc()` 是唯一入口，签名是 `bool Proc(const std::shared_ptr<Image>&)`；
 预处理器、推理会话、后处理器都在 `Pipeline` 里，组件本身只负责把输入接进来、把输出写出去。
 
-## 调度：一条读队列，一个协程任务
 
+**调度。**
 组件不创建自己的推理线程池。`autolink::Component<M0>::Initialize()` 做三件事：按 DAG 里的
 `readers[0]` 建 Reader（`qos_profile` 原样拷进 `ReaderConfig`），建 `DataVisitor`，再用
 `scheduler->CreateTask` 把回调注册成一个协程任务。真实模式下 `Proc()` 在调度器的协程里执行；
@@ -53,18 +32,7 @@ flowchart TD
 第二条最容易被忽略：队列深度 1 意味着「宁可丢帧，不积压」。下游看到的帧率下降，但延迟不会
 随时间增长。需要补帧时应该降分辨率或降任务数，而不是把队列调深——调深只会把延迟换成堆积。
 
-## 两份 DAG
-
-| DAG | 组件与配置 | 启用的任务 | 输出通道 | launch 策略 |
-|---|---|---|---|---|
-| `perception.dag` | `YoloDetectorComponent` + `conf/perception.pb.txt` | `TASK_DETECT`、`TASK_TRACK` | `/perception/base/detections`、`/perception/base/tracks` | `exception_handler=respawn`，`respawn_limit=3` |
-| `yolo_detector.dag` | 同一个组件 + `conf/yolo_detector.pb.txt` | 八个任务全开 | `/perception/onnx/*` 八条 | 未声明 `exception_handler` |
-
-默认栈用第一份：接相机原图，只跑检测与跟踪，异常退出后由 launch 拉起（`respawn_limit=3`）。第二份是完整任务面，
-调试时用；进程退出后不会被拉起。两份 DAG 的 `readers` 都指向 `/camera/color/image_raw`。
-
-## 执行后端
-
+**执行后端。**
 配置里的 `backend` 只有两个合法值，校验在 `engine/options.cpp`：
 
 | 后端 | 实现位置 | 输入 | 默认执行设备 |
@@ -101,6 +69,17 @@ ONNX 路径的执行设备不写在配置文件里，由环境变量控制：
 预览通道是把结果画回图上的 BGR 图，给人看的；功能链路上游只订阅结果通道。关掉预览不影响
 检测与跟踪，只影响 autoviz 上的观感。
 
+
+**两份 DAG。**
+
+| DAG | 组件与配置 | 启用的任务 | 输出通道 | launch 策略 |
+|---|---|---|---|---|
+| `perception.dag` | `YoloDetectorComponent` + `conf/perception.pb.txt` | `TASK_DETECT`、`TASK_TRACK` | `/perception/base/detections`、`/perception/base/tracks` | `exception_handler=respawn`，`respawn_limit=3` |
+| `yolo_detector.dag` | 同一个组件 + `conf/yolo_detector.pb.txt` | 八个任务全开 | `/perception/onnx/*` 八条 | 未声明 `exception_handler` |
+
+默认栈用第一份：接相机原图，只跑检测与跟踪，异常退出后由 launch 拉起（`respawn_limit=3`）。第二份是完整任务面，
+调试时用；进程退出后不会被拉起。两份 DAG 的 `readers` 都指向 `/camera/color/image_raw`。
+
 ## 资源与调度
 
 | 资源 | 约束 | 现象 |
@@ -121,7 +100,8 @@ ONNX 路径的执行设备不写在配置文件里，由环境变量控制：
 | 激光三维检测 | `autonomy/perception/center_point_detector/`（见[激光 3D 检测](16_lidar_centerpoint.md)） |
 | 跟踪 | `autonomy/perception/minicpm_tracker/`、`uast_tracker/`（见[目标跟踪](17_tracking.md)） |
 
-## 失效条件
+
+**失效条件。**
 
 | 条件 | 后果 |
 |---|---|

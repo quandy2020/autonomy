@@ -47,11 +47,11 @@ public:
         route.length = n::Distance(start, goal);
         route.map_epoch = map_epoch_;
         route.geometry_revision = geometry_revision_;
-        route.path.frame_id = "map";
+        route.path.mutable_header()->set_frame_id("map");
         v::FarMapEvidence evidence;
-        evidence.map_epoch = route.map_epoch;
-        evidence.geometry_revision = route.geometry_revision;
-        evidence.frame_id = route.path.frame_id;
+        evidence.set_map_epoch(route.map_epoch);
+        evidence.set_geometry_revision(route.geometry_revision);
+        evidence.set_frame_id(route.path.header().frame_id());
         route.evidence = std::move(evidence);
         return route;
     }

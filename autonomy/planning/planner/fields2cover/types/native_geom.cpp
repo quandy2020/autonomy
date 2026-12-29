@@ -37,7 +37,6 @@
 #include <strings.h>
 #include <utility>
 #include <iterator>
-#include <type_traits>
 
 #include "autonomy/common/math/polygon2d.hpp"
 #include "autonomy/common/math/vec2d.hpp"

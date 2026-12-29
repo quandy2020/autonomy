@@ -14,7 +14,7 @@
 #include <thread>
 #include "autolink/node/node.hpp"
 #include "autolink/service/client.hpp"
-#include "autonomy/planning/planner/far_planner/native_route_protocol.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 namespace autonomy::task::exploration {
 
@@ -113,8 +113,8 @@ public:
             request->set_evidence_only(evidence_only); request->set_require_graph_evidence(true);
             request->set_timeout_ms(static_cast<std::uint32_t>(options_.timeout.count()));
             if (!evidence_only) {
-                *request->mutable_start() = v::RoutePose(start, options_.frame_id);
-                *request->mutable_goal() = v::RoutePose(goal, options_.frame_id);
+                *request->mutable_start() = v::RouteProtocol::RoutePose(start, options_.frame_id);
+                *request->mutable_goal() = v::RouteProtocol::RoutePose(goal, options_.frame_id);
             }
             // Use the mutable shared-request overload supported by the native transport.
             pending_ = client_->AsyncSendRequest(request);
@@ -149,8 +149,8 @@ public:
         auto reply = Send(true, {}, {}, {});
         if (!reply.response || reply.response->status() != Query::SUCCESS ||
             !reply.response->has_graph_evidence() || reply.response->plan().poses_size()) return {};
-        auto evidence = v::DecodeEvidence(reply.response->graph_evidence());
-        if (evidence && evidence->frame_id == options_.frame_id) return evidence;
+        auto evidence = v::RouteProtocol::DecodeEvidence(reply.response->graph_evidence());
+        if (evidence && evidence->frame_id() == options_.frame_id) return evidence;
         return {};
     }
 
@@ -167,12 +167,12 @@ public:
         if (response.status() != Query::SUCCESS && response.status() != Query::NO_ROUTE)
             throw std::runtime_error("native FAR query failed with status " + std::to_string(response.status()));
         if (!response.has_graph_evidence()) throw std::runtime_error("native FAR reply lacks graph evidence");
-        route.evidence = v::DecodeEvidence(response.graph_evidence());
-        if (!route.evidence || route.evidence->frame_id != options_.frame_id)
+        route.evidence = v::RouteProtocol::DecodeEvidence(response.graph_evidence());
+        if (!route.evidence || route.evidence->frame_id() != options_.frame_id)
             throw std::runtime_error("native FAR reply has invalid source provenance");
-        route.map_epoch = route.evidence->map_epoch;
-        route.geometry_revision = route.evidence->geometry_revision;
-        route.path.frame_id = route.evidence->frame_id;
+        route.map_epoch = route.evidence->map_epoch();
+        route.geometry_revision = route.evidence->geometry_revision();
+        route.path.mutable_header()->set_frame_id(route.evidence->frame_id());
         if (response.status() == Query::NO_ROUTE) {
             if (response.plan().poses_size()) throw std::runtime_error("no-route reply contains an executable path");
             return route;
@@ -182,14 +182,15 @@ public:
             static_cast<std::size_t>(path.poses_size()) > options_.maximum_poses ||
             !std::isfinite(response.length()) || response.length() < 0)
             throw std::runtime_error("native FAR reply has invalid path geometry or length");
-        for (const auto& native : path.poses()) {
-            const auto pose = PlanarPose(native, options_.frame_id);
+        route.path = path;
+        for (int i = 0; i < path.poses_size(); ++i) {
+            const auto pose = PlanarPose(path.poses(i), options_.frame_id);
             if (!pose) throw std::runtime_error("native FAR reply contains a malformed pose");
-            if (!route.path.poses.empty()) route.length += autonomy::navigation::Distance(route.path.poses.back(), *pose);
-            route.path.poses.push_back(*pose);
+            if (i > 0) route.length += autonomy::navigation::Distance(v::RouteProtocol::PathPose(route.path, i - 1), *pose);
         }
-        if (!std::isfinite(route.length) || !SamePose(route.path.poses.front(), start) ||
-            !SamePose(route.path.poses.back(), goal) ||
+        if (!std::isfinite(route.length) ||
+            !SamePose(v::RouteProtocol::PathPose(route.path, 0), start) ||
+            !SamePose(v::RouteProtocol::PathPose(route.path, route.path.poses_size() - 1), goal) ||
             std::abs(route.length - response.length()) > 1e-6 * std::max(1.0, route.length))
             throw std::runtime_error("native FAR route endpoints or metric length disagree with the request");
         if (canceled && canceled()) { route = {}; route.canceled = true; return route; }

@@ -24,6 +24,7 @@
 #include "autonomy/planning/planner/tare_planner/frontier/frontier_extractor.hpp"
 #include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
 #include "autonomy/planning/planner/tare_planner/routing/acquisition_keypose_ledger.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 namespace autonomy::task::exploration {
 
@@ -81,17 +82,22 @@ bool SameObservationCut(const perception::ObservationCut& lhs,
 /** @brief Require a Vista route certificate from the exact map snapshot. */
 bool RouteEvidenceMatchesMap(const planning::planner::far_planner::FarRoute& route,
                              const MapReadView& map) {
-    return route.evidence && route.map_epoch == map.map_epoch &&
+    const auto cut = route.evidence
+        ? planning::planner::far_planner::RouteProtocol::EvidenceCut(*route.evidence)
+        : std::optional<perception::ObservationCut>{};
+    const auto baseline = route.evidence
+        ? planning::planner::far_planner::RouteProtocol::EvidenceBaseline(*route.evidence)
+        : std::optional<perception::ObservationCut>{};
+    return route.evidence && cut && baseline &&
+           route.map_epoch == map.map_epoch &&
            route.geometry_revision == map.geometry_revision &&
-           route.evidence->map_epoch == map.map_epoch &&
-           route.evidence->geometry_revision == map.geometry_revision &&
-           route.path.frame_id == map.frame_id &&
-           route.evidence->frame_id == map.frame_id &&
-           SameObservationCut(route.evidence->observation_cut,
-                              map.observation_cut) &&
-           SameObservationCut(route.evidence->observation_baseline,
-                              map.observation_baseline) &&
-           route.evidence->observation_recovery_generation ==
+           route.evidence->map_epoch() == map.map_epoch &&
+           route.evidence->geometry_revision() == map.geometry_revision &&
+           planning::planner::far_planner::RouteProtocol::PathFrame(route.path) == map.frame_id &&
+           route.evidence->frame_id() == map.frame_id &&
+           SameObservationCut(*cut, map.observation_cut) &&
+           SameObservationCut(*baseline, map.observation_baseline) &&
+           route.evidence->observation_recovery_generation() ==
                map.observation_recovery_generation;
 }
 }  // namespace
@@ -1042,8 +1048,10 @@ public:
                                 std::to_string(static_cast<int>(waypoint.status)) +
                                 " start=" + std::to_string(job->pose.x) + "," +
                                 std::to_string(job->pose.y) + " front=" +
-                                std::to_string(route.path.poses.front().x) + "," +
-                                std::to_string(route.path.poses.front().y));
+                                std::to_string(planning::planner::far_planner::RouteProtocol::PathPose(
+                                    route.path, 0).x) + "," +
+                                std::to_string(planning::planner::far_planner::RouteProtocol::PathPose(
+                                    route.path, 0).y));
                         result.observation_route = std::move(route);
                         result.observation_waypoint = waypoint;
                     };
@@ -1380,19 +1388,29 @@ public:
             return;
         }
         const auto graph = paths_->Evidence();
+        const auto graph_cut = graph
+            ? planning::planner::far_planner::RouteProtocol::EvidenceCut(*graph)
+            : std::optional<perception::ObservationCut>{};
+        const auto graph_baseline = graph
+            ? planning::planner::far_planner::RouteProtocol::EvidenceBaseline(*graph)
+            : std::optional<perception::ObservationCut>{};
+        const bool graph_baseline_ok = graph && graph_baseline &&
+            *graph_baseline == version.observation_baseline &&
+            graph->observation_recovery_generation() ==
+                version.observation_recovery_generation;
         if (map_->mapping_synchronized && BaselineMatches(*map_, version) &&
-            (!graph || !BaselineMatches(*graph, version) ||
-             !graph->observation_cut.Covers(version.observation_cut)) &&
+            (!graph || !graph_baseline_ok || !graph_cut ||
+             !graph_cut->Covers(version.observation_cut)) &&
             !planning_)
             QueuePlanning(now, false, false, {}, true);
         if (!InputPrefixProcessed(version) || coverage_.PendingCount() ||
             snapshot_.live_frontiers || !map_->mapping_synchronized ||
             !BaselineMatches(*map_, version) ||
             !map_->observation_cut.Covers(version.observation_cut) || !graph ||
-            graph->map_epoch != map_->map_epoch ||
-            graph->geometry_revision != map_->geometry_revision ||
-            !BaselineMatches(*graph, version) ||
-            !graph->observation_cut.Covers(version.observation_cut))
+            graph->map_epoch() != map_->map_epoch ||
+            graph->geometry_revision() != map_->geometry_revision ||
+            !graph_baseline_ok || !graph_cut ||
+            !graph_cut->Covers(version.observation_cut))
             return;
         if (!observations_.AcknowledgeRecovery(*recovery_loss_,
                                                version.observation_cut))
@@ -2767,14 +2785,15 @@ public:
             evidence.geometry_revision = map_->geometry_revision;
             evidence.map_watermark = map_->observation_watermark;
             evidence.graph_watermark =
-                result.graph_evidence ? result.graph_evidence->watermark : 0;
+                result.graph_evidence ? result.graph_evidence->observation_watermark() : 0;
             evidence.observation_watermark = observations_.watermark();
             evidence.require_source_cuts = true;
             evidence.mapping_synchronized = map_->mapping_synchronized;
             evidence.map_cut = map_->observation_cut;
-            evidence.graph_cut = result.graph_evidence
-                                     ? result.graph_evidence->observation_cut
-                                     : perception::ObservationCut{};
+            const auto graph_cut = result.graph_evidence
+                ? planning::planner::far_planner::RouteProtocol::EvidenceCut(*result.graph_evidence)
+                : std::optional<perception::ObservationCut>{};
+            evidence.graph_cut = graph_cut ? *graph_cut : perception::ObservationCut{};
             evidence.observation_cut = result.version.observation_cut;
             for (auto source : {perception::SensorKind::kLidar,
                                 perception::SensorKind::kRgbd}) {
@@ -2793,13 +2812,18 @@ public:
             for (const auto& item : coverage_.units())
                 evidence.required_observation_sources |=
                     item.second.required_sensors;
+            const auto graph_baseline = result.graph_evidence
+                ? planning::planner::far_planner::RouteProtocol::EvidenceBaseline(*result.graph_evidence)
+                : std::optional<perception::ObservationCut>{};
             evidence.mapping_synchronized =
                 evidence.mapping_synchronized && result.graph_evidence &&
-                result.graph_evidence->map_epoch == map_->map_epoch &&
-                result.graph_evidence->geometry_revision ==
+                result.graph_evidence->map_epoch() == map_->map_epoch &&
+                result.graph_evidence->geometry_revision() ==
                     map_->geometry_revision &&
-                BaselineMatches(*map_, result.version) &&
-                BaselineMatches(*result.graph_evidence, result.version);
+                BaselineMatches(*map_, result.version) && graph_baseline &&
+                *graph_baseline == result.version.observation_baseline &&
+                result.graph_evidence->observation_recovery_generation() ==
+                    result.version.observation_recovery_generation;
             evidence.sensing_healthy = snapshot_.sensors.ready;
             evidence.localization_healthy = PoseReady(now);
             evidence.observation_queue_empty =

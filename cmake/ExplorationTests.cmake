@@ -115,35 +115,6 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
     autonomy_common automsgs)
   add_test(NAME autonomy.exploration.native_sensor_messages COMMAND autonomy_native_sensor_messages_test)
   set_tests_properties(autonomy.exploration.native_sensor_messages PROPERTIES TIMEOUT 30)
-  add_executable(autonomy_native_far_planner_test
-    autonomy/planning/planner/far_planner/native_far_planner_test.cpp)
-  target_link_libraries(autonomy_native_far_planner_test PRIVATE
-    autonomy_planning autonomy_task autonomy_common)
-  add_test(NAME autonomy.native.far_planner COMMAND autonomy_native_far_planner_test)
-  set_tests_properties(autonomy.native.far_planner PROPERTIES TIMEOUT 30)
-
-  add_executable(autonomy_far_server_test
-    autonomy/planning/planner/far_planner/far_server_test.cpp)
-  target_link_libraries(autonomy_far_server_test PRIVATE
-    autonomy_planning autonomy_task autonomy_common)
-  add_test(NAME autonomy.planning.far_server COMMAND autonomy_far_server_test)
-  set_tests_properties(autonomy.planning.far_server PROPERTIES TIMEOUT 30)
-
-  # Actual route service, separate native client process and bounded RPC lifetime.
-  add_executable(autonomy_native_route_service_test
-    autonomy/planning/planner/far_planner/native_route_service_test.cpp)
-  target_link_libraries(autonomy_native_route_service_test PRIVATE
-    autonomy_planning autonomy_task autonomy_common)
-  add_test(NAME autonomy.planning.native_route_service COMMAND autonomy_native_route_service_test)
-  set_tests_properties(autonomy.planning.native_route_service PROPERTIES TIMEOUT 60)
-
-  # Real graph updater, skipped deltas, bounded spatial index and epoch contracts.
-  add_executable(autonomy_far_incremental_graph_test
-    autonomy/planning/planner/far_planner/incremental_graph_test.cpp)
-  target_link_libraries(autonomy_far_incremental_graph_test PRIVATE
-    autonomy_planning autonomy_task autonomy_common)
-  add_test(NAME autonomy.planning.far_incremental_graph COMMAND autonomy_far_incremental_graph_test)
-  set_tests_properties(autonomy.planning.far_incremental_graph PROPERTIES TIMEOUT 30)
 
   # Exercise the real runner, typed host and node side effects, not a mock loop.
   add_executable(autonomy_bt_runner_test

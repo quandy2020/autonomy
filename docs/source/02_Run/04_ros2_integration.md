@@ -16,14 +16,16 @@
 离线转换：
 
 ```bash
-python3 -m autonomy.tools.rosbag convert scene.bag --preset backpack_2d
+python3 -m autonomy.tools.rosbag convert scene.bag \
+  --preset backpack_2d
 python3 -m autonomy.tools.rosbag info scene.record
 ```
 
 跨主机 RTPS 默认不开：
 
 ```bash
-cmake -DAUTOLINK_ENABLE_FASTDDS=ON …
+cmake -S . -B build/release \
+  -DAUTOLINK_ENABLE_FASTDDS=ON
 ```
 
 | 变量 | 默认 | 作用 |
@@ -57,7 +59,8 @@ cmake -DAUTOLINK_ENABLE_FASTDDS=ON …
 
 ```bash
 python3 -m autonomy.tools.rosbag convert scene.bag \
-  --start-offset-sec 120 --duration-sec 60 --max-messages 5000
+  --start-offset-sec 120 --duration-sec 60 \
+  --max-messages 5000
 ```
 
 需要 ROS 工具时：
@@ -83,12 +86,13 @@ source scripts/setup_environment.bash
 | `AUTOLINK_ENABLE_FASTDDS` | CMake BOOL，关 | 编译期开关 | 未开时选不到 RTPS |
 | `AUTOLINK_DOMAIN_ID` | uint32，80 | RTPS 域号 | 两端不一致时互相发现不到 |
 
-## 使用指南
+## 转换后回放
 
 ```bash
 python3 -m autonomy.tools.rosbag info scene.bag
 python3 -m autonomy.tools.rosbag list-types
-python3 -m autonomy.tools.rosbag convert scene.bag --preset backpack_2d -o scene.record
+python3 -m autonomy.tools.rosbag convert scene.bag \
+  --preset backpack_2d -o scene.record
 autolink recorder info scene.record
 autolink launch start replay.launch
 autolink channel hz /echoes_1

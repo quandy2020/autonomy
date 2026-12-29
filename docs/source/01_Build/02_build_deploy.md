@@ -1,55 +1,7 @@
 # 编译与部署
 
-编译只在 `SpaceHero` 里进行。工作区根执行 `colcon build --packages-up-to autonomy`。板端仍用 nvidia 镜像的 `cross` profile。编完之后在同一个容器里 source。
-
-## 容器内全量编译
-
-![容器内全量编译：colcon，板端 cross](images/fig_build_presets.svg)
-
-*看两条路径的构建目录。日常开发走 `build/autonomy`，板端交叉走 `build/jdr-board`。*
-
-| 路径 | 镜像 | 构建目录 | 关键差异 |
-|---|---|---|---|
-| colcon | `autonomy.platform.x86_64.nvidia` | `build/autonomy` | `--packages-up-to autonomy` |
-| `jdr-board` | `autonomy.platform.x86_64.nvidia` | `build/jdr-board` | 交叉工具链，关测试与 GUI |
-
-日常开发走 colcon。
-
-**宿主机，工作区根目录。**
-
-```bash
-docker pull quandy/autonomy.platform.x86_64.nvidia:latest
-docker tag quandy/autonomy.platform.x86_64.nvidia:latest \
-  autonomy.platform.x86_64.nvidia:latest
-python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes
-```
-
-**宿主机，另开一个终端。**
-
-```bash
-docker exec -it SpaceHero bash
-cd /workspace/autonomy
-```
-
-**容器内，工作区根目录。**
-
-```bash
-colcon build --packages-up-to autonomy
-export AUTONOMY_BUILD_DIR="$PWD/build"
-source src/autonomy/scripts/setup_environment.bash
-which autonomy.planning
-```
-
-colcon 日志应出现完成摘要，且没有 `Failed`。`which` 应指向 `/workspace/autonomy/build/autonomy/bin/autonomy.planning`。单独的 `--build` 不会走 colcon，它默认编板端预设。
-
-## 两层开关
-
-| 层 | 前缀 | 例子 |
-|---|---|---|
-| 业务域 | `AUTONOMY_BUILD_<MOD>` | `AUTONOMY_BUILD_PLANNING` |
-| 产品与能力 | `BUILD_*` | `BUILD_GRPC`、`BUILD_AUTOVIZ` |
-
-colcon 默认把业务域全开。在容器里写 `-DBUILD_PLANNING=OFF` 不会关掉规划域。CMake 会提示 `Manually-specified variables were not used`，构建仍照常进行。确认某个域是否编进去，看容器里构建目录中 `CMakeCache.txt` 的 `Selected projects`。
+日常开发在 `SpaceHero` 里 `colcon build --packages-up-to autonomy`，走[快速安装](01_quickstart.md)。
+这一页接着往下讲四件事：环境脚本怎么选、容器镜像与 profile、板端交叉与批量部署、编不过时按什么顺序查。
 
 ## 环境脚本
 
@@ -66,9 +18,10 @@ colcon 默认把业务域全开。在容器里写 `-DBUILD_PLANNING=OFF` 不会�
 
 两种布局下，`AUTONOMY_BUILD_DIR` 默认是 `<ROOT>/build`。colcon 工作区要把这个变量指到工作区的 `build`，否则 `PATH` 里没有 `build/autonomy/bin`。
 
-产物在挂载出来的 `build/autonomy`。容器里的 `which` 指向 `build/autonomy/bin` 是 colcon 布局。指向 `/usr/local/bin` 说明用的是镜像里的旧安装。
+产物在挂载出来的 `build/autonomy`。容器里的 `which` 指向 `build/autonomy/bin` 是 colcon 布局。
+指向 `/usr/local/bin` 说明用的是镜像里的旧安装。
 
-## 容器
+## 容器与镜像
 
 `docker/config/platforms.yaml` 是唯一配置来源：平台决定镜像，profile 决定场景。
 
@@ -90,30 +43,35 @@ colcon 默认把业务域全开。在容器里写 `-DBUILD_PLANNING=OFF` 不会�
 **宿主机，工作区根目录。**
 
 ```bash
-python3 src/autonomy/docker/run_autonomy.py --list-configs
+python3 src/autonomy/docker/run_autonomy.py \
+  --list-configs
 python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes
-```
-
-**宿主机，另开一个终端。**
-
-```bash
-docker exec -it SpaceHero bash
 ```
 
 手写 `docker run` 时必须带共享内存与挂载，否则容器里看不到当前工作区：
 
 ```bash
-docker run --rm -it \
-  --ipc=private --shm-size=8g \
-  -v "$AUTONOMY_ENV":/workspace/autonomy -w /workspace/autonomy \
+docker run --rm -it --ipc=private --shm-size=8g \
+  -v "$AUTONOMY_ENV":/workspace/autonomy \
+  -w /workspace/autonomy \
   autonomy.platform.x86_64.nvidia bash
 ```
 
-进容器后用 `df -h /dev/shm` 核对容量。默认 64 MB 时，小消息正常、点云失败。`--publish 5005:5005` 只映射端口。容器内 `grpc.host` 仍是 `127.0.0.1` 时，外面依然连不上。
+进容器后用 `df -h /dev/shm` 核对容量。默认 64 MB 时，小消息正常、点云失败。`--publish 5005:5005`只映射端口。容器内 `grpc.host` 仍是 `127.0.0.1` 时，外面依然连不上。
 
-## 板端交叉与批量部署
+## 板端与部署
 
-板端也在容器里交叉编译。`--build` 单独使用时默认走 rockship，并执行 `cmake --preset jdr-board`。桌面全量不加这个开关。
+![两条构建路径：日常 colcon 与板端交叉](images/fig_build_presets.svg)
+
+*两条路径都在 `autonomy.platform.x86_64.nvidia` 镜像里跑。日常开发走 `build/autonomy`，板端交叉走 `build/board`。*
+
+| 路径 | 构建目录 | 怎么编 |
+|---|---|---|
+| colcon | `build/autonomy` | `--packages-up-to autonomy` |
+| `board` | `build/board` | 交叉工具链，关测试与 GUI |
+
+板端也在容器里交叉编译。`--build` 单独使用时默认走 rockship，并执行 `cmake --preset board`。
+桌面全量不加这个开关。
 
 | 阶段 | 在哪做 | 产物 |
 |---|---|---|
@@ -129,22 +87,16 @@ docker run --rm -it \
 **宿主机，工作区根目录。**
 
 ```bash
-SYSROOT_DIR=/path/to/rootfs python3 src/autonomy/docker/run_autonomy.py \
+export SYSROOT_DIR=/path/to/rootfs
+python3 src/autonomy/docker/run_autonomy.py \
   -p nvidia --profile cross --build
 ```
 
-脚本会挂载 `docker/cross/toolchain.cmake` 和 rootfs，在 nvidia 镜像里编译到 `build/jdr-board`。日志应出现 `Built target`。`CMAKE_FIND_ROOT_PATH_MODE_PROGRAM` 必须是 `NEVER`：`protoc` 要在容器里执行，不能从 sysroot 取。工具链 glibc 不得高于板端。构建目录放本地盘，不放 NFS。
+脚本会挂载 `docker/cross/toolchain.cmake` 和 rootfs，在 nvidia 镜像里编译到 `build/board`。
+日志应出现 `Built target`。`CMAKE_FIND_ROOT_PATH_MODE_PROGRAM` 必须是 `NEVER`：`protoc` 要在容器里执行，不能从 sysroot 取。工具链 glibc 不得高于板端。构建目录放本地盘，不放 NFS。
 
-默认行为：在 `ansible/` 目录执行 `./deploy.sh <模式> <环境> -l <主机或组>`。省略模式即 `full`。入口与 12 种模式如下。
-
-| 阶段 | 模式 | 约束 |
-|---|---|---|
-| 预检 | `style` / `check` / `plan` | 不改目标机 |
-| 构建 | `build` / `release` / `cross-build` | 出制品 |
-| 分发 | `deploy` / `full` / `cross-release` | 激活版本 |
-| 验证 | `verify` / `push` / `restart` | 健康检查失败则停批 |
-
-同一把 `.deployment-lock` 管住发布、配置与重启。健康检查失败时停批，有旧健康记录才自动回滚。
+批量部署在 `ansible/` 目录执行 `./deploy.sh <模式> <环境> -l <主机或组>`，省略模式即 `full`，入口与 12 种模式见下表。
+同一把 `.deployment-lock` 管住发布、配置与重启；健康检查失败时停批，有旧健康记录才自动回滚。
 
 | 模式 | 做什么 | 是否改动目标机 |
 |---|---|---|
@@ -180,7 +132,7 @@ cd ansible
 
 ## 参数
 
-### 编译开关
+开关分两层，前缀不同：域开关是 `AUTONOMY_BUILD_<MOD>`，产品与能力开关是 `BUILD_*`。colcon 默认把业务域全开；在容器里写 `-DBUILD_PLANNING=OFF` 不会关掉规划域，CMake 只提示 `Manually-specified variables were not used`，构建照常进行。
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
@@ -200,27 +152,7 @@ cd ansible
 | `AUTONOMY_SETUP_QUIET` | `0` / `1`，默认 `0` | 是否打印摘要 | 无功能影响 |
 | `AUTONOMY_SETUP_ROS` | `0` / `1`，默认 `0` | 是否叠加 ROS | 无 ROS 时会告警 |
 
-### 容器启动
-
-| 参数 | 类型与默认值 | 作用 | 调错的后果 |
-|---|---|---|---|
-| `--platform` | str，按 profile 推断 | 选镜像 | 架构不符时镜像无法运行 |
-| `-p/--platform` | str，按 profile 推断 | 覆盖平台 | 与宿主架构不符时无法运行 |
-| `--profile` | str，`default` | 场景：`webrtc` / `navrl` / `isaac-kit` / `cross` | 写错名字时找不到配置 |
-| `--list-configs` | flag，关 | 列出平台与 profile | 无副作用 |
-| `--build` | flag，关 | 进容器后按预设编译一次 | 只构建镜像不等于编译产物 |
-| `-n/--nvidia` | choices `auto`/`yes`/`no`，`auto` | 是否直通 GPU | 强制 `yes` 但没装驱动时启动失败 |
-| `--force-recreate` | flag，关 | 强制重建容器 | 会丢掉容器内的临时改动 |
-| `--keep-isaac-entrypoint` | flag，关 | 保留 Isaac 镜像入口点 | 只对 NVIDIA 衍生镜像有效 |
-| `--data-volume` / `--datasets` | append / str，空 | 挂载数据卷与数据集 | 路径不存在时容器里是空目录 |
-| `-P/--publish` | append，默认已含 8765/8766/5173 | 端口映射 | `--network=host` 时 docker 忽略它 |
-| `--network` | str，默认 `host` | 网络模式 | 要端口映射必须改成 bridge |
-| `-v` | docker flag，宿主路径:容器路径 | 源码挂载 | 不挂载时编的是镜像里的旧代码 |
-| `--ipc` | docker flag，取 `private` | 独立 IPC 命名空间 | 用 `shareable` 时信号量互相污染 |
-| `--shm-size` | docker flag，取 `8g` | `/dev/shm` 上限 | 默认 64 MB，大包通道失败 |
-| `--as-host-user` | flag，关 | 以宿主 uid:gid 进入 | 产物归 root |
-
-### 交叉与部署
+容器启动开关在[快速安装](01_quickstart.md)的参数一节，交叉与部署的开关如下：
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|

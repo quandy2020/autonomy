@@ -4,11 +4,13 @@
  * @brief Regressions for provenance-checked Vista route lookahead.
  */
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 
 #include "autonomy/planning/planner/tare_planner/routing/route_lookahead_selector.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 namespace autonomy {
 namespace planning {
@@ -24,18 +26,23 @@ void Require(bool condition, const char* message) {
     }
 }
 
+void SetRoutePath(v::FarRoute& route, std::initializer_list<n::Pose2d> poses) {
+    route.path.Clear();
+    route.path.mutable_header()->set_frame_id("map");
+    for (const auto& pose : poses) v::RouteProtocol::AppendPathPose(&route.path, pose, "map");
+}
+
 v::FarRoute Route() {
     v::FarRoute route;
-    route.path.frame_id = "map";
-    route.path.poses = {{0, 0, 0.3}, {3, 0, 0.4}, {3, 4, 1.2}};
+    SetRoutePath(route, {{0, 0, 0.3}, {3, 0, 0.4}, {3, 4, 1.2}});
     route.length = 7;
     route.map_epoch = 5;
     route.geometry_revision = 9;
     route.success = true;
     v::FarMapEvidence evidence;
-    evidence.map_epoch = 5;
-    evidence.geometry_revision = 9;
-    evidence.frame_id = "map";
+    evidence.set_map_epoch(5);
+    evidence.set_geometry_revision(9);
+    evidence.set_frame_id("map");
     route.evidence = evidence;
     return route;
 }
@@ -45,8 +52,9 @@ RouteLookaheadResult Select(
     const RouteLineOfSightView* line_of_sight = nullptr,
     const std::function<bool()>& canceled = {}) {
     RouteLookaheadSelector selector;
-    return selector.Select(route, route.path.poses.front(),
-                           route.path.poses.back(), distance, 5, 9, "map",
+    return selector.Select(route, v::RouteProtocol::PathPose(route.path, 0),
+                           v::RouteProtocol::PathPose(route.path, route.path.poses_size() - 1),
+                           distance, 5, 9, "map",
                            line_of_sight ? 11 : 0, line_of_sight, canceled);
 }
 
@@ -102,7 +110,7 @@ void LineOfSightStopsBeforeFailingNode() {
 
 void DuplicateEndpointCannotBypassLineOfSight() {
     auto route = Route();
-    route.path.poses = {{0, 0, 0.3}, {1, 0, 0}, {1, 0, 1.3}};
+    SetRoutePath(route, {{0, 0, 0.3}, {1, 0, 0}, {1, 0, 1.3}});
     route.length = 1;
     int checks = 0;
     auto line_of_sight =
@@ -142,13 +150,14 @@ void InvalidAndStaleRoutesFailClosed() {
 
     route = Route();
     RouteLookaheadSelector selector;
-    Require(selector.Select(route, {0, 0, 0.4}, route.path.poses.back(), 2, 5,
-                            9, "map")
+    Require(selector.Select(route, {0, 0, 0.4},
+                            v::RouteProtocol::PathPose(route.path, route.path.poses_size() - 1),
+                            2, 5, 9, "map")
                     .status == RouteLookaheadStatus::kInvalidRoute,
             "different measured start yaw was accepted");
-    auto other_goal = route.path.poses.back();
+    auto other_goal = v::RouteProtocol::PathPose(route.path, route.path.poses_size() - 1);
     other_goal.yaw += 0.2;
-    Require(selector.Select(route, route.path.poses.front(), other_goal, 2, 5,
+    Require(selector.Select(route, v::RouteProtocol::PathPose(route.path, 0), other_goal, 2, 5,
                             9, "map")
                     .status == RouteLookaheadStatus::kInvalidRoute,
             "route not bound to the requested final goal was accepted");
@@ -157,7 +166,7 @@ void InvalidAndStaleRoutesFailClosed() {
 void OverflowAndLosProvenanceFailClosed() {
     auto route = Route();
     const double huge = std::numeric_limits<double>::max();
-    route.path.poses = {{huge, 0, 0}, {-huge, 0, 0}};
+    SetRoutePath(route, {{huge, 0, 0}, {-huge, 0, 0}});
     route.length = huge;
     Require(Select(route, 2).status == RouteLookaheadStatus::kInvalidRoute,
             "overflowing cumulative route length was accepted");

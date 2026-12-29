@@ -23,6 +23,8 @@
 
 
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 #include "autonomy/planning/planner/fields2cover/fields2cover.hpp"
 
@@ -32,29 +34,27 @@ namespace planner {
 namespace fields2cover {
 
 
-/*
 std::unique_ptr<autonomy::planning::planner::fields2cover::decomp::DecompositionBase> GetDecompPtr(const Options& opt) {
   std::unique_ptr<autonomy::planning::planner::fields2cover::decomp::DecompositionBase> ptr;
   switch (opt.decomp_alg) {
     case DecompAlg::TRAPEZOIDAL: {
-      decomp::TrapezoidalDecomp trap_decomp;
-      trap_decomp.SetSplitAngle(opt.decomp_angle);
-      ptr = std::make_unique<decomp::TrapezoidalDecomp>(trap_decomp);
+      auto trap_decomp = std::make_unique<decomp::TrapezoidalDecomp>();
+      trap_decomp->SetSplitAngle(opt.decomp_angle);
+      ptr = std::move(trap_decomp);
       break;
     }
     case DecompAlg::BOUSTROPHEDON: {
-      decomp::BoustrophedonDecomp boustrophedon_decomp;
-      boustrophedon_decomp.SetSplitAngle(opt.decomp_angle);
-      ptr = std::make_unique<decomp::BoustrophedonDecomp>(
-          boustrophedon_decomp);
+      auto boustrophedon_decomp = std::make_unique<decomp::BoustrophedonDecomp>();
+      boustrophedon_decomp->SetSplitAngle(opt.decomp_angle);
+      ptr = std::move(boustrophedon_decomp);
       break;
     }
+    case DecompAlg::NONE:
     default:
       break;
   }
   return ptr;
 }
-*/
 
 std::unique_ptr<obj::SGObjective> GetSGObjPtr(const Options& opt) {
   std::unique_ptr<obj::SGObjective> ptr;
@@ -73,6 +73,9 @@ std::unique_ptr<obj::SGObjective> GetSGObjPtr(const Options& opt) {
       break;
     case SGObjFunc::OVERLAPS:
       ptr = std::make_unique<obj::Overlaps>();
+      break;
+    default:
+      ptr = std::make_unique<obj::NSwathModified>();
       break;
   }
   return ptr;
@@ -93,6 +96,12 @@ std::unique_ptr<autonomy::planning::planner::fields2cover::pp::TurningBase> GetP
     case PPAlg::REEDS_SHEPP_HC:
       turn_planner = std::make_unique<autonomy::planning::planner::fields2cover::pp::ReedsSheppCurvesHC>();
       break;
+    case PPAlg::DIFF_DRIVE:
+      turn_planner = std::make_unique<autonomy::planning::planner::fields2cover::pp::DiffDriveTurn>();
+      break;
+    default:
+      turn_planner = std::make_unique<autonomy::planning::planner::fields2cover::pp::DubinsCurves>();
+      break;
   }
   return turn_planner;
 }
@@ -108,37 +117,130 @@ F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CCell& cell,
 
 F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CCells& cells,
     const Options& opt) {
+  F2CCells work_cells = cells;
+  if (auto decomp_ptr = GetDecompPtr(opt)) {
+    obj::DecompObjective decomp_obj;
+    F2CCells decomposed = decomp_ptr->decompose(cells, decomp_obj);
+    if (!decomposed.IsEmpty()) {
+      work_cells = std::move(decomposed);
+    }
+  }
+
   F2CCells mainland;
   F2CCells fast_hl_rings;
   switch (opt.hg_alg) {
     case HGAlg::NONE:
-      mainland = cells;
-      fast_hl_rings = cells;
+      mainland = work_cells;
+      fast_hl_rings = work_cells;
       break;
     case HGAlg::CONST: {
-      autonomy::planning::planner::fields2cover::hg::ConstHL const_hl;
+      if (opt.hg_swaths <= 0) {
+        mainland = work_cells;
+        fast_hl_rings = work_cells;
+        break;
+      }
+      hg::ConstHL const_hl;
       mainland = const_hl.GenerateHeadlandArea(
-          cells, robot.GetWidth(), opt.hg_swaths);
+          work_cells, robot.GetWidth(), opt.hg_swaths);
       auto hl_swaths = const_hl.GenerateHeadlandSwaths(
-          cells, robot.GetWidth(), opt.hg_swaths);
-      fast_hl_rings = hl_swaths[floor(0.5*opt.hg_swaths)];
+          work_cells, robot.GetWidth(), opt.hg_swaths);
+      if (hl_swaths.empty()) {
+        fast_hl_rings = work_cells;
+      } else {
+        const size_t ring_idx = std::min(
+            static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
+            hl_swaths.size() - 1);
+        fast_hl_rings = hl_swaths[ring_idx];
+      }
+      break;
+    }
+    case HGAlg::CORRIDOR: {
+      if (opt.hg_swaths <= 0) {
+        mainland = work_cells;
+        fast_hl_rings = work_cells;
+        break;
+      }
+      hg::CorridorHL corridor_hl;
+      mainland = corridor_hl.GenerateHeadlandArea(
+          work_cells, robot.GetWidth(), opt.hg_swaths);
+      auto hl_swaths = corridor_hl.GenerateHeadlandSwaths(
+          work_cells, robot.GetWidth(), opt.hg_swaths);
+      if (hl_swaths.empty()) {
+        fast_hl_rings = work_cells;
+      } else {
+        const size_t ring_idx = std::min(
+            static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
+            hl_swaths.size() - 1);
+        fast_hl_rings = hl_swaths[ring_idx];
+      }
+      break;
+    }
+    case HGAlg::REQUIRED: {
+      hg::ReqHL req_hl;
+      const std::vector<double> angs(work_cells.size(), opt.sg_angle);
+      mainland = req_hl.GenerateHeadlands(work_cells, robot, angs);
+      if (opt.hg_swaths <= 0) {
+        fast_hl_rings = work_cells;
+      } else {
+        auto hl_swaths = req_hl.GenerateHeadlandSwaths(
+            work_cells, robot.GetWidth(), opt.hg_swaths);
+        if (hl_swaths.empty()) {
+          fast_hl_rings = work_cells;
+        } else {
+          const size_t ring_idx = std::min(
+              static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
+              hl_swaths.size() - 1);
+          fast_hl_rings = hl_swaths[ring_idx];
+        }
+      }
       break;
     }
   }
 
-  autonomy::planning::planner::fields2cover::sg::BruteForce bf;
+  if (mainland.IsEmpty()) {
+    F2CRoute empty_route;
+    empty_route.SetField(cells);
+    return empty_route;
+  }
+
+  const double overlap = std::clamp(opt.overlap_ratio, 0.0, 0.9);
+  const double effective_width = robot.GetCovWidth() * (1.0 - overlap);
+
+  sg::BruteForce bf;
   F2CSwathsByCells swaths;
   switch (opt.sg_alg) {
     case SGAlg::BRUTE_FORCE:
       swaths = bf.GenerateBestSwaths(
-          *GetSGObjPtr(opt), robot.GetCovWidth(), mainland);
+          *GetSGObjPtr(opt), effective_width, mainland);
       break;
     case SGAlg::GIVEN_ANGLE:
       swaths = bf.GenerateSwaths(
-          opt.sg_angle, robot.GetCovWidth(), mainland);
+          opt.sg_angle, effective_width, mainland);
+      break;
   }
-  autonomy::planning::planner::fields2cover::rp::RoutePlannerBase rp;
+
+  rp::RoutePlannerBase rp;
   auto route = rp.GenRoute(fast_hl_rings, swaths);
+
+  // Plan the orthogonal cross-hatch pass on its own coverage graph so
+  // crossing swaths that share a midpoint (e.g. square center) cannot collide
+  // in Graph2D's point-keyed node table.
+  if (opt.double_pass && swaths.size() > 0) {
+    const double base_angle = (opt.sg_alg == SGAlg::GIVEN_ANGLE || swaths[0].size() == 0) ?
+        opt.sg_angle : swaths[0][0].GetInAngle();
+    F2CSwathsByCells cross_swaths = bf.GenerateSwaths(
+        base_angle + 0.5 * M_PI, effective_width, mainland);
+    if (cross_swaths.SizeTotal() > 0) {
+      rp::RoutePlannerBase cross_rp;
+      auto cross_route = cross_rp.GenRoute(fast_hl_rings, cross_swaths);
+      for (size_t i = 0; i < cross_route.SizeVectorSwaths(); ++i) {
+        const F2CMultiPoint conn = (i < cross_route.SizeConnections()) ?
+            cross_route.GetConnection(i) : F2CMultiPoint();
+        route.AddConnectedSwaths(conn, cross_route.GetSwaths(i));
+      }
+    }
+  }
+
   route.SetField(cells);
   return route;
 }
@@ -161,13 +263,15 @@ F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CField& field,
 F2CPath PlanCovPath(const F2CRobot& robot, const F2CCell& cell,
     const Options& opt) {
   return autonomy::planning::planner::fields2cover::pp::PathPlanning::PlanPath(
-      robot, PlanCovRoute(robot, cell, opt), *GetPPTurningBasePtr(opt));
+      robot, PlanCovRoute(robot, cell, opt), *GetPPTurningBasePtr(opt),
+      opt.robot_clearance);
 }
 
 F2CPath PlanCovPath(const F2CRobot& robot, const F2CCells& cells,
     const Options& opt) {
   return autonomy::planning::planner::fields2cover::pp::PathPlanning::PlanPath(
-      robot, PlanCovRoute(robot, cells, opt), *GetPPTurningBasePtr(opt));
+      robot, PlanCovRoute(robot, cells, opt), *GetPPTurningBasePtr(opt),
+      opt.robot_clearance);
 }
 
 F2CPath PlanCovPath(const F2CRobot& robot, const F2CField& field,
@@ -184,7 +288,7 @@ F2CPath PlanCovPath(const F2CRobot& robot, const F2CField& field,
   }
   F2CPath path = autonomy::planning::planner::fields2cover::pp::PathPlanning::PlanPath(
       robot, PlanCovRoute(robot, field_c.GetField(), opt),
-      *GetPPTurningBasePtr(opt));
+      *GetPPTurningBasePtr(opt), opt.robot_clearance);
   return local_crs ? path : autonomy::planning::planner::fields2cover::Transform::TransformToPrevCRS(path, field_c);
 }
 

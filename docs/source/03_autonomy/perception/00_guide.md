@@ -27,23 +27,22 @@
 
 默认栈 `perception.pb.txt` 只开检测与跟踪。全量配置 `yolo_detector.pb.txt` 八项全开。
 
+| 现象 | 先看哪页 |
+|---|---|
+| 起了进程但没有输出 | 快速开始的前置条件与通道频率 |
+| 框位置系统性偏移 | 数学原理里的 letterbox 还原 |
+| 障碍进不了代价地图 | 障碍感知的清除范围与坐标系 |
+
 ## 阅读顺序
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["感知概览"] --> B["感知架构"]
-  B --> C["视觉检测"]
-  B --> D["障碍感知"]
-  A --> E["感知使用指南"]
+- 感知概览 → 感知架构、感知使用指南
+- 感知架构 → 视觉检测、障碍感知
 
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  class A entry
-  class B,E process
-  class C,D data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+只关心导航安全时，读完障碍感知即可。下面三条是这条最短路径上的硬约束：
 
-只关心导航安全时，读完障碍感知即可。输入尺寸必须与模型固定尺寸一致。输出帧名必须与相机帧一致。
+1. 输入尺寸必须与模型固定尺寸一致，不一致时改配置，不要改模型。
+2. 输出帧名必须与相机帧一致，否则投影到代价地图时整层偏掉。
+3. 障碍点先确认频率与坐标系，再谈阈值，顺序颠倒会一直调错参数。
+
+跳着读也可以：只关心导航安全时，感知概览 → 障碍感知这两页就够了；其余页面按上面的表按需取用。
+模型文件不随仓库分发，跑之前先确认 `models/` 下解析出来的路径能落到实际文件。

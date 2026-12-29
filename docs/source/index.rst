@@ -18,15 +18,15 @@ Autonomy
 
 `Autonomy <https://github.com/quandy2020/autonomy>`_ 是面向移动机器人的 C++ 整机栈：通信、定位、建图、规划、控制、感知与仿真。
 
-.. figure:: ../assets/autonomy_architecture.png
+.. figure:: 00_Start/images/fig_layers.svg
    :align: center
-   :width: 85%
+   :width: 100%
 
-   系统分层（云服务 → 应用 → 软件核心 → 硬件）
+   分层：硬件、平台、核心能力、应用、生态
 
-文档按**代码模块**组织：一个顶层目录对应一个章，章名就是目录名。章内骨架页位置固定
-（指南 → 概览 → 快速开始 → 使用 → 接口 → 架构 → 运维），实现册排在 20 号之后按需增补。
-章节编号由 toctree 自动派生；标题不写数字，交叉引用用标题链接。规则见 :doc:`STYLE`。
+文档按代码模块组织：一个顶层目录对应一个章，章名就是目录名。每章第一页讲这套东西
+怎么用起来，后面按主题分页；一页的二级小节不超过五个。章节编号由 toctree 自动派生；
+标题不写数字，交叉引用用标题链接。规则见 :doc:`STYLE`。
 
 按角色找入口
 ------------
@@ -112,6 +112,7 @@ Autonomy
   Autoloop 数据闭环 <10_autoloop/index>
   Benchmark 评测 <11_benchmark/index>
   常见问题 <12_FAQ/index>
+
 
 参考与规约
 ----------

@@ -505,7 +505,7 @@ void IntermediateLookaheadContinuesWithoutObserving() {
         retained.length == immutable_route.length &&
             retained.map_epoch == immutable_route.map_epoch &&
             retained.geometry_revision == immutable_route.geometry_revision &&
-            retained.path.poses.size() == immutable_route.path.poses.size(),
+            retained.path.poses_size() == immutable_route.path.poses_size(),
         "continuation cannot replace immutable first-route evidence");
     Require(fixture.submissions.back().first.x > first_command.first.x,
             "continuation advances toward the immutable exact final pose");

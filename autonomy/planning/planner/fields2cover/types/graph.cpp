@@ -25,6 +25,7 @@
 
 #include <numeric>
 #include <algorithm>
+#include <queue>
 #include "autonomy/planning/planner/fields2cover/types/graph.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
@@ -49,6 +50,12 @@ Graph& Graph::RemoveDirectedEdge(size_t from, size_t to) {
     return *this;
   }
   this->edges_.at(from).erase(to);
+  if (!this->next_.empty() || !this->distance_.empty() ||
+      !this->shortest_paths_.empty()) {
+    this->next_.clear();
+    this->distance_.clear();
+    this->shortest_paths_.clear();
+  }
   return *this;
 }
 Graph& Graph::RemoveEdge(size_t i, size_t j) {
@@ -153,40 +160,84 @@ void Graph::InitializeMatrices(std::vector<std::vector<int64_t>>& dist,
     int64_t INF) {
 
   const size_t N = this->MatrixSize();
+  bool has_negative = false;
+  std::vector<std::vector<std::pair<size_t, int64_t>>> adj(N);
+  std::vector<size_t> active_sources;
+  active_sources.reserve(this->edges_.size());
 
-  // Initialize distances and paths for direct connections
+  // Initialize adjacency list and detect whether negative edges exist.
   for (const auto& src : this->edges_) {
-    for (const auto& dest : src.second) {
-      dist[src.first][dest.first] = dest.second;
-      next[src.first][dest.first] = dest.first;
-    }
+    active_sources.push_back(src.first);
+    auto& list = adj[src.first];
+    list.reserve(src.second.size());
     dist[src.first][src.first] = 0;
+    for (const auto& dest : src.second) {
+      if (dest.second < 0) {
+        has_negative = true;
+      }
+      list.emplace_back(dest.first, dest.second);
+    }
   }
 
+  if (!has_negative) {
+    // Fast path for sparse non-negative headland graphs: O(V (V + E) log V).
+    using Item = std::pair<int64_t, size_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
+    for (const size_t s : active_sources) {
+      dist[s][s] = 0;
+      while (!pq.empty()) {
+        pq.pop();
+      }
+      pq.emplace(0, s);
+      while (!pq.empty()) {
+        const auto [d, u] = pq.top();
+        pq.pop();
+        if (d > dist[s][u]) {
+          continue;
+        }
+        for (const auto& [v, w] : adj[u]) {
+          if (w >= INF || d > INF - w) {
+            continue;
+          }
+          const int64_t nd = d + w;
+          if (nd < dist[s][v]) {
+            dist[s][v] = nd;
+            next[s][v] = (u == s) ? static_cast<int64_t>(v) : next[s][u];
+            pq.emplace(nd, v);
+          }
+        }
+      }
+    }
+    return;
+  }
 
-  // Floyd-Warshall
+  // Fallback for graphs with negative edge weights: Floyd-Warshall.
+  for (const auto& src : this->edges_) {
+    for (const auto& dest : src.second) {
+      if (dest.second < dist[src.first][dest.first]) {
+        dist[src.first][dest.first] = dest.second;
+        next[src.first][dest.first] = static_cast<int64_t>(dest.first);
+      }
+    }
+  }
+
   for (size_t k = 0; k < N; ++k) {
     for (size_t i = 0; i < N; ++i) {
       for (size_t j = 0; j < N; ++j) {
-        if (dist[i][k] < INF && \
-            dist[k][j] < INF && \
+        if (dist[i][k] < INF &&
+            dist[k][j] < INF &&
             dist[i][j] > dist[i][k] + dist[k][j]) {
-            dist[i][j] = dist[i][k] + dist[k][j];
-            next[i][j] = next[i][k];
+          dist[i][j] = dist[i][k] + dist[k][j];
+          next[i][j] = next[i][k];
         }
       }
     }
   }
 
-  // Reconstruct paths
+  // Clear distances for unreachable node pairs
   for (size_t i = 0; i < N; ++i) {
     for (size_t j = 0; j < N; ++j) {
-      if (i != j && next[i][j] != -1) {
-        size_t current = i;
-        while (current != j) {
-          current = next[current][j];
-        }
-      } else if (i != j && next[i][j] == -1) {
+      if (i != j && next[i][j] == -1) {
         dist[i][j] = INF;
       }
     }
@@ -225,30 +276,50 @@ short_path_container_t& Graph::GetPaths() {
 }
 
 std::vector<size_t> Graph::ShortestPath(size_t from, size_t to, int64_t INF) {
-  if (!this->edges_.empty() && (this->next_.empty() || this->distance_.empty())) {
+  if (this->edges_.empty()) {
+    return {};
+  }
+  if (this->next_.empty() || this->distance_.empty()) {
     this->ShortestPathsAndCosts(INF);
+  }
+  if (from >= this->next_.size() || to >= this->next_.size()) {
+    return {};
   }
   return this->ReconstructPath(from, to, next_);
 }
 
 std::vector<size_t> Graph::ReconstructPath(size_t from,
     size_t to, std::vector<std::vector<int64_t>>& next) const {
+  if (from >= next.size() || to >= next.size()) {
+    return {};
+  }
   if (from != to && next[from][to] != -1) {
     std::vector<size_t> path = {from};
     size_t current = from;
-    while (current != to) {
-      current = next[current][to];
+    size_t steps = 0;
+    while (current != to && steps < next.size()) {
+      const int64_t nxt = next[current][to];
+      if (nxt < 0 || static_cast<size_t>(nxt) >= next.size()) {
+        return {};
+      }
+      current = static_cast<size_t>(nxt);
       path.push_back(current);
+      ++steps;
     }
-    return path;
-  } else {
-    return {};
+    return current == to ? path : std::vector<size_t>{};
   }
+  return {};
 }
 
 int64_t Graph::ShortestPathCost(size_t from, size_t to, int64_t INF) {
-  if (!this->edges_.empty() && this->distance_.size() == 0) {
+  if (this->edges_.empty()) {
+    return from == to ? 0 : INF;
+  }
+  if (this->distance_.empty()) {
     this->ShortestPathsAndCosts(INF);
+  }
+  if (from >= this->distance_.size() || to >= this->distance_.size()) {
+    return from == to ? 0 : INF;
   }
   return this->distance_[from][to];
 }

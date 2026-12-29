@@ -83,6 +83,16 @@ class TurningBase {
   virtual bool HasContinuousCurvature() const;
 
   /**
+   * @brief Check if the turn planner supports reverse motion.
+   */
+  virtual bool AllowsReverse() const;
+
+  /**
+   * @brief Check if the turn planner supports zero-radius in-place rotation.
+   */
+  virtual bool AllowsInPlaceTurn() const;
+
+  /**
    * @brief Transform the turn parameters representation from two points with
    * two angles to one Distance and two angles.
    * @param[in] start_pos Start point

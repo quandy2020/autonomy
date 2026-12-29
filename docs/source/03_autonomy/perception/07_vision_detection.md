@@ -4,9 +4,7 @@
 `autonomy/perception/yolo_detector/`，模型是 YOLO26n 系列，一个进程内可同时挂八个任务头，
 共享同一次预处理。本页说明从像素到检测结果的四段链路，以及每一段的参数与失效点。
 
-## 问题与适用场景
-
-检测要在几十毫秒内回答三个问题：图里有什么、在哪、有多确定。三者都受预处理影响——缩放
+**什么时候用它。** 检测要在几十毫秒内回答三个问题：图里有什么、在哪、有多确定。三者都受预处理影响——缩放
 方式不对，框会整体偏移；颜色通道顺序错，类别会全错。模型本身只占链路的一段，另外三段是
 工程代码，多数精度问题出在这里。
 
@@ -57,28 +55,8 @@ $$
 
 ## 数据流与接口
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A[RGB Image] --> B[letterbox + /255]
-  B --> C[ONNX / TensorRT 引擎]
-  C --> D[解码：框、类别、分数]
-  D --> E[NMS]
-  E --> F[坐标还原]
-  F --> G[Detection2DArray]
-  C --> H[分割 / 姿态 / 分类 / 深度头]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A,B,D,E,G,H process
-  class F data
-  class C external
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：RGB 图 → letterbox 并除以 255 → ONNX 或 TensorRT 引擎 → 解码出框、类别、分数（分割、姿态、
+分类、深度头各自另出）→ NMS 去重 → 坐标还原 → `Detection2DArray`。
 
 八个任务头共享同一次预处理，但各自有独立模型文件：
 
@@ -122,12 +100,13 @@ flowchart TD
 跟踪头复用检测结果的条件写在 `Model::SharesDetectionWith`：任务为 `TASK_TRACK`、引擎指针
 相同、输出名一致、输入尺寸相同，四条同时满足才复用本帧检测，否则单独推理一次。
 
-## 部署资产与格式约定
 
+**部署资产。**
 模型不随源码树分发。SpaceHero 里已部署的资产在 `/workspace/autonomy/data/perception_onnx`，
 必须有 `models/` 与 `labels/` 两个目录，进程的工作目录要切到这里，否则配置里的相对路径解析不到。
 
-### 资产校验
+
+**资产校验。**
 
 `models/yolo/yolo26.sha256` 记录每个图的哈希，原件与兼容图都在里面：
 
@@ -140,7 +119,8 @@ sha256sum -c ../models/yolo/yolo26.sha256
 跟踪共用 `yolo26n.txt`；分类、有向框、姿态各有自己的表——它们的类别空间与 COCO 检测表不同，混用会让
 标签整体错位。
 
-### 三处输出语义容易误读
+
+**三处输出语义容易误读。**
 
 | 输出 | 真实含义 | 误读后果 |
 |---|---|---|
@@ -154,7 +134,8 @@ sha256sum -c ../models/yolo/yolo26.sha256
 跟踪不需要第八个模型：它复用检测结果与一个 C++ 关联器。**相邻输入的时间戳间隔超过 0.5 s 时会分配
 新 ID**——回放慢速数据或断流后重连时，id 跳变属于预期行为。
 
-### 语义图的 opset 兼容
+
+**语义图的 opset 兼容。**
 
 官方语义图默认声明 opset 20。在当前 ONNX Runtime 1.23.2 的 CUDA 执行器里，图内三处 `Resize`
 会被分配到 CPU，推理时间线被拉长。仓库提供的兼容图 `yolo26n-sem-opset18.onnx` 只做一件事：
@@ -170,7 +151,8 @@ python3 <感知目录>/models/yolo/prepare_semantic_opset18.py \
 脚本需要 `onnx==1.17.0`，只在准备阶段用一次，不是运行期依赖。想用官方原图就把配置里 `cityscapes`
 模型的路径改回 `models/yolo26n-sem.onnx`，接受那三处 `Resize` 落在 CPU 的代价。
 
-### 构建开关
+
+**构建开关。**
 
 | 开关 | 作用 |
 |---|---|
@@ -182,7 +164,8 @@ python3 <感知目录>/models/yolo/prepare_semantic_opset18.py \
 少了 autoviz 时结果照发，只是没有预览可看；`BUILD_ONNXRUNTIME` 缺省为 ON，但还要 CMake 真能找到
 ONNX Runtime（`OnnxRuntime_FOUND`），否则 ONNX 分支不会编进来。
 
-### 两个执行环境变量
+
+**两个执行环境变量。**
 
 ONNX 会话的执行设备与线程数由两个环境变量决定，都读自 `inference/model_session.cpp`：
 

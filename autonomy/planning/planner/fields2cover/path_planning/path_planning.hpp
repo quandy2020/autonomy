@@ -42,10 +42,11 @@ class PathPlanning {
    * @param[in] robot Robot kinematic limits.
    * @param[in] route Coverage route of swaths and connections.
    * @param[in,out] turn Turn planner used between swaths.
+   * @param[in] clearance Optional robot radius margin [m] to shrink free space.
    * @return Coverage path including turns.
    */
   static F2CPath PlanPath(const F2CRobot& robot, const F2CRoute& route,
-      TurningBase& turn);
+      TurningBase& turn, double clearance = 0.0);
 
   /**
    * @brief Compute a path that covers the swaths in order,

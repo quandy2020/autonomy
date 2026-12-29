@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 120" width="760" height="120" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<rect width="760" height="120" fill="#ffffff"/>
+<rect x="24.0" y="34" width="150" height="58" rx="8" fill="#eef1f4" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="99.0" y="60" font-size="15" font-weight="700" fill="#1c2b33" text-anchor="middle">术语</text>
+<text x="99.0" y="80" font-size="12" fill="#5c6b73" text-anchor="middle">名字先对齐</text>
+<line x1="178.0" y1="63" x2="207.3" y2="63" stroke="#5c6b73" stroke-width="1.4"/>
+<path d="M206.3 59 l6 4 l-6 4z" fill="#5c6b73"/>
+<rect x="211.3" y="34" width="150" height="58" rx="8" fill="#eef1f4" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="286.3" y="60" font-size="15" font-weight="700" fill="#1c2b33" text-anchor="middle">系统架构</text>
+<text x="286.3" y="80" font-size="12" fill="#5c6b73" text-anchor="middle">分层与链路</text>
+<line x1="365.3" y1="63" x2="394.7" y2="63" stroke="#5c6b73" stroke-width="1.4"/>
+<path d="M393.7 59 l6 4 l-6 4z" fill="#5c6b73"/>
+<rect x="398.7" y="34" width="150" height="58" rx="8" fill="#eef1f4" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="473.7" y="60" font-size="15" font-weight="700" fill="#1c2b33" text-anchor="middle">安装构建</text>
+<text x="473.7" y="80" font-size="12" fill="#5c6b73" text-anchor="middle">colcon 编起来</text>
+<line x1="552.7" y1="63" x2="582.0" y2="63" stroke="#5c6b73" stroke-width="1.4"/>
+<path d="M581.0 59 l6 4 l-6 4z" fill="#5c6b73"/>
+<rect x="586.0" y="34" width="150" height="58" rx="8" fill="#eef1f4" stroke="#4a6278" stroke-opacity="0.35"/>
+<text x="661.0" y="60" font-size="15" font-weight="700" fill="#1c2b33" text-anchor="middle">运行部署</text>
+<text x="661.0" y="80" font-size="12" fill="#5c6b73" text-anchor="middle">起进程并验证</text>
+</svg>

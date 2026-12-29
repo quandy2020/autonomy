@@ -45,6 +45,12 @@ class ReedsSheppCurves : public TurningBase {
    */
   F2CPath CreateSimpleTurn(const F2CRobot& robot,
       double dist_start_pos, double start_angle, double end_angle) override;
+
+  /**
+   * @brief Whether this planner supports reverse motion.
+   * @return Always true.
+   */
+  bool AllowsReverse() const override;
 };
 
 }  // namespace autonomy::planning::planner::fields2cover::pp

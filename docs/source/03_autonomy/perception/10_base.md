@@ -9,7 +9,7 @@
 最容易踩的一脚在表里：默认栈只发 `/perception/base/*` 的两条，其余六个任务只在全量配置里、
 发在 `/perception/onnx/*`。订阅错命名空间不会报错，只是永远收不到。
 
-## 两套配置
+## 两套配置与任务
 
 | 配置 | DAG | 启用任务 | 话题前缀 |
 |---|---|---|---|
@@ -19,7 +19,8 @@
 两份 DAG 注册的是同一个组件类（`autonomy::perception::yolo::YoloDetectorComponent`），差别只在
 `config_file_path` 与 launch 策略（默认栈带 `respawn_limit=3`）。
 
-## 八个任务
+
+**八个任务。**
 
 | 任务 | 全量配置的话题 | 输出类型 |
 |---|---|---|
@@ -34,8 +35,7 @@
 
 每条还有 `preview_topic`（`…/preview`），是把结果画回图上的 BGR 图，只给人看。
 
-## 任务声明
-
+**任务声明。**
 每个任务在 `tasks` 列表里声明，字段与缺失后果：
 
 | 字段 | 作用 | 缺失后果 |
@@ -48,44 +48,11 @@
 
 配置校验会拒绝两种错误：同一个 `kind` 出现两次，以及 `nms_iou_threshold` 不在 $[0,1]$ 内。
 
-## 输出张量的形状
-
-检测头要求 `output0` 是 `[1, N, 6]`，形状不符时任务直接报错
-（`YOLO26 requires output0 shaped [1,N,6]`）。六列的语义是：
-
-| 列 | 含义 | 有效范围 |
-|---|---|---|
-| 0, 1 | 左上角 $x_1, y_1$（模型输入坐标系） | 有限值 |
-| 2, 3 | 右下角 $x_2, y_2$ | 有限值，且 $x_2>x_1,\ y_2>y_1$ |
-| 4 | 置信度 | $[\,c_{\min},\ 1\,]$ |
-| 5 | 类别编号 | 整数且 $< $ 类别数 |
-
-任一条件不满足，该行被**静默丢弃**，不报错也不计数。所以「输出比预期少」通常不是模型问题，而是
-过滤规则把边界框判为无效了。
-
 ## 数据流与接口
 
 八个分支共用一次前向与一套预处理，只在解码处分开：
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["图像帧"] --> B["letterbox 预处理"]
-  B --> C["引擎前向"]
-  C --> D["任务解码：按 kind"]
-  D --> E["坐标还原到原图"]
-  E --> F["结果通道 + preview 通道"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class B,C,D process
-  class A,E,F data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：图像帧 → letterbox 预处理 → 引擎前向 → 任务解码：按 kind → 坐标还原到原图 → 结果通道 + preview 通道
 
 | 输入 | 内容 | 说明 |
 |---|---|---|
@@ -100,8 +67,26 @@ flowchart TD
 
 结果通道与 preview 是两条独立通道：preview 断了不影响功能，结果通道断了才代表感知失效。
 
-## 数学原理
 
+**输出形状。**
+检测头要求 `output0` 是 `[1, N, 6]`，形状不符时任务直接报错
+（`YOLO26 requires output0 shaped [1,N,6]`）。六列的语义是：
+
+| 列 | 含义 | 有效范围 |
+|---|---|---|
+| 0, 1 | 左上角 $x_1, y_1$（模型输入坐标系） | 有限值 |
+| 2, 3 | 右下角 $x_2, y_2$ | 有限值，且 $x_2>x_1,\ y_2>y_1$ |
+| 4 | 置信度 | $[\,c_{\min},\ 1\,]$ |
+| 5 | 类别编号 | 整数且 $< $ 类别数 |
+
+任一条件不满足，该行被**静默丢弃**，不报错也不计数。所以「输出比预期少」通常不是模型问题，而是
+过滤规则把边界框判为无效了。
+
+**与代价地图。**
+基础任务与代价地图**没有自动连接**。检测结果不会自动变成障碍，必须经过显式转换或由下游组件消费。
+这条约定避免把语义目标当成实体障碍——例如把远处的行人框当成近处的墙。
+
+**尺寸与归一化。**
 模型输入是 letterbox 后的画布：源图按统一比例 $s$ 缩放，再在两侧补边 $p_x,p_y$ 到固定尺寸。
 框要按同一组参数逆变换回原图：
 
@@ -115,11 +100,6 @@ $W$ / $H$ 是原图宽高。三者由预处理写入元数据，检测任务只�
 这两个方向分别写成 `map(row[0], padding_left, width)` 与 `map(row[1], padding_top, height)`。
 
 用错 $p$ 的表现是「框整体偏移」；用错 $s$ 的表现是「框整体缩放」。两者都不报错。
-
-## 与代价地图的关系
-
-基础任务与代价地图**没有自动连接**。检测结果不会自动变成障碍，必须经过显式转换或由下游组件消费。
-这条约定避免把语义目标当成实体障碍——例如把远处的行人框当成近处的墙。
 
 ## 参数
 

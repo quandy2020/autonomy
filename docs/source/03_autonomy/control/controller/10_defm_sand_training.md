@@ -32,6 +32,28 @@ $$
 非有限损失直接中止本轮，而不是写成 NaN 继续训练。裁剪与中止都是为了让一次失败停在原地，
 不污染后续 checkpoint。
 
+
+**专家监督。**
+复用指定 SanD 上游数据加载、专家标签、归一化与 v-prediction 损失。
+保留 8 个控制点和首点锚定，不在这里实现任何新的样条算法。原生求值、
+导数及执行继续使用 `common/math/bspline.hpp`。上游生成的专家控制点
+是训练标签，不作为另一套原生执行数学实现。
+
+数据加载器有在持续失败后返回 dummy 样本的路径。本入口显式拒绝该
+路径，同时要求真实 run 身份、成功拟合、完整原始深度历史和实际归一化
+目标。归一化失败不能回退到原始坐标训练，源深度单位由 `--depth-scale`
+明确提供。训练/验证按上游 run 划分，记录实际损失与代码/权重来源。
+
+入口现在要求 `--dataset-manifest`，逐文件检查字节数、SHA256、真实路径
+以及数据集文件集合，并在保存 checkpoint 前重新校验。正式训练要求
+完整 archive 摘要通过。明确启用 `--allow-pilot-dataset` 时，可以用已
+逐成员校验的完整专家 run 调通训练链路；结果始终标记 pilot_only。
+这个例外只用于先导验证，不满足完整训练或部署验收。
+
+本阶段只使用实际四帧深度历史，**没有显式上一规划 token 条件**。
+上游 initial-turn 标量与原生 previous_velocity 三维字段也不能视为
+相同语义。下一阶段要提供因果的上一规划标签并训练/导出对应输入，
+不能用当前专家未来控制点冒充上一规划。它是完整方案的剩余义务。
 ## 数据流与接口
 
 ```mermaid
@@ -73,8 +95,6 @@ flowchart TD
 形状是硬契约：token 数 256、通道 384、四帧历史都在导出时固定，改一帧或改分辨率都要重新导出并重测
 张量一致性。
 
-## 代码与数据流
-
 ![从专家数据到 C++ 侧的六段](../images/fig_defm_training.png)
 
 左边六段里只有「投影 + 时序条件」与「条件 Transformer + UNet/DDPM」两层进优化器；DeFM backbone
@@ -106,30 +126,6 @@ ResNet 特征权重改成另一名称。
 SHA256 的独立子目录，并按完整度量输入字节命名；它只缓存无时间属性
 的模型特征，不续期观测，也不缓存定位/自由空间证明。时间嵌入由实际
 历史顺序另行添加，异常形状、类型或非有限缓存拒绝使用。
-
-## 专家监督与限制
-
-复用指定 SanD 上游数据加载、专家标签、归一化与 v-prediction 损失。
-保留 8 个控制点和首点锚定，不在这里实现任何新的样条算法。原生求值、
-导数及执行继续使用 `common/math/bspline.hpp`。上游生成的专家控制点
-是训练标签，不作为另一套原生执行数学实现。
-
-数据加载器有在持续失败后返回 dummy 样本的路径。本入口显式拒绝该
-路径，同时要求真实 run 身份、成功拟合、完整原始深度历史和实际归一化
-目标。归一化失败不能回退到原始坐标训练，源深度单位由 `--depth-scale`
-明确提供。训练/验证按上游 run 划分，记录实际损失与代码/权重来源。
-
-入口现在要求 `--dataset-manifest`，逐文件检查字节数、SHA256、真实路径
-以及数据集文件集合，并在保存 checkpoint 前重新校验。正式训练要求
-完整 archive 摘要通过。明确启用 `--allow-pilot-dataset` 时，可以用已
-逐成员校验的完整专家 run 调通训练链路；结果始终标记 pilot_only。
-这个例外只用于先导验证，不满足完整训练或部署验收。
-
-本阶段只使用实际四帧深度历史，**没有显式上一规划 token 条件**。
-上游 initial-turn 标量与原生 previous_velocity 三维字段也不能视为
-相同语义。下一阶段要提供因果的上一规划标签并训练/导出对应输入，
-不能用当前专家未来控制点冒充上一规划。它是完整方案的剩余义务。
-
 ## 参数
 
 训练入口的参数分两类：**来源凭证**与**训练策略**。前者全部必填且会被逐项核对，后者有上界，
@@ -170,6 +166,23 @@ SHA256 的独立子目录，并按完整度量输入字节命名；它只缓存�
 | `--emit-native-fixture` | flag，关 | 顺带产出 C++ 侧回归用的固定输入输出 | 不开则 C++ 侧没有可比对的基准 |
 | `--allow-pilot-checkpoint` | flag，关 | 允许导出先导 checkpoint | 正式产物不要用 |
 
+
+**去噪条件头导出。**
+`scripts/training/export_defm_sand_head.py` 严格加载训练后的头部权重，
+使用相同源码、冻结特征图、归一化统计和验证 run 进行静态 ONNX 导出。
+图中保留条件 Transformer、UNet 和训练过的投影参数。自适应平均池化
+按相同整数窗口展开，以支持 16→12 的输出网格；Torch 融合 Transformer
+在导出阶段使用非融合路径，并先比较实际权重的两条路径。
+
+最终输入为 `observation_depth_tokens [1,4,256,384]`、归一化目标
+`observation_goal [1,3]`、控制点噪声 `sample [1,24]` 和原生扩散接口
+使用的 float32 `timestep [1]`。输出 `action [1,24]` 为 v-prediction。
+没有编码为新的底盘消息，也没有替代 common/math 的样条求值。
+
+先导 checkpoint 必须显式使用 `--allow-pilot-checkpoint` 才能导出。
+ONNX checker 和独立验证样本数值一致性通过后才发布新输出目录；
+`native_runtime_consumption_verified`、`closed_loop_verified` 和
+`deployment_ready` 仍为 false，避免把张量检查当成在线导航通过。
 ## 使用指南
 
 先准备真正的专家数据、官方 DeFM 权重、它们的摘要，以及兼容上游的
@@ -205,44 +218,8 @@ DeFM 权重。任何训练失败都会保留说明，不能据此得到部署通
 checkpoint 的训练元数据保存为普通 JSON 类型，可直接使用
 `torch.load(..., weights_only=True)`，不需要关闭安全加载模式。
 
-## 去噪条件头导出
 
-`scripts/training/export_defm_sand_head.py` 严格加载训练后的头部权重，
-使用相同源码、冻结特征图、归一化统计和验证 run 进行静态 ONNX 导出。
-图中保留条件 Transformer、UNet 和训练过的投影参数。自适应平均池化
-按相同整数窗口展开，以支持 16→12 的输出网格；Torch 融合 Transformer
-在导出阶段使用非融合路径，并先比较实际权重的两条路径。
-
-最终输入为 `observation_depth_tokens [1,4,256,384]`、归一化目标
-`observation_goal [1,3]`、控制点噪声 `sample [1,24]` 和原生扩散接口
-使用的 float32 `timestep [1]`。输出 `action [1,24]` 为 v-prediction。
-没有编码为新的底盘消息，也没有替代 common/math 的样条求值。
-
-先导 checkpoint 必须显式使用 `--allow-pilot-checkpoint` 才能导出。
-ONNX checker 和独立验证样本数值一致性通过后才发布新输出目录；
-`native_runtime_consumption_verified`、`closed_loop_verified` 和
-`deployment_ready` 仍为 false，避免把张量检查当成在线导航通过。
-
-## 失败模式
-
-三个阶段各有自己的失败点，报错文本基本都是完整一句话，可以直接对着查。
-
-| 阶段 | 报错或现象 | 原因 | 处理 |
-|---|---|---|---|
-| 训练 | `real dataset, new output directory and bounded training policy are required` | 输出目录已存在、数据集不存在、或某项超界 | 换新目录，核数据集与超参 |
-| 训练 | `full pinned official source revisions are required` | revision 不是 40 位小写十六进制 | 用 `git rev-parse HEAD` 的原值 |
-| 训练 | `actual pretrained backbone or expert-normalization digest differs` | 权重或统计文件被换过 | 重算 sha256 并确认用的是同一份文件 |
-| 训练 | `frozen native DeFM graph provenance does not match …` | ONNX 图与清单、checkpoint、源码版本对不上 | 重新导出冻结图并重生成清单 |
-| 训练 | `imported implementation is outside its pinned source` | 环境里装了同名的其它包，导入落到了别处 | 清理 `PYTHONPATH` 与 site-packages |
-| 导出 | ONNX checker 不通过 | 图里有动态形状或未展开的自适应池化 | 查导出日志里的具体节点 |
-| 导出 | 数值比对超差 | 训练与导出的源码/统计不是同一套 | 核 `--stats` 与 revision |
-| 发布 | 三个 `verified` 字段仍为 false | 属预期：只做了张量一致性 | 不能据此宣布在线可用 |
-
-最后一行是这份流程的设计意图：`native_runtime_consumption_verified`、`closed_loop_verified`、
-`deployment_ready` 三个门由后续的原生联调与闭环验收打开，导出脚本不会替你改。
-
-## 四帧原生输入与 C++ 推理
-
+**四帧原生输入。**
 `MakeDefmHistoryTensorFrame` 将实际、不可变的 DeFM patch features 按
 原始时间由旧到新组合为 `[1,T,N,D]`，复用现有 TensorFrame 和 RAW
 编码接口。T 必须与模型静态轴一致（最多 8），N/D 和相机帧、尺寸、
@@ -267,8 +244,7 @@ v2.101 在 SpaceHero 中用当前真实 autonomy 的 DeFM、TensorFrame/RAW
 失败结果。验证脚本现在先检测这些实际进程，再拒绝启动未隔离的
 全套检查；不能为了得到绿结果停止用户程序或忽略失败用例。
 
-## PolicyPipeline 输入接入
-
+**PolicyPipeline 接入。**
 `PolicyPipeline::SetDepthFeatureHistory` 将同一四帧输入装配到当前激活
 模型声明的 RAW 槽。只有完整、未过期并与输入轴相符的共享特征可被
 接受，ZERO_FILL 策略不适用于这一路。无效更新会替换对应槽为无效
@@ -286,9 +262,26 @@ Pipeline 加载配置、完整历史注入、已有 RAW 编码器与 PolicyModel
 回调、完整 SanD 采样/安全选择、NMPC/MPPI 闭环和停止确认的结果。
 先导模型的部署标志保持 false；将这些接口用于实际控制还需要完成
 对应验证以及剩余上一规划条件。
+## 失败模式
 
-## 验证状态
+三个阶段各有自己的失败点，报错文本基本都是完整一句话，可以直接对着查。
 
+| 阶段 | 报错或现象 | 原因 | 处理 |
+|---|---|---|---|
+| 训练 | `real dataset, new output directory and bounded training policy are required` | 输出目录已存在、数据集不存在、或某项超界 | 换新目录，核数据集与超参 |
+| 训练 | `full pinned official source revisions are required` | revision 不是 40 位小写十六进制 | 用 `git rev-parse HEAD` 的原值 |
+| 训练 | `actual pretrained backbone or expert-normalization digest differs` | 权重或统计文件被换过 | 重算 sha256 并确认用的是同一份文件 |
+| 训练 | `frozen native DeFM graph provenance does not match …` | ONNX 图与清单、checkpoint、源码版本对不上 | 重新导出冻结图并重生成清单 |
+| 训练 | `imported implementation is outside its pinned source` | 环境里装了同名的其它包，导入落到了别处 | 清理 `PYTHONPATH` 与 site-packages |
+| 导出 | ONNX checker 不通过 | 图里有动态形状或未展开的自适应池化 | 查导出日志里的具体节点 |
+| 导出 | 数值比对超差 | 训练与导出的源码/统计不是同一套 | 核 `--stats` 与 revision |
+| 发布 | 三个 `verified` 字段仍为 false | 属预期：只做了张量一致性 | 不能据此宣布在线可用 |
+
+最后一行是这份流程的设计意图：`native_runtime_consumption_verified`、`closed_loop_verified`、
+`deployment_ready` 三个门由后续的原生联调与闭环验收打开，导出脚本不会替你改。
+
+
+**验证到哪一步。**
 本地八项张量契约测试覆盖冻结参数/统计、错误 token 输入、dummy/缺失
 归一化拒绝、无效历史，以及共享 tokens 不重复执行 backbone。
 测试使用明确的受控小模型与数据，**不证明新权重性能或导航闭环**。

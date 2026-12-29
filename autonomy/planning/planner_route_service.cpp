@@ -9,8 +9,8 @@
 #include <chrono>
 #include <cmath>
 #include "autonomy/planning/planner/tare_planner/tare_planner.hpp"
-#include "autonomy/planning/planner/far_planner/native_route_protocol.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
 
 namespace autonomy::planning {
 namespace {
@@ -111,7 +111,7 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
         response.set_status(QueryStatus(code));
         if (code != proto::PLANNER_SUCCESS) {
             if (response.status() == Query::NO_ROUTE && route.evidence)
-                planner::far_planner::EncodeEvidence(
+                planner::far_planner::RouteProtocol::EncodeEvidence(
                     *route.evidence, response.mutable_graph_evidence());
             return;
         }
@@ -119,7 +119,7 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
             response.set_status(Query::INTERNAL_ERROR);
             return;
         }
-        planner::far_planner::EncodeEvidence(*route.evidence,
+        planner::far_planner::RouteProtocol::EncodeEvidence(*route.evidence,
                                        response.mutable_graph_evidence());
         if (request.evidence_only())
             return;
@@ -128,7 +128,7 @@ void PlannerServer::QueryRoute(const GetPlanRequest& request,
             response.set_status(Query::NO_ROUTE);
             return;
         }
-        auto path = planner::far_planner::EncodeRoutePath(route, request.start(), request.goal());
+        auto path = planner::far_planner::RouteProtocol::EncodeRoutePath(route, request.start(), request.goal());
         if (canceled()) {
             response.clear_graph_evidence();
             response.set_status(Query::CANCELED);

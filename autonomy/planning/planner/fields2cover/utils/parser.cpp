@@ -135,7 +135,7 @@ F2CCell GetCellFromJson(const json& imported_cell) {
   };
   F2CCell cell;
   auto json_rings = imported_cell["geometry"]["coordinates"];
-  for (int i = 0; i < json_rings.size(); ++i) {
+  for (size_t i = 0; i < json_rings.size(); ++i) {
     cell.AddRing(JsonToF2CRing(json_rings[i]));
   }
   return cell;

@@ -81,6 +81,7 @@
 #include "autonomy/planning/planner/fields2cover/path_planning/dubins_curves_cc.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves_hc.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/diff_drive_turn.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/path_planning.hpp"
 
 
@@ -145,6 +146,7 @@ enum class PPAlg {
   DUBINS_CC = 1,
   REEDS_SHEPP = 2,
   REEDS_SHEPP_HC = 3,
+  DIFF_DRIVE = 4,
 };
 
 
@@ -156,6 +158,8 @@ namespace hg {}
 enum class HGAlg {
   NONE = 0,
   CONST = 1,  // Default
+  CORRIDOR = 2,
+  REQUIRED = 3,
 };
 
 
@@ -166,8 +170,8 @@ namespace decomp {}
 
 enum class DecompAlg {
   NONE = 0,  // Default
-  // TRAPEZOIDAL = 1,
-  // BOUSTROPHEDON = 2,
+  TRAPEZOIDAL = 1,
+  BOUSTROPHEDON = 2,
 };
 
 struct Options {
@@ -184,6 +188,11 @@ struct Options {
   RPAlg rp_alg {RPAlg::SHORTEST_ROUTE};
 
   PPAlg pp_alg {PPAlg::DUBINS};
+
+  // Cleaning-robot extensions (backward-compatible defaults).
+  double overlap_ratio {0.0};    // [0.0, 0.9), shrinks effective swath spacing.
+  double robot_clearance {0.0};  // [m], shrinks collision free-space by radius.
+  bool double_pass {false};      // Adds an orthogonal cross-hatch cleaning pass.
 };
 
 F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CCell& cell,

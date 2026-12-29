@@ -12,6 +12,8 @@
 #include <optional>
 #include <vector>
 
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
+
 namespace autonomy {
 namespace planning {
 namespace planner {
@@ -48,7 +50,7 @@ RouteLookaheadResult RouteLookaheadSelector::Select(
         !std::isfinite(lookahead_distance) || lookahead_distance <= 0 ||
         !std::isfinite(route.length) || route.length < 0 ||
         expected_epoch == 0 || expected_geometry_revision == 0 ||
-        expected_frame.empty() || route.path.poses.empty()) {
+        expected_frame.empty() || route.path.poses_size() == 0) {
         return result;
     }
     if (!route.evidence) {
@@ -57,10 +59,10 @@ RouteLookaheadResult RouteLookaheadSelector::Select(
     }
     if (route.map_epoch != expected_epoch ||
         route.geometry_revision != expected_geometry_revision ||
-        route.evidence->map_epoch != expected_epoch ||
-        route.evidence->geometry_revision != expected_geometry_revision ||
-        std::string_view(route.path.frame_id) != expected_frame ||
-        std::string_view(route.evidence->frame_id) != expected_frame) {
+        route.evidence->map_epoch() != expected_epoch ||
+        route.evidence->geometry_revision() != expected_geometry_revision ||
+        planning::planner::far_planner::RouteProtocol::PathFrame(route.path) != expected_frame ||
+        route.evidence->frame_id() != expected_frame) {
         result.status = RouteLookaheadStatus::kStaleRoute;
         return result;
     }
@@ -74,7 +76,7 @@ RouteLookaheadResult RouteLookaheadSelector::Select(
         return result;
     }
 
-    const auto& poses = route.path.poses;
+    const auto poses = planning::planner::far_planner::RouteProtocol::PathPoses(route.path);
     if (!SamePose(poses.back(), goal)) {
         return result;
     }

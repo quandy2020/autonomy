@@ -21,8 +21,8 @@
 三个名字写死在 `TrackingClient` 的常量里（`kFollowSelectTopic` / `kFollowTargetTopic` /
 `kFollowPathTopic`），改名字要同时改产出方与消费方。
 
-## 闸门：500 ms
 
+**闸门。**
 `kFollowDataTimeout = 500 ms`。消费方对 `target` 与 `path` 各自记录接收时刻，判定很简单：
 
 $$
@@ -42,6 +42,16 @@ if (!has_shadow_target_ || !has_shadow_path_ || shadow_path_.poses().empty() ||
 这条「一起清空」是关键设计：路径不会脱离目标单独存活。否则目标消失后机器人会继续沿旧路径走到
 一个空的终点。
 
+**与 RPC。**
+对外是 `FollowService` 的服务端流（`Follow` + `Pause` / `Resume` / `Cancel` / `GetStatus`），
+`FollowState` 有八个值（`IDLE`、`ACQUIRING`、`FOLLOWING`、`LOST_TARGET`、`FAILED`、
+`CANCELLED`、`PAUSED` 等）。
+
+:::{warning}
+**先分清看的是哪一层。** RPC 的 `FollowState` 与上面 BT 节点的返回值是两套东西：`LOST_TARGET` 时流不关闭（等重新捕获），
+而 BT 侧对应的往往是 `TargetLocked` 返回失败——排查时要分清看的是哪一层。
+:::
+
 ## 参数
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
@@ -53,7 +63,7 @@ if (!has_shadow_target_ || !has_shadow_path_ || shadow_path_.poses().empty() ||
 
 前两项没有配置项：窗口是常量，`revision` 由产出方维护。把它们当运行期可调参数，是这一页最常见的误解。
 
-## 执行：按 revision
+## 执行与选点
 
 任务侧在 `autonomy/task/tracking/`，用三个节点：
 
@@ -75,18 +85,8 @@ if (!has_shadow_target_ || !has_shadow_path_ || shadow_path_.poses().empty() ||
 最后一行是重点：**同一个版本不重复发**。每拍重发同一个目标会把控制器的状态反复清零，表现为
 走走停停。这就是「shadow path」的含义——路径有一份版本号，节点只对它没见过的版本动手。
 
-## 与 RPC 的关系
 
-对外是 `FollowService` 的服务端流（`Follow` + `Pause` / `Resume` / `Cancel` / `GetStatus`），
-`FollowState` 有八个值（`IDLE`、`ACQUIRING`、`FOLLOWING`、`LOST_TARGET`、`FAILED`、
-`CANCELLED`、`PAUSED` 等）。
-
-:::{warning}
-**先分清看的是哪一层。** RPC 的 `FollowState` 与上面 BT 节点的返回值是两套东西：`LOST_TARGET` 时流不关闭（等重新捕获），
-而 BT 侧对应的往往是 `TargetLocked` 返回失败——排查时要分清看的是哪一层。
-:::
-
-## 目标选择
+**目标选择。**
 
 | 方式 | 行为 | 风险 |
 |---|---|---|
@@ -121,7 +121,8 @@ autolink channel echo /perception/follow/select   # 选中了谁
 | 人群中认错人 | 是否指定了编号 | 默认策略按面积选 |
 | 跟随滞后 | `target` 的位姿来源 | 用采集时刻而非处理时刻 |
 
-## 失效条件
+
+**失效条件。**
 
 | 条件 | 后果 |
 |---|---|

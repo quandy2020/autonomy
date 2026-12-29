@@ -40,8 +40,8 @@ void PoseProgressChecker::Initialize(const std::string& plugin_name) {
 0.01 rad/s 只有 0.20。后两条线落在阈值下方，说明它们会在时限到达时被判卡住——这也解释了
 为什么「0.5 rad 太大」的直觉通常不成立：它比的是与基准的累计差，只要转得够快，几秒就能过线。
 
-## 与简单检查器的差别
 
+**与简单检查器的差别。** 
 | 项 | 简单检查器 | 位姿检查器 |
 |---|---|---|
 | 位置门限 | `required_movement_radius` | 同左 |
@@ -53,22 +53,6 @@ void PoseProgressChecker::Initialize(const std::string& plugin_name) {
 一行行看下来，差别只有「0.5 比 0.35 严」和「比较符是 `>` 不是 `>=`」。把朝向判据并进
 `IsRobotMovedEnough` 是结构上的差别，对行为的影响是同一处判定同时服务两个入口，代码少一次
 重复计算。
-
-## 谁在用
-
-`ControllerServer::LoadPlugins()` 里写死两行构造：
-
-```cpp
-// autonomy/control/controller_server.cpp
-auto goal_checker = std::make_shared<checker::SimpleGoalChecker>();
-...
-auto progress_checker = std::make_shared<checker::SimpleProgressChecker>();
-```
-
-注册的 id 只有 `goal_checker` 与 `progress_checker`。`checker_options.*.plugin` 里的字符串会被
-读入，却没有参与选类；请求里的 `goal_checker_id` 指向不存在的 id 时也只是回落到默认组合。
-所以「把配置改成 PoseProgressChecker」不会生效，本页的实现目前只能当参考代码读。
-
 ## 数据流与接口
 
 进度检查器每拍被调用一次，内部保存一个基准位姿；判定通过就刷新基准，不通过则累计时间。
@@ -107,6 +91,20 @@ flowchart TD
 | `true` | 本拍继续控制 |
 | `false` | 抛 `FailedToMakeProgress`，任务进入恢复 |
 
+
+**谁在用。** 
+`ControllerServer::LoadPlugins()` 里写死两行构造：
+
+```cpp
+// autonomy/control/controller_server.cpp
+auto goal_checker = std::make_shared<checker::SimpleGoalChecker>();
+...
+auto progress_checker = std::make_shared<checker::SimpleProgressChecker>();
+```
+
+注册的 id 只有 `goal_checker` 与 `progress_checker`。`checker_options.*.plugin` 里的字符串会被
+读入，却没有参与选类；请求里的 `goal_checker_id` 指向不存在的 id 时也只是回落到默认组合。
+所以「把配置改成 PoseProgressChecker」不会生效，本页的实现目前只能当参考代码读。
 ## 参数
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
@@ -117,15 +115,6 @@ flowchart TD
 
 前两项在代码里是「配置大于 0 才覆盖」，所以删掉配置块会突然放宽到 0.5 米与 10 秒——症状是
 真卡住却很久不报。角度那一项不受配置影响，改配置里的任何字段都不会动它。
-
-## 适用
-
-这些场景适合用「位置或朝向任一变化」的判据，但当前要落地只能改 `SimpleProgressChecker` 的
-成员默认值，或者把本类接进 `LoadPlugins()`：
-
-- 需要原地转向的任务（对接、狭小空间调头）
-- 转向为主的路径（急弯、掉头）
-- 停靠前的精细对位
 
 ## 使用指南
 
@@ -150,17 +139,16 @@ if (!checker.Check(current_pose)) {
 }
 ```
 
-## 失败模式
 
-| 现象 | 原因 | 处理 |
-|---|---|---|
-| 转向中仍被报卡住 | 0.5 rad 在 20 秒内攒不够 | 提高角速度，或改小 `required_movement_angle_` 后重编 |
-| 微小摆动被判有进度 | 门限相对控制噪声太小 | 增大角度或位置门限 |
-| 改配置无反应 | 本类没有被构造 | 见「谁在用」；配置只对两个 Simple 参数生效 |
-| 与目标检查器冲突 | 容差设置不一致 | 统一两处容差 |
+**什么时候用。** 
+这些场景适合用「位置或朝向任一变化」的判据，但当前要落地只能改 `SimpleProgressChecker` 的
+成员默认值，或者把本类接进 `LoadPlugins()`：
 
-## 与目标检查器的配合
+- 需要原地转向的任务（对接、狭小空间调头）
+- 转向为主的路径（急弯、掉头）
+- 停靠前的精细对位
 
+**与目标检查器的配合。** 
 两者阈值需要互补，否则会在末端互相打架：
 
 | 目标容差 | 进度阈值 | 结果 |
@@ -171,3 +159,11 @@ if (!checker.Check(current_pose)) {
 | 严格 | 严格 | 易卡在最后几厘米 |
 
 推荐组合是「目标严格、进度宽松」：到达判据求精，过程判据留给控制器足够余量。
+## 失败模式
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 转向中仍被报卡住 | 0.5 rad 在 20 秒内攒不够 | 提高角速度，或改小 `required_movement_angle_` 后重编 |
+| 微小摆动被判有进度 | 门限相对控制噪声太小 | 增大角度或位置门限 |
+| 改配置无反应 | 本类没有被构造 | 见「谁在用」；配置只对两个 Simple 参数生效 |
+| 与目标检查器冲突 | 容差设置不一致 | 统一两处容差 |

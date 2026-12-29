@@ -4,7 +4,7 @@
 Image、CameraInfo 和 PointCloud2 消息，构造具有采集时刻、标定、位姿及
 来源信息的 `ObservationPacket`。它不拥有定位器、地图或运动控制器。
 
-## 三种传感器配置
+**三种配置。**
 
 ![三种配置、一条管线、七个环节](images/fig_observation_ingress.png)
 
@@ -25,19 +25,6 @@ Image、CameraInfo 和 PointCloud2 消息，构造具有采集时刻、标定、
 静态 TF、相同 frame 字符串或预填的初始位姿都不能代替定位健康证明。
 运行时输入可用性与任务启动时的覆盖要求分别维护，传感器掉线不能悄悄
 降低双源任务的验收要求。
-
-## 输入输出
-
-| 方向 | 内容 | 来源或去向 |
-|---|---|---|
-| 输入 | `Image`、`CameraInfo`、`PointCloud2` 的原生字节 | autolink Reader，每个源各自一条队列 |
-| 输入 | 采集时刻的定位证明 `AcquisitionLocalization` | 定位所有者，按消息时间查询，不由入口插值 |
-| 输出 | `ObservationPacket::observation` | 世界系射线，带来源与时间标识，交给 `ExplorationTask` |
-| 输出 | `ObservationPacket::depth_view` | 可选的真实深度帧，留给 DeFM 编码 |
-| 输出 | `ObservationPacket::acquisition_poses` | 激光逐束位姿证明；RGB-D 为空 |
-| 拒绝 | `ObservationIngressResult` | 八个枚举值区分关闭、模式不符、消息非法、定位或证据非法、下游拒绝与依赖失败 |
-
-输出是一个原子包：定位、射线、深度视图与逐束证明要么同时成立，要么整包不进。
 
 ## 数学原理
 
@@ -86,31 +73,21 @@ RGB-D 保留最近真实深度视图，历史缓存不意味着重建或刷新�
 没有变成无障碍射线。这一工作预算不替代完整深度的控制安全校验。
 身份在解码前捕获，任务被替换后迟到的包不能进入新的任务世代。
 
-## 参数
 
-解码策略在 `SensorDecodingOptions`，延迟关联在 `NativeObservationOptions`，两组默认值都在头文件里。
+**输入输出。**
 
-| 参数 | 类型与默认值 | 作用 | 调错的后果 |
-|---|---|---|---|
-| `rgbd_pixel_stride` | unsigned，1；合法范围 1–32 | 枚举射线的像素步长 | 写 0 或大于 32 直接拒绝该帧 |
-| `uint16_depth_scale` | double，0.001 | 16UC1 每单位多少米 | 填错时距离整体缩放，`32FC1` 不受影响 |
-| `minimum_range` / `maximum_range` | double，0.1 / 30 m | 激光可用量程 | 放宽会把噪声当障碍，收窄会漏掉近处地面 |
-| `maximum_scan_duration` | double，0.5 s | 允许的逐点相对时间上限 | 超过即拒绝，防止把长扫描当瞬时 |
-| `instantaneous_cloud` | bool，false | 显式声明整帧同时采集 | 误开会在运动中引入拖影 |
-| `expected_scan_points` | size_t，0 | 已知束数，用于完整性校验 | 0 表示不校验完整性 |
-| `valid_for` | double，0.5 s | 证据寿命 | 过大时旧位姿被采纳 |
-| `maximum_image_pixels` | size_t，1920×1080 | 深度输入的工作上限 | 超限即拒绝，防止大图拖垮实时 |
-| `maximum_cloud_points` | size_t，200000 | 点云点数上限 | 同上 |
-| `maximum_payload_bytes` | size_t，64 MiB | 单条消息字节上限 | 同上 |
-| `localization_wait_timeout` | milliseconds，0 | 等待同帧定位证明的时间 | 0 表示只接同步入口 |
-| `localization_queue_size` | uint32，8 | 每源排队与在飞消息数 | 过小在慢定位下丢帧 |
-| `localization_queue_bytes` | size_t，32 MiB | 每源保留的序列化字节 | 正在处理的队首也计入 |
+| 方向 | 内容 | 来源或去向 |
+|---|---|---|
+| 输入 | `Image`、`CameraInfo`、`PointCloud2` 的原生字节 | autolink Reader，每个源各自一条队列 |
+| 输入 | 采集时刻的定位证明 `AcquisitionLocalization` | 定位所有者，按消息时间查询，不由入口插值 |
+| 输出 | `ObservationPacket::observation` | 世界系射线，带来源与时间标识，交给 `ExplorationTask` |
+| 输出 | `ObservationPacket::depth_view` | 可选的真实深度帧，留给 DeFM 编码 |
+| 输出 | `ObservationPacket::acquisition_poses` | 激光逐束位姿证明；RGB-D 为空 |
+| 拒绝 | `ObservationIngressResult` | 八个枚举值区分关闭、模式不符、消息非法、定位或证据非法、下游拒绝与依赖失败 |
 
-原生 RGB-D 平台另有 `ray_pixel_stride`，缺省 4，直接决定建图工作量；它与解码层的
-`rgbd_pixel_stride` 是两个开关，前者管平台任务，后者管单帧解码。
+输出是一个原子包：定位、射线、深度视图与逐束证明要么同时成立，要么整包不进。
 
-## 定位处理延迟与有界关联
-
+**定位延迟。**
 视觉定位器可能在深度 Reader 回调之后才完成同一帧的跟踪。原生源支持
 显式设置 `localization_wait_timeout`，等待定位所有者提供**原始采集时间**
 对应的健康证明。默认值为零，保留同步入口；平台需要延迟关联时应明确
@@ -136,8 +113,7 @@ RGB-D 保留最近真实深度视图，历史缓存不意味着重建或刷新�
 Reader、join 关联线程并释放保留消息。关联回调中的 `WaitForShutdown`
 拒绝等待自己的线程，避免销毁源时自锁。
 
-## Atlas 定位证明的原生缓存
-
+**定位证明缓存。**
 `NativeAtlasLocalization` 接受现有 automsgs `DiagnosticArray` 和
 `Odometry`，按原始 Header 的整数秒/纳秒关联。它提供
 `ObservationIngress` 所需的采集时刻相机/底盘健康证明，不创建 SLAM、不
@@ -169,40 +145,7 @@ LiDAR 声称定位支持，不插值、不匹配最近时间、不以最新位�
 世界初始化、实际建图融合和任务工厂仍由平台负责，缓存本身不证明探索
 已经启动或覆盖已经完成。
 
-## 丢失、降级与关闭
-
-接收序号、最后处理序号、有效实测序号和地图融合序号是不同证据。
-队列过载、过期、时间倒退以及位姿/质量拒绝都会留下丢失记录。
-原生 Header 没有上游采集序号，因此本地回调序号只能审计接收入口，不能
-证明传感器到 Reader 之间没有丢帧。
-
-健康监视器独立检查年龄、有效比例、扫描完整度、定位支持与恢复持续时间。
-掉线保持时间只稳定状态，不延长过期数据的有效期。
-控制模式必须与已验证的输入源集合精确匹配。
-
-`NativeObservationSource::Shutdown()` 先撤销输入许可，再请求释放 Reader。
-`ReaderRetirement` 在回调线程外完成实际关闭与注销。
-`WaitForShutdown()` 和关闭 future 用于区分已请求关闭与资源确实退役；
-它们不证明机器人已经停稳。
-
-## DeFM 的接入边界
-
-DeFM 应消费经过官方度量预处理的真实深度图，冻结权重，并向决策/控制
-提供共享 tokens。DeFM 特征不替代实测几何、定位证明或自由空间证据。
-LiDAR 单源配置需要独立的 LiDAR 输入路径和训练/验证，不能伪造 RGB-D
-历史来满足深度模型接口。
-
-原生 `DefmEncoder` 已提供真实权重、官方预处理和现有推理后端的共享特征
-入口，策略侧通过现有 RAW TensorFrame 进行严格形状和采集期限校验。
-实现、导出契约和验收边界见 [冻结深度特征](14_defm_depth_features.md)。
-目标设备耗时、DeFM-to-SanD 训练适配和三个控制模式的模型验收仍需分别
-完成；观测入口测试通过不能作为这些模型已经部署的证据。
-
-任务侧的丢失恢复见 [多传感器探索任务](../task/08_exploration_completion.md)，
-验证命令见 [原生检查](../../Meta/validation/17_native_rgbd_platform.md)。
-
-## 任务世代与实际订阅的连接
-
+**任务世代与订阅。**
 `ExplorationTask::ConfigureObservationSource()` 接收 TaskServer 实际持有的
 shared task、明确的源配置和真实定位器的采集时刻查询。配置必须与 Session
 的 `SensorMode` 完全一致，并在任务空闲时安装；输入回调只持有 weak task。
@@ -240,6 +183,29 @@ CameraInfo 被处理后为真，Reader 创建成功不能提前标记相机可�
 `autonomy_navigation_support` 编译一次，Task 与可选 Perception 域共享该实现。
 原生输入测试链接同一个生产目标，不再在测试里单独重编这些实现。
 
+## 参数
+
+解码策略在 `SensorDecodingOptions`，延迟关联在 `NativeObservationOptions`，两组默认值都在头文件里。
+
+| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `rgbd_pixel_stride` | unsigned，1；合法范围 1–32 | 枚举射线的像素步长 | 写 0 或大于 32 直接拒绝该帧 |
+| `uint16_depth_scale` | double，0.001 | 16UC1 每单位多少米 | 填错时距离整体缩放，`32FC1` 不受影响 |
+| `minimum_range` / `maximum_range` | double，0.1 / 30 m | 激光可用量程 | 放宽会把噪声当障碍，收窄会漏掉近处地面 |
+| `maximum_scan_duration` | double，0.5 s | 允许的逐点相对时间上限 | 超过即拒绝，防止把长扫描当瞬时 |
+| `instantaneous_cloud` | bool，false | 显式声明整帧同时采集 | 误开会在运动中引入拖影 |
+| `expected_scan_points` | size_t，0 | 已知束数，用于完整性校验 | 0 表示不校验完整性 |
+| `valid_for` | double，0.5 s | 证据寿命 | 过大时旧位姿被采纳 |
+| `maximum_image_pixels` | size_t，1920×1080 | 深度输入的工作上限 | 超限即拒绝，防止大图拖垮实时 |
+| `maximum_cloud_points` | size_t，200000 | 点云点数上限 | 同上 |
+| `maximum_payload_bytes` | size_t，64 MiB | 单条消息字节上限 | 同上 |
+| `localization_wait_timeout` | milliseconds，0 | 等待同帧定位证明的时间 | 0 表示只接同步入口 |
+| `localization_queue_size` | uint32，8 | 每源排队与在飞消息数 | 过小在慢定位下丢帧 |
+| `localization_queue_bytes` | size_t，32 MiB | 每源保留的序列化字节 | 正在处理的队首也计入 |
+
+原生 RGB-D 平台另有 `ray_pixel_stride`，缺省 4，直接决定建图工作量；它与解码层的
+`rgbd_pixel_stride` 是两个开关，前者管平台任务，后者管单帧解码。
+
 ## 使用指南
 
 选配置只看两件事：有没有 RGB-D 帧，以及定位能否给出采集时刻的证明。
@@ -262,6 +228,22 @@ localization_wait_timeout: 300ms   # 视觉定位晚于深度回调时
 2. 看包内 `stamp` 与定位证明的时间戳：两者必须同源同帧，不能是「最新位姿」。
 3. 拔掉一路源：任务覆盖要求不应自动降低，缺源应表现为未满足而不是静默降级。
 
+
+**丢失与降级。**
+接收序号、最后处理序号、有效实测序号和地图融合序号是不同证据。
+队列过载、过期、时间倒退以及位姿/质量拒绝都会留下丢失记录。
+原生 Header 没有上游采集序号，因此本地回调序号只能审计接收入口，不能
+证明传感器到 Reader 之间没有丢帧。
+
+健康监视器独立检查年龄、有效比例、扫描完整度、定位支持与恢复持续时间。
+掉线保持时间只稳定状态，不延长过期数据的有效期。
+控制模式必须与已验证的输入源集合精确匹配。
+
+`NativeObservationSource::Shutdown()` 先撤销输入许可，再请求释放 Reader。
+`ReaderRetirement` 在回调线程外完成实际关闭与注销。
+`WaitForShutdown()` 和关闭 future 用于区分已请求关闭与资源确实退役；
+它们不证明机器人已经停稳。
+
 ## 失败模式
 
 | 现象 | 原因 | 处理 |
@@ -272,3 +254,19 @@ localization_wait_timeout: 300ms   # 视觉定位晚于深度回调时
 | 观测被判过期 | 队列积压超过 `valid_for` | 缩短定位等待或提高处理速度 |
 | 双源任务静默变单源 | 掉线后覆盖要求被放宽 | 覆盖要求独立维护，缺源即不满足 |
 | 迟到帧进了新任务 | 身份在解码后才捕获 | 身份必须解码前锁定 |
+
+
+**DeFM 接入。**
+DeFM 应消费经过官方度量预处理的真实深度图，冻结权重，并向决策/控制
+提供共享 tokens。DeFM 特征不替代实测几何、定位证明或自由空间证据。
+LiDAR 单源配置需要独立的 LiDAR 输入路径和训练/验证，不能伪造 RGB-D
+历史来满足深度模型接口。
+
+原生 `DefmEncoder` 已提供真实权重、官方预处理和现有推理后端的共享特征
+入口，策略侧通过现有 RAW TensorFrame 进行严格形状和采集期限校验。
+实现、导出契约和验收边界见 [冻结深度特征](14_defm_depth_features.md)。
+目标设备耗时、DeFM-to-SanD 训练适配和三个控制模式的模型验收仍需分别
+完成；观测入口测试通过不能作为这些模型已经部署的证据。
+
+任务侧的丢失恢复见 [多传感器探索任务](../task/08_exploration_completion.md)，
+验证命令见 [原生检查](../../Meta/validation/17_native_rgbd_platform.md)。

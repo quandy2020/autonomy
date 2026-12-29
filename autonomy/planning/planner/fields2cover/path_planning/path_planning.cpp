@@ -289,29 +289,130 @@ void AppendRoundedTrack(
       autonomy::planning::planner::fields2cover::types::PathSectionType::HL_SWATH);
 }
 
+F2CPath PlanPathForConnectionWithFreeSpace(const F2CRobot& robot,
+    const F2CPoint& p1, double ang1,
+    const F2CMultiPoint& mp,
+    const F2CPoint& p2, double ang2,
+    TurningBase& turn, const F2CCells* field,
+    const detail::FreeSpace* cached_free) {
+  std::vector<F2CPoint> pts{p1};
+  const std::vector<F2CPoint> mid = mp.ToVectorPoint();
+  pts.insert(pts.end(), mid.begin(), mid.end());
+  pts.push_back(p2);
+
+  // A track close to the straight hop isn't a detour, so drive it direct; a
+  // short-hop reversal is the same call, since no fillet can round a u-turn.
+  double max_dev = 0.0;
+  for (size_t i = 1; i + 1 < pts.size(); ++i) {
+    max_dev = std::max(max_dev, pts[i].Distance(F2CLineString(p1, p2)));
+  }
+  bool direct = max_dev < robot.GetDirectHopMaxDev();
+  if (!direct) {
+    const double reversal = F2CPoint::GetAngleDiffAbs(ang1, ang2);
+    const double hop = p1.Distance(p2);
+    direct = reversal > robot.GetReversalSweep() && hop < robot.GetUturnMaxHop();
+  }
+  const auto checked = [&](const F2CPath& candidate) {
+    // A valid connection must meet both swath headings as well as its geometry.
+    // Otherwise a terminal straight can leave a square corner at the swath.
+    const bool headings_match = candidate.size() > 0 &&
+        F2CPoint::GetAngleDiffAbs(candidate[0].angle, ang1) < 1e-4 &&
+        F2CPoint::GetAngleDiffAbs(candidate.back().angle, ang2) < 1e-4;
+
+    if (cached_free) {
+      if (headings_match && detail::ValidPath(candidate, robot, cached_free)) {
+        return candidate;
+      }
+      return detail::SearchConnection(robot, turn, p1, ang1, p2, ang2, *cached_free);
+    }
+    if (field) {
+      detail::FreeSpace free(*field);
+      if (headings_match && detail::ValidPath(candidate, robot, &free)) return candidate;
+      return detail::SearchConnection(robot, turn, p1, ang1, p2, ang2, free);
+    }
+    if (headings_match && detail::ValidPath(candidate, robot)) return candidate;
+    auto corridor = F2CCells::buffer(F2CLineString(pts),
+        robot.GetMaxCornerCut() + 2.0 * robot.GetMinTurningRadius());
+    detail::FreeSpace free(corridor);
+    return detail::SearchConnection(robot, turn, p1, ang1, p2, ang2, free);
+  };
+  if (direct) return checked(turn.CreateTurn(robot, p1, ang1, p2, ang2));
+
+  // Otherwise follow the detour, rounding its corners, rather than cutting
+  // across ground the route deliberately routed around.
+  const std::vector<F2CPoint> poly =
+      F2CLineString(pts).simplify(robot.GetTrackSimplifyTol()).ToVectorPoint();
+  if (poly.size() < 2) {
+    return {};
+  }
+
+  F2CPath path;
+  AppendRoundedTrack(path, poly, robot, turn, robot.GetMaxCornerCut(),
+      turn.HasContinuousCurvature(), ang1, ang2);
+  return checked(path);
+}
+
+F2CPath PlanPathForConnectionSwathsWithFreeSpace(const F2CRobot& robot,
+    const F2CSwaths& s1,
+    const F2CMultiPoint& mp,
+    const F2CSwaths& s2,
+    TurningBase& turn, const F2CCells* field,
+    const detail::FreeSpace* cached_free) {
+  F2CPoint p1, p2;
+  double ang1, ang2;
+
+  if (s1.size() > 0) {
+    p1 = s1.back().EndPoint();
+    ang1 = s1.back().GetOutAngle();
+  } else if (mp.size() > 0) {
+    p1 = mp[0];
+    ang1 = mp.GetOutAngle(0);
+  } else {
+    return {};
+  }
+  if (s2.size() > 0) {
+    p2 = s2[0].StartPoint();
+    ang2 = s2[0].GetInAngle();
+  } else if (mp.size() > 0) {
+    p2 = mp.GetLastPoint();
+    ang2 = mp.GetInAngle(mp.size() - 1);
+  } else {
+    return {};
+  }
+  return PlanPathForConnectionWithFreeSpace(
+      robot, p1, ang1, mp, p2, ang2, turn, field, cached_free);
+}
+
 }  // namespace
 
 F2CPath PathPlanning::PlanPath(const F2CRobot& robot,
-    const F2CRoute& route, TurningBase& turn) {
+    const F2CRoute& route, TurningBase& turn, double clearance) {
   F2CPath path;
   const F2CCells* field = route.GetField() ? &*route.GetField() : nullptr;
+  std::optional<detail::FreeSpace> cached_free;
+  if (field) {
+    cached_free.emplace(detail::FreeSpace::WithClearance(*field, clearance));
+  }
+  const detail::FreeSpace* free_ptr = cached_free ? &*cached_free : nullptr;
   for (size_t i = 0; i < route.SizeVectorSwaths(); ++i) {
-    auto prev_swaths = (i >0) ? route.GetSwaths(i-1) : F2CSwaths();
-    path += PlanPathForConnection(robot,
-        prev_swaths, route.GetConnection(i), route.GetSwaths(i), turn, field);
+    auto prev_swaths = (i > 0) ? route.GetSwaths(i - 1) : F2CSwaths();
+    path += PlanPathForConnectionSwathsWithFreeSpace(robot,
+        prev_swaths, route.GetConnection(i), route.GetSwaths(i), turn, field,
+        free_ptr);
     const auto& group = route.GetSwaths(i);
     for (size_t j = 0; j < group.size(); ++j) {
       if (j > 0) {
-        path += PlanPathForConnection(robot, group[j - 1].EndPoint(),
+        path += PlanPathForConnectionWithFreeSpace(robot, group[j - 1].EndPoint(),
             group[j - 1].GetOutAngle(), F2CMultiPoint(), group[j].StartPoint(),
-            group[j].GetInAngle(), turn, field);
+            group[j].GetInAngle(), turn, field, free_ptr);
       }
       path.AppendSwath(group[j], robot.GetCruiseVel());
     }
   }
   if (route.SizeConnections() > route.SizeVectorSwaths()) {
-    path += PlanPathForConnection(robot,
-      route.GetLastSwaths(), route.GetLastConnection(), F2CSwaths(), turn, field);
+    path += PlanPathForConnectionSwathsWithFreeSpace(robot,
+      route.GetLastSwaths(), route.GetLastConnection(), F2CSwaths(), turn, field,
+      free_ptr);
   }
   return path;
 }
@@ -339,28 +440,8 @@ F2CPath PathPlanning::PlanPathForConnection(const F2CRobot& robot,
     const F2CMultiPoint& mp,
     const F2CSwaths& s2,
     TurningBase& turn, const F2CCells* field) {
-  F2CPoint p1, p2;
-  double ang1, ang2;
-
-  if (s1.size() > 0) {
-    p1 = s1.back().EndPoint();
-    ang1 = s1.back().GetOutAngle();
-  } else if (mp.size() > 0) {
-    p1 = mp[0];
-    ang1 = mp.GetOutAngle(0);
-  } else {
-    return {};
-  }
-  if (s2.size() > 0) {
-    p2 = s2[0].StartPoint();
-    ang2 = s2[0].GetInAngle();
-  } else if (mp.size() > 0) {
-    p2 = mp.GetLastPoint();
-    ang2 = mp.GetInAngle(mp.size()-1);
-  } else {
-    return {};
-  }
-  return PlanPathForConnection(robot, p1, ang1, mp, p2, ang2, turn, field);
+  return PlanPathForConnectionSwathsWithFreeSpace(
+      robot, s1, mp, s2, turn, field, nullptr);
 }
 
 F2CPath PathPlanning::PlanPathForConnection(const F2CRobot& robot,
@@ -368,55 +449,8 @@ F2CPath PathPlanning::PlanPathForConnection(const F2CRobot& robot,
     const F2CMultiPoint& mp,
     const F2CPoint& p2, double ang2,
     TurningBase& turn, const F2CCells* field) {
-  std::vector<F2CPoint> pts{p1};
-  const std::vector<F2CPoint> mid = mp.ToVectorPoint();
-  pts.insert(pts.end(), mid.begin(), mid.end());
-  pts.push_back(p2);
-
-  // A track close to the straight hop isn't a detour, so drive it direct; a
-  // short-hop reversal is the same call, since no fillet can round a u-turn.
-  double max_dev = 0.0;
-  for (size_t i = 1; i + 1 < pts.size(); ++i) {
-    max_dev = std::max(max_dev, pts[i].Distance(F2CLineString(p1, p2)));
-  }
-  bool direct = max_dev < robot.GetDirectHopMaxDev();
-  if (!direct) {
-    const double reversal = F2CPoint::GetAngleDiffAbs(ang1, ang2);
-    const double hop = p1.Distance(p2);
-    direct = reversal > robot.GetReversalSweep() && hop < robot.GetUturnMaxHop();
-  }
-  const auto checked = [&](const F2CPath& candidate) {
-    // A valid connection must meet both swath headings as well as its geometry.
-    // Otherwise a terminal straight can leave a square corner at the swath.
-    const bool headings_match = candidate.size() > 0 &&
-        F2CPoint::GetAngleDiffAbs(candidate[0].angle, ang1) < 1e-4 &&
-        F2CPoint::GetAngleDiffAbs(candidate.back().angle, ang2) < 1e-4;
-
-    if (field) {
-      detail::FreeSpace free(*field);
-      if (headings_match && detail::ValidPath(candidate, robot, &free)) return candidate;
-      return detail::SearchConnection(robot, turn, p1, ang1, p2, ang2, free);
-    }
-    if (headings_match && detail::ValidPath(candidate, robot)) return candidate;
-    auto corridor = F2CCells::buffer(F2CLineString(pts),
-        robot.GetMaxCornerCut() + 2.0 * robot.GetMinTurningRadius());
-    detail::FreeSpace free(corridor);
-    return detail::SearchConnection(robot, turn, p1, ang1, p2, ang2, free);
-  };
-  if (direct) return checked(turn.CreateTurn(robot, p1, ang1, p2, ang2));
-
-  // Otherwise follow the detour, rounding its corners, rather than cutting
-  // across ground the route deliberately routed around.
-  const std::vector<F2CPoint> poly =
-      F2CLineString(pts).simplify(robot.GetTrackSimplifyTol()).ToVectorPoint();
-  if (poly.size() < 2) {
-    return {};
-  }
-
-  F2CPath path;
-  AppendRoundedTrack(path, poly, robot, turn, robot.GetMaxCornerCut(),
-      turn.HasContinuousCurvature(), ang1, ang2);
-  return checked(path);
+  return PlanPathForConnectionWithFreeSpace(
+      robot, p1, ang1, mp, p2, ang2, turn, field, nullptr);
 }
 
 double PathPlanning::GetSmoothTurningRadius(const F2CRobot& robot) {

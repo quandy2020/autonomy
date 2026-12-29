@@ -52,6 +52,8 @@ autonomy.localization --localization_mode=cartographer \
 
 九个模块全部是 `exception_handler=respawn`、`respawn_limit=3`。唯一例外是 `sim_fullstack.launch` 里的 `autosim` 模块：`exception_handler=exit`。某域被重启 3 次后不再出现，说明它在启动阶段就失败。
 
+`autolink node list` 与 `autolink launch list` 数量不一致时，通常是某个模块 spawn 后立即退出并用掉了 respawn 次数。
+
 依赖是数据依赖，不是启动依赖：control 可以先起，没有 `/plan` 时它只是不输出。
 
 ## 参数
@@ -64,35 +66,13 @@ autonomy.localization --localization_mode=cartographer \
 | `dag_conf` | launch 属性，路径 | DAG 文件 | 与 `type=binary` 二选一 |
 | `AUTOLINK_LAUNCH_PATH` | 环境变量，路径，无 | launch 搜索根 | 缺包路径时报找不到文件 |
 
-## 使用指南
-
-```bash
-export PATH=$PWD/build/release/bin:$PATH
-export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/system/launch
-mkdir -p data/maps
-autolink launch start autonomy.launch
-```
-
-只跑导航链：
-
-```bash
-export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/task/launch
-autolink launch start task.launch
-```
-
-```bash
-autolink node list
-autolink launch list
-```
-
-两者数量不一致时，通常是某个模块 spawn 后立即退出并用掉了 respawn 次数。
-
 ## 容器运行时
 
 镜像构建见[编译与部署](../01_Build/02_build_deploy.md)。本页只讲运行。
 
 ```bash
-python3 docker/run_autonomy.py --platform x86_64 --as-host-user
+python3 docker/run_autonomy.py \
+  --platform x86_64 --as-host-user
 ```
 
 等价裸命令：
@@ -111,9 +91,9 @@ docker run --rm -it \
 
 ```bash
 df -h /dev/shm | tail -1
-export PATH="/workspace/autonomy/build/release/bin:$PATH"
-export AUTOLINK_LAUNCH_PATH="/workspace/autonomy/autonomy/system/launch"
 cd /workspace/autonomy && mkdir -p data/maps
+export PATH="/workspace/autonomy/build/release/bin:$PATH"
+export AUTOLINK_LAUNCH_PATH="$PWD/autonomy/system/launch"
 autolink launch start autonomy.launch
 ```
 

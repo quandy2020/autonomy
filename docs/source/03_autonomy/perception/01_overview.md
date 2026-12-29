@@ -15,8 +15,8 @@
 
 前两项是主力，后三项面向特定任务。
 
-## 视觉组件内部的八个任务头
 
+**八个任务头。**
 `yolo_detector` 不是「一个检测器」，而是一个组件里挂 8 个任务头：Detect、Segment、Classify、
 Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑完，Detect 与 Track 共用
 同一个模型时复用本帧检测结果。
@@ -40,28 +40,10 @@ Pose、Obb、Track、Depth、Semantic。八个头在同一次 `Proc(RGB)` 里跑
 
 ## 与导航栈的关系
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  IMG["图像"] --> DET["检测"]
-  DET --> SEM["语义：限速、禁行、目标识别"]
-  IMG --> DEP["深度"]
-  DEP --> PCD["点云"]
-  PCD --> CM["代价地图"]
-  LIDAR["激光"] --> CM
-  CM --> PLAN["规划"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class IMG,SEM,LIDAR entry
-  class DET,DEP,PCD,PLAN process
-  class CM data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+- 图像 → 检测、深度
+- 检测 → 语义：限速、禁行、目标识别
+链路：深度 → 点云 → 代价地图
+链路：激光 → 代价地图 → 规划
 
 三条路径中，中间一条依赖标定：相机与基座的外参错了，点云就会整体偏移。
 
@@ -75,7 +57,8 @@ flowchart TD
 
 第二项是量产常用做法：巡检时开检测，纯导航时只留几何。
 
-## 观测质量
+
+**观测质量。**
 
 | 指标 | 含义 | 判据 |
 |---|---|---|

@@ -1,31 +1,22 @@
 /*
  * Copyright 2026 The Openbot Authors (duyongquan)
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
-/**
- * @file route_planner.cpp
- * @brief Map-contract admission and visibility routes without partial graph exposure.
+ * Licensed under the Apache License, Version 2.0.
  */
 #include "autonomy/planning/planner/far_planner/route_planner.hpp"
-#include "autonomy/planning/planner/far_planner/graph_planner.hpp"
-#include "autonomy/planning/planner/far_planner/map_handler.hpp"
+#include "autonomy/common/logging.hpp"
+#include "autonomy/common/math/vec2d.hpp"
+#include "autonomy/planning/planner/far_planner/common/cloud_convert.hpp"
+#include "autonomy/planning/planner/far_planner/contour/contour_graph.hpp"
+#include "autonomy/planning/planner/far_planner/planning/route_encoder.hpp"
+#include "autonomy/planning/planner/far_planner/perception/terrain_ingress.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <iterator>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
 namespace autonomy {
@@ -33,383 +24,586 @@ namespace planning {
 namespace planner {
 namespace far_planner {
 namespace {
-/**
- * @brief Project scan voxels into the map lattice, including their XY extent.
- */
-std::vector<std::size_t> ScanCells(const autonomy::navigation::GridMap& grid,
-                                   const std::vector<Pose2d>& occupancy, double padding) {
-    const auto span = [&](int limit) {
-        return static_cast<int>(std::min<double>(limit, std::ceil(padding / grid.resolution())));
-    };
-    const int x_span = span(grid.width());
-    const int y_span = span(grid.height());
-    std::vector<std::size_t> cells;
-    for (const auto& point : occupancy) {
-        const auto center = grid.WorldToCell(point);
-        if (!center) continue;
-        const int x0 = center->x - std::min(center->x, x_span);
-        const int x1 = center->x + std::min(grid.width() - 1 - center->x, x_span);
-        const int y0 = center->y - std::min(center->y, y_span);
-        const int y1 = center->y + std::min(grid.height() - 1 - center->y, y_span);
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                if (grid.At(x, y).state == autonomy::navigation::CellState::kOccupied) continue;
-                const auto cell = grid.CellCenter(x, y);
-                const double half = grid.resolution() * .5;
-                const double dx = std::max(0.0, std::abs(cell.x - point.x) - half);
-                const double dy = std::max(0.0, std::abs(cell.y - point.y) - half);
-                if (std::hypot(dx, dy) <= padding) cells.push_back(grid.Index(x, y));
+
+void ValidateView(const perception::MapReadView& map) {
+    if (!map.grid || !map.map_epoch || !map.geometry_revision) {
+        throw std::invalid_argument("FAR map view is incomplete");
+    }
+    if (map.frame_id.empty() || map.frame_id != map.grid->frame_id()) {
+        throw std::invalid_argument("FAR map frame is inconsistent");
+    }
+}
+
+automsgs::msgs::geometry_msgs::Graph MakeVisibility(
+    const std::vector<NavigationNode::SharedPtr>& navigation_graph,
+    const std::string& frame_id) {
+    automsgs::msgs::geometry_msgs::Graph graph;
+    graph.mutable_header()->set_frame_id(frame_id);
+    graph.mutable_nodes()->Reserve(static_cast<int>(navigation_graph.size()));
+    for (const auto& navigation_node : navigation_graph) {
+        if (!navigation_node || navigation_node->is_odometry) {
+            continue;
+        }
+        auto* node = graph.add_nodes();
+        node->mutable_header()->set_frame_id(frame_id);
+        node->set_id(static_cast<std::uint32_t>(navigation_node->id));
+        node->set_freetype(static_cast<std::uint32_t>(navigation_node->free_direction));
+        node->mutable_position()->set_x(navigation_node->position.x());
+        node->mutable_position()->set_y(navigation_node->position.y());
+        node->mutable_position()->set_z(navigation_node->position.z());
+        node->set_is_covered(navigation_node->is_covered);
+        node->set_is_frontier(navigation_node->is_frontier);
+        node->set_is_navpoint(navigation_node->is_navigation_point);
+        node->set_is_boundary(navigation_node->is_boundary);
+        auto* first = node->add_surface_dirs();
+        first->set_x(navigation_node->surface_directions.first.x());
+        first->set_y(navigation_node->surface_directions.first.y());
+        first->set_z(navigation_node->surface_directions.first.z());
+        auto* second = node->add_surface_dirs();
+        second->set_x(navigation_node->surface_directions.second.x());
+        second->set_y(navigation_node->surface_directions.second.y());
+        second->set_z(navigation_node->surface_directions.second.z());
+        for (const auto& connected_node : navigation_node->connected_nodes) {
+            if (!connected_node || connected_node->is_odometry) {
+                continue;
             }
+            node->add_connect_nodes(static_cast<std::uint32_t>(connected_node->id));
+        }
+        for (const auto& connected_node : navigation_node->polygon_connections) {
+            if (!connected_node || connected_node->is_odometry) {
+                continue;
+            }
+            node->add_poly_connects(static_cast<std::uint32_t>(connected_node->id));
+        }
+        for (const auto& connected_node : navigation_node->contour_connections) {
+            if (!connected_node || connected_node->is_odometry) {
+                continue;
+            }
+            node->add_contour_connects(static_cast<std::uint32_t>(connected_node->id));
+        }
+        for (const auto& connected_node : navigation_node->trajectory_connections) {
+            if (!connected_node || connected_node->is_odometry) {
+                continue;
+            }
+            node->add_trajectory_connects(static_cast<std::uint32_t>(connected_node->id));
         }
     }
-    std::sort(cells.begin(), cells.end());
-    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
-    return cells;
-}
-/**
- * @brief Reject malformed views before replacing any accepted graph geometry.
- */
-void ValidateView(const perception::MapReadView& view,
-                  const std::optional<perception::MapReadView>& previous) {
-    if (!view.grid || !view.map_epoch || !view.geometry_revision ||
-        !std::isfinite(view.source_stamp) || view.frame_id.empty() ||
-        view.frame_id != view.grid->frame_id())
-        throw std::invalid_argument("invalid visibility map view");
-    for (const auto& b : view.dirty_regions)
-        if (!std::isfinite(b.min_x) || !std::isfinite(b.min_y) ||
-            !std::isfinite(b.max_x) || !std::isfinite(b.max_y) ||
-            b.min_x > b.max_x || b.min_y > b.max_y)
-            throw std::invalid_argument("invalid visibility dirty region");
-    if (!previous || previous->map_epoch != view.map_epoch) return;
-    if (previous->frame_id != view.frame_id ||
-        previous->footprint_inflated != view.footprint_inflated ||
-        previous->grid->resolution() != view.grid->resolution() ||
-        previous->has_height_evidence != view.has_height_evidence)
-        throw std::invalid_argument("visibility geometry contract changed without a new epoch");
-    const double resolution = view.grid->resolution();
-    for (double offset : {(view.grid->origin_x() - previous->grid->origin_x()) / resolution,
-                          (view.grid->origin_y() - previous->grid->origin_y()) / resolution})
-        if (!std::isfinite(offset) || std::abs(offset - std::round(offset)) > 1e-6)
-            throw std::invalid_argument("visibility grid lattice changed without a new epoch");
+    graph.set_size(static_cast<std::uint32_t>(graph.nodes_size()));
+    return graph;
 }
 
-/**
- * @brief Assemble the canonical option set from the compatibility arguments.
- */
-FarRoutePlannerOptions MakeOptions(autonomy::navigation::SafetyOptions safety,
-                                     std::size_t maximum_nodes,
-                                     unsigned edge_confirmation_votes,
-                                     double goal_adjust_radius,
-                                     double momentum_distance,
-                                     unsigned momentum_threshold,
-                                     DynamicGraphOptions dynamic,
-                                     TerrainPlannerOptions terrain) {
-    FarRoutePlannerOptions options;
-    options.safety = std::move(safety);
-    options.maximum_nodes = maximum_nodes;
-    options.edge_confirmation_votes = edge_confirmation_votes;
-    options.goal_adjust_radius = goal_adjust_radius;
-    options.momentum_distance = momentum_distance;
-    options.momentum_threshold = momentum_threshold;
-    options.dynamic = std::move(dynamic);
-    options.terrain = std::move(terrain);
-    return options;
+automsgs::msgs::visualization_msgs::PolygonArray MakePolygons(const std::string& frame_id) {
+    automsgs::msgs::visualization_msgs::PolygonArray polygons;
+    polygons.mutable_header()->set_frame_id(frame_id);
+    polygons.mutable_polygons()->Reserve(
+        static_cast<int>(ContourGraph::contour_polygons.size()));
+    polygons.mutable_labels()->Reserve(
+        static_cast<int>(ContourGraph::contour_polygons.size()));
+    for (const auto& polygon : ContourGraph::contour_polygons) {
+        if (!polygon) {
+            continue;
+        }
+        auto* stamped = polygons.add_polygons();
+        stamped->mutable_header()->set_frame_id(frame_id);
+        stamped->mutable_polygon()->mutable_points()->Reserve(
+            static_cast<int>(polygon->vertices.size()));
+        for (const auto& vertex : polygon->vertices) {
+            auto* point = stamped->mutable_polygon()->add_points();
+            point->set_x(vertex.x());
+            point->set_y(vertex.y());
+            point->set_z(vertex.z());
+        }
+        std::uint32_t label = 0;
+        if (polygon->is_pillar) {
+            label |= kPolygonPillar;
+        }
+        if (polygon->is_robot_inside) {
+            label |= kPolygonHole | kPolygonRobotInside;
+        }
+        polygons.add_labels(label);
+    }
+    return polygons;
 }
+
 }  // namespace
 
-FarRoutePlanner::FarRoutePlanner(FarRoutePlannerOptions options)
-    : options_(std::move(options)),
-      dynamic_(options_.dynamic),
-      terrain_(options_.terrain),
-      scan_handler_(options_.scan),
-      updater_({options_.maximum_nodes, kDefaultMaximumEdgeLength,
-                options_.edge_confirmation_votes,
-                options_.topology_filter
-                    ? kDefaultMergeMargin
-                    : options_.safety.robot_radius + options_.safety.horizontal_margin,
-                options_.topology_filter ? kFarParityFanout : options_.maximum_connections,
-                options_.surface, options_.topology_filter,
-                options_.use_image_contours, options_.scan.terrain_range}) {
+FarRoutePlanner::FarRoutePlanner(RoutePlannerOptions options)
+    : options_(std::move(options)) {
     options_.goal_adjust_radius = std::max(0.0, options_.goal_adjust_radius);
-    options_.momentum_distance = std::max(0.0, options_.momentum_distance);
-    options_.surface.leaf_size = kDefaultLeafSize;
-    options_.surface.angle_noise = kDefaultAngleNoise;
-    options_.surface.nav_clear_distance =
-        options_.safety.robot_radius + kDefaultLeafSize;
-
-    /*
-     * FAR MarginAngleNoise uses kNearDist = robot_dim, not the dynamic-graph
-     * near-set radius. Using the larger value widened every wedge.
-     */
-    options_.surface.near_distance = 2.0 * options_.safety.robot_radius;
-    updater_.SetSurfaceOptions(options_.surface);
-    updater_.SetDynamicGraph(&dynamic_);
-    updater_.SetTerrainPlanner(&terrain_);
-    graph_planner_ = std::make_unique<GraphPlanner>();
-    graph_ = std::make_shared<VisibilityGraph>();
+    allow_unknown_ = options_.safety.allow_unknown;
+    scheduler_.Initialize(MakeSchedulerOptions());
+    graph_ = std::make_shared<automsgs::msgs::geometry_msgs::Graph>();
+    polygons_ = std::make_shared<automsgs::msgs::visualization_msgs::PolygonArray>();
 }
 
-void FarRoutePlanner::EnsureWritableGraph() {
-    if (!graph_ || graph_.use_count() > 1) {
-        graph_ = std::make_shared<VisibilityGraph>(
-            graph_ ? *graph_ : VisibilityGraph{});
-    }
-}
-
-bool FarRoutePlanner::StartObservation(autolink::Node* node) {
-    return scan_handler_.Start(node);
-}
+FarRoutePlanner::FarRoutePlanner(autonomy::navigation::SafetyOptions safety)
+    : FarRoutePlanner(RoutePlannerOptions{std::move(safety)}) {}
 
 FarRoutePlanner::~FarRoutePlanner() = default;
 
-FarRoutePlanner::FarRoutePlanner(autonomy::navigation::SafetyOptions safety,
-                                     std::size_t maximum_nodes,
-                                     unsigned edge_confirmation_votes,
-                                     double goal_adjust_radius,
-                                     double momentum_distance,
-                                     unsigned momentum_threshold,
-                                     DynamicGraphOptions dynamic,
-                                     TerrainPlannerOptions terrain)
-    : FarRoutePlanner(MakeOptions(std::move(safety), maximum_nodes,
-                                    edge_confirmation_votes, goal_adjust_radius,
-                                    momentum_distance, momentum_threshold,
-                                    std::move(dynamic), std::move(terrain))) {}
+SchedulerOptions FarRoutePlanner::MakeSchedulerOptions() const {
+    SchedulerOptions params;
+    const double radius = std::max(0.05, options_.safety.robot_radius);
+    params.robot_diameter = static_cast<float>(
+        options_.robot_diameter > 0.0 ? options_.robot_diameter : std::max(0.2, 2.0 * radius));
+    params.vehicle_height = static_cast<float>(
+        options_.safety.robot_height > 0 ? options_.safety.robot_height : 0.75);
+    params.voxel_dim = static_cast<float>(
+        options_.voxel_dim > 0 ? options_.voxel_dim
+                               : (options_.scan.voxel_size > 0 ? options_.scan.voxel_size
+                                                              : params.voxel_dim));
+    params.sensor_range = static_cast<float>(
+        options_.sensor_range > 0 ? options_.sensor_range : 30.0);
+    params.terrain_range = static_cast<float>(
+        options_.terrain_range > 0 ? options_.terrain_range
+                                   : (options_.scan.terrain_range > 0 ? options_.scan.terrain_range
+                                                                     : 15.0));
+    params.terrain_range = std::min(params.terrain_range, params.sensor_range);
+    params.local_planner_range = 5.0f;
+    params.is_static_env = options_.is_static_env;
+    params.is_visual_opencv = false;
+    params.is_debug_output = false;
+    params.world_frame = options_.world_frame.empty() ? "map" : options_.world_frame;
+    params.is_attempt_autoswitch = true;
+    params.is_multi_layer = options_.is_multi_layer;
+    params.goal_adjust_radius = static_cast<float>(options_.goal_adjust_radius);
+    params.path_momentum_thred = static_cast<int>(
+        options_.momentum_threshold > 0 ? options_.momentum_threshold : 3);
+    params.momentum_distance = static_cast<float>(
+        options_.momentum_distance > 0.0 ? options_.momentum_distance : 0.0);
+    params.converge_dist = static_cast<float>(
+        options_.converge_dist > 0.0 ? options_.converge_dist : 0.5);
+    params.floor_height = static_cast<float>(
+        options_.scan.ceil_height > 0 ? options_.scan.ceil_height : 2.5);
+    params.is_pub_boundary = options_.is_pub_boundary;
+    return params;
+}
 
-GraphUpdateStats FarRoutePlanner::Update(const perception::MapReadView& map) {
-    Pose2d center{map.grid ? map.grid->origin_x() + map.grid->width() * map.grid->resolution() * 0.5
+std::string FarRoutePlanner::WorldFrame() const {
+    if (map_ && !map_->frame_id.empty()) return map_->frame_id;
+    if (!options_.world_frame.empty()) return options_.world_frame;
+    return "map";
+}
+
+void FarRoutePlanner::ApplyWorldFrame(const std::string& frame_id) const {
+    if (frame_id.empty()) return;
+    options_.world_frame = frame_id;
+    scheduler_.SetWorldFrame(frame_id);
+}
+
+void FarRoutePlanner::RefreshGraph() const {
+    scheduler_.UpdateGraph();
+    ++observation_revision_;
+    ready_ = scheduler_.GraphReady();
+    if (map_) PublishSnapshot(*map_);
+}
+
+float FarRoutePlanner::ResolveHeight(std::optional<double> z) const {
+    if (z && std::isfinite(*z) && std::abs(*z) > 1e-4) {
+        return static_cast<float>(*z);
+    }
+    return scheduler_.params().vehicle_height;
+}
+
+void FarRoutePlanner::IngestRobot(const autonomy::navigation::Pose2d& pose, std::optional<double> robot_z) const {
+    const auto heading = autonomy::common::math::Vec2d::CreateUnitVec2d(pose.yaw);
+    scheduler_.IngestOdom(Point3D(static_cast<float>(pose.x),
+                               static_cast<float>(pose.y),
+                               ResolveHeight(robot_z)),
+                       Point3D(static_cast<float>(heading.x()),
+                               static_cast<float>(heading.y()), 0.f),
+                       WorldFrame());
+}
+
+void FarRoutePlanner::IngestOdomSample(const automsgs::msgs::nav_msgs::Odometry& odom) const {
+    const auto pose = RouteProtocol::PlanarPose(odom.pose().pose());
+    const auto heading = autonomy::common::math::Vec2d::CreateUnitVec2d(pose.yaw);
+    scheduler_.IngestOdom(Point3D(static_cast<float>(pose.x),
+                               static_cast<float>(pose.y),
+                               ResolveHeight(odom.pose().pose().pose().position().z())),
+                       Point3D(static_cast<float>(heading.x()),
+                               static_cast<float>(heading.y()), 0.f),
+                       odom.header().frame_id());
+}
+
+pcl::PointCloud<pcl::PointXYZI>::Ptr FarRoutePlanner::BuildTerrainCloud(const perception::MapReadView& map) const {
+    if (scan_feed_.HasSurroundTerrainCloud()) {
+        return scan_feed_.SurroundTerrainCloud();
+    }
+    TerrainIngressOptions ingress;
+    ingress.allow_unknown = allow_unknown_;
+    ingress.vehicle_height = scheduler_.params().vehicle_height;
+    return TerrainIngress::MergeClouds(TerrainIngress::GridToTerrainCloud(*map.grid, ingress),
+                       scan_feed_.OverlayTerrainCloud());
+}
+
+void FarRoutePlanner::IngestPerception(const perception::MapReadView& map,
+                                       const autonomy::navigation::Pose2d& robot,
+                                       std::optional<double> robot_z) const {
+    IngestRobot(robot, robot_z);
+    if (scan_feed_.HasPendingScan()) {
+        scheduler_.IngestScanCloud(scan_feed_.PendingScanCloud(), scan_feed_.ScanFrame());
+    }
+    if (scan_feed_.HasLocalTerrain()) {
+        scheduler_.IngestLocalTerrainCloud(scan_feed_.LocalTerrainCloud(),
+                                        scan_feed_.LocalTerrainFrame());
+    }
+    const std::string terrain_frame = scan_feed_.HasSurroundTerrainCloud()
+        ? scan_feed_.SurroundTerrainFrame()
+        : (map.frame_id.empty() ? WorldFrame() : map.frame_id);
+    scheduler_.IngestTerrainCloud(BuildTerrainCloud(map), terrain_frame);
+}
+
+GraphUpdateStatistics FarRoutePlanner::Update(const perception::MapReadView& map) {
+    autonomy::navigation::Pose2d center{map.grid ? map.grid->origin_x() + map.grid->width() * map.grid->resolution() * 0.5
                            : 0.0,
                   map.grid ? map.grid->origin_y() + map.grid->height() * map.grid->resolution() * 0.5
                            : 0.0,
                   0.0};
-    return UpdateMap(map, center, std::nullopt);
+    return UpdateMap(map, center, std::nullopt, std::nullopt);
 }
-GraphUpdateStats FarRoutePlanner::Update(const perception::MapReadView& map,
-                                           const Pose2d& robot) {
-    return UpdateMap(map, robot, robot);
+
+GraphUpdateStatistics FarRoutePlanner::Update(const perception::MapReadView& map,
+                                         const autonomy::navigation::Pose2d& robot,
+                                         std::optional<double> robot_z) {
+    return UpdateMap(map, robot, robot, robot_z);
 }
-GraphUpdateStats FarRoutePlanner::UpdateMap(const perception::MapReadView& map,
-                                              const Pose2d& center,
-                                              const std::optional<Pose2d>& topology_robot) {
+
+void FarRoutePlanner::PublishSnapshot(const perception::MapReadView& map) const {
+    RuntimeGuard runtime(scheduler_);
+    const std::string frame = map.frame_id.empty() ? WorldFrame() : map.frame_id;
+    graph_ = std::make_shared<automsgs::msgs::geometry_msgs::Graph>(
+        MakeVisibility(scheduler_.navigation_graph(), frame));
+    polygons_ = std::make_shared<automsgs::msgs::visualization_msgs::PolygonArray>(MakePolygons(frame));
+    graph_pub_.Publish(scheduler_.LastEncodedGraph());
+    if (options_.is_pub_boundary) {
+        boundary_pub_.Publish(scheduler_.LocalBoundary(), frame,
+                              static_cast<float>(scheduler_.RobotPosition().z()));
+    }
+}
+
+GraphUpdateStatistics FarRoutePlanner::UpdateMap(const perception::MapReadView& map,
+                                           const autonomy::navigation::Pose2d& center,
+                                           const std::optional<autonomy::navigation::Pose2d>& topology_robot,
+                                           std::optional<double> robot_z) {
     const auto started = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     if (map_ && (map.map_epoch < map_->map_epoch ||
         (map.map_epoch == map_->map_epoch &&
          map.geometry_revision < map_->geometry_revision))) return {};
-    ValidateView(map, map_);
-    if (!autonomy::navigation::IsFinite(center))
+    ValidateView(map);
+    ApplyWorldFrame(map.frame_id);
+    autonomy::navigation::Pose2d update_center = center;
+    std::optional<autonomy::navigation::Pose2d> update_robot = topology_robot;
+    std::optional<double> update_z = robot_z;
+    if (!update_robot && odometry_feed_.HasSample()) {
+        const auto odom = odometry_feed_.Latest();
+        update_center = RouteProtocol::PlanarPose(odom.pose().pose());
+        update_robot = update_center;
+        update_z = odom.pose().pose().pose().position().z();
+        IngestOdomSample(odom);
+        const Point3D world = scheduler_.RobotPosition();
+        const Point3D heading = scheduler_.RobotHeading();
+        update_center = {world.x(), world.y(),
+                         autonomy::common::math::Vec2d(heading.x(), heading.y()).Angle()};
+        update_robot = update_center;
+    }
+    if (!autonomy::navigation::IsFinite(update_center))
         throw std::invalid_argument("visibility update needs a finite robot pose");
-    EnsureWritableGraph();
-    if (options_.topology_filter && map.grid) {
-        /*
-         * FAR Utility defaults for the reference run: kNavClearDist =
-         * robot_dim / 2 + voxel, kLeafSize = voxel, kAngleNoise = 15 deg.
-         */
-        const double resolution = map.grid->resolution();
-        options_.surface.nav_clear_distance = options_.safety.robot_radius + resolution;
-        options_.surface.leaf_size = resolution;
-        options_.surface.angle_noise = 15.0 * 3.14159265358979323846 / 180.0;
-        options_.surface.near_distance = 2.0 * options_.safety.robot_radius;
-        updater_.SetSurfaceOptions(options_.surface);
-    }
-    if (!map_ || map.map_epoch != map_->map_epoch) {
-        graph_planner_->ClearGoalVotes();
-        dynamic_.ClearTraversal();
+
+    const bool new_epoch = !map_ || map.map_epoch != map_->map_epoch;
+    const bool overlay_changed = scan_feed_.OverlayChanged();
+    if (new_epoch || overlay_changed) {
+        scheduler_.ResetEnvironmentAndGraph();
+        observation_revision_ = 0;
         scan_center_.reset();
+        scan_center_z_.reset();
+        scan_feed_.AcknowledgeOverlay();
     }
-    scan_handler_.SetMapFrame(map.frame_id, map.map_epoch);
-    if (topology_robot) scan_center_ = topology_robot;
-    const auto scan_center = scan_center_.value_or(center);
-    dynamic_.SetRobotPose(scan_center);
-    scan_handler_.SetRobotPose(scan_center.x, scan_center.y, 0.0, scan_center.yaw);
+    if (update_robot) {
+        scan_center_ = update_robot;
+        scan_center_z_ = update_z;
+    }
+    IngestPerception(map, scan_center_.value_or(update_center), scan_center_z_);
+    const std::size_t before_nodes = graph_ ? static_cast<std::size_t>(graph_->nodes_size()) : 0;
+    const std::size_t before_edges = graph_ ? CountEdges(*graph_) : 0;
+    map_ = map;
+    RefreshGraph();
 
-    /*
-     * Terrain evidence is local: the same snapshot still yields a different
-     * corridor window when the robot moves, so the update is repeated here.
-     */
-    terrain_.Update(map, scan_center, options_.safety);
-
-    /*
-     * Stage allocating view ownership and safety construction before graph mutation.
-     */
-    auto pending = map;
-    const double scan_padding = options_.scan.voxel_size / std::sqrt(2.0) +
-        (map.footprint_inflated
-             ? options_.safety.robot_radius + options_.safety.horizontal_margin : 0.0);
-    const auto scan = scan_handler_.PlanarOccupied();
-    auto scan_cells = ScanCells(*map.grid, scan.occupied, scan_padding);
-    const bool scan_changed = scan_cells != scan_cells_;
-    if (!scan_cells.empty() && !scan_changed && source_grid_ == map.grid && map_) {
-        pending.grid = map_->grid;
-    } else if (!scan_cells.empty()) {
-        auto overlay = std::make_shared<autonomy::navigation::GridMap>(*map.grid);
-        for (const auto index : scan_cells) {
-            const auto cell = overlay->FromIndex(index);
-            auto occupied = overlay->At(cell.x, cell.y);
-            occupied.state = autonomy::navigation::CellState::kOccupied;
-            overlay->Set(cell.x, cell.y, occupied);
+    GraphUpdateStatistics stats;
+    const std::size_t after_nodes = graph_ ? static_cast<std::size_t>(graph_->nodes_size()) : 0;
+    const std::size_t after_edges = graph_ ? CountEdges(*graph_) : 0;
+    stats.SetNewNodes(after_nodes > before_nodes ? after_nodes - before_nodes : 0);
+    stats.SetNewEdges(after_edges > before_edges ? after_edges - before_edges : 0);
+    stats.SetFullRefresh(new_epoch || overlay_changed);
+    {
+        RuntimeGuard runtime(scheduler_);
+        std::unordered_set<std::uint64_t> contour_edges;
+        for (const auto& node : scheduler_.navigation_graph()) {
+            if (!node || node->is_odometry) continue;
+            if (node->is_active) stats.IncrementActiveNodes();
+            if (node->is_near_node) stats.IncrementNearNodes();
+            if (node->is_widely_near) stats.IncrementWideNodes();
+            if (node->is_covered) stats.IncrementCoveredNodes();
+            if (node->is_finalized) stats.IncrementFinalizedNodes();
+            if (node->is_navigation_point) stats.IncrementNewNavigationPoints();
+            for (const auto& other : node->contour_connections) {
+                if (!other || other->is_odometry) continue;
+                const auto a = std::min(node->id, other->id);
+                const auto b = std::max(node->id, other->id);
+                contour_edges.insert((static_cast<std::uint64_t>(a) << 32) | b);
+            }
         }
-        pending.grid = std::move(overlay);
+        stats.SetContourEdges(contour_edges.size());
     }
-    auto safety = options_.safety;
-    if (options_.topology_filter) {
-        /*
-         * FAR boundary contours plan through unmapped space; the command gate
-         * still certifies real motion.
-         */
-        safety.allow_unknown = true;
-    }
-    const bool same_epoch = map_ && map.map_epoch == map_->map_epoch;
-    const bool geometry_changed = !same_epoch || map.geometry_revision != map_->geometry_revision;
-    const bool changed_extent = map_ &&
-        (map_->grid->origin_x() != map.grid->origin_x() ||
-         map_->grid->origin_y() != map.grid->origin_y() ||
-         map_->grid->width() != map.grid->width() || map_->grid->height() != map.grid->height());
-    const bool projection_changed =
-        options_.topology_filter && scan_cells.empty() != scan_cells_.empty();
-    const bool full = !ready_ || changed_extent || !same_epoch || projection_changed ||
-        (geometry_changed && map.dirty_regions.empty()) ||
-        (scan_changed && options_.use_image_contours);
-    if (!geometry_changed) pending.dirty_regions.clear();
-    if (scan_changed && !full) {
-        std::vector<std::size_t> changed;
-        std::set_symmetric_difference(scan_cells_.begin(), scan_cells_.end(),
-                                      scan_cells.begin(), scan_cells.end(),
-                                      std::back_inserter(changed));
-        const auto& grid = *map.grid;
-        const double half = grid.resolution() * .5;
-        const auto first = grid.FromIndex(changed.front());
-        const auto first_center = grid.CellCenter(first.x, first.y);
-        Bounds2d bounds{first_center.x - half, first_center.y - half,
-                        first_center.x + half, first_center.y + half};
-        for (const auto index : changed) {
-            const auto cell = grid.FromIndex(index);
-            const auto point = grid.CellCenter(cell.x, cell.y);
-            bounds.min_x = std::min(bounds.min_x, point.x - half);
-            bounds.min_y = std::min(bounds.min_y, point.y - half);
-            bounds.max_x = std::max(bounds.max_x, point.x + half);
-            bounds.max_y = std::max(bounds.max_y, point.y + half);
-        }
-        pending.dirty_regions.push_back(bounds);
-    }
-    try {
-        auto validator = validator_;
-        if (!ready_ || geometry_changed || !validator || pending.grid != map_->grid ||
-            pending.startup_support || map_->startup_support) {
-            validator = std::make_shared<EdgeValidator>(pending, safety);
-        }
-        auto stats = updater_.Update(pending, *validator, *graph_, full, scan_center_,
-                                     scan_changed, !scan_cells.empty(),
-                                     scan.sample_revision != scan_sample_revision_);
-        MapHandler::AdjustNodesHeight(map, options_.safety.robot_height, graph_.get());
-        if (geometry_changed || scan_changed) {
-            graph_planner_->ClearMomentum();
-        }
-        source_grid_ = map.grid;
-        scan_cells_ = std::move(scan_cells);
-        scan_sample_revision_ = scan.sample_revision;
-        validator_ = std::move(validator);
-        map_ = std::move(pending);
-        ready_ = true;
-        const double elapsed_ms = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - started).count();
-        ++metrics_.updates;
-        metrics_.last_update_ms = elapsed_ms;
-        metrics_.total_update_ms += elapsed_ms;
-        metrics_.nodes = graph_->nodes.size();
-        metrics_.edges = graph_->edges.size();
-        metrics_.covered_nodes = stats.covered_nodes;
-        return stats;
-    } catch (...) {
-        /*
-         * Retain only the admission contract, never route over a partial graph
-         * or authorize old free space after receiving a newer blocked snapshot.
-         */
-        graph_ = std::make_shared<VisibilityGraph>();
-        validator_.reset();
-        updater_.Clear();
-        terrain_.Clear();
-        ready_ = false;
-        throw;
-    }
+    const double elapsed_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    ++metrics_.updates;
+    metrics_.last_update_ms = elapsed_ms;
+    metrics_.total_update_ms += elapsed_ms;
+    metrics_.nodes = after_nodes;
+    metrics_.edges = after_edges;
+    metrics_.covered_nodes = stats.CoveredNodes();
+    return stats;
 }
+
+bool FarRoutePlanner::StartObservation(std::shared_ptr<autolink::Node> node) {
+    const bool clouds_ok = scan_feed_.Start(
+        node, options_.scan,
+        [this](const automsgs::msgs::sensor_msgs::PointCloud2& msg, bool scan) {
+            pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
+            bool has_intensity = false;
+            if (!CloudConvert::CloudFromMessage(msg, cloud, &has_intensity)) return;
+            if (!scan && !has_intensity) {
+                AWARN << "FAR terrain cloud is missing intensity; drop the sample.";
+                return;
+            }
+            std::lock_guard<std::mutex> lock(mutex_);
+            scan_feed_.FeedCloud(cloud, scan, CloudConvert::CloudFrameId(msg));
+            if (scan) {
+                scheduler_.IngestScanCloud(cloud, CloudConvert::CloudFrameId(msg));
+            } else if (odometry_feed_.HasSample() || scan_center_) {
+                if (odometry_feed_.HasSample()) IngestOdomSample(odometry_feed_.Latest());
+                scheduler_.IngestTerrainCloud(cloud, CloudConvert::CloudFrameId(msg));
+            }
+            if (map_) RefreshGraph();
+        },
+        [this](const automsgs::msgs::sensor_msgs::PointCloud2& msg) {
+            pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
+            bool has_intensity = false;
+            if (!CloudConvert::CloudFromMessage(msg, cloud, &has_intensity)) return;
+            if (!has_intensity) {
+                AWARN << "FAR local terrain cloud is missing intensity; drop the sample.";
+                return;
+            }
+            std::lock_guard<std::mutex> lock(mutex_);
+            scan_feed_.FeedLocalTerrain(cloud, CloudConvert::CloudFrameId(msg));
+            scheduler_.IngestLocalTerrainCloud(cloud, CloudConvert::CloudFrameId(msg));
+            if (map_) RefreshGraph();
+        });
+    if (!clouds_ok) return false;
+    if (!odometry_feed_.Start(node, options_.scan.odom_channel,
+                          [this](const automsgs::msgs::nav_msgs::Odometry& odom) {
+                              std::lock_guard<std::mutex> lock(mutex_);
+                              odometry_feed_.Feed(odom);
+                              IngestOdomSample(odom);
+                              if (scan_feed_.HasSurroundTerrainCloud()) {
+                                  scheduler_.IngestTerrainCloud(
+                                      scan_feed_.SurroundTerrainCloud(),
+                                      scan_feed_.SurroundTerrainFrame());
+                              }
+                              if (map_) RefreshGraph();
+                          })) {
+        return false;
+    }
+    graph_pub_ = GraphPublisher(node, options_.robot_vgraph_channel);
+    if (node && !options_.robot_vgraph_channel.empty() && !graph_pub_.HasWriter()) return false;
+    if (options_.is_pub_boundary) {
+        boundary_pub_ = BoundaryPublisher(node, options_.boundary_channel);
+        if (node && !options_.boundary_channel.empty() && !boundary_pub_.HasWriter()) {
+            return false;
+        }
+    }
+    return command_feed_.Start(node, options_.commands, CommandHandlers{
+        [this] { ResetGraph(); },
+        [this](bool update_enabled) { SetStopUpdate(!update_enabled); },
+        [this](bool attemptable) { SetAttemptable(attemptable); },
+        [this](const automsgs::msgs::geometry_msgs::Graph& graph) {
+            ImportGraph(graph);
+        }});
+}
+
 void FarRoutePlanner::SetAllowUnknown(bool allow) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (options_.safety.allow_unknown == allow) return;
+    if (allow_unknown_ == allow) return;
+    allow_unknown_ = allow;
     options_.safety.allow_unknown = allow;
     ready_ = false;
-    graph_planner_->ClearMomentum();
-    graph_planner_->ClearGoalVotes();
 }
-bool FarRoutePlanner::RecordTraversal(std::uint64_t map_epoch, const std::vector<Pose2d>& path) {
+
+void FarRoutePlanner::ResetGraph() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    scheduler_.ResetEnvironmentAndGraph();
+    ready_ = false;
+    observation_revision_ = 0;
+    if (map_) PublishSnapshot(*map_);
+    ++observation_revision_;
+}
+
+void FarRoutePlanner::SetStopUpdate(bool stop) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    scheduler_.SetStopUpdate(stop);
+}
+
+void FarRoutePlanner::SetAttemptable(bool attemptable) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    scheduler_.SetAttemptable(attemptable);
+}
+
+void FarRoutePlanner::ImportGraph(const automsgs::msgs::geometry_msgs::Graph& graph) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    scheduler_.ImportGraph(graph);
+    ++observation_revision_;
+    if (map_) PublishSnapshot(*map_);
+}
+
+void FarRoutePlanner::FeedOdom(const automsgs::msgs::nav_msgs::Odometry& odom) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    odometry_feed_.Feed(odom);
+    IngestOdomSample(odom);
+    if (scan_feed_.HasSurroundTerrainCloud()) {
+        scheduler_.IngestTerrainCloud(scan_feed_.SurroundTerrainCloud(),
+                                   scan_feed_.SurroundTerrainFrame());
+    }
+    if (map_) RefreshGraph();
+}
+
+bool FarRoutePlanner::RecordTraversal(std::uint64_t map_epoch, const std::vector<autonomy::navigation::Pose2d>& path) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ready_ || !map_ || map_->map_epoch != map_epoch ||
         std::any_of(path.begin(), path.end(), [](const auto& pose) {
             return !autonomy::navigation::IsFinite(pose);
         })) return false;
-    dynamic_.RecordTraversal(path);
+    for (const auto& pose : path) {
+        IngestRobot(pose, scan_center_z_);
+        scheduler_.UpdateGraph();
+    }
+    ++observation_revision_;
+    ready_ = scheduler_.GraphReady();
+    if (map_) PublishSnapshot(*map_);
     return true;
 }
-VisibilityGraph FarRoutePlanner::GraphSnapshot() const {
+
+automsgs::msgs::geometry_msgs::Graph FarRoutePlanner::GraphSnapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return graph_ ? *graph_ : VisibilityGraph{};
+    return graph_ ? *graph_ : automsgs::msgs::geometry_msgs::Graph{};
 }
-std::shared_ptr<const VisibilityGraph> FarRoutePlanner::SharedGraph() const {
+
+std::shared_ptr<const automsgs::msgs::geometry_msgs::Graph> FarRoutePlanner::SharedGraph() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return ready_ ? graph_ : nullptr;
 }
+
+automsgs::msgs::visualization_msgs::PolygonArray FarRoutePlanner::PolygonSnapshot() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return polygons_ ? *polygons_ : automsgs::msgs::visualization_msgs::PolygonArray{};
+}
+
+std::shared_ptr<const automsgs::msgs::visualization_msgs::PolygonArray> FarRoutePlanner::SharedPolygons() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return ready_ ? polygons_ : nullptr;
+}
+
+std::size_t FarRoutePlanner::CountEdges(const automsgs::msgs::geometry_msgs::Graph& graph) {
+    std::unordered_set<std::uint64_t> edges;
+    for (const auto& node : graph.nodes()) {
+        for (const auto connected_id : node.connect_nodes()) {
+            const auto first_id = std::min(node.id(), connected_id);
+            const auto second_id = std::max(node.id(), connected_id);
+            edges.insert((static_cast<std::uint64_t>(first_id) << 32) | second_id);
+        }
+    }
+    return edges.size();
+}
+
 std::optional<FarMapEvidence> FarRoutePlanner::Evidence() const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ready_ || !map_ || !graph_) return {};
-    return MakeMapEvidence(*graph_, map_->frame_id);
+    return RouteProtocol::MakeGraphEvidence(*map_);
 }
 
-FarPlannerMetrics FarRoutePlanner::Metrics() const {
+std::uint64_t FarRoutePlanner::ObservationRevision() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return observation_revision_;
+}
+
+PlannerMetrics FarRoutePlanner::Metrics() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return metrics_;
 }
 
-FarRoute FarRoutePlanner::CreateRoute(const Pose2d& start, const Pose2d& goal,
-                                         const std::function<bool()>& canceled) const {
+FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start, const autonomy::navigation::Pose2d& goal,
+                                      const std::function<bool()>& canceled,
+                                      std::optional<double> start_z,
+                                      std::optional<double> goal_z) const {
     const auto started = std::chrono::steady_clock::now();
-    std::optional<perception::MapReadView> map;
-    std::shared_ptr<const VisibilityGraph> graph;
-    std::shared_ptr<const EdgeValidator> validator;
-    FarRoutePlannerOptions options;
-    bool has_scan_overlay = false;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (ready_ && graph_) {
-            map = map_;
-            graph = graph_;
-            validator = validator_;
-            options = options_;
-            has_scan_overlay = !scan_cells_.empty();
-        }
-    }
+    std::lock_guard<std::mutex> lock(mutex_);
     FarRoute result;
-    if (!map || !graph || !validator || !autonomy::navigation::IsFinite(start) ||
-        !autonomy::navigation::IsFinite(goal)) {
-        std::lock_guard<std::mutex> lock(mutex_);
+    auto finish = [&] {
         ++metrics_.queries;
         metrics_.last_query_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started).count();
         metrics_.total_query_ms += metrics_.last_query_ms;
         return result;
-    }
-    result = graph_planner_->PathToGoal(*graph, *map, validator, options, start, goal, canceled,
-                                      has_scan_overlay);
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!ready_ || graph_->observation_revision != graph->observation_revision ||
-        options.safety.allow_unknown != options_.safety.allow_unknown) {
-        result = {};
+    };
+    if (canceled && canceled()) {
         result.canceled = true;
+        return finish();
     }
-    ++metrics_.queries;
-    metrics_.last_query_ms = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - started).count();
-    metrics_.total_query_ms += metrics_.last_query_ms;
-    return result;
+    if (!ready_ || !map_ || !graph_ || !autonomy::navigation::IsFinite(start) ||
+        !autonomy::navigation::IsFinite(goal)) {
+        return finish();
+    }
+    result.evidence = RouteProtocol::MakeGraphEvidence(*map_);
+    result.map_epoch = map_->map_epoch;
+    result.geometry_revision = map_->geometry_revision;
+    result.path.mutable_header()->set_frame_id(map_->frame_id);
+    result.goal_pose = RouteProtocol::RoutePose(goal, map_->frame_id);
+    result.observation_revision = observation_revision_;
+
+    IngestRobot(start, start_z);
+    RefreshGraph();
+    result.evidence = RouteProtocol::MakeGraphEvidence(*map_);
+    result.observation_revision = observation_revision_;
+    scheduler_.SetGoal(Point3D(static_cast<float>(goal.x), static_cast<float>(goal.y),
+                            ResolveHeight(goal_z)),
+                    map_->frame_id);
+    PlanOutput plan;
+    const bool planned = scheduler_.Plan(plan.path, plan.reach_goal, plan.free_nav,
+                                      plan.planning_fails, plan.free_goal);
+    {
+        RuntimeGuard runtime(scheduler_);
+        plan.goal_node = scheduler_.graph_planner().goal_node();
+        plan.used_momentum = scheduler_.UsedLastMomentum();
+    }
+    if (!planned || plan.path.size() < 2) {
+        result.attempted = plan.planning_fails;
+        result.reach_goal = plan.reach_goal;
+        return finish();
+    }
+    result = RouteEncoder::Encode(start, goal, plan, map_->frame_id);
+    result.reach_goal = plan.reach_goal;
+    result.map_epoch = map_->map_epoch;
+    result.geometry_revision = map_->geometry_revision;
+    if (map_) {
+        ++observation_revision_;
+        PublishSnapshot(*map_);
+        result.evidence = RouteProtocol::MakeGraphEvidence(*map_);
+        result.observation_revision = observation_revision_;
+    }
+    return finish();
 }
+
 }  // namespace far_planner
 }  // namespace planner
 }  // namespace planning

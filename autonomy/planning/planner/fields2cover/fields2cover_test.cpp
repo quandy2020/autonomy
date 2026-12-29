@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <utility>
 #include "autonomy/planning/planner/fields2cover/fields2cover.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/constrained_connection.hpp"
 
 namespace autonomy::planning::planner::fields2cover {
 namespace {
@@ -398,6 +399,273 @@ void InvalidSwathWidthsAreRejected() {
     }
 }
 
+void OverlapsObjectiveHandlesMultipleAndEmptyInputs() {
+    obj::Overlaps overlaps;
+    types::Swaths empty_swaths;
+    Near(overlaps.ComputeCost(Square(), empty_swaths), 0.0, 1e-9,
+         "empty swaths overlap");
+    Near(overlaps.ComputeCost(types::Cell(), empty_swaths), 0.0, 1e-9,
+         "empty cell overlap");
+
+    types::Swaths swaths;
+    swaths.emplace_back(types::LineString({{0, 2}, {10, 2}}), 4);
+    swaths.emplace_back(types::LineString({{0, 4}, {10, 4}}), 4);
+    swaths.emplace_back(types::LineString({{0, 9}, {10, 9}}), 2);
+    // Strips 0 ([0,4]) and 1 ([2,6]) overlap over 10x2 = 20 m^2 in a 100 m^2 square.
+    Near(overlaps.ComputeCost(Square(), swaths), 0.2, 1e-6,
+         "overlapping swaths ratio");
+}
+
+void PlanCovRouteHandlesZeroHeadlandSwaths() {
+    types::Robot robot(1.0, 1.0);
+    robot.SetMinTurningRadius(0.5);
+    Options opt;
+    opt.hg_alg = HGAlg::CONST;
+    opt.hg_swaths = 0;
+    opt.sg_alg = SGAlg::GIVEN_ANGLE;
+    opt.sg_angle = 0.0;
+    const auto route = PlanCovRoute(robot, Square(), opt);
+    Require(!route.IsEmpty(), "zero headland swaths route must not be empty");
+    Require(route.GetField().has_value(), "route keeps field domain");
+}
+
+void GraphRemoveEdgeInvalidatesCacheAndChecksBounds() {
+    types::Graph g;
+    g.AddDirectedEdge(0, 1, 5);
+    g.AddDirectedEdge(1, 2, 5);
+    g.AddDirectedEdge(0, 2, 2);
+    Near(static_cast<double>(g.ShortestPathCost(0, 2)), 2.0, 1e-9,
+         "shortcut cost before removal");
+    g.RemoveDirectedEdge(0, 2);
+    Near(static_cast<double>(g.ShortestPathCost(0, 2)), 10.0, 1e-9,
+         "cost updated after edge removal");
+    const auto path = g.ShortestPath(0, 2);
+    Require(path.size() == 3u && path[0] == 0u && path[1] == 1u && path[2] == 2u,
+            "path updated after edge removal");
+    Require(g.ShortestPath(0, 99).empty(), "oob shortest path is empty");
+    Require(g.ShortestPathCost(0, 0) == 0, "self distance is zero");
+    types::Graph empty_g;
+    Require(empty_g.ShortestPath(0, 1).empty(), "empty graph path is empty");
+    Require(empty_g.ShortestPathCost(0, 1) > 0, "empty graph cost is INF");
+}
+
+void RoutePlannerPreservesSwathTriplesAndHandlesShortIds() {
+    types::Cell cell = Square();
+    types::SwathsByCells swaths_by_cells;
+    types::Swaths swaths;
+    for (int i = 0; i < 6; ++i) {
+        const double y = 1.0 + i * 1.5;
+        swaths.emplace_back(types::LineString({{1.0, y}, {9.0, y}}), 1.5, i);
+    }
+    swaths_by_cells.push_back(swaths);
+
+    rp::RoutePlannerBase rp_planner;
+    for (bool redirect : {true, false}) {
+        const auto route = rp_planner.GenRoute(
+            types::Cells(cell), swaths_by_cells, false, 1e-4, redirect, 1, false);
+        size_t total = 0;
+        for (size_t i = 0; i < route.SizeVectorSwaths(); ++i) {
+            total += route.GetSwaths(i).size();
+        }
+        Require(total == swaths.size(), "all swaths preserved intact");
+    }
+
+    types::Graph2D empty_cov, empty_short;
+    rp_planner.SetStartAndEndPoint(types::Point(0.0, 0.0));
+    const auto short_route = rp_planner.TransformSolutionToRoute(
+        {}, swaths_by_cells, empty_cov, empty_short);
+    Require(short_route.IsEmpty(), "empty route_ids returns empty route");
+    const auto one_route = rp_planner.TransformSolutionToRoute(
+        {0}, swaths_by_cells, empty_cov, empty_short);
+    Require(one_route.IsEmpty(), "single route_id returns empty route");
+}
+
+void BoustrophedonDecompTerminatesOnAxisAlignedEdges() {
+    decomp::BoustrophedonDecomp decomp_alg;
+    decomp_alg.SetSplitAngle(0.0);
+    obj::DecompObjective obj;
+    const auto lines = decomp_alg.GenSplitLines(types::Cells(WithHole()), obj);
+    Require(lines.size() > 0u, "boustrophedon decomp produces split lines");
+}
+
+void PathSerializeUsesDotDecimalAndRoundTrips() {
+    types::Path path;
+    path.AddState(types::Point(1.25, -2.5, 0.0), 0.5, 1.0,
+                  types::PathDirection::FORWARD,
+                  types::PathSectionType::SWATH, 0.75);
+    const std::string text = path.SerializePath(6);
+    Require(text.find("1.25") != std::string::npos, "serialize keeps dot decimal");
+    Require(text.find("-2.5") != std::string::npos, "serialize keeps negative value");
+}
+
+void DiffDriveTurnPlansSpinTransitAndRoutesAroundHole() {
+    types::Robot robot(0.4, 0.4);
+    robot.SetMinTurningRadius(0.2);
+    pp::DiffDriveTurn dd;
+    const auto spin_only = dd.CreateTurn(
+        robot, types::Point(2.0, 2.0), 0.0, types::Point(2.0, 2.0), M_PI / 2.0);
+    Require(spin_only.size() >= 2u, "zero-distance spin produces valid path");
+    bool has_spin = false, has_transit = false;
+    for (const auto& s : spin_only) {
+        has_spin |= (s.type == types::PathSectionType::SPIN);
+    }
+    Require(has_spin, "spin-only path uses SPIN type");
+
+    Options opt;
+    opt.hg_swaths = 1;
+    opt.sg_alg = SGAlg::GIVEN_ANGLE;
+    opt.sg_angle = 0.0;
+    opt.pp_alg = PPAlg::DIFF_DRIVE;
+    const auto cov_path = PlanCovPath(robot, WithHole(), opt);
+    Require(cov_path.size() > 0u, "diff-drive coverage path non-empty");
+    has_spin = false;
+    has_transit = false;
+    for (const auto& s : cov_path) {
+        has_spin |= (s.type == types::PathSectionType::SPIN);
+        has_transit |= (s.type == types::PathSectionType::TRANSIT);
+        Require(WithHole().IsPointIn(s.point) || WithHole().IsPointInBorder(s.point) ||
+                s.point.Distance(WithHole()) < 1e-2,
+                "diff-drive coverage path stays inside field");
+    }
+    Require(has_spin && has_transit, "diff-drive path emits SPIN and TRANSIT");
+
+    // Force obstacle avoidance directly across the hole [4,6]x[4,6].
+    const types::Cells field(WithHole());
+    const auto detour = pp::PathPlanning::PlanPathForConnection(
+        robot, types::Point(2.0, 5.0), 0.0, types::MultiPoint(),
+        types::Point(8.0, 5.0), 0.0, dd, &field);
+    Require(detour.size() > 0u, "diff-drive detour around hole non-empty");
+    for (const auto& s : detour) {
+        Require(!(s.point.GetX() > 4.05 && s.point.GetX() < 5.95 &&
+                  s.point.GetY() > 4.05 && s.point.GetY() < 5.95),
+                "diff-drive detour must not cross hole");
+    }
+}
+
+void FreeSpaceWithClearanceEnforcesFootprint() {
+    const types::Cells field(Square());
+    const auto cspace = pp::detail::FreeSpace::WithClearance(field, 0.5);
+    Require(!cspace.Contains(0.2, 5.0), "near-wall point rejected by clearance");
+    Require(cspace.Contains(1.0, 5.0), "interior point accepted by clearance");
+}
+
+void GraphDijkstraAndNegativeFallbackMatch() {
+    types::Graph g;
+    g.AddEdge(0, 1, 2);
+    g.AddEdge(1, 2, 3);
+    g.AddEdge(2, 3, 4);
+    g.AddEdge(0, 3, 20);
+    g.AddEdge(1, 3, 6);
+    Near(static_cast<double>(g.ShortestPathCost(0, 3)), 8.0, 1e-9,
+         "dijkstra shortest cost");
+    const auto p = g.ShortestPath(0, 3);
+    Require(p.size() == 3u && p[0] == 0u && p[1] == 1u && p[2] == 3u,
+            "dijkstra shortest path");
+
+    types::Graph ng;
+    ng.AddDirectedEdge(0, 1, 5);
+    ng.AddDirectedEdge(1, 2, -2);
+    ng.AddDirectedEdge(0, 2, 10);
+    Near(static_cast<double>(ng.ShortestPathCost(0, 2)), 3.0, 1e-9,
+         "negative-edge fallback shortest cost");
+    const auto np = ng.ShortestPath(0, 2);
+    Require(np.size() == 3u && np[0] == 0u && np[1] == 1u && np[2] == 2u,
+            "negative-edge fallback shortest path");
+}
+
+void OptionsExposeCorridorRequiredAndDecomp() {
+    types::Robot robot(0.5, 0.5);
+    robot.SetMinTurningRadius(0.25);
+    for (HGAlg hg_alg : {HGAlg::CORRIDOR, HGAlg::REQUIRED}) {
+        Options opt;
+        opt.hg_alg = hg_alg;
+        opt.hg_swaths = 1;
+        opt.sg_alg = SGAlg::GIVEN_ANGLE;
+        opt.sg_angle = 0.0;
+        const auto route = PlanCovRoute(robot, WithHole(), opt);
+        Require(!route.IsEmpty(), "corridor/required route non-empty");
+    }
+
+    for (DecompAlg d_alg : {DecompAlg::TRAPEZOIDAL, DecompAlg::BOUSTROPHEDON}) {
+        Options opt;
+        opt.decomp_alg = d_alg;
+        opt.decomp_angle = 0.0;
+        opt.hg_alg = HGAlg::CORRIDOR;
+        opt.hg_swaths = 1;
+        opt.sg_alg = SGAlg::GIVEN_ANGLE;
+        opt.sg_angle = 0.0;
+        const auto route = PlanCovRoute(robot, WithHole(), opt);
+        Require(!route.IsEmpty(), "decomposed route non-empty");
+    }
+}
+
+void OptionsOverlapAndDoublePassIncreaseSwaths() {
+    types::Robot robot(0.5, 1.0);
+    robot.SetMinTurningRadius(0.25);
+    auto count_swaths = [](const types::Route& r) {
+        size_t total = 0;
+        for (size_t i = 0; i < r.SizeVectorSwaths(); ++i) {
+            total += r.GetSwaths(i).size();
+        }
+        return total;
+    };
+
+    Options base;
+    base.hg_swaths = 1;
+    base.sg_alg = SGAlg::GIVEN_ANGLE;
+    base.sg_angle = 0.0;
+    const size_t n_base = count_swaths(PlanCovRoute(robot, Square(), base));
+
+    Options overlapped = base;
+    overlapped.overlap_ratio = 0.5;
+    const size_t n_overlap = count_swaths(PlanCovRoute(robot, Square(), overlapped));
+    Require(n_overlap > n_base, "overlap_ratio produces denser swaths");
+
+    Options crossed = base;
+    crossed.double_pass = true;
+    const size_t n_cross = count_swaths(PlanCovRoute(robot, Square(), crossed));
+    Require(n_cross >= 2 * n_base, "double_pass adds orthogonal pass swaths");
+}
+
+void CorridorHeadlandSplitsTouchingCellsAndSkipsDisjoint() {
+    types::Cells touching;
+    touching.AddGeometry(Square(0.0));
+    touching.AddGeometry(Square(10.0));  // Shares edge x=10.
+    hg::CorridorHL corridor_hl;
+    const auto carved = corridor_hl.GenerateHeadlands(touching, 1.0);
+    Require(carved.size() == 2u, "two cells retained after corridor carve");
+    Near(carved.Area(), 190.0, 1e-4, "corridor removes shared border strip");
+
+    types::Cells disjoint;
+    disjoint.AddGeometry(Square(0.0));
+    disjoint.AddGeometry(Square(30.0));
+    const auto shares = corridor_hl.CorridorShares(disjoint);
+    Require(shares.empty(), "disjoint cells have no shared border");
+}
+
+void PlanCovPathWithClearanceRunsCleanly() {
+    types::Robot robot(0.4, 0.4);
+    robot.SetMinTurningRadius(0.2);
+    Options opt;
+    opt.hg_swaths = 2;
+    opt.sg_alg = SGAlg::GIVEN_ANGLE;
+    opt.sg_angle = 0.0;
+    opt.pp_alg = PPAlg::DIFF_DRIVE;
+    opt.robot_clearance = 0.25;
+    const auto path = PlanCovPath(robot, WithHole(), opt);
+    Require(path.size() > 0u, "clearance-constrained diff-drive path non-empty");
+}
+
+void RobotSettersRejectNonPositiveWidths() {
+    types::Robot robot(1.0, 1.0);
+    for (double bad : {0.0, -0.5, std::numeric_limits<double>::quiet_NaN()}) {
+        bool rejected_w = false, rejected_cw = false;
+        try { robot.SetWidth(bad); } catch (const std::out_of_range&) { rejected_w = true; }
+        try { robot.SetCovWidth(bad); } catch (const std::out_of_range&) { rejected_cw = true; }
+        Require(rejected_w && rejected_cw, "robot setters reject invalid widths");
+    }
+}
+
 int RunTests() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests = {
         {"InsetHasRequestedEdgeClearance", InsetHasRequestedEdgeClearance},
@@ -429,6 +697,34 @@ int RunTests() {
         {"RotatedTouchingStripsHaveExactCoverage",RotatedTouchingStripsHaveExactCoverage},
         {"OverlappingFootprintsAreCountedOnce",OverlappingFootprintsAreCountedOnce},
         {"InvalidSwathWidthsAreRejected",InvalidSwathWidthsAreRejected},
+        {"OverlapsObjectiveHandlesMultipleAndEmptyInputs",
+         OverlapsObjectiveHandlesMultipleAndEmptyInputs},
+        {"PlanCovRouteHandlesZeroHeadlandSwaths",
+         PlanCovRouteHandlesZeroHeadlandSwaths},
+        {"GraphRemoveEdgeInvalidatesCacheAndChecksBounds",
+         GraphRemoveEdgeInvalidatesCacheAndChecksBounds},
+        {"RoutePlannerPreservesSwathTriplesAndHandlesShortIds",
+         RoutePlannerPreservesSwathTriplesAndHandlesShortIds},
+        {"BoustrophedonDecompTerminatesOnAxisAlignedEdges",
+         BoustrophedonDecompTerminatesOnAxisAlignedEdges},
+        {"PathSerializeUsesDotDecimalAndRoundTrips",
+         PathSerializeUsesDotDecimalAndRoundTrips},
+        {"DiffDriveTurnPlansSpinTransitAndRoutesAroundHole",
+         DiffDriveTurnPlansSpinTransitAndRoutesAroundHole},
+        {"FreeSpaceWithClearanceEnforcesFootprint",
+         FreeSpaceWithClearanceEnforcesFootprint},
+        {"GraphDijkstraAndNegativeFallbackMatch",
+         GraphDijkstraAndNegativeFallbackMatch},
+        {"OptionsExposeCorridorRequiredAndDecomp",
+         OptionsExposeCorridorRequiredAndDecomp},
+        {"OptionsOverlapAndDoublePassIncreaseSwaths",
+         OptionsOverlapAndDoublePassIncreaseSwaths},
+        {"CorridorHeadlandSplitsTouchingCellsAndSkipsDisjoint",
+         CorridorHeadlandSplitsTouchingCellsAndSkipsDisjoint},
+        {"PlanCovPathWithClearanceRunsCleanly",
+         PlanCovPathWithClearanceRunsCleanly},
+        {"RobotSettersRejectNonPositiveWidths",
+         RobotSettersRejectNonPositiveWidths},
         {"scenario_rectangle", [] { VerifyScenario("rectangle"); }},
         {"scenario_trapezoid", [] { VerifyScenario("trapezoid"); }},
         {"scenario_concave", [] { VerifyScenario("concave"); }},

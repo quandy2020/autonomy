@@ -17,9 +17,9 @@
 #include "autonomy/planning/common/planner_exceptions.hpp"
 #include "autonomy/planning/common/smoother_exceptions.hpp"
 #include "autonomy/planning/constants.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
-#include "autonomy/planning/planner/far_planner/native_route_protocol.hpp"
-#include "autonomy/planning/planner/far_planner/planner_visualizer.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
+#include "autonomy/planning/planner/far_planner/visualizer/planner_visualizer.hpp"
 
 namespace autonomy {
 namespace planning {
@@ -225,7 +225,7 @@ void PlannerServer::RegisterAutolinkEndpoints()
         if (!far) {
             continue;
         }
-        if (!far->StartObservation(node_.get())) {
+        if (!far->StartObservation(node_)) {
             AWARN << "PlannerServer: FAR observation subscribe failed for "
                   << entry.first;
         }

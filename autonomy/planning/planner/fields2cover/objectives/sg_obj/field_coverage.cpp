@@ -23,6 +23,7 @@
 
 
 
+#include <vector>
 #include "autonomy/planning/planner/fields2cover/objectives/sg_obj/field_coverage.hpp"
 
 namespace autonomy::planning::planner::fields2cover::obj {
@@ -40,17 +41,30 @@ double FieldCoverage::ComputeCost(
 
   // Overlay individual footprints in a local frame. A multi-line buffer can
   // discard components when rotated strips share almost coincident edges.
+  // Use a balanced pairwise union tree to avoid O(S^2) vertex growth.
   const F2CPoint origin = swaths[0].StartPoint();
   const double angle = swaths[0].GetInAngle();
   const F2CPoint zero(0.0, 0.0);
   auto local_poly = zero.RotateFromPoint(-angle, poly - origin);
-  F2CCells footprints;
+  std::vector<F2CCells> strips;
+  strips.reserve(swaths.size());
   for (const auto& swath : swaths) {
     auto line = zero.RotateFromPoint(-angle, swath.GetPath() - origin);
-    auto strip = F2CCells::buffer(line, swath.GetWidth() / 2.0);
-    footprints = footprints.UnionOp(strip);
+    strips.emplace_back(F2CCells::buffer(line, swath.GetWidth() / 2.0));
   }
-  const double covered = local_poly.GetCellsInside(footprints).Area();
+  while (strips.size() > 1) {
+    std::vector<F2CCells> merged;
+    merged.reserve((strips.size() + 1) / 2);
+    for (size_t i = 0; i < strips.size(); i += 2) {
+      if (i + 1 < strips.size()) {
+        merged.emplace_back(strips[i].UnionOp(strips[i + 1]));
+      } else {
+        merged.emplace_back(std::move(strips[i]));
+      }
+    }
+    strips = std::move(merged);
+  }
+  const double covered = local_poly.GetCellsInside(strips.front()).Area();
   return covered / (local_poly.Area() + 1e-7);
 }
 

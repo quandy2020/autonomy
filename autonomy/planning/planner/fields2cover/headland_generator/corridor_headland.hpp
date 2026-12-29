@@ -168,7 +168,7 @@ class CorridorHL : public HeadlandGeneratorBase {
   /**
    * @brief Width the zero-width spur a difference can leave behind is opened by.
    */
-  double spur_ {1e-9};
+  double spur_ {1e-6};
   /**
    * @brief Tolerance two perimeters are compared with to count as the same size.
    */

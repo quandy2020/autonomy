@@ -11,28 +11,22 @@
 
 ## 数据流与接口
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  IN["LaserScan / PointCloud2"] --> SRC["SensorSource：每个源一条 Reader"]
-  SRC --> BUF["ObservationBuffer<br/>按时间戳取最近一帧 + 查 TF"]
-  BUF --> UPD["updateBounds：先清除，再标记<br/>最后清 footprint"]
-  UPD --> OUT["代价地图：FREE_SPACE / LETHAL_OBSTACLE"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class SRC,UPD process
-  class IN,BUF,OUT data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：LaserScan / PointCloud2 → SensorSource：每个源一条 Reader → ObservationBuffer 按时间戳取最近一帧 + 查 TF → updateBounds：先清除，再标记 最后清 footprint → 代价地图：FREE_SPACE / LETHAL_OBSTACLE
 
 输入是各传感器源的原始扫描，输出是代价地图上的 `FREE_SPACE` 与 `LETHAL_OBSTACLE` 两类格子，
 中间不产生独立消息。`Costmap2DWrapper::AttachSensorReaders()` 遍历 `obstacle_layer.sensor_sources`，逐个建 Reader；
 `data_type` 只认 `LaserScan` 与 `PointCloud2`，其他值只打一条 `WARN` 并跳过。
+
+
+**与视觉的分工。**
+
+| 能力 | 激光或深度 | 视觉检测 |
+|---|---|---|
+| 几何精度 | 高 | 依赖标定 |
+| 语义 | 无 | 有 |
+| 远距离 | 受量程限制 | 受分辨率限制 |
+
+几何用激光或深度，语义用视觉。把视觉框直接当障碍会把「远处的目标」变成「近处的墙」。
 
 ## 参数
 
@@ -52,8 +46,8 @@ flowchart TD
 一个容易误读的点：源码把 `raytrace_max_range` **同时**赋给 `obstacle_max_range` 与
 `raytrace_max_range`，所以「清除范围小于标记范围」这类错配在这个实现里不会出现。
 
-## 高度过滤
 
+**高度过滤。**
 标记阶段的判据很直接：
 
 $$
@@ -78,24 +72,13 @@ $$
 体素层（`VoxelLayer`）另有一套同名变量，两层行为不一致。
 :::
 
-## 清除的范围
-
+**清除范围。**
 `raytraceFreespace()` 从传感器原点出发，沿每个点的方向把格子置 `FREE_SPACE`，范围是
 $[d_{\min}, d_{\max})$。原点的 z 也参与距离计算，所以低位安装的雷达与高位安装的雷达清除
 到的格子不同。
 
 清除之后才是 `updateFootprint()`：把机器人轮廓覆盖的格子清成自由空间，避免「车自己留下的
 障碍」。这一步由 `footprint_clearing_enabled` 控制，默认 true。
-
-## 与视觉的分工
-
-| 能力 | 激光或深度 | 视觉检测 |
-|---|---|---|
-| 几何精度 | 高 | 依赖标定 |
-| 语义 | 无 | 有 |
-| 远距离 | 受量程限制 | 受分辨率限制 |
-
-几何用激光或深度，语义用视觉。把视觉框直接当障碍会把「远处的目标」变成「近处的墙」。
 
 ## 使用指南
 

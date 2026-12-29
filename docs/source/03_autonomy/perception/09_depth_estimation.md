@@ -11,7 +11,7 @@ RGB-D 相机给的是稀疏、带噪的深度，直接拿去建图会出现成�
 上面一排是链路：两路输入各自进来，合并成一张 640×480 画布，走一次整网推理，再按记录的位置裁回原
 分辨率。右上是稀疏补全的误差分档，下面两处是实测数字与两档 token 的取舍。
 
-## 问题与适用场景
+**什么时候用它。**
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
@@ -68,9 +68,9 @@ $d_{\max}$ 只影响对比度，不改 `depth` 通道。把 `max_depth` 从 6 �
 $n_r n_c + 1$（含一个 cls token），$35\times46=1610$ 与 $52\times69=3588$ 正好对上；权重不变，
 所以两档的 ONNX 体积相同。
 
-## 算法
 
-### 两路输入与画布对齐
+**算法。**
+**两路输入与画布对齐。**
 
 组件是两个 reader 的模板实例 `Component<Image, Image>`，**第一个是 RGB、第二个是原始深度**，顺序在
 DAG 里写死。深度有两种编码，处理方式不同：
@@ -86,7 +86,8 @@ DAG 里写死。深度有两种编码，处理方式不同：
 两路尺寸不一致时，原始深度按**最近邻**缩放到 RGB 尺寸（不是双线性）：深度是测量值，插值会在物体边缘
 造出不存在的中间深度。
 
-### letterbox 与裁回
+
+**letterbox 与裁回。**
 
 网络画布固定 640×480，宽高比在导出时固化。C++ 侧按同样规则等比缩放并居中补零，把缩放比与偏移记进
 `LetterboxInfo`；推理后按这份记录裁 ROI，再缩回原分辨率。逆变换就是把画布坐标减去偏移再除以缩放比：
@@ -96,7 +97,8 @@ DAG 里写死。深度有两种编码，处理方式不同：
 裁切时深度用双线性、掩码用最近邻。掩码是二值的，双线性会在边界造出 0 与 1 之间的中间值，阈值一卡
 就会出现一圈毛刺。
 
-### 一张图里的三件事
+
+**一张图里的三件事。**
 
 导出的图是整网单文件，输入输出固定：
 
@@ -115,7 +117,8 @@ DAG 里写死。深度有两种编码，处理方式不同：
 注意力权重完全相同，序列长度固定，可以导出、也可以跨帧复用。实测这条路径与上游丢 token 路径**逐位
 相同**（差 `0.000e+00`）。
 
-### 有效性与输出
+
+**有效性与输出。**
 
 判据是三个条件的合取：掩码大于 `mask_threshold`（缺省 0.5）、数值有限、读数大于 0。三者全满足才
 保留细化值，否则一律写 0。下游因此可以把「0」当作唯一失效标记，不需要再判 NaN。
@@ -124,7 +127,8 @@ DAG 里写死。深度有两种编码，处理方式不同：
 `max_depth` 夹紧后映射到 0–255，无效像素涂黑。色带只影响观感，不影响输出数值——但改 `max_depth` 会让
 预览的对比度变，容易误判为「细化效果变了」。
 
-### 两档 token 预算
+
+**两档 token 预算。**
 
 patch 网格不是固定的，导出时可以选预算：
 
@@ -139,29 +143,9 @@ patch 网格不是固定的，导出时可以选预算：
 
 ## 数据流与接口
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 200}}}%%
-flowchart TD
-  A["/perception/depth_estimation/rgb"] --> C["letterbox 640×480<br/>与居中补零"]
-  B["/perception/depth_estimation/raw_depth"] --> C
-  C --> D["整网 ONNX：键掩码<br/>与深度 log 域"]
-  D --> E["按 ROI 裁回，mask 大于 0.5"]
-  E --> F["/depth 32FC1"]
-  E --> G["/mask mono8"]
-  E --> H["/preview bgr8"]
-  E --> I["/frame：分段耗时、稀疏率、有效率"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A,C,B,E,F,G,H process
-  class I data
-  class D external
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：`/perception/depth_estimation/rgb` 与 `/perception/depth_estimation/raw_depth` → letterbox 640×480
+（居中补零）→ 整网 ONNX（键掩码与深度 log 域）→ 按 ROI 裁回，mask 大于 0.5 → `/depth`、`/mask`、
+`/preview`、`/frame` 四条输出。
 
 | 方向 | 通道 | 类型 | 说明 |
 |---|---|---|---|
@@ -226,8 +210,8 @@ cd /workspace/autonomy/install/autonomy/share/autonomy/perception
 模型 1.28 GB，不随源码提交。CMake 用 `install(... OPTIONAL)` 安装它，**没导出时构建不会失败**，
 只是运行时缺文件——所以「编译通过」不能作为模型就绪的证据。
 
-## 精度与边界
 
+**精度。**
 把同一张图的原始深度抽稀到 5% / 1%，以及模拟线扫「每 32 行取 1 行」，只在**输入缺失的像素**上
 统计误差：
 
@@ -269,8 +253,7 @@ cd /workspace/autonomy/install/autonomy/share/autonomy/perception
 与上游的一致性（同图逐像素）：掩码路径与丢 token 路径差 `0.000e+00`；ONNX Runtime 对 PyTorch 的
 平均差 `6.4e-05 m`、p99 `2.8e-04 m`、最大 `9.6e-03 m`（出现在 0.2 m 深度跳变的边缘像素）。
 
-## 适用边界
-
+**适用边界。**
 细化会把空洞填上，但「填上了」不等于「填对了」。下游按 4 m 以内使用更稳妥；需要全距离可信的避障时，
 应该把激光与深度做冗余，或者在策略上把远处当未知。另外它是**细化**，输入没有深度就直接不处理——
 不能当单目深度估计用。

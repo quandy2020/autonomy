@@ -1,14 +1,8 @@
 # NavFn 规划器
 
-NavFn 是这个仓库的默认全局规划器，`planner.pb.txt` 把 `default_planner_id` 设为
-`navfn_planner`。它不逐格记录路径，而是先从目标点反向传播一张代价势场，再从起点沿势场
-下降取出路径。理解「先传播、再下降」这两段，就能解释它的耗时分布与路径形态。
+NavFn 是这个仓库的默认全局规划器，`planner.pb.txt` 把 `default_planner_id` 设为`navfn_planner`。它不逐格记录路径，而是先从目标点反向传播一张代价势场，再从起点沿势场下降取出路径。理解「先传播、再下降」这两段，就能解释它的耗时分布与路径形态。
 
-## 问题与适用场景
-
-栅格地图上的全局规划要回答一个问题：在几千到几万个可通行格里，哪条链路的累计代价最小。
-直接对每格做搜索只能回答一次查询；如果目标固定、起点频繁变化，重复搜索是浪费。NavFn 把
-「目标到各处的代价」一次性算成势场，之后任意起点只需下降，不必重算搜索。
+**什么时候用它。** 目标固定、起点频繁变化时最省：势场算一次，任意起点只需下降。目标频繁变化时每次都要重传播，换 Theta* 或 FAR 更划算。
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
@@ -20,8 +14,7 @@ NavFn 是这个仓库的默认全局规划器，`planner.pb.txt` 把 `default_pl
 
 ## 数学原理
 
-设栅格单元的通行代价为 $c(n)$，从单元 $m$ 到相邻单元 $n$ 的边代价为
-$c(n)\cdot\lVert m-n\rVert$。势场 $C(n)$ 定义为从 $n$ 走到目标的最小累计代价：
+设栅格单元的通行代价为 $c(n)$，从单元 $m$ 到相邻单元 $n$ 的边代价为$c(n)\cdot\lVert m-n\rVert$。势场 $C(n)$ 定义为从 $n$ 走到目标的最小累计代价：
 
 $$
 C(n)=\min_{m\in N(n)}\bigl[C(m)+c(n)\cdot\lVert m-n\rVert\bigr],\qquad C(\text{goal})=0
@@ -33,38 +26,28 @@ $$
 c=50+0.8\,c_{\text{costmap}}\quad(c_{\text{costmap}}<253)
 $$
 
-三个常量写死在 `navfn.hpp`：`COST_NEUTRAL = 50`、`COST_FACTOR = 0.8`、`COST_OBS = 254`。
-自由格因此是 50 而不是 0，另用 `priInc = 2 * COST_NEUTRAL` 作为优先队列的分桶宽度。
+三个常量写死在 `navfn.hpp`：`COST_NEUTRAL = 50`、`COST_FACTOR = 0.8`、`COST_OBS = 254`。自由格因此是 50 而不是 0，另用 `priInc = 2 * COST_NEUTRAL` 作为优先队列的分桶宽度。
 
-映射只在 $c_{\text{costmap}}<253$ 时发生。**253 与 254 都落进禁行**：前者是膨胀层写下的内切
-值，后者是命中障碍，代码里两者走同一条 `else` 分支，保持 `COST_OBS`。一圈内切膨胀对 NavFn
-等于一圈墙，窄门口若被膨胀填满，规划器看到的是死路而不是高代价。
+映射只在 $c_{\text{costmap}}<253$ 时发生。**253 与 254 都落进禁行**：前者是膨胀层写下的内切值，后者是命中障碍，代码里两者走同一条 `else` 分支，保持 `COST_OBS`。一圈内切膨胀对 NavFn等于一圈墙，窄门口若被膨胀填满，规划器看到的是死路而不是高代价。
 
 ![左图只看映射尾部：252 到 251 后直落到禁行；右表是六个代表值](images/fig_navfn_cost_map.png)
 
-读这张图看两跳：252 之后曲线断在崖边，253 起整段平在禁行线上；绿色那点是未知格在
-`allow_unknown` 打开时的落点 253。映射是截断取整而非四舍五入，所以 252 落到 251。
+读这张图看两跳：252 之后曲线断在崖边，253 起整段平在禁行线上；绿色那点是未知格在`allow_unknown` 打开时的落点 253。映射是截断取整而非四舍五入，所以 252 落到 251。
 
 :::{note}
-**`allow_unknown` 决定未知格映射成 253 还是 254。** 为真时映射成 253（可通行但几乎最贵），为假时映射成 254（禁行）。
-同一个 `unknown` 值在两种配置下走法完全不同，这是「规划绕远」最常见的原因。
+**`allow_unknown` 决定未知格映射成 253 还是 254。** 为真时映射成 253（可通行但几乎最贵），为假时映射成 254（禁行）。同一个 `unknown` 值在两种配置下走法完全不同，这是「规划绕远」最常见的原因。
 :::
 
-这是标准的 Dijkstra 递推，实现上由 `propNavFnDijkstra` 用分桶优先队列做松弛。
-`use_astar` 打开后走 `propNavFnAstar`，差别只在优先级键：
+这是标准的 Dijkstra 递推，实现上由 `propNavFnDijkstra` 用分桶优先队列做松弛。`use_astar` 打开后走 `propNavFnAstar`，差别只在优先级键：
 
 $$
 k(n)=C(n)+\mathrm{h}(n),\qquad
 \mathrm{h}(n)=\left\lVert n-n_{\text{start}}\right\rVert\cdot 50
 $$
 
-常数 50 就是 `COST_NEUTRAL`。源码注释写「uses Euclidean distance heuristic」，
-量的是**到起点**的欧氏距离。势场从目标格 `initCost(goal, 0)` 起往外铺，键里再加
-到起点的距离，等于把扩展偏向连着起点的那一侧；它既不是 octile，也不是到目标的
-估计。两条分支的势场极小值位置相同，扩展顺序不同。
+常数 50 就是 `COST_NEUTRAL`。源码注释写「uses Euclidean distance heuristic」，量的是**到起点**的欧氏距离。势场从目标格 `initCost(goal, 0)` 起往外铺，键里再加到起点的距离，等于把扩展偏向连着起点的那一侧；它既不是 octile，也不是到目标的估计。两条分支的势场极小值位置相同，扩展顺序不同。
 
-扩展预算与这一开关无关，两条入口都给足 $\max(n_xn_y,\ n_x+n_y)$ 个周期。真正带压缩的是
-遗留的 C 风格辅助函数 `create_nav_plan_astar`，它传 `nx*ny/20`：
+扩展预算与这一开关无关，两条入口都给足 $\max(n_xn_y,\ n_x+n_y)$ 个周期。真正带压缩的是遗留的 C 风格辅助函数 `create_nav_plan_astar`，它传 `nx*ny/20`：
 
 | 入口 | 扩展上限 | 优先级键 | 谁在用 |
 |---|---|---|---|
@@ -84,17 +67,13 @@ $$
 
 实际跑规划时没有那层 5% 的压缩；按 `nx*ny/20` 估最坏耗时会偏小。
 
-传播完成后路径并不按搜索树回溯，而是对势场做梯度下降：从起点出发，逐步移动到场势最小的
-邻格，直到进入容忍半径。这一区别很重要——路径形状由势场的等值面决定，搜索树的父子关系
-不参与，所以路径在开阔区会呈现沿等值线法向的走向，而不是搜索顺序的痕迹。
+传播完成后路径并不按搜索树回溯，而是对势场做梯度下降：从起点出发，逐步移动到场势最小的邻格，直到进入容忍半径。路径形状由势场的等值面决定，搜索树的父子关系不参与。所以开阔区里路径沿等值线法向走，看不到搜索顺序的痕迹。
 
 ![NavFn 势场](images/fig_navfn_potential.png)
 
-图中颜色越浅表示到目标的通行代价越小，粉线是从起点沿势场下降得到的路径。注意势场在障碍
-后方出现明显的高值阴影区，路径会绕开它而不是贴近它。
+图中颜色越浅表示到目标的通行代价越小，粉线是从起点沿势场下降得到的路径。注意势场在障碍后方出现明显的高值阴影区，路径会绕开它而不是贴近它。
 
-梯度下降每步只比较八个邻居，单次取路径的开销是 $O(L)$，$L$ 为路径格数；传播阶段铺满
-可通行格，开销与格数 $N$ 同阶。两者差一个量级以上，耗时几乎全部花在传播上。
+梯度下降每步只比较八个邻居，单次取路径的开销是 $O(L)$，$L$ 为路径格数；传播阶段铺满可通行格，开销与格数 $N$ 同阶。两者差一个量级以上，耗时几乎全部花在传播上。
 
 ## 数据流与接口
 
@@ -121,8 +100,7 @@ $$
 | `planning_time` | 响应 | 本次规划耗时，用于观测 5 Hz 预算是否吃紧 |
 | `error_code` / `error_msg` | 响应 | 失败原因，映射到 `StatusCode` 枚举 |
 
-规划器读全局代价地图，写 `/plan`，同时把路径交给控制端的 `FollowPath`。完整链路见
-[控制架构](../control/01_architecture.md)。
+规划器读全局代价地图，写 `/plan`，同时把路径交给控制端的 `FollowPath`。完整链路见[控制架构](../control/01_architecture.md)。
 
 ## 参数
 
@@ -146,21 +124,31 @@ $$
 
 ## 使用指南
 
-单次规划用 action 发送，命令是 `autolink action send_goal`，第一个参数是 action 名，
-第二个是 JSON 目标，`--type` 指向 proto 类型：
+单次规划用 action 发送，命令是 `autolink action send_goal`，第一个参数是 action 名，第二个是 JSON 目标，`--type` 指向 proto 类型：
 
 ```bash
-autolink action send_goal /compute_path_to_pose \\
-  '{"goal": {"header": {"frame_id": "map"}, "pose": {"position": {"x": 3.0, "y": 1.0}, "orientation": {"w": 1.0}}}, "planner_id": "navfn_planner"}' \\
+cat > /tmp/goal.json <<'EOF'
+{"goal": {"header": {"frame_id": "map"},
+          "pose": {"position": {"x": 3.0, "y": 1.0},
+                   "orientation": {"w": 1.0}}},
+ "planner_id": "navfn_planner"}
+EOF
+autolink action send_goal /compute_path_to_pose \
+  "$(cat /tmp/goal.json)" \
   --type automsgs.actions.ComputePathToPoseAction.Goal
 ```
 
 只验证一次规划是否成功时用同步服务，省去跟踪执行状态：
 
 ```bash
-autolink service call /compute_path_to_pose \\
-  '{"goal": {"pose": {"position": {"x": 2.0, "y": 0.0}}}, "planner_id": "navfn_planner"}' \\
-  --type automsgs.actions.ComputePathToPoseAction.Goal --timeout 5
+cat > /tmp/sync.json <<'EOF'
+{"goal": {"pose": {"position": {"x": 2.0, "y": 0.0}}},
+ "planner_id": "navfn_planner"}
+EOF
+autolink service call /compute_path_to_pose \
+  "$(cat /tmp/sync.json)" \
+  --type automsgs.actions.ComputePathToPoseAction.Goal \
+  --timeout 5
 ```
 
 看规划结果前先确认代价地图已经起来，空的 `/global_costmap` 会让每次规划都返回失败：
@@ -174,15 +162,14 @@ autolink channel hz /plan
 
 ```text
 # autonomy/planning/conf/planner.pb.txt
-default_planner_id: "navfn_planner"   # 可改为 dijkstra_planner / theta_star_planner / far_planner
+# 也可改为 dijkstra_planner
+# theta_star_planner / far_planner
+default_planner_id: "navfn_planner"
 ```
 
-改了 `default_planner_id` 后要确认对应插件已在 `planner_plugins` 列表里注册，否则 action
-直接返回无效插件错误。
+改了 `default_planner_id` 后要确认对应插件已在 `planner_plugins` 列表里注册，否则 action直接返回无效插件错误。
 
-规划频率由 `expected_planner_frequency: 5` 约束，即每 200 ms 一次。在 20 m × 20 m、
-0.05 m 分辨率的图上，传播阶段通常占掉大部分预算；把地图尺寸减半，耗时会降到四分之一，
-这是最有效的优化手段。
+规划频率由 `expected_planner_frequency: 5` 约束，即每 200 ms 一次。在 20 m × 20 m、0.05 m 分辨率的图上，传播阶段通常占掉大部分预算；把地图尺寸减半，耗时会降到四分之一，这是最有效的优化手段。
 
 ## 失败模式
 

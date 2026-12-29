@@ -43,11 +43,11 @@
       }
     },
     {
-      "name": "jdr-board",
+      "name": "board",
       "displayName": "Autonomy aarch64 cross (autocmake, Release)",
       "description": "Cross-compile with aarch64-linux-gnu + SYSROOT_DIR. GUI/docs/ONNX off.",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/jdr-board",
+      "binaryDir": "${sourceDir}/build/board",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "/opt/cross/toolchain.cmake",
@@ -78,8 +78,8 @@
       "configurePreset": "autonomy-minimal"
     },
     {
-      "name": "jdr-board",
-      "configurePreset": "jdr-board"
+      "name": "board",
+      "configurePreset": "board"
     },
     {
       "name": "release",

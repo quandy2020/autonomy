@@ -27,7 +27,7 @@
 #include "autonomy/planning/planner/tare_planner/viewpoint/rolling_grid.hpp"
 #include "autonomy/planning/planner/tare_planner/viewpoint/viewpoint_evaluator.hpp"
 #include "autonomy/planning/planner/tare_planner/tare_planner.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
 #include "autonomy/planning/proto/planning_options.pb.h"
 
 namespace autonomy {

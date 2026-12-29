@@ -21,8 +21,8 @@
 
 前两项是精度与召回的取舍；第三项在密集场景需要上调；第四项决定极端场景是否被截断。
 
-## 检测头
 
+**检测头。**
 八个任务共用引擎参数，各自指定模型、通道与预览通道。模型按 id 注册，可以被多个任务
 共用——`TASK_TRACK` 用的就是 `detect` 那个模型：
 
@@ -40,7 +40,7 @@
 分类头的尺寸与其余不同，配置里单独写了 224；把 640 误用给分类头会得到形状错误。每条
 通道还有一个 `/preview` 变体，供 autoviz 直接显示渲染结果，不参与下游计算。
 
-## 深度估计配置
+**深度估计。**
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
@@ -55,7 +55,7 @@
 
 令牌数必须与导出模型一致：它决定位置编码长度，错配会在推理时形状不匹配。
 
-## 发布开关
+**发布开关。**
 
 | 开关 | 通道 | 用途 |
 |---|---|---|
@@ -103,24 +103,7 @@ engine {
 
 ## 参数
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["输入尺寸"] --> B["深度比例"]
-  B --> C["有效范围"]
-  C --> D["阈值"]
-  D --> E["发布开关"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A entry
-  class B,C,D,E process
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+调参顺序：先定输入尺寸，再定深度比例，然后有效范围与阈值，最后开发布开关。
 
 前两项错会让结果全错，后三项只影响取舍。顺序错了会在错误的尺度上调阈值。
 

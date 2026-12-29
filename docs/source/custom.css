@@ -216,8 +216,8 @@
     border-radius: 6px;
     overflow: hidden;
     border: 1px solid var(--color-border);
-    font-size: 0.92rem;
-    line-height: 1.55;
+    font-size: 0.88rem;
+    line-height: 1.6;
 }
 
 .rst-content table.docutils thead {
@@ -248,6 +248,50 @@
 
 .rst-content table.docutils tbody tr:last-child td {
     border-bottom: none;
+}
+
+/* 第二列常放枚举与默认值：给一点最小宽度，避免 BRUTE_FORCE 这类被拦腰切断 */
+.rst-content table.docutils thead th:nth-child(2),
+.rst-content table.docutils td:nth-child(2) {
+    min-width: 6.2rem;
+}
+
+/* 三列、四列的参数/判定表再给中间列一点宽度，长枚举不至于断在半截 */
+.rst-content table.docutils:has(thead th:nth-child(3):last-child) td:nth-child(2) {
+    min-width: 5.6rem;
+}
+.rst-content table.docutils:has(thead th:nth-child(4):last-child) td:nth-child(3) {
+    min-width: 5.2rem;
+}
+.rst-content table.docutils:has(thead th:nth-child(4):last-child) td:last-child {
+    min-width: 5.8rem;
+}
+
+/* 长标识符（autolink、automsgs 这类）在窄列里折行，避免整张表横向滚动 */
+.rst-content table.docutils th,
+.rst-content table.docutils td,
+.rst-content table.docutils td p {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    /* rtd 主题给表格单元设了 nowrap，长句子会把表撑出正文栏 */
+    white-space: normal;
+}
+
+.rst-content table.docutils td code,
+.rst-content table.docutils th code {
+    font-size: 0.82em;
+    white-space: normal;
+    /* 只有放不下时才在词中断开：能整体换行就整体换行，避免 BRUTE_FORC E 这种断法 */
+    overflow-wrap: break-word;
+    word-break: keep-all;
+    padding: 0 2px;
+}
+
+/* 两列术语表在多窄的正文里也不横向滚动；四列参数表靠这点横向余量放长枚举 */
+.rst-content table.docutils th,
+.rst-content table.docutils td {
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
 }
 
 /* ----------------------------------------------------------------------------
@@ -308,6 +352,9 @@
 
 .rst-content .math {
     color: var(--color-layer-label);
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
 }
 
 .rst-content img {

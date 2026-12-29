@@ -46,10 +46,12 @@ F2CCells ReqHL::GenerateHeadlands(
         d = (max_req_dist - d) * (i == 0 ? 1.0 : -1.0);
       }
       new_cell.AddGeometry(ring.BufferOutwards(req_dist));
-      // Close the hairline spurs offsetting each segment on its own leaves.
-      new_cell = F2CCell::buffer(F2CCell::buffer(new_cell, 1e-5), -1e-5);
     }
+    // Close hairline spurs once per cell instead of after every ring.
+    new_cell = F2CCell::buffer(F2CCell::buffer(new_cell, 1e-5), -1e-5);
     new_cells.AddGeometry(new_cell);
+  }
+  if (!new_cells.IsEmpty()) {
     new_cells = F2CCells::buffer(F2CCells::buffer(new_cells, 1e-5), -1e-5);
   }
   return new_cells;

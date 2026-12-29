@@ -305,32 +305,18 @@ Point Path::AtEnd() const {
   return states_.back().AtEnd();
 }
 
-template<typename CharT>
-class DecimalSeparator : public std::numpunct<CharT>{
- public:
-  explicit DecimalSeparator(CharT Separator) : m_Separator(Separator) {}
-
- protected:
-  CharT do_decimal_point() const {
-    return m_Separator;
-  }
-
- private:
-  CharT m_Separator;
-};
-
 std::string to_string(double d, const int precision = 6) {
   std::stringstream ss;
+  ss.imbue(std::locale::classic());
   ss.precision(precision);
-  ss.imbue(std::locale(std::locale(), new DecimalSeparator<char>('.')));
   ss << d;
   return ss.str();
 }
 
 
 std::string Path::SerializePath(size_t digit_precision) const {
-  std::locale::global(std::locale::classic());
-  std::string res = "";
+  std::string res;
+  res.reserve(size() * 64);
 
   for (size_t i = 0; i < size(); ++i) {
     res += to_string(states_[i].point.GetX(), digit_precision) + " ";
@@ -339,8 +325,8 @@ std::string Path::SerializePath(size_t digit_precision) const {
     res += to_string(states_[i].angle, digit_precision) + " ";
     res += to_string(states_[i].velocity, digit_precision) + " ";
     res += to_string(states_[i].len, digit_precision) + " ";
-    res += to_string(static_cast<int>(states_[i].dir)) + " ";
-    res += to_string(static_cast<int>(states_[i].type)) + "\n";
+    res += std::to_string(static_cast<int>(states_[i].dir)) + " ";
+    res += std::to_string(static_cast<int>(states_[i].type)) + "\n";
   }
   return res;
 }
@@ -399,7 +385,7 @@ Path& Path::populate(int number_points) {
   std::vector<double> x, y, ang_prov, old_vel, len;
   std::vector<PathDirection> old_dir;
   std::vector<PathSectionType> old_type;
-  for (int i = 0; i < this->size(); ++i) {
+  for (size_t i = 0; i < this->size(); ++i) {
     if (this->states_[i].len != 0.0) {
       x.emplace_back(this->states_[i].point.GetX());
       y.emplace_back(this->states_[i].point.GetY());
@@ -430,7 +416,7 @@ Path& Path::populate(int number_points) {
 
   double step = t.back() / static_cast<double>(number_points);
   PathState state;
-  for (size_t i = 0; i < number_points; ++i) {
+  for (int i = 0; i < number_points; ++i) {
     double d = i * step;
     state.point = Point(s_x(d), s_y(d));
     state.angle = Point::Mod2pi(s_ang(d));
@@ -449,7 +435,7 @@ Path& Path::reduce(double min_dist_equal) {
   Path new_path;
   for (size_t i = 0; i < N;) {
     double new_len {this->states_[i].len};
-    int j = i + 1;
+    size_t j = i + 1;
     while (j < N &&
         this->states_[i].type == this->states_[j].type &&
         this->states_[i].dir == this->states_[j].dir &&

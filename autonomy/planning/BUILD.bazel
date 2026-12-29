@@ -25,8 +25,8 @@ autonomy_cc_library(
         "utils/path_simplifier.cpp",
         "utils/simple_smoother.cpp",
     ] + glob(
-        ["planner/far_planner/*.cpp", "planner/tare_planner/**/*.cpp"],
-        exclude = ["planner/far_planner/*_test.cpp", "planner/tare_planner/**/*_test.cpp"],
+        ["planner/far_planner/**/*.cpp", "planner/tare_planner/**/*.cpp"],
+        exclude = ["planner/far_planner/**/*_test.cpp", "planner/tare_planner/**/*_test.cpp"],
     ),
     hdrs = [
         "common/costmap_navfn_planner.hpp",
@@ -45,7 +45,7 @@ autonomy_cc_library(
         "utils/path_simplifier.hpp",
         "utils/simple_smoother.hpp",
         "utils/smoother_utils.hpp",
-    ] + glob(["planner/far_planner/*.hpp", "planner/tare_planner/**/*.hpp"]),
+    ] + glob(["planner/far_planner/**/*.hpp", "planner/tare_planner/**/*.hpp"]),
     copts = autonomy_module_copts("planning"),
     include_prefix = "autonomy/planning",
     deps = [

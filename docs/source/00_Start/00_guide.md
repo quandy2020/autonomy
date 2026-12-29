@@ -27,27 +27,23 @@ autonomy 是移动机器人整机栈：接收目标，估计位姿，规划路�
 
 `autonomy/` 下有 15 个目录。其中 14 个域各有一个开关，缺省全开。`tools` 是 Python 包，不进 CMake。
 
-卫星包与业务域平级：`automsgs` 定义消息，`autolink` 负责通信，`autodriver` 接硬件，`autosim` 做仿真，`autoviz` 做可视化，`automanip` 做操作，`autoloop` 做录制。
+卫星包与业务域平级，各自独立演进：
+
+| 包 | 做什么 |
+|---|---|
+| `automsgs` | 消息与 RPC 定义 |
+| `autolink` | 通信运行时与命令行 |
+| `autodriver` | 底盘、激光、相机驱动 |
+| `autosim` | 多后端仿真 |
+| `autoviz` | 可视化 |
+| `automanip` | 机械臂与足式参考实现 |
+| `autoloop` | 录制与数据闭环 |
 
 本栈不替代底盘固件，也不把算法写进单一进程。换规划器改插件与配置，不改通道名字。
 
 ## 阅读顺序
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["术语"] --> B["系统架构"]
-  B --> C["安装构建指南"]
-  C --> D["运行部署指南"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  class A entry
-  class B,C process
-  class D data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+![四步读法：术语 → 系统架构 → 安装构建 → 运行部署](images/fig_reading_order.svg)
 
 先读[术语](01_glossary.md)，再读[系统架构](02_architecture.md)。编译走[安装构建指南](../01_Build/00_guide.md)，运行走[运行部署指南](../02_Run/00_guide.md)。完整名词与数字口径见[术语表](../Meta/03_glossary.md)。
 

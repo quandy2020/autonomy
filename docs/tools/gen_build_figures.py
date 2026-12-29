@@ -31,7 +31,7 @@ CARDS = [
     ('colcon', 'build/autonomy', 'SpaceHero · colcon',
      'colcon build --packages-up-to autonomy',
      '#1d6b5c', '#d9efe9'),
-    ('jdr-board', 'build/jdr-board', 'nvidia + cross · Release',
+    ('board', 'build/board', 'nvidia + cross · Release',
      'SYSROOT_DIR 指向板端 rootfs，关测试与 GUI',
      '#9a3545', '#fbe3e7'),
 ]

@@ -9,7 +9,7 @@ Autoware 的 `autoware_lidar_centerpoint`，预处理与后处理是它的 CPU �
 上面一排是五段，箭头之间没有分支：体素化在 CPU 上按输入顺序确定执行，其余全在 ONNX Runtime 里。
 下面三块分别是体素编号与特征、六个头的解码公式、圆心 NMS 的判据，右下角是同一帧的实测耗时。
 
-## 问题与适用场景
+**什么时候用它。**
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
@@ -21,7 +21,8 @@ Autoware 的 `autoware_lidar_centerpoint`，预处理与后处理是它的 CPU �
 
 ## 算法
 
-### 体素化
+
+**体素化。**
 
 点云先按固定网格离散。范围由 `point_cloud_range` 给出（缺省 $[-76.8, -76.8, -4,\ 76.8, 76.8, 6]$），
 体素边长 $0.32 \times 0.32 \times 10$ m，于是平面网格是
@@ -43,7 +44,8 @@ $$
 每个体素最多收 32 个点，超出直接丢弃（不是随机采样、也不保留最近点），所以结果依赖点云顺序：
 同一份数据换了排列，同一个体素里留下的点可能不同。
 
-### 九维特征
+
+**九维特征。**
 
 每个体素内的点被压成 9 维，顺序固定：
 
@@ -57,7 +59,8 @@ $$
 体素内不足 32 点时补 0。均值与偏移同时给，是为了让网络既知道「这一团点整体在哪」，也知道「每个点在团内
 的哪一侧」——单给绝对坐标时，网络难以区分「稀疏的近处物体」与「稠密的远处物体」。
 
-### 两段推理与散列
+
+**两段推理与散列。**
 
 模型拆成两张图，中间由代码做散列：
 
@@ -70,7 +73,8 @@ $$
 六个头分别是 `heatmap`（$5 \times 480 \times 480$）、`reg`、`height`、`dim`、`rot`、`vel`。拆成两张图的
 好处是编码器可以批量、主干只跑一次；代价是多一次显存往返。
 
-### 解码
+
+**解码。**
 
 对每个格子先做类别竞争，再取几何量：
 
@@ -93,7 +97,8 @@ $$
 
 两通道而不是直接回归角度，是为了避开 $\pm\pi$ 处的跳变。
 
-### 两道门：距离分桶与朝向置信
+
+**两道门：距离分桶与朝向置信。**
 
 同一个模型在近处与远处的可信度不同，所以阈值按距离分桶：
 
@@ -113,7 +118,8 @@ $$
 配置里前四类是 0.3、行人是 **0.0**。行人朝向本来就模糊，给非零门限会把大量行人框筛掉；车与自行车
 朝向明确，门限才有意义。这一格是「按类差异化」最典型的例子。
 
-### 圆心 NMS
+
+**圆心 NMS。**
 
 解码后按分数降序，逐个判断是否与已保留的框圆心过近：
 
@@ -132,29 +138,10 @@ NMS。两者不等价——池化在格子尺度（0.32 m）上压掉相邻峰�
 
 ## 数据流与接口
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  P0["/lidar/points"] --> P1["x/y/z FLOAT32；intensity 可选"]
-  P1 --> V["体素化：CPU，480×480，每格 ≤32 点"]
-  V --> E["编码器 ONNX (N,32,9) → (N,1,32)"]
-  E --> S["scatter → (1,32,480,480)"]
-  S --> H["头部 ONNX：heatmap / reg / height / dim / rot / vel"]
-  H --> D["解码：sigmoid → 阈值<br/>距离桶 → 朝向门"]
-  D --> NMS["圆心 NMS 0.5 m"]
-  NMS --> O["/perception/center_point/detections<br/>…/frame：分段耗时<br/>…/preview：BEV 图，可关"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class P1,V,S,D,NMS process
-  class P0,O data
-  class E,H external
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：`/lidar/points`（`x/y/z` 必须 FLOAT32，`intensity` 可选）→ 体素化（CPU，480×480，每格 ≤32 点）
+→ 编码器 ONNX `(N,32,9) → (N,1,32)` → scatter 成 `(1,32,480,480)` → 头部 ONNX 出 heatmap、reg、
+height、dim、rot、vel → 解码（sigmoid、距离分桶、朝向门）→ 圆心 NMS（0.5 m）→
+`/perception/center_point/detections` 与 `/preview`（BEV 图，可关）。
 
 | 方向 | 项 | 说明 |
 |---|---|---|
@@ -227,8 +214,8 @@ LD_LIBRARY_PATH=/workspace/autonomy/.deps/onnxruntime-gpu-cpp/lib:$LD_LIBRARY_PA
 `downsample_factor`、`class_names`、`distance_bin_upper_limits`、两张阈值表。改完用
 `scripts/make_fixture.py` 重新生成 fixture 并跑单测。
 
-## 实测
 
+**实测。**
 KITTI 000000，115 384 点，RTX 4090 D，CUDA EP。单次采样，随负载浮动约 ±20%：
 
 | 段 | 耗时 | 说明 |

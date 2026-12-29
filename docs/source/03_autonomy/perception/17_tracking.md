@@ -17,7 +17,7 @@ id」这类误判。
 这一页以 UAST 为主线：它有明确的数学结构，另两条只做接口与选型说明。图中横向步进 18°、纵向 20° 是由
 FOV 与格数直接算出的，不是配置项。
 
-## 问题与适用场景
+**什么时候用它。**
 
 | 需求 | 选哪条 | 理由 |
 |---|---|---|
@@ -27,7 +27,7 @@ FOV 与格数直接算出的，不是配置项。
 | 需要厘米级的三维跟随精度 | 都不适用 | 三条都不做精细伺服，需要额外的视觉伺服 |
 | 没有深度相机 | 2D 关联或 MiniCPM | UAST 的主输入是深度图 |
 
-## 2D 关联的算法
+## 两套算法
 
 输入是 `Detection2DArray`，输出是同一帧的框加 `id`。算法只有一步：与本帧框比 IoU，够阈值且唯一
 对上才沿用旧号。
@@ -50,9 +50,9 @@ $$
 歧义时故意丢弃旧号：没有运动模型与外观特征，强行配对会把两个目标并成一个。代价是遮挡后 `id`
 会跳变，需要遮挡恢复就走 UAST 那条路线。
 
-## UAST 的算法
 
-### 候选方向格怎么来
+**UAST。**
+**候选方向格怎么来。**
 
 跟踪被离散成固定的方向格。横向 $N_h$ 格、纵向 $N_v$ 格，每格的角宽由视场均分：
 
@@ -66,7 +66,8 @@ $\{-36^\circ, -18^\circ, 0^\circ, 18^\circ, 36^\circ\}$；纵向 $60^\circ / 3 =
 $\{-20^\circ, 0^\circ, 20^\circ\}$。两者相乘得到 15 个方向，每个方向还带一个旋转矩阵，
 供后面解释速度与加速度用。
 
-### 网络的 9 维输出怎么变成终点
+
+**网络的 9 维输出怎么变成终点。**
 
 网络对每一格输出 9 个数，前三个经 tanh 落在 $(-1, 1)$，被缩放到**本格**的角度与距离：
 
@@ -92,7 +93,8 @@ $$
 关键是「相对」二字：预测不是绝对位姿，而是相对本格中心的偏移。这也是仿真到真机迁移时最容易出错的
 地方——换了相机外参或 FOV 而没改 $\Delta\alpha$，所有终点会一起偏一个角度，看起来像「模型不准」。
 
-### 选哪一格，怎么连成轨迹
+
+**选哪一格，怎么连成轨迹。**
 
 每格还有一个分数（softplus 输出，恒正）。选择时按分数取优，但真正执行的是五次多项式：
 
@@ -106,7 +108,8 @@ $$
 朝向单独算：`CalculateYawTrack` 让机头尽量指向目标，并把角速度限在 0.3 rad/s。目标方向在速度方向里占
 主导，所以「边后退边保持注视」是支持的。
 
-### 目标丢了怎么办
+
+**目标丢了怎么办。**
 
 目标位置来自跟踪点：目标是三维点时直接用；只给 mask 时取 mask 中心区域的深度中值反投影。观测进来先过
 一个 6 维常速度卡尔曼滤波，用马氏距离平方做门控：
@@ -123,33 +126,9 @@ $$
 
 ## 数据流与接口
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["深度图 96×160"] --> C["预处理：缩放 + 反投影"]
-  B["里程计 /odom"] --> C
-  T["目标里程计（可选）"] --> D["目标 mask / 三维点"]
-  C --> D
-  D --> E["ONNX：depth + mask → 9 维 × 15"]
-  E --> F["球面解码 + 分数"]
-  F --> G["五次多项式 + yaw 规划"]
-  G --> H["/uast/control/position_command 50 Hz"]
-  D --> I["卡尔曼门控"]
-  I --> J["占用栅格与搜索"]
-  J --> E
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class T,D entry
-  class A,C,F,G,H,I,J process
-  class B data
-  class E external
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：96×160 深度图与 `/odom` → 预处理（缩放 + 反投影）→ 目标 mask 与三维点 → ONNX（depth + mask）
+→ 9 维 × 15 → 卡尔曼门控 → 占用栅格与搜索 → 球面解码出分数 → 五次多项式轨迹与 yaw 规划 →
+`/uast/control/position_command`（50 Hz）。
 
 | 方向 | 通道 | 类型 | 说明 |
 |---|---|---|---|
@@ -207,8 +186,8 @@ cd install/autonomy/share/autonomy/perception
 组件级冒烟会直接构造组件并喂 60 帧合成深度与里程计，输出一行
 `smoke: processed=60 controls=339 trajectories=60 previews=30`。
 
-## MiniCPM 与 2D 关联
 
+**MiniCPM 与 2D 关联。**
 MiniCPM-RobotTrack 有两条互斥的路径，由「`server_url` 是否为空」决定：
 
 | 模式 | 触发条件 | 特点 |

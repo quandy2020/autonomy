@@ -13,6 +13,7 @@
 
 #include "autonomy/planning/planner/tare_planner/routing/path_provider.hpp"
 #include "autonomy/planning/planner/tare_planner/polygon_boundary.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 namespace autonomy::task::exploration {
 
@@ -102,7 +103,8 @@ private:
             return route;
         }
         Pose2d previous = start;
-        for (const auto& pose : route.path.poses) {
+        for (int i = 0; i < route.path.poses_size(); ++i) {
+            const auto pose = planning::planner::far_planner::RouteProtocol::PathPose(route.path, i);
             if (!autonomy::navigation::IsFinite(pose) ||
                 !SegmentIsValid(previous, pose)) {
                 route.success = false;

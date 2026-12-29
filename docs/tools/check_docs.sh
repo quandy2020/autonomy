@@ -39,6 +39,7 @@ python3 "$ROOT/docs/tools/gen_reading_path_svg.py" --check
 python3 "$ROOT/docs/tools/gen_comm_figures.py" --check
 python3 "$ROOT/docs/tools/gen_chapter_figures.py" --check
 python3 "$ROOT/docs/tools/gen_build_figures.py" --check
+python3 "$ROOT/docs/tools/gen_start_figures.py" --check
 
 echo "[5/7] sphinx build (-W: warnings are errors)"
 if ! python3 -c "import sphinx" >/dev/null 2>&1; then

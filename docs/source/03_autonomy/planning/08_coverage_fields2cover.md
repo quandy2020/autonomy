@@ -1,16 +1,12 @@
 # 覆盖作业规划（Fields2Cover）
 
-覆盖作业要回答一个和「从 A 到 B」不同的问题：把一块多边形田地按作业幅宽铺满，怎么走最短、少重复、
-不掉头掉进沟里。实现是 `autonomy/planning/planner/fields2cover/`，四段流水线：内缩地头、找条带方向、
-排访问顺序、连转弯。
+覆盖作业要回答一个和「从 A 到 B」不同的问题：把一块多边形田地按作业幅宽铺满，怎么走最短、少重复、不掉头掉进沟里。实现是 `autonomy/planning/planner/fields2cover/`，四段流水线：内缩地头、找条带方向、排访问顺序、连转弯。
 
 ![四段流水线、默认关闭的编译开关与三处枚举缺口](images/fig_fields2cover.png)
 
-先看上面四格：每格都标了驱动它的配置项与缺省值。再看左下角——这份实现**默认不编译**，
-`AUTONOMY_BUILD_FIELDS2COVER` 缺省为 `OFF`；右下角是三个「枚举里只有一个值」的能力缺口，
-调不通时先看这两块，比读算法快。
+先看上面四格：每格都标了驱动它的配置项与缺省值。再看左下角——这份实现**默认不编译**，`AUTONOMY_BUILD_FIELDS2COVER` 缺省为 `OFF`；右下角是三个「枚举里只有一个值」的能力缺口，调不通时先看这两块，比读算法快。
 
-## 问题与适用场景
+**什么时候用它。** 有明确多边形边界、固定作业幅宽，且能接受「贪心加限时改进」的顺序质量时用它；要梯形分块、蛇形顺序、边作业边重规划，当前都不支持。
 
 | 场景 | 结论 | 理由 |
 |---|---|---|
@@ -21,51 +17,26 @@
 | 需要全局最优顺序 | 不保证 | 贪心 + 限时 2-opt，非精确求解 |
 | 动态障碍、边作业边重规划 | 不在范围内 | 入口不提供障碍更新与取消 |
 
-## 与规划插件的关系
+它不是 `PlannerServer` 的插件。`PlannerServer` 注册的是 NavFn、Dijkstra、Theta*、FAR 四个规划器，`planning_options.proto` 里也没有作业区域、孔洞、作业幅宽这些字段。传 `planner_id: "fields2cover"`会找不到类；正确用法是应用层直接调库，把结果转成自己的轨迹。
 
-它不是 `PlannerServer` 的插件。`PlannerServer` 注册的是 NavFn、Dijkstra、Theta*、FAR 四个规划器，
-`planning_options.proto` 里也没有作业区域、孔洞、作业幅宽这些字段。传 `planner_id: "fields2cover"`
-会找不到类——这条在[规划指南](00_guide.md)里已经写明，这里补上另一半：正确的用法是应用层直接调库，
-把结果转成自己的轨迹。
+## 数学原理
 
-## 输入输出
-
-| 方向 | 类型 | 含义 |
-|---|---|---|
-| 输入 | `F2CCell` / `F2CCells` | 作业地块边界；`F2CCells` 的每个元素可带内环，用来表示树木、水池等孔洞 |
-| 输入 | `F2CField` + `local_crs` | 经纬度地块；`local_crs=true` 时先投影到 UTM，算完转回原坐标系 |
-| 输入 | `F2CRobot` | `width`、`cov_width`、`max_curv`、`max_diff_curv` 与两个速度，决定条带间距与可执行性 |
-| 输入 | `Options` | 四段算法的选择与阈值：`hg_alg`、`sg_alg`、`rp_alg`、`pp_alg` |
-| 输出 | `F2CRoute` | 条带组加连接折线，`PlanCovRoute()` 的直接结果 |
-| 输出 | `F2CPath` | `PlanCovPath()` 把 Route 离散成点序列，每个点是一个 `PathState`（位置、航向、前进或后退、曲率） |
-
-两种输出都能用：只要几何覆盖、自己带轨迹跟踪的，取 `F2CRoute`；要把路径直接喂给控制器，取 `F2CPath`。
-
-## 算法
-
-### 内缩出地头
-
-地头是田边留给转弯的一圈。`hg::ConstHL` 对田地做负缓冲，得到核心区与若干内缩环，
-`hg_swaths`（缺省 3）决定绕几圈：
+**内缩出地头。** 地头是田边留给转弯的一圈。`hg::ConstHL` 对田地做负缓冲，得到核心区与若干内缩环，`hg_swaths`（缺省 3）决定绕几圈：
 
 $$
 \text{core} = \text{Field} \ominus B(r),\qquad r = n \cdot w_{\text{cov}}
 $$
 
-$\ominus$ 是形态学腐蚀（多边形负缓冲），$w_{\text{cov}}$ 是作业幅宽，$n$ 是 `hg_swaths`。腐蚀之后
-带孔洞的多边形仍保留内环，所以绕树作业时地头也会绕树。
+$\ominus$ 是形态学腐蚀（多边形负缓冲），$w_{\text{cov}}$ 是作业幅宽，$n$ 是 `hg_swaths`。腐蚀之后带孔洞的多边形仍保留内环，所以绕树作业时地头也会绕树。
 
-### 找条带方向
-
-条带是平行于某个方向的等间距直线束，间距等于作业幅宽。方向由配置项 `swath_angle_type` 决定，只有两种取值：`BRUTE_FORCE`（缺省）扫描候选角，`SET_ANGLE` 用给定角度（报文 `best_angle`，未给时用配置 `swath_angle`）。
-
-扫描是整圈均匀采样，候选个数与步长：
+**找条带方向。** 条带是平行于某个方向的等间距直线束，间距等于作业幅宽。方向由 `swath_angle_type`决定，只有两种取值：`BRUTE_FORCE`（缺省）扫描候选角，`SET_ANGLE` 用给定角度（报文 `best_angle`，未给时用配置 `swath_angle`）。扫描是整圈均匀采样：
 
 $$
-n=\left\lceil \frac{2\pi}{\Delta\theta_{\text{step}}} \right\rceil,\qquad \theta_i=i\,\Delta\theta_{\text{step}}
+n=\left\lceil \frac{2\pi}{\Delta\theta_{\text{step}}} \right\rceil,\qquad
+\theta_i=i\,\Delta\theta_{\text{step}}
 $$
 
-`step_angle` 缺省 0.0174533 rad（1°），合法区间 $[10^{-4},2\pi]$，越界直接抛 `step_angle outside [1e-4,2*pi]`。条带无向，$\theta$ 与 $\theta+\pi$ 给出同一组平行线，整圈采样等于把每个方向算了两遍。
+`step_angle` 缺省 0.0174533 rad（1°），合法区间 $[10^{-4},2\pi]$，越界直接抛`step_angle outside [1e-4,2*pi]`。条带无向，$\theta$ 与 $\theta+\pi$ 给出同一组平行线，整圈采样等于把每个方向算了两遍。
 
 打分函数由 `swath_type`（报文里叫 `objective`）选，缺省 `NUMBER_MODIFIED`：
 
@@ -79,36 +50,25 @@ $$
 只有 `COVERAGE` 按面积算，其余都是几何代理量：
 
 $$
-\text{coverage}=\frac{\left|\text{poly}\cap\bigcup_i \text{buffer}(\text{swath}_i,\,w/2)\right|}{\left|\text{poly}\right|}
+\text{coverage}=
+\frac{\left|\text{poly}\cap\bigcup_i \text{buffer}(\text{swath}_i,\,w/2)\right|}
+{\left|\text{poly}\right|}
 $$
 
 角度定下来后还要选首条线的横向落点。代码固定试 5 个相位，再按真实覆盖率择优：
 
 $$
-y_i=(\phi+i)\,w,\quad i=0,1,2,\dots,\qquad \phi\in\{0.5,\,0.125,\,0.375,\,0.625,\,0.875\}
+y_i=(\phi+i)\,w,\quad i=0,1,2,\dots,\qquad
+\phi\in\{0.5,\,0.125,\,0.375,\,0.625,\,0.875\}
 $$
 
 第一条线落在距离最小边 $\phi\,w$ 的位置，相位只改变行束相对地块的横向落点，行距仍是 $w$。它对窄条地块影响明显：落点偏半个幅宽，一端就多出一条盖不住的带子。这一层用 `FieldCoverage` 逐相位算面积比取最大，是整条流水线里唯一按面积择优的地方，与 `swath_type` 选什么无关。
 
 没有「不足 98% 就换角度重试」这一步：角度之间只比打分函数，覆盖率只在相位之间比较。覆盖率不够时该做的，是把 `swath_type` 换成 `COVERAGE`，或者用 `SET_ANGLE` 直接给一个更好的角度。
 
-### 排访问顺序
+**排访问顺序。** 两个图：`shortest_graph` 连条带端点与田界（保证连接不穿出田外），`coverage_graph`表达条带方向与条带之间的移动代价。求解从仓库点出发每次跳代价最小的未访问节点（贪心），再反复尝试反转一段 $[i,k]$，只要总代价下降就接受，直到没有改进或到达时限 `time_limit_seconds`。这是标准的最近邻 + 2-opt 组合：快、可预测，但没有最优性保证，节点多时结果依赖初始贪心路径。
 
-两个图：`shortest_graph` 连条带端点与田界（保证连接不穿出田外），`coverage_graph` 表达条带方向与
-条带之间的移动代价。求解是两段：
-
-$$
-\text{greedy}:\ \ \text{从仓库点出发，每次跳到代价最小的未访问节点}
-$$
-
-然后 2-opt：反复尝试反转一段 $[i,k]$，只要总代价下降就接受，直到没有改进或到达时限
-`time_limit_seconds`。
-
-这是标准的最近邻 + 2-opt 组合：快、可预测，但没有最优性保证，节点多时结果依赖初始贪心路径。
-
-### 连转弯
-
-条带之间的连接要满足最小转弯半径。四种转弯算法：
+**连转弯。** 条带之间的连接要满足最小转弯半径。四种转弯算法：
 
 | `pp_alg` | 取值 | 说明 |
 |---|---|---|
@@ -117,53 +77,37 @@ $$
 | `REEDS_SHEPP` | 可选 | 允许后退段的 Reeds–Shepp |
 | `REEDS_SHEPP_HC` | 可选 | Reeds–Shepp 的高曲率变体 |
 
-四个枚举都能被 `pp_alg` 接受。按实现文档的说明，**只有普通 Reeds–Shepp 的搜索允许后退**，所以需要
-倒车接缝时要选 `REEDS_SHEPP`；这一点在代码里没有额外的开关，靠选枚举决定。
-
-候选连接先按「直接转 / 沿折线圆滑」生成，再校验：是否穿出田界、是否切进孔洞、段是否连续、采样曲率是否
-超限。全不过就进入姿态搜索（二维距离图引导 + 恒曲率运动原语 + 末段接精确姿态）。**只有普通 Reeds–Shepp
-允许后退**——要倒车接缝就必须换它。
+候选连接先按「直接转 / 沿折线圆滑」生成，再校验：是否穿出田界、是否切进孔洞、段是否连续、采样曲率是否超限。全不过就进入姿态搜索（二维距离图引导 + 恒曲率运动原语 + 末段接精确姿态）。**只有普通Reeds–Shepp 允许后退**，代码里没有额外开关，靠选枚举决定。
 
 ## 数据流
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  F["Cells / Field"] --> I["地头内缩 → 核心区"]
-  I --> S["条带生成：方向打分<br/>5 相位按面积择优"]
-  S --> O["访问顺序：最短图 + 覆盖图 → 贪心 + 2-opt"]
-  O --> T["转弯连接：DUBINS / RS / 姿态搜索"]
-  T --> PS["PathState：航向、前进/后退、曲率"]
+四段是串行的：`Cells/Field` 内缩出核心区 → 按方向生成条带并逐相位择优 → 最短图与覆盖图上排顺序 →逐段连转弯，产出 `PathState` 序列（航向、前进/后退、曲率）。
 
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class F,I,S,T process
-  class O,PS data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+| 方向 | 类型 | 含义 |
+|---|---|---|
+| 输入 | `F2CCell` / `F2CCells` | 地块边界；`F2CCells` 的每个元素可带内环，用来表示树木、水池等孔洞 |
+| 输入 | `F2CField` + `local_crs` | 经纬度地块；`local_crs=true` 时先投影到 UTM，算完转回原坐标系 |
+| 输入 | `F2CRobot` | `width`、`cov_width`、`max_curv`、`max_diff_curv` 与两个速度，决定条带间距与可执行性 |
+| 输入 | `Options` | 四段算法的选择与阈值：`hg_alg`、`sg_alg`、`rp_alg`、`pp_alg` |
+| 输出 | `F2CRoute` | 条带组加连接折线，`PlanCovRoute()` 的直接结果 |
+| 输出 | `F2CPath` | `PlanCovPath()` 把 Route 离散成点序列，每点是一个 `PathState` |
 
-`PlanCovRoute()` 返回 `Route`（条带组 + 连接折线），`PlanCovPath()` 在此基础上再调用
-`pp::PathPlanning::PlanPath()` 生成离散路径。带 `Field` 的重载会按 `local_crs` 决定是否先投影到 UTM、
-算完再转回原坐标系。
+`PlanCovRoute()` 返回 `Route`（条带组 + 连接折线），`PlanCovPath()` 在此基础上再调用`pp::PathPlanning::PlanPath()` 生成离散路径。带 `Field` 的重载会按 `local_crs` 决定是否先投影到 UTM。两种输出都能用：只要几何覆盖、自己带轨迹跟踪的取 `F2CRoute`；要把路径直接喂给控制器就取 `F2CPath`。
 
 ## 参数
 
-`Options` 是库层的八个字段，缺省值取自 `fields2cover.hpp`。任务层还有一层配置，名字不同、缺省值也不同：`swath_angle_type`（`BRUTE_FORCE`）、`swath_type`（`NUMBER_MODIFIED`）、`step_angle`（1°）、`swath_angle`（0）、`allow_overlap`（false）。报文 `SwathMode` 的 `mode` 与 `objective` 必须同时给，只给一个会抛 `Swath override requires both mode and objective`。
+`Options` 是库层的八个字段，缺省值取自 `fields2cover.hpp`。任务层还有一层配置，名字不同、缺省值也不同：`swath_angle_type`（`BRUTE_FORCE`）、`swath_type`（`NUMBER_MODIFIED`）、`step_angle`（1°）、`swath_angle`（0）、`allow_overlap`（false）。报文 `SwathMode` 的 `mode` 与 `objective` 必须同时给，只给一个会抛 `Swath override requires both mode and objective`。`rp_alg` 目前只实现了 `SHORTEST_ROUTE`。
 
-| 参数 | 类型与默认值 | 作用 | 调错的后果 |
+| 参数 | 类型与缺省 | 作用 | 调错的后果 |
 |---|---|---|---|
-| `hg_alg` | HGAlg 枚举，`CONST` | 地头生成方式 | 设 `NONE` 就没有地头，转弯会顶到田边 |
-| `hg_swaths` | int，3 | 地头绕几圈（乘幅宽） | 太小转弯半径不够，太大地头占掉太多面积 |
-| `sg_alg` | SGAlg 枚举，`BRUTE_FORCE` | 条带方向搜索方式 | 改 `GIVEN_ANGLE` 后必须同时给 `sg_angle` |
-| `sg_angle` | double，0.0 | `GIVEN_ANGLE` 时的固定方向，弧度 | 只有配 `GIVEN_ANGLE` 才生效 |
-| `sg_obj` | SGObjFunc 枚举，`N_SWATH_MOD` | 方向评分目标 | 换成只看条带数会忽略边界浪费 |
-| `rp_alg` | RPAlg 枚举，`SHORTEST_ROUTE` | 访问顺序 | 当前只有这一个值可用 |
-| `pp_alg` | PPAlg 枚举，`DUBINS` | 转弯算法 | 需要倒车接缝时要换 `REEDS_SHEPP` |
-| `decomp_alg` / `decomp_angle` | DecompAlg 枚举 / double，`NONE` / 0.0 | 分块策略与角度 | 当前只有 `NONE`，设别的也没有实现 |
+| `hg_alg` | HGAlg 枚举，`CONST` | 地头生成方式 | 设 `NONE` 无地头，转弯顶到田边 |
+| `hg_swaths` | int，3 | 地头圈数（乘幅宽） | 太小半径不够，太大占地头 |
+| `sg_alg` | SGAlg，`BRUTE_FORCE` | 方向搜索方式 | 改 `GIVEN_ANGLE` 要同时给角度 |
+| `sg_angle` | double，0.0 | 固定方向，弧度 | 仅配 `GIVEN_ANGLE` 生效 |
+| `sg_obj` | SGObjFunc，`N_SWATH_MOD` | 方向评分目标 | 只看条带数会忽略边界浪费 |
+| `rp_alg` | RPAlg 枚举 | 访问顺序 | 只有 `SHORTEST_ROUTE`，其余未实现 |
+| `pp_alg` | PPAlg 枚举，`DUBINS` | 转弯算法 | 要倒车接缝换 `REEDS_SHEPP` |
+| `decomp_alg` / `decomp_angle` | DecompAlg / double，`NONE` / 0.0 | 分块策略与角度 | 只有 `NONE`，其余没实现 |
 
 机器人侧参数在 `types::Robot`，构造函数的三个缺省值要特别注意：
 
@@ -171,12 +115,11 @@ flowchart TD
 |---|---|---|---|
 | `width` | double，构造必填 | 车宽，米 | 填 0 或负数时构造函数直接抛 `out_of_range` |
 | `cov_width` | double，0.0 | 作业幅宽，米 | 代码把 0 解释为「等于车宽」，条带之间零重叠 |
-| `max_curv` | double，1.0 | 最大曲率，1/米 | 调大允许更急的弯，与底盘最小转弯半径不符时路径不可执行 |
+| `max_curv` | double，1.0 | 最大曲率，1/米 | 调大允许更急的弯，与底盘最小转弯半径不符时不可执行 |
 | `max_diff_curv` | double，0.3 | 曲率变化率上限 | 过大时方向盘打太快，过小时转弯段被拉长 |
-| `cruise_speed_` / `turn_vel_` | double，1.0 / `std::optional` 未设置 | 直行与转弯速度，米每秒；`turn_vel_` 未设置时等于 `cruise_speed_` | 设 0 或负值时时间估计失真；转弯段与直行段分不开 |
+| `cruise_speed_` / `turn_vel_` | double，1.0 / `std::optional` 未设置 | 直行与转弯速度，米每秒；`turn_vel_` 未设时等于 `cruise_speed_` | 设 0 或负值时时间估计失真 |
 
-`cov_width` 留 0 不会报错：构造函数把它替换成车宽（`types/robot.cpp` 第 39–41 行），效果是条带之间
-零重叠。要让相邻条带压边，就得显式设成大于车宽；留 0 时转弯处的漏扫不会被计入覆盖率。
+`cov_width` 留 0 不会报错：构造函数把它替换成车宽（`types/robot.cpp` 第 39–41 行），效果是条带之间零重叠。要让相邻条带压边，就得显式设成大于车宽；留 0 时转弯处的漏扫不会被计入覆盖率。
 
 ## 使用指南
 
@@ -184,7 +127,8 @@ flowchart TD
 
 ```bash
 cd /workspace/autonomy/src/autonomy
-grep -n 'AUTONOMY_BUILD_FIELDS2COVER' autonomy/planning/CMakeLists.txt
+grep -n 'AUTONOMY_BUILD_FIELDS2COVER' \
+  autonomy/planning/CMakeLists.txt
 # option(AUTONOMY_BUILD_FIELDS2COVER "..." OFF)
 ```
 
@@ -193,16 +137,17 @@ grep -n 'AUTONOMY_BUILD_FIELDS2COVER' autonomy/planning/CMakeLists.txt
 ```cpp
 using namespace autonomy::planning::planner::fields2cover;
 
-types::Robot robot(0.6, 1.2, 0.5, 0.3);   // 车宽、作业幅宽、最大曲率、曲率变化率
+// 车宽、作业幅宽、最大曲率、曲率变化率
+types::Robot robot(0.6, 1.2, 0.5, 0.3);
 robot.SetCruiseVel(1.0);
 robot.SetTurnVel(0.4);
 
 Options opt;
 opt.hg_alg = HGAlg::CONST;
 opt.hg_swaths = 3;
-opt.pp_alg = PPAlg::REEDS_SHEPP;          // 需要倒车接缝时
+opt.pp_alg = PPAlg::REEDS_SHEPP;   // 需要倒车接缝
 
-F2CCells cells = /* 从区域任务构建，外环 + 可选内环 */;
+F2CCells cells = /* 外环 + 可选内环 */;
 F2CRoute route = PlanCovRoute(robot, cells, opt);
 ```
 
@@ -215,8 +160,7 @@ F2CRoute route = PlanCovRoute(robot, cells, opt);
 | 3 | 把 `PathState` 转成应用轨迹，保留航向与前进/后退标志 | 丢方向后倒车段会变成前进 |
 | 4 | 作业区段开工具、连接与转弯段关工具 | 一路喷着药掉头 |
 
-第三步的坑很实在：只转成一组无方向的 `Pose` 再交给通用导航，会同时丢掉「这段是倒车」和「这段在作业」
-两个语义；通用平滑器还会改掉半径与贴边距离，任何后处理之后都要重新验收覆盖率。
+第三步的坑很实在：只转成一组无方向的 `Pose` 再交给通用导航，会同时丢掉「这段是倒车」和「这段在作业」两个语义；通用平滑器还会改掉半径与贴边距离，任何后处理之后都要重新验收覆盖率。
 
 ## 失败模式
 

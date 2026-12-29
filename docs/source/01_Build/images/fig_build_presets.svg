@@ -10,8 +10,8 @@
 <text x="44" y="188" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start">colcon build --packages-up-to autonomy</text>
 <text x="44" y="212" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="start">日常开发</text>
 <rect x="24" y="248" width="692" height="136" rx="8" fill="#fbe3e7" stroke="#9a3545" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="44" y="280" font-size="18" fill="#9a3545" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">jdr-board</text>
-<text x="44" y="308" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/jdr-board</text>
+<text x="44" y="280" font-size="18" fill="#9a3545" font-weight="700" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">board</text>
+<text x="44" y="308" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build/board</text>
 <text x="244" y="308" font-size="13" fill="#5c6b73" font-weight="400" text-anchor="start">nvidia + cross · Release</text>
 <text x="44" y="340" font-size="13" fill="#1c2b33" font-weight="400" text-anchor="start">SYSROOT_DIR 指向板端 rootfs，关测试与 GUI</text>
 <text x="44" y="364" font-size="12" fill="#5c6b73" font-weight="400" text-anchor="start">板端交叉</text>

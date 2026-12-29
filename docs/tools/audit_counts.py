@@ -1007,7 +1007,7 @@ FACTS = [
      '03_autonomy/bridge/rpcs/03_common_types.md', r'上排 (\d+) 个薄码'),
     ('status.fine', 110, derive_status_fine,
      '03_autonomy/bridge/rpcs/03_common_types.md', r'下排 (\d+) 个细码'),
-    ('params.names', 1104, derive_param_names,
+    ('params.names', 1088, derive_param_names,
      'Meta/02_contributing.md', r'(\d+) 个名字'),
     ('autoviz.displays_default', 14, lambda p='default': derive_autoviz_displays(p),
      '08_autoviz/04_configuration.md', r'\| `default\.autoviz` \| 通用 \| (\d+) \|'),

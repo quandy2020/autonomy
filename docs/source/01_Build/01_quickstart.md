@@ -11,7 +11,7 @@
 指向 `src/autonomy` 时，容器会把仓库当成工作区，colcon 找不到包。
 :::
 
-## 问题与适用场景
+## 三件事放哪
 
 依赖装在镜像里，源码挂进容器，产物写回宿主机工作区。三件事各自独立，缺一件后面的命令都会对不上。
 
@@ -29,28 +29,21 @@
 | `autonomy/src/autonomy/` | `/workspace/autonomy/src/autonomy` | 本仓库 |
 | `autonomy/build/autonomy/` | `/workspace/autonomy/build/autonomy` | colcon 产物 |
 
-## 使用指南
+## 宿主机准备
 
-按下面四步做。前三步在宿主机，最后一步在容器里。每一步都在上一步的产物上加一件事。
-
-### 克隆工作区
-
-**宿主机，任意空目录。**
+先克隆带子模块的仓库，再把 `AUTONOMY_ENV` 指到工作区根。子模块漏了时，容器里编译会在链接期失败。
 
 ```bash
 mkdir -p autonomy/src && cd autonomy/src
-git clone --recurse-submodules https://github.com/quandy2020/autonomy.git
+git clone --recurse-submodules \
+  https://github.com/quandy2020/autonomy.git
 cd ..
 export AUTONOMY_ENV="$PWD"
-echo "$AUTONOMY_ENV"
-ls src/autonomy/CMakeLists.txt
+echo "$AUTONOMY_ENV"          # 打印工作区根路径
+ls src/autonomy/CMakeLists.txt   # 能列出文件即可
 ```
 
-`echo` 应打印工作区根路径。`ls` 能列出文件，说明仓库落在 `src/autonomy`。子模块漏了时，容器里编译会在链接期失败。
-
-### 拉取镜像
-
-**宿主机。** 启动脚本认的是不带 `quandy/` 的本地标签。先拉再打标签。
+镜像要用不带 `quandy/` 的本地标签：启动脚本按 `autonomy.platform.x86_64.nvidia` 找镜像，只有 `quandy/` 前缀时会转而本地构建。
 
 ```bash
 docker pull quandy/autonomy.platform.x86_64.nvidia:latest
@@ -59,28 +52,29 @@ docker tag quandy/autonomy.platform.x86_64.nvidia:latest \
 docker image ls | grep autonomy.platform.x86_64.nvidia
 ```
 
-输出里应出现 `autonomy.platform.x86_64.nvidia`。没有这一行时，启动脚本会开始本地构建镜像。
+输出里应出现 `autonomy.platform.x86_64.nvidia`。
 
-### 启动容器
+## 起容器
 
-**宿主机，工作区根目录。** 先用最小命令起容器。
+**宿主机，工作区根目录。** 先用最小命令起容器：
 
 ```bash
 python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes
 ```
 
-这条命令会占用当前终端。`-p x86_64` 选 x86，`-n yes` 强制 NVIDIA 镜像，合在一起平台是 `nvidia`。容器名默认 `SpaceHero`，默认以 root 进入，网络模式默认 `host`。
+这条命令会占用当前终端。`-p x86_64` 选 x86，`-n yes` 强制 NVIDIA 镜像，合起来平台是 `nvidia`。
+容器名默认 `SpaceHero`，默认以 root 进入，网络模式默认 `host`。
 
 **宿主机，另开一个终端。**
 
 ```bash
 docker exec -it SpaceHero bash
 cd /workspace/autonomy
-pwd
+pwd                        # 应打印 /workspace/autonomy
 ls src/autonomy/docker/run_autonomy.py
 ```
 
-`pwd` 应打印 `/workspace/autonomy`。`ls` 能看到启动脚本，说明工作区挂载正确。
+`pwd` 打印 `/workspace/autonomy`，说明工作区挂载正确。
 
 :::{tip}
 **先看清单，再改开关。**
@@ -99,24 +93,13 @@ ls src/autonomy/docker/run_autonomy.py
 | 板端交叉编译 | 这条路径不加 `--build`，见[编译与部署](02_build_deploy.md) |
 
 ```bash
-python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes --as-host-user
+python3 src/autonomy/docker/run_autonomy.py \
+  -p x86_64 -n yes --as-host-user
 ```
 
-```bash
-python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n no
-```
+`--` 后面的参数原样交给 `docker run`。`--build` 会在容器里跑 `cmake --preset board`，桌面全量编译不加这个开关。
 
-```bash
-python3 src/autonomy/docker/run_autonomy.py --platform nvidia --profile webrtc
-```
-
-```bash
-python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes -- --ipc=private --shm-size=8g
-```
-
-`--` 后面的参数原样交给 `docker run`。`--build` 会在容器里跑 `cmake --preset jdr-board`，桌面全量编译不加这个开关。
-
-### 编译并注入环境
+## 容器内编译
 
 **容器内，工作区根目录 `/workspace/autonomy`。** 先编译，再把工作区的 `build` 指给环境脚本。
 
@@ -124,15 +107,15 @@ python3 src/autonomy/docker/run_autonomy.py -p x86_64 -n yes -- --ipc=private --
 colcon build --packages-up-to autonomy
 export AUTONOMY_BUILD_DIR="$PWD/build"
 source src/autonomy/scripts/setup_environment.bash
-which autolink
-ls build/autonomy/bin/autolink
+which autonomy.planning
+ls build/autonomy/bin/autonomy.planning
 ```
 
 | 检查 | 预期 |
 |---|---|
 | colcon 日志末尾 | 出现完成摘要，且没有 `Failed` |
-| `which autolink` | `/workspace/autonomy/build/autonomy/bin/autolink` |
-| `ls build/autonomy/bin/autolink` | 文件存在 |
+| `which autonomy.planning` | `/workspace/autonomy/build/autonomy/bin/autonomy.planning` |
+| `ls build/autonomy/bin/autonomy.planning` | 文件存在 |
 
 `setup_environment.bash` 默认把 `AUTONOMY_ROOT` 设成仓库目录。必须显式设置 `AUTONOMY_BUILD_DIR`，source 才会把 colcon 产物放进 `PATH`。
 
@@ -140,9 +123,9 @@ ls build/autonomy/bin/autolink
 
 ## 参数
 
-CLI 覆盖同名环境变量。未给 `-p/--platform` 时，脚本按本机架构和已有镜像推断。`-p nvidia` 等价于 x86 加 NVIDIA 镜像。`-p x86_64 -n auto` 时，优先用本地已有的 NVIDIA 镜像。
+CLI 覆盖同名环境变量。未给 `-p/--platform` 时，脚本按本机架构和已有镜像推断。
 
-### 启动开关
+`-p nvidia` 等价于 x86 加 NVIDIA 镜像；`-p x86_64 -n auto` 时优先用本地已有的 NVIDIA 镜像。
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|
@@ -150,7 +133,7 @@ CLI 覆盖同名环境变量。未给 `-p/--platform` 时，脚本按本机架�
 | `-n/--nvidia` | choices `auto`/`yes`/`no`，默认 `auto` | 是否用 NVIDIA 镜像 | `yes` 但本地没有该镜像时会开始构建 |
 | `--profile` | str，默认 `default` | 场景：`webrtc` / `navrl` / `isaac-kit` / `cross` | 名字写错时找不到配置 |
 | `--list-configs` | flag，默认关 | 列出平台与 profile 后退出 | 无副作用 |
-| `--build` | flag，默认关 | 一次性交叉编译 `jdr-board`；单独使用时平台默认 `rockship` | 日常 colcon 编译会被它打断 |
+| `--build` | flag，默认关 | 一次性交叉编译 `board` 预设；单独使用时平台默认 `rockship` | 日常 colcon 编译会被它打断 |
 | `--force-recreate` | flag，默认关 | 删掉同名容器后重建 | 容器内未挂载的改动会丢 |
 | `--as-host-user` | flag，默认关 | 以宿主 uid:gid 进入，默认是 root | 不加时新文件归 root |
 | `--keep-isaac-entrypoint` | flag，默认关 | 保留 Isaac 镜像自带入口点 | 可能自动拉起 Kit 或流式服务 |
@@ -159,7 +142,7 @@ CLI 覆盖同名环境变量。未给 `-p/--platform` 时，脚本按本机架�
 | `-P/--publish` | 可重复，默认已含 8765/8766/5173 | 端口映射 `HOST:CONTAINER` | `--network=host` 时 Docker 忽略它 |
 | `--network` | str，默认 `host` | Docker 网络模式 | 要端口映射必须改成 `bridge` |
 
-### 环境变量
+环境变量是上表同名开关的另一种写法，CLI 一旦给出就覆盖它：
 
 | 参数 | 类型与默认值 | 作用 | 调错的后果 |
 |---|---|---|---|

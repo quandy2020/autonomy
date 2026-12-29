@@ -72,7 +72,7 @@ autonomy::planning::planner::fields2cover::types::Cell Random::GenerateRandCell(
     throw std::invalid_argument("The Area should be positive");
   }
   autonomy::planning::planner::fields2cover::types::LinearRing border;
-  for (size_t i = 0; i < n_sides; ++i) {
+  for (int i = 0; i < n_sides; ++i) {
     double r = this->GetRandomLinear(min_width, max_width);
     double alpha = 2.0 * M_PI * (i + this->GetRandomDouble()) / n_sides;
     border.AddPoint(r * sin(alpha), r * cos(alpha));

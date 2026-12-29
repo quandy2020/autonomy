@@ -111,6 +111,7 @@ F2CSwaths SwathGeneratorBase::GenerateSwaths(double angle,
   obj::FieldCoverage coverage;
   F2CSwaths best;
   double best_coverage = -1.0;
+  constexpr double kFullCoverageThreshold = 0.999;
   for (const double phase : {0.5, 0.125, 0.375, 0.625, 0.875}) {
     double curve_y = (phase - 1.0) * op_width;
     F2CMultiLineString paths;
@@ -124,6 +125,9 @@ F2CSwaths SwathGeneratorBase::GenerateSwaths(double angle,
     if (score > best_coverage + 1e-8) {
       best = std::move(candidate);
       best_coverage = score;
+    }
+    if (best_coverage >= kFullCoverageThreshold) {
+      break;
     }
   }
   for (auto& swath : best) {

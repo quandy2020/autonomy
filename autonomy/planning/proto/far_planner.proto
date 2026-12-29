@@ -53,17 +53,49 @@ message FarPlannerOptions {
   optional bool topology_filter = 17;
   // Pixel-domain FAR ContourDetector (findContours + enclosing window wall).
   optional bool use_image_contours = 18;
-  // 3D lidar surround PointCloud2 channel (autodriver Lidar3d `/{id}/points`).
+  // Surround terrain PointCloud2. Default: `/terrain_cloud`. Empty disables subscribe.
   optional string terrain_cloud_channel = 19;
-  // Current-scan PointCloud2 channel (FAR `/scan_cloud`). Empty skips scan.
+  // Current-scan PointCloud2. Default: `/scan_cloud`. Empty disables subscribe.
   optional string scan_cloud_channel = 20;
-  // RGB-D PointCloud2 channel (autodriver PointCloudModule). Empty skips RGB-D.
+  // RGB-D PointCloud2. Not an original FAR input. Empty skips RGB-D.
   optional string rgbd_cloud_channel = 21;
-  // FAR sensor range used by ScanHandler / ContourDetector. Default: 20 m.
+  // FAR sensor range used by ScanHandler / ContourDetector. Default: 30 m.
   optional double sensor_range = 22;
-  // FAR ceil_height of the scan voxel stack. Default: 2.0 m.
+  // FAR map_handler/floor_height. Default: 2.5 m.
   optional double ceil_height = 23;
   // Route through unmapped cells. FAR explores unknown space; the command
   // gate still certifies every executed motion. Default: false (strict map).
   optional bool allow_unknown = 24;
+  // Original FAR robot_dim. Default: 0.8 m.
+  optional double robot_dim = 25;
+  // Local terrain PointCloud2. Default: `/terrain_local_cloud`. Empty disables subscribe.
+  optional string local_terrain_cloud_channel = 26;
+  // Decoded visibility graph. Default: `/decoded_vgraph`. Empty disables subscribe.
+  optional string decoded_graph_channel = 27;
+  // Reset command. Default: `/reset_visibility_graph`. Empty disables subscribe.
+  optional string reset_graph_channel = 28;
+  // Update command. Default: `/update_visibility_graph`. Empty disables subscribe.
+  optional string update_graph_channel = 29;
+  // Attemptable command. Default: `/planning_attemptable`. Empty disables subscribe.
+  optional string attemptable_channel = 30;
+  // Original FAR default.yaml is_static_env. Default: true.
+  optional bool is_static_env = 31;
+  // Odometry channel. Default: `/odom`. Empty keeps request poses.
+  optional string odom_channel = 32;
+  // Encoded visibility graph. Default: `/robot_vgraph`. Empty disables publish.
+  optional string robot_vgraph_channel = 33;
+  // Original FAR default.yaml is_pub_boundary. Default: false.
+  optional bool is_pub_boundary = 34;
+  // Local navigation boundary. Default: `/navigation_boundary`. Empty disables publish.
+  optional string boundary_channel = 35;
+  // FAR voxel_dim. Default: 0.15 m.
+  optional double voxel_dim = 36;
+  // FAR terrain crop range. Default: 15 m, clamped to sensor_range.
+  optional double terrain_range = 37;
+  // Keep goal height across floors. Default: false.
+  optional bool is_multi_layer = 38;
+  // Distance at which the robot is treated as having reached the goal. Default: 0.5 m.
+  optional double converge_dist = 39;
+  // World frame used by FAR TF. Empty uses the Costmap / map-view frame.
+  optional string world_frame = 40;
 }

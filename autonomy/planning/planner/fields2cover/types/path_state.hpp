@@ -32,6 +32,10 @@ enum class PathSectionType {
   SWATH = 1,
   TURN = 2,
   HL_SWATH = 3,
+  TRANSIT = 4,
+  SPIN = 5,
+  EDGE = 6,
+  DOCK = 7,
 };
 
 enum class PathDirection {

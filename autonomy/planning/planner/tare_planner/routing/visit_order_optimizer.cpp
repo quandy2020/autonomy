@@ -28,9 +28,9 @@ bool ValidRoute(const FarRoute& route) {
     }
     if (!route.evidence)
         return true;
-    return route.map_epoch == route.evidence->map_epoch &&
-           route.geometry_revision == route.evidence->geometry_revision &&
-           !route.evidence->frame_id.empty();
+    return route.map_epoch == route.evidence->map_epoch() &&
+           route.geometry_revision == route.evidence->geometry_revision() &&
+           !route.evidence->frame_id().empty();
 }
 
 bool SameGeometry(const FarRoute& left, const FarRoute& right) {
@@ -41,10 +41,10 @@ bool SameGeometry(const FarRoute& left, const FarRoute& right) {
     }
     if (!left.evidence)
         return true;
-    return left.evidence->map_epoch == right.evidence->map_epoch &&
-           left.evidence->geometry_revision ==
-               right.evidence->geometry_revision &&
-           left.evidence->frame_id == right.evidence->frame_id;
+    return left.evidence->map_epoch() == right.evidence->map_epoch() &&
+           left.evidence->geometry_revision() ==
+               right.evidence->geometry_revision() &&
+           left.evidence->frame_id() == right.evidence->frame_id();
 }
 
 std::size_t BitCount(std::uint32_t value) {

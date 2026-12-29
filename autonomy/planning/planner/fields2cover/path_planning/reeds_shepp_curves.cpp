@@ -55,5 +55,9 @@ F2CPath ReedsSheppCurves::CreateSimpleTurn(const F2CRobot& robot,
       robot.GetTurnVel());
 }
 
+bool ReedsSheppCurves::AllowsReverse() const {
+  return true;
+}
+
 }  // namespace autonomy::planning::planner::fields2cover::pp
 

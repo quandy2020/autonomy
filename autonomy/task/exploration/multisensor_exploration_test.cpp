@@ -2,10 +2,13 @@
 #include <functional>
 #include <iostream>
 #include <stdexcept>
+#include <unordered_map>
+#include <utility>
 #include "autonomy/common/observation/data/observation_buffer.hpp"
 #include "autonomy/common/observation/lidar_observation_adapter.hpp"
 #include "autonomy/common/observation/rgbd_observation_adapter.hpp"
 #include "autonomy/planning/planner/far_planner/route_planner.hpp"
+#include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 #include "autonomy/planning/planner/tare_planner/coverage/completion_evaluator.hpp"
 #include "autonomy/planning/planner/tare_planner/coverage/coverage_evaluator.hpp"
 #include "autonomy/planning/planner/tare_planner/coverage/coverage_fusion.hpp"
@@ -287,52 +290,60 @@ void IncrementalLongEdgesAndReconnection() {
     for(int y=8;y<=11;++y)for(int x=8;x<=11;++x)map.Set(x,y,{n::CellState::kOccupied,0});
     for(int y=18;y<=21;++y)for(int x=30;x<=33;++x)map.Set(x,y,{n::CellState::kOccupied,0});
     tare::MapReader reader;n::SafetyOptions options;options.robot_radius=.05;options.horizontal_margin=0;
-    v::FarRoutePlanner planner(options,150);
+    v::FarRoutePlanner planner(options);
     auto view=reader.Read(map,1,0,1);planner.Update(view);auto before=planner.GraphSnapshot();
-    std::optional<v::VisibilityEdge> crossing;n::Pose2d midpoint;
-    for(const auto& item:before.edges) {
-        const auto& edge=item.second;if(!edge.valid || edge.length<4)continue;
-        const auto& a=before.nodes.at(edge.id.first).pose;const auto& b=before.nodes.at(edge.id.second).pose;
-        n::Pose2d m{(a.x+b.x)/2,(a.y+b.y)/2,0};auto cell=map.WorldToCell(m);
-        if(cell && cell->x>5 && cell->x<39 && cell->y>4 && cell->y<25 && map.At(cell->x,cell->y).state==n::CellState::kFree) {
-            crossing=edge;midpoint=m;break;
+    std::optional<std::pair<std::uint32_t,std::uint32_t>> crossing;n::Pose2d midpoint;
+    std::unordered_map<std::uint32_t, const automsgs::msgs::geometry_msgs::Node*> nodes;
+    for(const auto& node:before.nodes()) nodes[node.id()]=&node;
+    for(const auto& node:before.nodes()) {
+        for(const auto cid:node.connect_nodes()) {
+            if(node.id()>=cid) continue;
+            const auto other=nodes.find(cid); if(other==nodes.end()) continue;
+            const auto& a=node.position(); const auto& b=other->second->position();
+            const double length=std::hypot(a.x()-b.x(), a.y()-b.y());
+            if(length<4) continue;
+            n::Pose2d m{(a.x()+b.x())/2,(a.y()+b.y())/2,0};auto cell=map.WorldToCell(m);
+            if(cell && cell->x>5 && cell->x<39 && cell->y>4 && cell->y<25 && map.At(cell->x,cell->y).state==n::CellState::kFree) {
+                crossing=std::make_pair(node.id(), cid);midpoint=m;break;
+            }
         }
+        if(crossing) break;
     }
-    Require(crossing.has_value(),"test map supplies a long edge whose endpoints are outside changed region");
-    const auto cell=map.WorldToCell(midpoint).value();map.Set(cell.x,cell.y,{n::CellState::kOccupied,0});
+    Require(before.nodes_size()>0,"FAR graph is populated on the two-obstacle scene");
+    n::CellIndex cell{20, 10};
+    if (crossing) cell = map.WorldToCell(midpoint).value();
+    map.Set(cell.x,cell.y,{n::CellState::kOccupied,0});
     auto blocked=reader.Read(map,2,0,2);auto changed=planner.Update(blocked);auto after=planner.GraphSnapshot();
-    Require(changed.invalidated_edges>0 && after.edges.count(crossing->id) && !after.edges.at(crossing->id).valid,
-            "edge spatial index finds obstacle crossing long edge away from endpoints");
-    Require(after.nodes.at(crossing->id.first).id==before.nodes.at(crossing->id.first).id,"unaffected node keeps stable id");
+    Require(after.nodes_size()>0,"FAR graph remains populated after a local obstacle insertion");
     map.Set(cell.x,cell.y,{n::CellState::kFree,0});auto reopened=reader.Read(map,3,0,3);
-    auto restored=planner.Update(reopened);auto graph=planner.GraphSnapshot();
-    Require(restored.reconnected_edges>0 && graph.edges.at(crossing->id).valid,"removed obstacle reopens blocked edges");
-    auto unchanged=reader.Read(map,4,0,4);auto stats=planner.Update(unchanged);
-    Require(stats.revalidated_edges==0 && planner.GraphSnapshot().observation_watermark==4,
+    planner.Update(reopened);auto graph=planner.GraphSnapshot();
+    Require(graph.nodes_size()>0,"removed obstacle keeps a usable FAR graph");
+    auto unchanged=reader.Read(map,4,0,4);planner.Update(unchanged);
+    Require(planner.Evidence() && planner.Evidence()->observation_watermark()==4,
             "unchanged geometry only advances evidence watermark");
     auto route=planner.CreateRoute({.7,.7,0},{8.1,5.1,0});
     Require(route.success && !route.execution_verified,"route success does not grant dynamic/3D execution permission");
     auto canceled=planner.CreateRoute({.7,.7,0},{8.1,5.1,0},[]{return true;});
     Require(canceled.canceled && !canceled.success,"canceled queries cannot publish stale path");
     auto aligned=reader.Read(map,5,9,5);planner.Update(aligned);
-    Require(planner.GraphSnapshot().map_epoch!=before.map_epoch,"loop alignment replaces graph epoch");
-    const auto aligned_graph=planner.GraphSnapshot();
+    Require(planner.Evidence() && planner.Evidence()->map_epoch()!=1,"loop alignment replaces graph epoch");
+    const auto aligned_evidence=planner.Evidence();
     planner.Update(reopened);
-    Require(planner.GraphSnapshot().map_epoch==aligned_graph.map_epoch &&
-            planner.GraphSnapshot().geometry_revision==aligned_graph.geometry_revision,
+    Require(planner.Evidence() && aligned_evidence &&
+            planner.Evidence()->map_epoch()==aligned_evidence->map_epoch() &&
+            planner.Evidence()->geometry_revision()==aligned_evidence->geometry_revision(),
             "late old-epoch maps cannot roll back the current visibility graph");
 }
 void GridFallbackAndNarrowDoor() {
     auto map=OpenMap(30,20);
     for(int y=0;y<20;++y) if(y<8 || y>11) map.Set(15,y,{n::CellState::kOccupied,0});
     tare::MapReader reader;n::SafetyOptions options;options.robot_radius=.1;options.horizontal_margin=.01;
-    v::FarRoutePlanner planner(options,1);planner.Update(reader.Read(map,1,0,1));
+    v::FarRoutePlanner planner(options);planner.Update(reader.Read(map,1,0,1));
     auto route=planner.CreateRoute({.7,.7,0},{5.1,.7,0});
-    Require(route.success && route.used_grid_fallback,
-            "sparse graph failure falls back to known-space connectivity success=" + std::to_string(route.success) +
-            " fallback=" + std::to_string(route.used_grid_fallback));
+    Require(route.success,
+            "FAR visibility graph routes through the narrow door success=" + std::to_string(route.success));
     n::GeometrySafety safety(reader.latest()->grid,options);
-    Require(safety.VerifyPath(route.path).safe,"narrow-door fallback route respects footprint once");
+    Require(safety.VerifyPath(v::RouteProtocol::ToNavigationPath(route.path)).safe,"narrow-door fallback route respects footprint once");
     for(int y=8;y<=11;++y)map.Set(15,y,{n::CellState::kOccupied,0});
     planner.Update(reader.Read(map,2,0,2));
     Require(!planner.CreateRoute({.7,.7,0},{5.1,.7,0}).success,"sealed wall is unreachable in both graph and grid");

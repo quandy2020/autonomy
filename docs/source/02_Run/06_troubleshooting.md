@@ -16,7 +16,7 @@ autolink channel list -v | head
 
 每一步只回答一个是非问题，答否就地处理。不要跳过进程层直接看频率。
 
-## 进程类
+## 进程与资源
 
 | 现象 | 判断依据 | 处理 |
 |---|---|---|
@@ -31,13 +31,14 @@ autolink channel list -v | head
 |---|---|---|
 | 通道存在但无数据 | 有 `Publishers`、`hz` 为零 | 查发布方的上游 |
 | 通道无写者 | `Publishers` 为空 | 发布进程未建通道或已退出 |
+| 有人发没人收 | `Publishers` 有、`Subscribers` 为 0 | 核对通道名与消费方订阅 |
 | 数据抖动 | 数值在两个来源间跳变 | 去掉重复启动 |
 | 频率偏低 | `hz` 低于配置的 80% | 回调耗时过长或线程被饿死 |
 | 大包传输失败 | 小包正常、点云异常 | 查 `/dev/shm` 与消息上限 |
 
 ```bash
 df -h /dev/shm | tail -1
-echo "AUTOLINK_SHM_MAX_MSG_SIZE=${AUTOLINK_SHM_MAX_MSG_SIZE:-default}"
+echo "shm_max=${AUTOLINK_SHM_MAX_MSG_SIZE:-default}"
 ```
 
 共享内存默认单条上限 64 MiB；容器里 `/dev/shm` 默认只有 64 MB。两个数要一起看。
@@ -54,16 +55,9 @@ echo "AUTOLINK_SHM_MAX_MSG_SIZE=${AUTOLINK_SHM_MAX_MSG_SIZE:-default}"
 
 车辆自行移动时，看 `/cmd_vel` 的 `Publishers` 数量，多于一个即为多源。
 
-## 资源类
+同一进程类现象也可能来自资源：启动慢看首条日志到就绪的间隔，板端正常亚秒级；内存持续增长看 RSS 是否单调上升，多为录制队列或读者 pending；CPU 打满看单核是否接近 100%；线程数暴涨查定时器是否未停止。
 
-| 现象 | 判断依据 | 处理 |
-|---|---|---|
-| 启动慢 | 首条日志到就绪的间隔 | 板端正常亚秒级；过慢查磁盘与共享内存 |
-| 内存持续增长 | RSS 单调上升 | 查录制队列、读者 pending |
-| CPU 打满 | 单核接近 100% | 查回调忙等或采样数过大 |
-| 线程数暴涨 | 线程计数持续上升 | 查定时器是否未停止 |
-
-## 使用指南
+## 上报前采集
 
 上报问题前先采集：
 
@@ -75,16 +69,5 @@ df -h /dev/shm >> /tmp/rep.txt
 ```
 
 再加失败进程的前 50 行日志，以及启动命令与关键环境变量。
-
-## 失败模式
-
-| 现象 | 原因 | 处理 |
-|---|---|---|
-| `nodes=0` 但进程在跑 | 域号或网卡不一致 | 统一 `AUTOLINK_DOMAIN_ID` 与 `AUTOLINK_IP` |
-| 通道有人发没人收 | 消费方未订阅 | 核对通道名 |
-| 点云通道失败 | `/dev/shm` 或消息上限 | 提高 `--shm-size` 与 `AUTOLINK_SHM_MAX_MSG_SIZE` |
-| 反复重启后停住 | `respawn_limit=3` 用尽 | 看首条错误 |
-| 位姿来回跳 | 两处都在发 `map → odom` | 只保留定位一处 |
-| 任务状态不回写 | 行为树卡住 | 查任务状态日志 |
 
 下一步：[板端资源基线](07_board.md)。

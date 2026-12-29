@@ -134,6 +134,14 @@ bool TurningBase::HasContinuousCurvature() const {
   return false;
 }
 
+bool TurningBase::AllowsReverse() const {
+  return false;
+}
+
+bool TurningBase::AllowsInPlaceTurn() const {
+  return false;
+}
+
 double TurningBase::GetDiscretization() const {
   return this->discretization;
 }

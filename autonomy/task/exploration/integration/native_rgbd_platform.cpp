@@ -36,7 +36,7 @@
 #include "autonomy/map/costmap_2d/footprint.hpp"
 #include "autonomy/common/observation/native_sensor_messages.hpp"
 #include "autonomy/common/observation/reader_retirement.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner.hpp"
+#include "autonomy/planning/planner/far_planner/planner.hpp"
 #include "autonomy/planning/planner_server.hpp"
 #include "autonomy/transform/buffer_utils.hpp"
 

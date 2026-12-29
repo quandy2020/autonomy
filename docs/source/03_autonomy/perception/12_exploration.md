@@ -44,8 +44,25 @@ $$
 $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_frontier_gain`。两个阈值独立，
 是为了避免「墙面容易涨点」把前沿任务挤掉。
 
-## 预设：`perception_exploration.pb.txt`
+## 参数
 
+下表只描述预设字段，当前都不生效；真正可调的输入在 YAML 与 `ExplorationOptions` 里。
+
+| 参数 | 类型与取值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `enabled` | bool，true | 启用感知服务器 | 关掉后探索没有输入 |
+| `enable_rgbd_exploration` | bool，true | 打开 RGB-D 探索 | 关掉只留点云路径 |
+| `explorer_backend` | string，`rgbd_tare` | 后端名，不是枚举 | 写错启动即报未知后端 |
+| `planner_hz` | int，2 | 规划频率 | 调高 CPU 上涨，调低观测点更新变慢 |
+| `camera_frame` | string，`camera_depth_optical_frame` | 深度光学帧 | 与 TF 不一致时点云投不进地图 |
+| `map_frame` | string，`map` | 世界系 | 与定位输出不一致时地形整体偏移 |
+| `enable_exploration_nav_bridge` | bool，true | 观测点是否交给导航执行 | 关掉后只出点，不发速度 |
+| `depth_topic` / `camera_info_topic` | string | 深度与内参通道 | 内参缺失时无法反投影 |
+
+通道名都可在预设里改；改 `depth_topic` 不配套改 `camera_info_topic`，会得到「有图但没内参」的失败。
+
+
+**预设。**
 :::{warning}
 **这份预设的探索字段当前没有消费者。** `PerceptionOptions` 只有 `engine` 块被
 `engine_component.cpp` 读取，`enable_rgbd_exploration`、`depth_topic`、
@@ -71,23 +88,6 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 
 同一份文件被 `system/conf/exploration.pb.txt` 引用，但引用不等于生效：该块没有读取点。启动原生平台要用 YAML 指定深度、内参与 `exploration_options_json`。
 
-## 参数
-
-下表只描述预设字段，当前都不生效；真正可调的输入在 YAML 与 `ExplorationOptions` 里。
-
-| 参数 | 类型与取值 | 作用 | 调错的后果 |
-|---|---|---|---|
-| `enabled` | bool，true | 启用感知服务器 | 关掉后探索没有输入 |
-| `enable_rgbd_exploration` | bool，true | 打开 RGB-D 探索 | 关掉只留点云路径 |
-| `explorer_backend` | string，`rgbd_tare` | 后端名，不是枚举 | 写错启动即报未知后端 |
-| `planner_hz` | int，2 | 规划频率 | 调高 CPU 上涨，调低观测点更新变慢 |
-| `camera_frame` | string，`camera_depth_optical_frame` | 深度光学帧 | 与 TF 不一致时点云投不进地图 |
-| `map_frame` | string，`map` | 世界系 | 与定位输出不一致时地形整体偏移 |
-| `enable_exploration_nav_bridge` | bool，true | 观测点是否交给导航执行 | 关掉后只出点，不发速度 |
-| `depth_topic` / `camera_info_topic` | string | 深度与内参通道 | 内参缺失时无法反投影 |
-
-通道名都可在预设里改；改 `depth_topic` 不配套改 `camera_info_topic`，会得到「有图但没内参」的失败。
-
 ## 数据流与接口
 
 输入是深度、内参与位姿，输出是地形、观测点与路径。下表是旧感知节点的默认话题名；原生平台的实际通道以配置为准。
@@ -106,8 +106,8 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 
 九条里只有 `terrain_map` 不带 `/exploration/` 前缀——它是通用地形，不是探索专属。
 
-## 六个阶段
 
+**六个阶段。**
 探索会话按阶段推进（`ExplorationPhase`），每个阶段有独立的票号与状态：
 
 | 阶段 | 含义 |
@@ -122,42 +122,13 @@ $\tau$ 就是 `minimum_incremental_surface_gain` 与 `minimum_incremental_fronti
 阶段结果不是简单的成功/失败，而是六态：`kPending`、`kSucceeded`、`kRetryable`、
 `kInvalidated`、`kFailed`、`kCanceled`。后四种的区别在于「能不能重试」与「结论是否还成立」。
 
-## 谁真正发速度
-
+**谁在发速度。**
 `enable_exploration_nav_bridge = true` 时，探索把观测点交给导航任务执行：
 
-```mermaid
-%%{init: {'flowchart': {'rankSpacing': 24, 'nodeSpacing': 16, 'padding': 6, 'wrappingWidth': 280}}}%%
-flowchart TD
-  A["探索会话"] -->|waypoint| B["导航任务：持槽"]
-  B --> C["规划"]
-  C --> D["控制"]
-  D --> E["/cmd_vel"]
-
-  classDef entry fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e293b
-  classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-  classDef data fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#1e293b
-  classDef decision fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#1e293b
-  classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#1e293b
-  classDef external fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e293b
-  class A,B,C,D process
-  class E data
-  linkStyle default stroke:#64748b,stroke-width:1.4px
-```
+链路：探索会话（waypoint 持槽）→ 导航任务 → 规划 → 控制 → `/cmd_vel`。
 
 这条桥的后果是：探索与导航共用同一个互斥槽。探索跑着的时候，外部再下发导航会收到「忙」——不是
 丢包，是被调度器挡住。反过来，探索被取消后迟到的子目标会被准入门丢弃。
-
-## 与旧描述的差异
-
-早前文档里写过「探索开关存在但后端未构建」，这不成立。核对结果：
-
-| 曾写的内容 | 实际 |
-|---|---|
-| 开启后打印 `exploration backend is not built` | 全文搜不到这条日志 |
-| 参数文件叫 `exploration_*.lua` | 仓库里没有这个文件；配置是 `.pb.txt` |
-| 没有任何探索通道 | 九条通道列在上面 |
-| 后端未构建 | `task/exploration/` 约两万行，含 15 个测试文件与 `integration/` 目录 |
 
 ## 使用指南
 
@@ -192,7 +163,8 @@ autolink channel echo /exploration/waypoint   # 有候选观测点
 | 地形图错位 | `camera_frame` 与 TF | 名字不一致就用默认外参 |
 | 探索与导航互相打断 | 互斥槽 | 两者共用，不能并行 |
 
-## 失效条件
+
+**失效条件。**
 
 | 条件 | 后果 |
 |---|---|

@@ -2,9 +2,9 @@
 
 一条「去 B 点」的指令从 gRPC 进入，经任务、规划、控制，变成 `/cmd_vel`。层与层之间只通过通道交换数据，不直接调用对方内部函数。
 
-![Autonomy 分层：硬件、平台、核心能力、应用与生态](images/autonomy_architecture.png)
+![五层：硬件、平台、核心能力、应用、生态](images/fig_layers.svg)
 
-*看五层各自放什么。核心能力在 Autolink 之上，应用层只通过 Task API 与 Bridge 对外。*
+*下层为上层的运行基础。硬件进出传感器通道与 `/cmd_vel`、`/odom`；其余各层只交换通道。*
 
 ## 分层
 

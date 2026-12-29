@@ -35,7 +35,7 @@ bool BoustrophedonDecomp::IsLinePartOfLinearRing(
   if (ring.size() == 0 || line.size() == 0) {return false;}
 
   // Iterate over the edges (segments) of the ring
-  for (int i = 0; i < ring.size() - 1; ++i) { // Exclude the last point to avoid looping twice
+  for (size_t i = 0; i + 1 < ring.size(); ++i) { // Exclude the last point to avoid looping twice
     auto RingPointStart = ring.GetGeometry(i);
     auto RingPointEnd = ring.GetGeometry(i + 1);
 
@@ -55,17 +55,33 @@ bool BoustrophedonDecomp::IsLinePartOfLinearRing(
 F2CMultiLineString BoustrophedonDecomp::GenSplitLines(
   const F2CCells & cells, const obj::DecompObjective & obj)
 {
+  (void)obj;
   F2CMultiLineString split_lines;
   for (auto && cell : cells) {
     for (auto && ring : cell) {
+      const size_t max_iters = ring.size() + 1;
       for (auto && p : ring) {
         auto line1 = cell.CreateLineUntilBorder(p, split_angle);
-        while (IsLinePartOfLinearRing(ring, line1)) {
-          line1 = cell.CreateLineUntilBorder(line1.EndPoint(), split_angle);
+        size_t iters1 = 0;
+        while (!line1.IsEmpty() && iters1 < max_iters &&
+               IsLinePartOfLinearRing(ring, line1)) {
+          const auto prev_end = line1.EndPoint();
+          line1 = cell.CreateLineUntilBorder(prev_end, split_angle);
+          ++iters1;
+          if (!line1.IsEmpty() && line1.EndPoint() == prev_end) {
+            break;
+          }
         }
         auto line2 = cell.CreateLineUntilBorder(p, split_angle + M_PI);
-        while (IsLinePartOfLinearRing(ring, line2)) {
-          line2 = cell.CreateLineUntilBorder(line2.EndPoint(), split_angle + M_PI);
+        size_t iters2 = 0;
+        while (!line2.IsEmpty() && iters2 < max_iters &&
+               IsLinePartOfLinearRing(ring, line2)) {
+          const auto prev_end = line2.EndPoint();
+          line2 = cell.CreateLineUntilBorder(prev_end, split_angle + M_PI);
+          ++iters2;
+          if (!line2.IsEmpty() && line2.EndPoint() == prev_end) {
+            break;
+          }
         }
 
         if (line1.Length() > 1e-5 && line2.Length() > 1e-5) {

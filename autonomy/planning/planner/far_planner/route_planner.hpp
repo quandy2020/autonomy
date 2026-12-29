@@ -15,361 +15,287 @@
  */
 
 /**
- * @class autonomy::planning::planner::far_planner::FarRoutePlanner
  * @file route_planner.hpp
- * @brief Serialized incremental visibility routing over immutable map read views.
+ * @brief Native session that runs the FAR hierarchy and encodes a route.
+ *
+ * Also defines FarRoute, the path and graph evidence returned by one query.
  */
-#pragma once
+
+#ifndef AUTONOMY_PLANNING_PLANNER_FAR_PLANNER_ROUTE_PLANNER_HPP_
+#define AUTONOMY_PLANNING_PLANNER_FAR_PLANNER_ROUTE_PLANNER_HPP_
+
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <cstdint>
 #include <optional>
 #include <vector>
-#include "autonomy/planning/planner/far_planner/graph_updater.hpp"
-#include "autonomy/planning/planner/far_planner/dynamic_graph.hpp"
-#include "autonomy/planning/planner/far_planner/terrain_planner.hpp"
-#include "autonomy/planning/planner/far_planner/scan_handler.hpp"
-#include "autonomy/planning/planner/far_planner/far_planner_constants.hpp"
+
+#include <automsgs/msgs/geometry_msgs/pose_stamped.pb.h>
+#include <automsgs/msgs/nav_msgs/odometry.pb.h>
+#include <automsgs/msgs/nav_msgs/path.pb.h>
+#include <automsgs/msgs/geometry_msgs/visibility_graph.pb.h>
+#include <automsgs/msgs/visualization_msgs/polygon_array.pb.h>
+#include <automsgs/srvs/get_plan.pb.h>
+
 #include "autonomy/common/navigation/reachability.hpp"
+#include "autonomy/planning/planner/far_planner/constants.hpp"
+#include "autonomy/planning/planner/far_planner/options.hpp"
+#include "autonomy/planning/planner/far_planner/graph/update_statistics.hpp"
+#include "autonomy/planning/planner/far_planner/scheduler/scheduler.hpp"
+#include "autonomy/planning/planner/far_planner/metrics.hpp"
+#include "autonomy/planning/planner/far_planner/perception/boundary_publisher.hpp"
+#include "autonomy/planning/planner/far_planner/perception/command_adapter.hpp"
+#include "autonomy/planning/planner/far_planner/perception/graph_publisher.hpp"
+#include "autonomy/planning/planner/far_planner/perception/odometry_adapter.hpp"
+#include "autonomy/planning/planner/far_planner/perception/scan_handler_adapter.hpp"
+
+namespace autolink {
+class Node;
+}  // namespace autolink
 
 namespace autonomy {
 namespace planning {
 namespace planner {
 namespace far_planner {
-class GraphPlanner;
-/** @brief Small immutable certificate copied from the graph owner under its lock.
- * @details Geometry revision is the graph's actual consumed version. Neither a
- * query nor wall-clock time creates observation or mapper-recovery evidence.
+
+using FarMapEvidence = automsgs::srvs::GetPlan::GraphEvidence;
+
+/**
+ * @class autonomy::planning::planner::far_planner::FarRoute
+ * @brief Path, goal status, and map evidence produced by one route query.
+ *
+ * Fields stay public because FarPlanner and RouteEncoder fill them by
+ * assignment. `execution_verified` remains false; a successful route is a
+ * planar connectivity certificate only.
  */
-struct FarMapEvidence {
-    // Coordinate generation of the graph.
+class FarRoute {
+public:
+    // Encoded nav_msgs/Path in the map frame.
+    automsgs::msgs::nav_msgs::Path path;
+    // Polyline length in meters.
+    double length = 0;
+    // Map epoch of the view used to plan this route.
     std::uint64_t map_epoch = 0;
-
-    // Geometry consumed by the graph.
+    // Geometry revision of the view used to plan this route.
     std::uint64_t geometry_revision = 0;
-
-    // Diagnostic upstream watermark.
-    std::uint64_t watermark = 0;
-
-    // Actual incorporated source prefixes.
-    perception::ObservationCut observation_cut{};
-
-    // Excluded recovered history.
-    perception::ObservationCut observation_baseline{};
-
-    // Upstream recovery identity.
-    std::uint64_t observation_recovery_generation = 0;
-
-    // Explicit frame; never used to encode hidden metadata.
-    std::string frame_id;
-
-    // In-process, includes transient scan updates.
+    // True when the path has at least two poses.
+    bool success = false;
+    // Unused native fallback flag retained for callers.
+    bool used_grid_fallback = false;
+    // True when the query was canceled before a route was committed.
+    bool canceled = false;
+    // Always false; execution safety is outside the planner.
+    bool execution_verified = false;
+    // GetPlan evidence copied with the path.
+    std::optional<FarMapEvidence> evidence;
+    // True when the path is attemptable rather than free-nav.
+    bool attempted = false;
+    // Planar distance from the encoded endpoint to the requested goal.
+    double attempted_distance = 0;
+    // True when the encoded goal differs from the requested goal.
+    bool goal_adjusted = false;
+    // Planar distance between the encoded goal and the requested goal.
+    double goal_adjust_distance = 0;
+    // Encoded goal pose, including the requested final yaw when unadjusted.
+    automsgs::msgs::geometry_msgs::PoseStamped goal_pose;
+    // True when GraphPlanner reused a recorded momentum path.
+    bool used_momentum = false;
+    // True when the robot is within the FAR converge distance of the goal.
+    bool reach_goal = false;
+    // Observation revision of the graph snapshot used by this query.
     std::uint64_t observation_revision = 0;
 };
 
 /**
- * @brief Build the provenance certificate from one graph snapshot.
- * @param[in] graph Accepted graph carrying the observation prefix.
- * @param[in] frame Explicit map frame.
- * @return Evidence owned by the caller and valid only with that graph snapshot.
- */
-inline FarMapEvidence MakeMapEvidence(const VisibilityGraph& graph,
-                                      const std::string& frame) {
-    return {graph.map_epoch, graph.geometry_revision, graph.observation_watermark,
-            graph.observation_cut, graph.observation_baseline,
-            graph.observation_recovery_generation, frame,
-            graph.observation_revision};
-}
-/**
- * @brief Route result and its source geometry; execution safety is a separate authority.
- */
-struct FarRoute {
-    // Complete world-frame route.
-    autonomy::navigation::Path path;
-
-    // Sum of route chord lengths, meters.
-    double length = 0;
-
-    // Coordinate generation used by this result.
-    std::uint64_t map_epoch = 0;
-
-    // Consumed map geometry revision.
-    std::uint64_t geometry_revision = 0;
-
-    // A checked route connects start and goal.
-    bool success = false;
-
-    // Sparse graph required independent grid routing.
-    bool used_grid_fallback = false;
-
-    // Caller requested cancellation before completion.
-    bool canceled = false;
-
-    // Never asserted by this planar route planner.
-    bool execution_verified = false;
-
-    // Certificate from the same snapshot as this route.
-    std::optional<FarMapEvidence> evidence;
-
-    // Goal unreachable; path is the closest reachable approach.
-    bool attempted = false;
-
-    // Remaining distance from the attempted end to the goal.
-    double attempted_distance = 0;
-
-    // Goal moved out of an obstacle/unknown pocket into free space.
-    bool goal_adjusted = false;
-
-    // Distance from the requested goal to the adjusted goal.
-    double goal_adjust_distance = 0;
-
-    // Actual route terminus, equal to the request unless goal_adjusted.
-    Pose2d goal_pose;
-
-    // Route reused a previous verified path after a small move.
-    bool used_momentum = false;
-};
-/**
- * @brief One route-planner configuration; every default is a named constant.
- */
-struct FarRoutePlannerOptions {
-    // Robot geometry and floor limits.
-    autonomy::navigation::SafetyOptions safety;
-
-    // Persistent vertex budget.
-    std::size_t maximum_nodes = kDefaultMaximumNodes;
-
-    // Valid observations required.
-    unsigned edge_confirmation_votes = kDefaultConfirmationVotes;
-
-    // Free-space reprojection radius, metres.
-    double goal_adjust_radius = kDefaultGoalAdjustRadius;
-
-    // Momentum reuse distance, metres.
-    double momentum_distance = kDefaultMomentumDistance;
-
-    // Maximum momentum reuses.
-    unsigned momentum_threshold = kDefaultMomentumThreshold;
-
-    // Vote, locality and corridor policy.
-    DynamicGraphOptions dynamic;
-
-    // Measured terrain corridor settings.
-    TerrainPlannerOptions terrain;
-
-    // Fanout per new vertex.
-    std::size_t maximum_connections = kDefaultMaximumConnections;
-
-    // FAR contour tangent and convexity geometry.
-    SurfaceOptions surface;
-
-    // FAR TopoFilterContours; needs boundary-node semantics.
-    bool topology_filter = false;
-
-    // Follow FAR GraphPlanner coverage filtering in the search adjacency.
-    bool require_covered_nodes = true;
-
-    // Use the pixel-domain FAR contour detector.
-    bool use_image_contours = false;
-
-    // 3D lidar / RGB-D voxel occupancy.
-    ScanHandlerOptions scan;
-};
-/**
- * @brief Lightweight, lock-protected planner counters for runtime diagnostics.
- * @details Durations are wall-clock milliseconds around successful graph
- *          updates and completed route queries. They are not execution-safety
- *          evidence and do not imply a control deadline was met.
- */
-struct FarPlannerMetrics {
-    // Successful graph updates.
-    std::uint64_t updates = 0;
-
-    // Completed route queries, successful or not.
-    std::uint64_t queries = 0;
-
-    // Latest and cumulative update duration, milliseconds.
-    double last_update_ms = 0.0;
-    double total_update_ms = 0.0;
-
-    // Latest and cumulative query duration, milliseconds.
-    double last_query_ms = 0.0;
-    double total_query_ms = 0.0;
-
-    // Published graph scale.
-    std::size_t nodes = 0;
-    std::size_t edges = 0;
-    std::size_t covered_nodes = 0;
-};
-/**
- * @brief Own one persistent graph and prevent routes from observing partial updates.
+ * @class autonomy::planning::planner::far_planner::FarRoutePlanner
+ * @brief Owns one Scheduler, observation caches, graph snapshots, and metrics.
+ *
+ * Update() and CreateRoute() are serialized by an internal mutex. Autolink
+ * callbacks also take that mutex before ingesting clouds or odometry.
  */
 class FarRoutePlanner {
 public:
     /**
-     * @brief Construct the owner of a persistent FAR graph.
-     * @param[in] options Route geometry, capacity, sensor and graph policies.
-     * @throws std::invalid_argument If a geometry, capacity or sensor option is invalid.
+     * @brief Construct a session from route options and initialize Scheduler.
+     * @param[in] options Safety, channel, and algorithm overrides.
      */
-    explicit FarRoutePlanner(FarRoutePlannerOptions options = {});
+    explicit FarRoutePlanner(RoutePlannerOptions options = {});
+
     /**
-     * @brief Construct the route planner from the individual compatibility settings.
-     * @param[in] safety Footprint and terrain limits.
-     * @param[in] maximum_nodes Persistent graph node budget.
-     * @param[in] edge_confirmation_votes Required confirmations in the non-dynamic edge admission branch.
-     * @param[in] goal_adjust_radius Maximum goal displacement, in metres.
-     * @param[in] momentum_distance Maximum start displacement for route reuse, in metres.
-     * @param[in] momentum_threshold Maximum consecutive reuses of the cached route.
-     * @param[in] dynamic Edge votes and graph locality policy.
-     * @param[in] terrain Local terrain corridor policy.
+     * @brief Construct a session that only overrides safety options.
+     * @param[in] safety Native geometry safety used to derive robot size.
      */
-    FarRoutePlanner(autonomy::navigation::SafetyOptions safety,
-                      std::size_t maximum_nodes = kDefaultMaximumNodes,
-                      unsigned edge_confirmation_votes = kDefaultConfirmationVotes,
-                      double goal_adjust_radius = kDefaultGoalAdjustRadius,
-                      double momentum_distance = kDefaultMomentumDistance,
-                      unsigned momentum_threshold = kDefaultMomentumThreshold,
-                      DynamicGraphOptions dynamic = {},
-                      TerrainPlannerOptions terrain = {});
+    explicit FarRoutePlanner(autonomy::navigation::SafetyOptions safety);
+
     FarRoutePlanner(const FarRoutePlanner&) = delete;
     FarRoutePlanner& operator=(const FarRoutePlanner&) = delete;
+
+    /**
+     * @brief Destroy the session and release Scheduler runtime ownership.
+     */
     ~FarRoutePlanner();
+
     /**
-     * @brief Apply a map without a new robot pose.
-     * @param[in] map Immutable, versioned view of the planner map.
-     * @return Graph mutation statistics. An older map is ignored.
-     * @throws std::invalid_argument If the view violates the map contract.
+     * @brief Update the graph from a map view, using odometry or the map center.
+     * @param[in] map Immutable occupancy view.
+     * @return Vertex and edge deltas for this update.
      */
-    GraphUpdateStats Update(const perception::MapReadView& map);
+    GraphUpdateStatistics Update(const perception::MapReadView& map);
+
     /**
-     * @brief Apply a map with the robot pose for local terrain and scan updates.
-     * @param[in] map Immutable, versioned view of the planner map.
-     * @param[in] robot Finite robot pose in the map frame.
-     * @return Graph mutation statistics. An older map is ignored.
-     * @throws std::invalid_argument If the view or robot pose is invalid.
+     * @brief Update the graph from a map view and an explicit robot pose.
+     * @param[in] map Immutable occupancy view.
+     * @param[in] robot Planar robot pose.
+     * @param[in] robot_z Optional robot height; omitted values use vehicle height.
+     * @return Vertex and edge deltas for this update.
      */
-    GraphUpdateStats Update(const perception::MapReadView& map, const Pose2d& robot);
+    GraphUpdateStatistics Update(const perception::MapReadView& map,
+                            const autonomy::navigation::Pose2d& robot,
+                            std::optional<double> robot_z = std::nullopt);
+
     /**
-     * @brief Search the accepted graph snapshot, with grid fallback when enabled.
-     * @param[in] start Requested start pose in the map frame.
-     * @param[in] goal Requested goal pose in the map frame.
-     * @param[in] canceled Optional predicate that requests early termination.
-     * @return A route with snapshot evidence, or an unsuccessful or canceled result.
+     * @brief Search and encode a route on the current graph.
+     *
+     * The start pose is ingested, the graph is updated, then Scheduler plans
+     * to the goal. A path with fewer than two vertices is treated as failure.
+     *
+     * @param[in] start Planar start pose.
+     * @param[in] goal Planar goal pose.
+     * @param[in] canceled Optional cancellation predicate.
+     * @param[in] start_z Optional start height.
+     * @param[in] goal_z Optional goal height.
+     * @return Native route; success requires at least two path poses.
      */
-    FarRoute CreateRoute(const Pose2d& start, const Pose2d& goal,
-                            const std::function<bool()>& canceled = {}) const;
+    FarRoute CreateRoute(const autonomy::navigation::Pose2d& start,
+                         const autonomy::navigation::Pose2d& goal,
+                         const std::function<bool()>& canceled = {},
+                         std::optional<double> start_z = std::nullopt,
+                         std::optional<double> goal_z = std::nullopt) const;
+
     /**
-     * @brief Set the unknown-cell policy for the normal lattice route model.
-     * @param[in] allow True to allow unmapped cells. The next update refreshes the graph.
+     * @brief Allow or reject unknown Costmap cells in the terrain fallback.
+     * @param[in] allow True to treat unknown cells as free.
      */
     void SetAllowUnknown(bool allow);
+
+    /** @brief Clear the shared FAR graph. Original `/reset_visibility_graph`. */
+    void ResetGraph();
+
     /**
-     * @brief Copy the current graph under the owner lock.
-     * @return An owned copy of the current graph.
+     * @brief Pause or resume graph updates.
+     * @param[in] stop True to freeze vertex extraction.
      */
-    VisibilityGraph GraphSnapshot() const;
+    void SetStopUpdate(bool stop);
+
     /**
-     * @brief Borrow the published immutable graph.
-     * @return Shared graph snapshot, or null before a successful update or after invalidation.
+     * @brief Switch attemptable / free-nav.
+     * @param[in] attemptable True to leave free-nav.
      */
-    std::shared_ptr<const VisibilityGraph> SharedGraph() const;
+    void SetAttemptable(bool attemptable);
+
     /**
-     * @brief Copy the accepted map and observation provenance.
-     * @return Snapshot evidence, or std::nullopt when no usable graph is published.
+     * @brief Merge a decoded visibility graph.
+     * @param[in] graph Encoded graph from GraphMessenger.
      */
+    void ImportGraph(const automsgs::msgs::geometry_msgs::Graph& graph);
+
+    /**
+     * @brief Inject an odometry sample without an Autolink subscription.
+     * @param[in] odom World-frame or TF-resolvable odometry.
+     */
+    void FeedOdom(const automsgs::msgs::nav_msgs::Odometry& odom);
+
+    /** @return Copy of the last published visibility graph. */
+    automsgs::msgs::geometry_msgs::Graph GraphSnapshot() const;
+    /** @return Copy of the last published contour polygons. */
+    automsgs::msgs::visualization_msgs::PolygonArray PolygonSnapshot() const;
+    /** @return Shared graph snapshot, or null before the graph is ready. */
+    std::shared_ptr<const automsgs::msgs::geometry_msgs::Graph> SharedGraph() const;
+    /** @return Shared polygon snapshot, or null before the graph is ready. */
+    std::shared_ptr<const automsgs::msgs::visualization_msgs::PolygonArray> SharedPolygons() const;
+
+    /**
+     * @brief Count unique undirected edges in an encoded graph.
+     * @param[in] graph Encoded visibility graph.
+     * @return Number of unique endpoint pairs.
+     */
+    static std::size_t CountEdges(const automsgs::msgs::geometry_msgs::Graph& graph);
+
+    /** @return Graph evidence for the last accepted map, or empty. */
     std::optional<FarMapEvidence> Evidence() const;
+    /** @return Observation revision incremented by each accepted update. */
+    std::uint64_t ObservationRevision() const;
+    /** @return Session counters for updates and queries. */
+    PlannerMetrics Metrics() const;
+
     /**
-     * @brief Copy runtime update/query counters and published graph scale.
-     * @return Counters under the graph-owner lock.
+     * @brief Replay a traversed path as successive graph updates.
+     * @param[in] map_epoch Map epoch that must match the current view.
+     * @param[in] path Finite planar poses to ingest.
+     * @return false when the graph is not ready or the path is invalid.
      */
-    FarPlannerMetrics Metrics() const;
+    bool RecordTraversal(std::uint64_t map_epoch,
+                         const std::vector<autonomy::navigation::Pose2d>& path);
+
     /**
-     * @brief Store independently measured traversal for corridor tagging.
-     * @param[in] map_epoch Alignment epoch in which the poses were measured.
-     * @param[in] path Ordered execution poses in the map frame. Empty clears the corridor.
-     * @return True if the epoch matches the accepted graph and all poses are finite.
+     * @brief Subscribe clouds, odometry, and commands on a PlannerServer node.
+     *
+     * A null node is treated as inject-only success. The node is owned by
+     * PlannerServer and only borrowed here.
+     *
+     * @param[in] node PlannerServer Autolink node, or null.
+     * @return false when a configured channel fails CreateReader or CreateWriter.
      */
-    bool RecordTraversal(std::uint64_t map_epoch, const std::vector<Pose2d>& path);
-    /**
-     * @brief Dynamic-graph policy and its latest near/wide decisions.
-     */
-    const DynamicGraph& dynamic_graph() const { return dynamic_; }
-    /**
-     * @brief Create readers for the configured PointCloud2 channels.
-     * @param[in] node Autolink node used to create readers. May be null for offline injection.
-     * @return True on success or when no readers are needed. False if reader creation fails.
-     */
-    bool StartObservation(autolink::Node* node);
-    /**
-     * @return 3D lidar / RGB-D scan occupancy owner.
-     */
-    ScanHandler& scan_handler() { return scan_handler_; }
-    const ScanHandler& scan_handler() const { return scan_handler_; }
+    bool StartObservation(std::shared_ptr<autolink::Node> node);
+
+    /** @return Mutable scan adapter used to inject clouds. */
+    ScanHandlerAdapter& scan_handler() { return scan_feed_; }
+    /** @return Scan adapter used to inject clouds. */
+    const ScanHandlerAdapter& scan_handler() const { return scan_feed_; }
+
 private:
-    /**
-     * @brief Update the scan overlay, terrain, graph and geometry snapshot together.
-     * @param[in] map Candidate source map view.
-     * @param[in] center Fallback center in the map frame.
-     * @param[in] topology_robot Measured robot pose when the caller supplies one.
-     * @return Graph mutation statistics for the accepted update.
-     */
-    GraphUpdateStats UpdateMap(const perception::MapReadView& map, const Pose2d& center,
-                               const std::optional<Pose2d>& topology_robot);
-    /**
-     * @brief Clone graph_ when a route snapshot still holds the published instance.
-     */
-    void EnsureWritableGraph();
+    GraphUpdateStatistics UpdateMap(const perception::MapReadView& map,
+                               const autonomy::navigation::Pose2d& center,
+                               const std::optional<autonomy::navigation::Pose2d>& topology_robot,
+                               std::optional<double> robot_z);
+    void IngestPerception(const perception::MapReadView& map,
+                          const autonomy::navigation::Pose2d& robot,
+                          std::optional<double> robot_z) const;
+    void PublishSnapshot(const perception::MapReadView& map) const;
+    void RefreshGraph() const;
+    void ApplyWorldFrame(const std::string& frame_id) const;
+    std::string WorldFrame() const;
+    void IngestRobot(const autonomy::navigation::Pose2d& pose,
+                     std::optional<double> robot_z) const;
+    void IngestOdomSample(const automsgs::msgs::nav_msgs::Odometry& odom) const;
+    float ResolveHeight(std::optional<double> z) const;
+    pcl::PointCloud<pcl::PointXYZI>::Ptr BuildTerrainCloud(
+        const perception::MapReadView& map) const;
+    SchedulerOptions MakeSchedulerOptions() const;
 
-    // Protect accepted map, graph and updater state.
     mutable std::mutex mutex_;
-
-    // Configured limits and policies.
-    FarRoutePlannerOptions options_;
-
-    // Vote windows, locality sets and traversed links.
-    DynamicGraph dynamic_;
-
-    // Measured terrain evidence for the current view.
-    TerrainPlanner terrain_;
-
-    // FAR ScanHandler over 3D lidar / RGB-D clouds.
-    ScanHandler scan_handler_;
-
-    // Persistent contour and edge spatial update owner.
-    GraphUpdater updater_;
-
-    // FAR PathToGoal owner.
-    std::unique_ptr<GraphPlanner> graph_planner_;
-
-    // Copy-on-write published graph.
-    std::shared_ptr<VisibilityGraph> graph_;
-
-    // Geometry checker for the published view.
-    std::shared_ptr<const EdgeValidator> validator_;
-
-    // Last accepted view and epoch contract.
+    mutable RoutePlannerOptions options_;
+    mutable Scheduler scheduler_;
+    ScanHandlerAdapter scan_feed_;
+    OdometryAdapter odometry_feed_;
+    CommandAdapter command_feed_;
+    mutable GraphPublisher graph_pub_;
+    mutable BoundaryPublisher boundary_pub_;
+    mutable std::shared_ptr<automsgs::msgs::geometry_msgs::Graph> graph_;
+    mutable std::shared_ptr<automsgs::msgs::visualization_msgs::PolygonArray> polygons_;
     std::optional<perception::MapReadView> map_;
-
-    // Last robot pose in the accepted epoch.
-    std::optional<Pose2d> scan_center_;
-
-    // Unmodified source grid underlying the accepted scan overlay.
-    std::shared_ptr<const autonomy::navigation::GridMap> source_grid_;
-
-    // Latest scan sample revision consumed by the graph.
-    std::uint64_t scan_sample_revision_ = 0;
-
-    // Transient occupied cells in the accepted view.
-    std::vector<std::size_t> scan_cells_;
-
-    // False after an update failure; old geometry cannot authorize routing.
-    bool ready_ = false;
-
-    // Runtime observability; never part of route evidence.
-    mutable FarPlannerMetrics metrics_;
+    std::optional<autonomy::navigation::Pose2d> scan_center_;
+    std::optional<double> scan_center_z_;
+    mutable bool ready_ = false;
+    bool allow_unknown_ = false;
+    mutable std::uint64_t observation_revision_ = 0;
+    mutable PlannerMetrics metrics_;
 };
+
 }  // namespace far_planner
 }  // namespace planner
 }  // namespace planning
 }  // namespace autonomy
+
+#endif  // AUTONOMY_PLANNING_PLANNER_FAR_PLANNER_ROUTE_PLANNER_HPP_
