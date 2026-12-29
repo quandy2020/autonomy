@@ -28,6 +28,7 @@
 #include "nlohmann/json.hpp"
 
 #include "autolink/common/file.hpp"
+#include "common/base/hash_util.hpp"
 #include "robot/recorder/hash_chain.hpp"
 #include "robot/recorder/mcap_writer.hpp"
 #include "robot/recorder/signals.hpp"
@@ -38,20 +39,9 @@ namespace recorder {
 namespace {
 
 std::string HexSha256File(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        return {};
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    const std::string raw = Sha256(ss.str());
-    static const char* kHex = "0123456789abcdef";
     std::string hex;
-    hex.resize(raw.size() * 2);
-    for (size_t i = 0; i < raw.size(); ++i) {
-        const auto b = static_cast<unsigned char>(raw[i]);
-        hex[i * 2] = kHex[b >> 4];
-        hex[i * 2 + 1] = kHex[b & 0xf];
+    if (!common::Sha256File(path, &hex)) {
+        return {};
     }
     return hex;
 }

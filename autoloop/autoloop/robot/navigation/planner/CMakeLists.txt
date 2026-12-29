@@ -7,6 +7,7 @@ autoloop_library(autoloop_robot_planner
     behavior_tree.cpp
   DEPENDENCIES
     autoloop_common_base
+    autoloop_robot_costmap
 )
 autoloop_test(autoloop_robot_planner_test
   SOURCES

@@ -28,12 +28,25 @@ common::Status Uploader::PumpOnce() {
     if (!q_.Pop(&it)) {
         return common::Status::OK();
     }
-    common::EnsureDirectory(staging_);
+    const bool is_http = staging_.rfind("http://", 0) == 0 ||
+                         staging_.rfind("https://", 0) == 0;
+    if (!is_http) {
+        common::EnsureDirectory(staging_);
+    }
     const auto slash = it.episode_dir.find_last_of('/');
     const std::string name = (slash == std::string::npos)
                                  ? it.episode_dir
                                  : it.episode_dir.substr(slash + 1);
-    const auto dst = common::JoinPath(staging_, name);
+    std::string dst;
+    if (is_http) {
+        std::string base = staging_;
+        if (!base.empty() && base.back() == '/') {
+            base.pop_back();
+        }
+        dst = base + "/" + name;
+    } else {
+        dst = common::JoinPath(staging_, name);
+    }
     uint64_t off = it.offset;
     return ResumeCopy(it.episode_dir, dst, &off);
 }

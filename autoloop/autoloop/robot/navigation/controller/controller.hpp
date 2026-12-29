@@ -18,23 +18,37 @@
 
 /**
  * @file controller.hpp
- * @brief Controller interface.
+ * @brief L0 unified local controller switching between Pure Pursuit and obstacle-aware MPC.
  */
 
+#include <utility>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "robot/navigation/controller/mpc_controller.hpp"
+#include "robot/navigation/controller/pure_pursuit_controller.hpp"
 
 namespace autoloop {
 namespace robot {
 
 class Controller {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+
+    /**
+     * @brief Compute velocity command: uses MPC when obstacles are present, else Pure Pursuit.
+     */
+    common::Status Compute(
+        const ControlPose2D& pose,
+        const std::vector<std::pair<double, double>>& path_xy,
+        const std::vector<std::pair<double, double>>& obstacles_xy,
+        ControlCmd* cmd) const;
+
     bool ok() const { return ok_; }
 
 private:
+    PurePursuitController pp_;
+    MpcController mpc_;
     bool ok_{false};
 };
 

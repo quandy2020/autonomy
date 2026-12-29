@@ -18,23 +18,51 @@
 
 /**
  * @file tracker.hpp
- * @brief Multi-object tracker interface.
+ * @brief L0 multi-object constant-velocity tracker with gating, confirmation, and coasting.
  */
 
+#include <cstdint>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "robot/perception/obstacle_detector.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct TrackedObject {
+    uint64_t id{0};
+    double x{0.0};
+    double y{0.0};
+    double vx{0.0};
+    double vy{0.0};
+    double radius_m{0.0};
+    uint32_t hits{0};
+    uint32_t missed{0};
+    bool confirmed{false};
+};
+
 class Tracker {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    common::Status Init(double gate_dist_m, uint32_t min_hits = 2,
+                        uint32_t max_missed = 3);
+
+    /**
+     * @brief Predict tracks forward by dt_sec, associate detections, and manage lifecycle.
+     */
+    common::Status Update(double dt_sec,
+                          const std::vector<DetectedObstacle>& detections);
+
+    const std::vector<TrackedObject>& tracks() const { return tracks_; }
     bool ok() const { return ok_; }
 
 private:
+    double gate_dist_m_{0.8};
+    uint32_t min_hits_{2};
+    uint32_t max_missed_{3};
+    uint64_t next_id_{1};
+    std::vector<TrackedObject> tracks_;
     bool ok_{false};
 };
 

@@ -32,6 +32,7 @@
 #include "autolink/common/log.hpp"
 #include "automsgs/msgs/nav_msgs/behavior_tree.pb.h"
 #include "automsgs/msgs/vehicle_msgs/robot_task_status.pb.h"
+#include "common/base/conf_loader.hpp"
 #include "robot/recorder/clock.hpp"
 #include "robot/recorder/disk_guard.hpp"
 #include "robot/recorder/hash_chain.hpp"
@@ -173,30 +174,14 @@ proto::RecorderOptions LoadRecorderOptions(const std::string& conf_file) {
     proto::RecorderOptions options;
     const std::string file =
         conf_file.empty() ? std::string("recorder.pb.txt") : conf_file;
-    if (autolink::common::PathIsAbsolute(file) ||
-        file.find('/') != std::string::npos) {
-        std::string path;
-        if (autolink::common::GetFilePathWithEnv(file, "AUTOLOOP_CONF_PATH",
-                                                 &path) ||
-            autolink::common::GetFilePathWithEnv(file, "AUTONOMY_CONF_PATH",
-                                                 &path) ||
-            autolink::common::PathExists(file)) {
-            if (path.empty()) {
-                path = file;
-            }
-            if (!autolink::common::GetProtoFromFile(path, &options)) {
-                AWARN << "recorder: failed to load " << path;
-            }
-            ApplyDefaults(&options);
-            return options;
-        }
-    }
-    if (autolink::common::PathExists(file) &&
-        autolink::common::GetProtoFromFile(file, &options)) {
+    std::string resolved_path;
+    if (autoloop::common::LoadAutoloopConf(file, &options, &resolved_path)) {
+        AINFO << "recorder: loaded conf from " << resolved_path;
         ApplyDefaults(&options);
         return options;
     }
-    AWARN << "recorder: using defaults, failed to load " << file;
+    AWARN << "recorder: using defaults, failed to load " << file
+          << " (set AUTOLOOP_CONF_PATH or AUTOLINK_CONF_PATH)";
     ApplyDefaults(&options);
     return options;
 }

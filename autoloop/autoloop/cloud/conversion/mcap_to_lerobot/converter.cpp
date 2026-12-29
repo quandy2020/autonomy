@@ -16,13 +16,20 @@
 
 /**
  * @file converter.cpp
- * @brief End-to-end MCAP episode to LeRobot v2.1 dataset converter.
+ * @brief End-to-end MCAP episode to LeRobot v2.1 converter with numeric Protobuf tensor decoding.
  */
 
 #include "cloud/conversion/mcap_to_lerobot/converter.hpp"
 
+#include <cmath>
 #include <map>
 #include <vector>
+
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
+#include "automsgs/msgs/geometry_msgs/twist_stamped.pb.h"
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
+#endif
 
 #include "cloud/conversion/mcap_to_lerobot/clock_alignment.hpp"
 #include "cloud/conversion/mcap_to_lerobot/parquet_writer.hpp"
@@ -34,6 +41,74 @@
 
 namespace autoloop {
 namespace cloud {
+namespace {
+
+bool AllFinite(const std::vector<double>& v) {
+    for (double x : v) {
+        if (!std::isfinite(x)) return false;
+    }
+    return true;
+}
+
+bool TryDecodeState(const robot::Sample& sample, std::vector<double>* out) {
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+    automsgs::msgs::nav_msgs::Odometry odom;
+    if (odom.ParseFromArray(sample.payload.data(),
+                            static_cast<int>(sample.payload.size())) &&
+        odom.ByteSizeLong() > 0) {
+        const auto& p = odom.pose().pose().pose().position();
+        const auto& q = odom.pose().pose().pose().orientation();
+        const double yaw =
+            std::atan2(2.0 * (q.w() * q.z() + q.x() * q.y()),
+                       1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
+        const auto& tw = odom.twist().twist();
+        std::vector<double> st = {p.x(), p.y(), yaw, tw.linear().x(),
+                                  tw.angular().z()};
+        if (AllFinite(st)) {
+            *out = std::move(st);
+            return true;
+        }
+    }
+#else
+    (void)sample;
+    (void)out;
+#endif
+    return false;
+}
+
+bool TryDecodeAction(const robot::Sample& sample, std::vector<double>* out) {
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+    if (sample.message_type.find("TwistStamped") != std::string::npos) {
+        automsgs::msgs::geometry_msgs::TwistStamped ts;
+        if (ts.ParseFromArray(sample.payload.data(),
+                              static_cast<int>(sample.payload.size())) &&
+            ts.ByteSizeLong() > 0) {
+            std::vector<double> act = {ts.twist().linear().x(),
+                                       ts.twist().angular().z()};
+            if (AllFinite(act)) {
+                *out = std::move(act);
+                return true;
+            }
+        }
+    }
+    automsgs::msgs::geometry_msgs::Twist tw;
+    if (tw.ParseFromArray(sample.payload.data(),
+                          static_cast<int>(sample.payload.size())) &&
+        tw.ByteSizeLong() > 0) {
+        std::vector<double> act = {tw.linear().x(), tw.angular().z()};
+        if (AllFinite(act)) {
+            *out = std::move(act);
+            return true;
+        }
+    }
+#else
+    (void)sample;
+    (void)out;
+#endif
+    return false;
+}
+
+}  // namespace
 
 common::Status Converter::Init() {
     auto st = mapping_.Init();
@@ -132,6 +207,21 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
             const auto& sample = grouped.at(ch)[static_cast<size_t>(idx)];
             f.features[key + ".sha256"] = common::Sha256Hex(sample.payload);
             f.features[key + ".bytes"] = std::to_string(sample.payload.size());
+
+            // Decode numeric tensors directly for LeRobot v2.1 policy training.
+            if (key == "observation.state" ||
+                ch.find("odom") != std::string::npos) {
+                std::vector<double> state;
+                if (TryDecodeState(sample, &state)) {
+                    f.numeric_features["observation.state"] = std::move(state);
+                }
+            } else if (key == "action" ||
+                       ch.find("cmd_vel") != std::string::npos) {
+                std::vector<double> action;
+                if (TryDecodeAction(sample, &action)) {
+                    f.numeric_features["action"] = std::move(action);
+                }
+            }
         }
         frames.push_back(std::move(f));
     }

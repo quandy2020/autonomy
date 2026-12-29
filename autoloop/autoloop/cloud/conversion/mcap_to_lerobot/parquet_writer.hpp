@@ -18,7 +18,7 @@
 
 /**
  * @file parquet_writer.hpp
- * @brief LeRobot v2.1 episode frame writer with full provenance and atomic commit.
+ * @brief LeRobot v2.1 episode frame writer emitting numeric tensors + provenance atomically.
  */
 
 #include <cstdint>
@@ -39,6 +39,7 @@ struct LeRobotFrame {
     std::string robot_id;
     std::string content_sha256;
     std::map<std::string, std::string> features;
+    std::map<std::string, std::vector<double>> numeric_features;
 };
 
 class ParquetWriter {

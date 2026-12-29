@@ -18,23 +18,58 @@
 
 /**
  * @file behavior_tree.hpp
- * @brief BT tick interface.
+ * @brief L0 deterministic Behavior Tree engine emitting node transition logs for L1/L6 attribution.
  */
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
+enum class BtStatus : int {
+    kIdle = 0,
+    kRunning = 1,
+    kSuccess = 2,
+    kFailure = 3,
+};
+
+struct BtTransitionEvent {
+    std::string node_name;
+    BtStatus previous{BtStatus::kIdle};
+    BtStatus current{BtStatus::kIdle};
+};
+
+struct BtNode {
+    enum class Kind { kSequence, kFallback, kAction };
+    std::string name;
+    Kind kind{Kind::kAction};
+    std::function<BtStatus()> action;
+    std::vector<std::shared_ptr<BtNode>> children;
+    BtStatus last_status{BtStatus::kIdle};
+};
+
 class BehaviorTree {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    void SetRoot(std::shared_ptr<BtNode> root);
+
+    /**
+     * @brief Tick tree once and record every node status transition for L1 evidence logging.
+     */
+    BtStatus Tick(std::vector<BtTransitionEvent>* transitions = nullptr);
+
     bool ok() const { return ok_; }
 
 private:
+    BtStatus TickNode(const std::shared_ptr<BtNode>& node,
+                      std::vector<BtTransitionEvent>* transitions);
+
+    std::shared_ptr<BtNode> root_;
     bool ok_{false};
 };
 

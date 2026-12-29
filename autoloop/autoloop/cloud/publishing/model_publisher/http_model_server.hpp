@@ -18,7 +18,7 @@
 
 /**
  * @file http_model_server.hpp
- * @brief Lightweight POSIX HTTP/1.1 server serving published models to robot ModelSync.
+ * @brief Streaming POSIX HTTP/1.1 server for model OTA delivery (Range 206) and episode PUT upload.
  */
 
 #include <atomic>
@@ -38,10 +38,15 @@ public:
 
     /**
      * @brief Start HTTP server serving publish_root on bind_host:port (port 0 = ephemeral).
+     * @param [in] publish_root: Directory containing <version>/{model.bin,manifest.json}.
+     * @param [in] bind_host: IPv4 bind address (default 127.0.0.1).
+     * @param [in] port: TCP port (0 = kernel ephemeral port).
+     * @param [in] ingest_root: Optional directory enabling PUT /episodes/<id>/<file>.
      */
     common::Status Start(const std::string& publish_root,
                          const std::string& bind_host = "127.0.0.1",
-                         uint16_t port = 0);
+                         uint16_t port = 0,
+                         const std::string& ingest_root = "");
 
     void Stop();
     uint16_t bound_port() const { return bound_port_; }
@@ -50,8 +55,14 @@ public:
 private:
     void ServeLoop();
     void HandleClient(int client_fd) const;
+    void HandleGet(int client_fd, const std::string& uri,
+                   const std::string& headers) const;
+    void HandlePut(int client_fd, const std::string& uri,
+                   const std::string& headers, const char* body_prefix,
+                   size_t body_prefix_len) const;
 
     std::string publish_root_;
+    std::string ingest_root_;
     int listen_fd_{-1};
     uint16_t bound_port_{0};
     std::atomic<bool> running_{false};

@@ -1,0 +1,16 @@
+# Autoloop L2-L5 Cloud closed-loop pipeline configuration.
+# Proto schema: autoloop/autoloop/common/proto/autoloop_conf.proto (CloudPipelineOptions)
+
+archive_dir: "/tmp/autoloop/cloud/archive"
+ingest_dir: "/tmp/autoloop/cloud/ingest"
+dedup_index_path: "/tmp/autoloop/cloud/dedup.jsonl"
+metadata_db_path: "/tmp/autoloop/cloud/metadata.db"
+publish_root: "/tmp/autoloop/cloud/published"
+model_registry_path: "/tmp/autoloop/cloud/models.jsonl"
+http_bind_host: "127.0.0.1"
+http_port: 8088
+signature_alg: "ed25519"
+public_key_hex: ""
+max_single_robot_share: 0.5
+max_single_task_share: 0.7
+max_regression_rate: 0.0

@@ -1,0 +1,27 @@
+# Autoloop L4 independent latch-only safety monitor configuration.
+# Runs in an isolated process (`autoloop.recorder safety --conf=recorder_safety.pb.txt`).
+# Subscribes to /cmd_vel and /odom only; NEVER publishes velocity commands.
+# On speed/acceleration/NaN violation -> trips fail-closed SafetyLatch + seals SHA-256 chain.
+
+output_dir: ""
+buffer_sec: 10.0
+buffer_max_bytes: 16777216
+full_dump: false
+compress_mcap: false
+
+channels { name: "/cmd_vel" timeout_sec: 0.5 }
+channels { name: "/odom" timeout_sec: 0.5 }
+channels { name: "/behavior_tree/log" timeout_sec: 0 }
+
+bt_log_channel: "/behavior_tree/log"
+cmd_vel_channel: "/cmd_vel"
+odom_channel: "/odom"
+
+time_source: TIME_SOURCE_SOFTWARE
+require_version_tuple: false
+
+max_cmd_vx: 1.5
+max_cmd_wz: 2.0
+max_cmd_accel: 3.0
+max_cmd_alpha: 5.0
+safety_chain_path: ""

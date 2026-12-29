@@ -54,3 +54,34 @@
   2. **防分布坍塌（`DatasetBalancePolicy`）**：`DatasetBuilder` 支持限制单台机器人占比（`max_single_robot_share`）与单任务占比（`max_single_task_share`），并在 `lineage.json` 记录多样性统计。
   3. **防回归棘轮（Ratchet）**：`HardExampleMiner::PromoteToRegression` 把人审确认的 P0 失败自动沉淀为固定种子 `RegressionSet` 永久防回归场景，确保系统能力单调递增。
   4. **阶梯放量与熔断（`CanaryRolloutController`）**：`Shadow(0%) → Canary(5%) → 25% → 50% → 100%`，安全事件（MPD）零容忍自动熔断并联动 `ModelSync::Rollback()`。
+
+---
+
+## 公理 6：高性能 C++ 零拷贝 / 流式有界 I/O 与密码学真实性（2026 量产加固）
+
+- **流式 $O(1)$ 内存哈希（`common/base/hash_util.{hpp,cpp}`）**：`Sha256Hasher` 与 `Sha256File` 以固定 64 KB 分块增量计算摘要，消除大体积 MCAP / 权重文件整文件读入内存的 OOM 风险；提供 RFC 2104 `HmacSha256Hex` 与恒定时间比较 `ConstantTimeEquals`。
+- **无锁热路径与异步落盘（`common/base/spsc_ring_buffer.hpp`、`data_agent_component.{hpp,cpp}`）**：`SpscRingBuffer<T, N>` 采用 64 字节缓存行对齐与 acquire/release 原子序，零堆分配且永不阻塞 L0 传感器线程；`DataAgentComponent::StartAsync()` 将磁盘写入解耦至后台工作线程并具备有界背压计数；`RingBuffer` 具备时钟回拨保护。
+- **流式 HTTP/1.1 传输与断点续传（`http_model_server.{hpp,cpp}`、`resumable_upload.cpp`）**：模型下发支持 64 KB 流式发送与 `Range: bytes=N-`（`206 Partial Content`），并支持 `PUT /episodes/<id>/<file>` + `X-Content-SHA256` 实时流式校验入库与 Socket 超时保护。
+- **端到端密码学签名与视觉脱敏证明**：`ModelPublisher` 支持 **OpenSSL Ed25519 非对称 PKI 签名**（云端独占私钥，`ModelSync::SyncEd25519` 端侧仅存 32 字节公钥 Fail-Closed 验签，单机失陷无法伪造车队签名），同时兼容 HMAC-SHA256；`CameraDriver::DesensitizeRois` 对像素级 ROI 执行打码并生成脱敏前/后 SHA-256 证明，由云端 `PrivacyGate` 恒定时间核验。
+- **原生 FFmpeg MP4 编码、实时核心隔离、硬件看门狗与云存储抽象**：`VideoEncoder::EncodeRgbToMp4` 基于 `libavcodec`/`libavformat`/`libswscale` 将相机帧原子编码为标准 MP4（H.264/MPEG-4）；`rt_thread.{hpp,cpp}` 提供 Linux CPU 亲和性绑定、调度策略与 `/proc/self/statm` RSS 遥测；`HardwareWatchdog` 支持 `/dev/watchdog` ioctl 与超时 Fail-Closed 闩锁；`IObjectStore` / `LocalPosixObjectStore` 解耦云端对象存储后端。
+- **交付产物收敛**：对外仅导出 `libautoloop_robot.so`（端侧）与 `libautoloop_cloud.so`（云端）两个合并动态库，以及 `autoloop.recorder`、`autoloop.convert` 两个生产 CLI；内部子模块静链接归档隔离至 `_internal_lib/`，43 套 CTest（133 个 GTest 用例）隔离至 `tests/`。
+
+---
+
+## 行业对标与实事求是的演进边界
+
+对照自动驾驶与具身智能行业（Waymo / Tesla FSD / Apollo / LeRobot / Foxglove）量产闭环标准：
+
+- **已达单机/车队核心引擎完备级（软件架构与算法闭环 100% 闭环）**：
+  - L0 传感器/定位/规划/控制/感知全栈确定性 C++20 模块（零空桩）；
+  - L1 旁路异步采集、无锁 SPSC、Linux CPU 核心隔离与硬件看门狗、动态 Trigger Campaign、影子模式、DiskGuard、Fail-Closed SafetyLatch、MCAP Zstd 压缩与流式 HTTP/策略门禁上传；
+  - L2 隐私像素脱敏与签名核验、去重、对象存储抽象、Protobuf 数值张量解码与 FFmpeg MP4 视频编码转 LeRobot v2.1；
+  - L3 SQLite3 WAL 元数据、自动标注、难例挖掘自动晋升回归集、均衡构建器；
+  - L4/L5 离线训练（PyTorch / stdlib SGD）、2D 运动学闭环仿真与真实策略 Rollout 评估、**Ed25519 非对称 PKI 签名发布**与流式 Range OTA、Canary 自动熔断回滚；
+  - L6 Trace 索引、根因归因、监控桥接与全量自动化测试。
+- **走向千台级云原生集群与功能安全真机认证的外部基础设施边界（按需对接）**：
+  1. **mTLS / KMS 托管**：已具备 OpenSSL Ed25519 非对称验签；公网车队部署时需在反向代理/网关层启用 mTLS，并将 Ed25519 私钥托管于云端 KMS/HSM（端侧公钥固化于只读分区或 TPM）。
+  2. **Apache Arrow 原生二进制 Parquet**：已具备原生 FFmpeg MP4 编码与 LeRobot v2.1 JSONL 帧格式；PB 级 GPU 集群直读可按需将 `ParquetWriter` 后端切换为 Apache Arrow C++ Parquet 写入器。
+  3. **高保真 3D 物理与渲染仿真器**：当前 L5 具备确定性 2D 运动学与执行器延迟闭环仿真；多模态视觉/VLA/灵巧操作任务需对接 Isaac Sim / MuJoCo / Gazebo 渲染与接触动力学引擎。
+  4. **分布式云端存储与自动检测脱敏**：已通过 `IObjectStore` 解耦存储接口；千台车队可对接 S3/OSS 实现类、PostgreSQL（`libpq`）与 K8s/Ray 分布式训练调度，并将 `CameraDriver::DesensitizeRois` 接入真机人脸/车牌检测模型自动输出 ROI。
+  5. **功能安全硬件协同（ISO 13849 / ISO 26262）**：软件层 `SafetyMonitor` / `SafetyLatch` / `HardwareWatchdog`（`/dev/watchdog`）需与独立 MCU 安全继电器及 Linux `PREEMPT_RT` 内核协同认证部署。

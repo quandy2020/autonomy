@@ -1,0 +1,24 @@
+<!--
+  Standalone L4 independent latch-only safety monitor.
+  Subscribes to /cmd_vel and /odom; never publishes velocity commands.
+  Over-limit / NaN / accel jump -> trips fail-closed SafetyLatch & seals SHA-256 chain.
+
+  Usage:
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    autolink launch start safety.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <module>
+    <name>autoloop_safety_monitor</name>
+    <type>binary</type>
+    <process_name>autoloop.recorder safety --conf=recorder_safety.pb.txt</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

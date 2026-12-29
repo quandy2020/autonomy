@@ -11,6 +11,7 @@ add_subdirectory(telemetry)
 add_subdirectory(uploader)
 add_subdirectory(safety_guard)
 
+find_package(Threads REQUIRED)
 autoloop_library(autoloop_robot_data_agent
   SOURCES
     data_agent_component.cpp
@@ -23,7 +24,8 @@ autoloop_library(autoloop_robot_data_agent
     autoloop_robot_safety_guard
     autoloop_robot_telemetry
     autoloop_robot_structured_log
-    autoloop_common_base)
+    autoloop_common_base
+    Threads::Threads)
 autoloop_test(autoloop_robot_data_agent_test
   SOURCES
     data_agent_component_test.cpp

@@ -16,7 +16,7 @@
 
 /**
  * @file model_publisher.cpp
- * @brief Gate-enforced atomic model publisher for robot model_sync delivery.
+ * @brief Gate-enforced, cryptographically signed atomic model publisher.
  */
 
 #include "cloud/publishing/model_publisher/model_publisher.hpp"
@@ -24,7 +24,9 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <map>
 
+#include "common/base/ed25519_util.hpp"
 #include "common/base/hash_util.hpp"
 #include "common/base/json_util.hpp"
 #include "common/base/path_util.hpp"
@@ -43,10 +45,15 @@ bool HexEqual(const std::string& a, const std::string& b) {
     if (a.size() != b.size() || a.empty()) {
         return false;
     }
-    return std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) ==
-               std::tolower(static_cast<unsigned char>(y));
+    std::string la = a;
+    std::string lb = b;
+    std::transform(la.begin(), la.end(), la.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
     });
+    std::transform(lb.begin(), lb.end(), lb.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return common::ConstantTimeEquals(la, lb);
 }
 
 }  // namespace
@@ -56,8 +63,23 @@ common::Status ModelPublisher::Init() {
     return common::Status::OK();
 }
 
+std::string ModelPublisher::SignPayload(const std::string& version,
+                                        const std::string& dataset_id,
+                                        const std::string& sha256,
+                                        const std::string& signing_key) {
+    std::string lower_sha = sha256;
+    std::transform(lower_sha.begin(), lower_sha.end(), lower_sha.begin(),
+                   [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+    const std::string canonical =
+        version + "|" + dataset_id + "|" + lower_sha;
+    return common::HmacSha256Hex(signing_key, canonical);
+}
+
 common::Status ModelPublisher::Publish(const PublishRequest& req,
-                                       std::string* published_artifact) {
+                                       std::string* published_artifact,
+                                       std::string* out_signature) {
     if (!req.safety_ok || !req.regression_ok || !req.replay_ok) {
         return common::Status::Error("publish gate failed");
     }
@@ -89,13 +111,36 @@ common::Status ModelPublisher::Publish(const PublishRequest& req,
         std::filesystem::remove(tmp_bin, ec);
         return common::Status::Error("rename artifact");
     }
-    const std::string manifest = common::JsonObject({
-                                     {"version", req.version},
-                                     {"model_sha256", actual_sha},
-                                     {"dataset_id", req.dataset_id},
-                                     {"artifact", "model.bin"},
-                                 }) +
-                                 "\n";
+
+    std::map<std::string, std::string> fields = {
+        {"version", req.version},
+        {"model_sha256", actual_sha},
+        {"dataset_id", req.dataset_id},
+        {"artifact", "model.bin"},
+    };
+    if (!req.ed25519_private_key_hex.empty()) {
+        const std::string canonical =
+            req.version + "|" + req.dataset_id + "|" + actual_sha;
+        std::string sig;
+        if (!common::Ed25519SignHex(req.ed25519_private_key_hex, canonical,
+                                    &sig)) {
+            return common::Status::Error("ed25519 signing failed");
+        }
+        fields["signature_alg"] = "ed25519";
+        fields["signature"] = sig;
+        if (out_signature != nullptr) {
+            *out_signature = sig;
+        }
+    } else if (!req.signing_key.empty()) {
+        const std::string sig =
+            SignPayload(req.version, req.dataset_id, actual_sha, req.signing_key);
+        fields["signature_alg"] = "hmac-sha256";
+        fields["signature"] = sig;
+        if (out_signature != nullptr) {
+            *out_signature = sig;
+        }
+    }
+    const std::string manifest = common::JsonObject(fields) + "\n";
     const std::string man_path = common::JoinPath(ver_dir, "manifest.json");
     const std::string tmp_man = man_path + ".tmp";
     if (!common::WriteFile(tmp_man, manifest)) {

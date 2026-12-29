@@ -30,3 +30,25 @@ TEST(RingBuffer, PushTakeAndByteBudgetEviction) {
     EXPECT_EQ(buf.size(), 0u);
     EXPECT_EQ(buf.bytes(), 0u);
 }
+
+TEST(RingBuffer, HandlesBackwardClockJumpAndSampleCap) {
+    autoloop::robot::RingBuffer buf(10'000'000'000, 0, 2);
+    for (int i = 1; i <= 3; ++i) {
+        autoloop::robot::Sample s;
+        s.channel = "/imu";
+        s.payload = "p";
+        s.clock.set_mono_ns(i * 1'000'000'000LL);
+        buf.Push(std::move(s));
+    }
+    EXPECT_EQ(buf.size(), 2u);
+    EXPECT_EQ(buf.dropped_count(), 1u);
+
+    // Clock jumps backward from 3s to 1s -> flushes stale future entries cleanly.
+    autoloop::robot::Sample jump;
+    jump.channel = "/imu";
+    jump.payload = "after_jump";
+    jump.clock.set_mono_ns(1'000'000'000LL);
+    buf.Push(std::move(jump));
+    EXPECT_EQ(buf.clock_jump_count(), 1u);
+    EXPECT_EQ(buf.size(), 1u);
+}

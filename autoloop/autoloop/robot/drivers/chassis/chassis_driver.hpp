@@ -18,23 +18,61 @@
 
 /**
  * @file chassis_driver.hpp
- * @brief Chassis driver interface.
+ * @brief L0 differential-drive chassis driver: E-stop hard zero, kinematic clamping, wheel odom.
  */
+
+#include <cstdint>
 
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct ChassisConfig {
+    double wheel_base_m{0.45};
+    double wheel_radius_m{0.10};
+    double max_linear_mps{1.5};
+    double max_angular_rps{2.0};
+    double max_linear_accel_mps2{2.5};
+    double max_angular_accel_rps2{4.0};
+};
+
+struct WheelVelocities {
+    double left_mps{0.0};
+    double right_mps{0.0};
+};
+
+struct Twist2D {
+    double vx{0.0};
+    double wz{0.0};
+};
+
 class ChassisDriver {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    common::Status Init(const ChassisConfig& cfg);
+
+    /// Engage or clear hardware/software emergency stop (fail-closed zero velocity).
+    void SetEstop(bool active);
+    bool estop_active() const { return estop_; }
+
+    /**
+     * @brief Enforce E-stop, finite checks, speed & acceleration limits, and map to wheel targets.
+     */
+    common::Status ApplyCommand(const Twist2D& desired, double dt_sec,
+                                Twist2D* safe_cmd,
+                                WheelVelocities* wheel_cmd = nullptr);
+
+    /// Forward kinematics from measured wheel velocities to body twist.
+    Twist2D ForwardKinematics(const WheelVelocities& measured) const;
+
     bool ok() const { return ok_; }
+    Twist2D last_cmd() const { return last_cmd_; }
 
 private:
+    ChassisConfig cfg_{};
+    Twist2D last_cmd_{};
+    bool estop_{false};
     bool ok_{false};
 };
 

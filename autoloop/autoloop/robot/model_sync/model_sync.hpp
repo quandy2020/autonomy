@@ -17,7 +17,7 @@
 #pragma once
 /**
  * @file model_sync.hpp
- * @brief Pull published policy and atomically switch local pointer.
+ * @brief Pull published policy with integrity & HMAC authenticity verification, then switch atomically.
  */
 #include "common/base/status.hpp"
 #include "robot/model_sync/local_registry.hpp"
@@ -37,6 +37,28 @@ public:
     common::Status SyncVerified(const std::string& src_artifact,
                                 const std::string& version,
                                 const std::string& expected_sha256);
+
+    /**
+     * @brief Fail-closed authenticated OTA sync: verifies HMAC-SHA256 signature over
+     * (version|dataset_id|expected_sha256) in constant time BEFORE fetching & verifying bytes.
+     */
+    common::Status SyncAuthenticated(const std::string& src_artifact,
+                                     const std::string& version,
+                                     const std::string& expected_sha256,
+                                     const std::string& dataset_id,
+                                     const std::string& signature_hex,
+                                     const std::string& signing_key);
+
+    /**
+     * @brief Fail-closed asymmetric PKI OTA sync: verifies Ed25519 signature over
+     * (version|dataset_id|expected_sha256) using ONLY the robot's 32-byte public key.
+     */
+    common::Status SyncEd25519(const std::string& src_artifact,
+                               const std::string& version,
+                               const std::string& expected_sha256,
+                               const std::string& dataset_id,
+                               const std::string& signature_hex,
+                               const std::string& public_key_hex);
 
     common::Status Rollback() { return registry_.Rollback(); }
     std::string Current() const { return registry_.Current(); }

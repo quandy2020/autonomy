@@ -15,14 +15,22 @@
  */
 
 #pragma once
+
 /**
  * @file convert_command.hpp
- * @brief CLI convert subcommand.
+ * @brief CLI convert subcommand supporting autolink protobuf conf loading.
  */
+
 #include <string>
+
+#include "cloud/conversion/mcap_to_lerobot/converter.hpp"
 #include "common/base/status.hpp"
+
 namespace autoloop {
 namespace cloud {
-common::Status RunConvert(const std::string& in_dir, const std::string& out_dir);
+
+common::Status RunConvert(const std::string& in_dir, const std::string& out_dir,
+                          const ConvertOptions& options = ConvertOptions{});
+
 }  // namespace cloud
 }  // namespace autoloop

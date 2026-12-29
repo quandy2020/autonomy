@@ -3,6 +3,7 @@
 
 autoloop_proto(autoloop_common_proto
   PROTOS
+    ${AUTOLOOP_SRC_ROOT}/common/proto/autoloop_conf.proto
     ${AUTOLOOP_SRC_ROOT}/common/proto/version_tuple.proto
     ${AUTOLOOP_SRC_ROOT}/common/proto/trace_metadata.proto
     ${AUTOLOOP_SRC_ROOT}/common/proto/data_agent_health.proto)

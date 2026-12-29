@@ -1,0 +1,25 @@
+<!--
+  Cloud L2 batch episode conversion (MCAP -> LeRobot v2.1) using autolink conf loading.
+  Loads default_input_dir / default_output_dir / causal_only / fps from cloud_convert.pb.txt
+  (or overrides via AUTOLOOP_CONVERT_IN / AUTOLOOP_CONVERT_OUT environment variables).
+
+  Usage:
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    export AUTOLOOP_CONVERT_IN=/data/inbox/ep_001
+    export AUTOLOOP_CONVERT_OUT=/data/lerobot/ep_001
+    autolink launch start cloud_convert.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <module>
+    <name>autoloop_convert</name>
+    <type>binary</type>
+    <process_name>autoloop.convert convert --conf=cloud_convert.pb.txt</process_name>
+    <exception_handler>exit</exception_handler>
+  </module>
+</autolink>

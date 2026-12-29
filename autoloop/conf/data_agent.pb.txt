@@ -1,0 +1,16 @@
+# Autoloop L1 Edge DataAgent runtime configuration.
+# Proto schema: autoloop/autoloop/common/proto/autoloop_conf.proto (DataAgentOptions)
+
+record_root: "/tmp/autoloop/records"
+robot_id: "robot_01"
+ring_window_sec: 30.0
+ring_max_bytes: 67108864
+ring_max_samples: 8192
+async_flush: true
+max_pending_flushes: 16
+worker_cpu_core: -1
+watchdog_timeout_ms: 500
+upload_dest: ""
+require_wifi: true
+require_charging: false
+upload_budget_bytes: 1073741824

@@ -15,18 +15,28 @@
  */
 
 #pragma once
+
 /**
  * @file lidar_config.hpp
- * @brief Lidar driver parameters.
+ * @brief Lidar driver parameters (range bounds, intensity gate, and watchdog timeout).
  */
+
 #include <cstdint>
 #include <string>
+
 namespace autoloop {
 namespace robot {
+
 struct LidarConfig {
     std::string frame_id{"lidar"};
     uint32_t rpm{600};
+    double min_range_m{0.15};
+    double max_range_m{30.0};
+    double min_intensity{0.0};
+    int64_t watchdog_timeout_ns{200'000'000};
 };
+
 LidarConfig DefaultLidarConfig();
+
 }  // namespace robot
 }  // namespace autoloop

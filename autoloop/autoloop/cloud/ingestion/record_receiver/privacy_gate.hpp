@@ -18,7 +18,7 @@
 
 /**
  * @file privacy_gate.hpp
- * @brief Data compliance & desensitization gate (blocks raw unblurred camera data from training).
+ * @brief Data compliance & cryptographic desensitization attestation gate.
  */
 
 #include <string>
@@ -34,6 +34,8 @@ struct PrivacyMetadata {
     bool face_blur_applied{false};
     bool plate_blur_applied{false};
     std::string privacy_policy_version;
+    std::string expected_frame_sha256;  ///< Optional frame digest to bind against attestation.
+    std::string attestation_sha256;     ///< Digest emitted by CameraDriver::DesensitizeRois.
 };
 
 struct PrivacyGateResult {
@@ -42,7 +44,7 @@ struct PrivacyGateResult {
 };
 
 /**
- * @brief Enforce privacy compliance before admitting camera episodes into training.
+ * @brief Enforce privacy compliance & optional SHA-256 blur attestation before training admission.
  */
 class PrivacyGate {
 public:

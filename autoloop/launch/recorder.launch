@@ -1,0 +1,23 @@
+<!--
+  Standalone L1 bypass evidence recorder.
+  Does not start planning, control, or task processes.
+
+  Usage:
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    autolink launch start recorder.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <module>
+    <name>autoloop_recorder</name>
+    <type>binary</type>
+    <process_name>autoloop.recorder --conf=recorder.pb.txt</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

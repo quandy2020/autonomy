@@ -16,10 +16,12 @@
 
 /**
  * @file semantic_segmenter.cpp
- * @brief Semantic segmenter interface.
+ * @brief L0 semantic obstacle classifier.
  */
 
 #include "robot/perception/semantic_segmenter.hpp"
+
+#include <cmath>
 
 namespace autoloop {
 namespace robot {
@@ -27,6 +29,24 @@ namespace robot {
 common::Status SemanticSegmenter::Init() {
     ok_ = true;
     return common::Status::OK();
+}
+
+SemanticLabel SemanticSegmenter::Classify(double radius_m,
+                                          double speed_mps) const {
+    if (!ok_ || !std::isfinite(radius_m) || !std::isfinite(speed_mps) ||
+        radius_m < 0.0 || speed_mps < 0.0) {
+        return {SemanticClass::kUnknown, 0.0};
+    }
+    if (speed_mps >= 0.25) {
+        if (radius_m >= 0.12 && radius_m <= 0.45 && speed_mps <= 3.0) {
+            return {SemanticClass::kPedestrianCandidate, 0.85};
+        }
+        return {SemanticClass::kDynamicAgent, 0.80};
+    }
+    if (radius_m >= 0.05) {
+        return {SemanticClass::kStaticStructure, 0.90};
+    }
+    return {SemanticClass::kFree, 0.50};
 }
 
 }  // namespace robot

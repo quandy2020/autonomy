@@ -16,12 +16,14 @@
 
 /**
  * @file parquet_writer.cpp
- * @brief LeRobot v2.1 episode frame writer with full provenance and atomic commit.
+ * @brief LeRobot v2.1 episode frame writer emitting numeric state/action tensors + provenance.
  */
 
 #include "cloud/conversion/mcap_to_lerobot/parquet_writer.hpp"
 
+#include <cmath>
 #include <filesystem>
+#include <iomanip>
 #include <sstream>
 
 #include "cloud/conversion/mcap_to_lerobot/lerobot_layout.hpp"
@@ -80,7 +82,11 @@ common::Status ParquetWriter::WriteEpisode(
          << ",\n"
          << "  \"fps\": " << effective_fps << ",\n"
          << "  \"total_episodes\": 1,\n"
-         << "  \"total_frames\": " << frames.size() << "\n"
+         << "  \"total_frames\": " << frames.size() << ",\n"
+         << "  \"features\": {\n"
+         << "    \"observation.state\": {\"dtype\": \"float32\", \"shape\": [5]},\n"
+         << "    \"action\": {\"dtype\": \"float32\", \"shape\": [2]}\n"
+         << "  }\n"
          << "}\n";
     if (!AtomicWriteFile(common::JoinPath(meta_dir, "info.json"), info.str())) {
         return common::Status::Error("write info.json");
@@ -102,6 +108,7 @@ common::Status ParquetWriter::WriteEpisode(
     }
 
     std::ostringstream rows;
+    rows << std::setprecision(9);
     for (size_t i = 0; i < frames.size(); ++i) {
         const auto& f = frames[i];
         rows << "{\"frame_index\":" << f.frame_index
@@ -113,6 +120,15 @@ common::Status ParquetWriter::WriteEpisode(
              << ",\"episode_id\":" << common::JsonString(episode_id)
              << ",\"robot_id\":" << common::JsonString(robot_id)
              << ",\"content_sha256\":" << common::JsonString(content_sha256);
+        for (const auto& [k, vec] : f.numeric_features) {
+            rows << "," << common::JsonString(k) << ":[";
+            for (size_t j = 0; j < vec.size(); ++j) {
+                if (j > 0) rows << ",";
+                const double val = std::isfinite(vec[j]) ? vec[j] : 0.0;
+                rows << val;
+            }
+            rows << "]";
+        }
         for (const auto& [k, v] : f.features) {
             rows << "," << common::JsonString(k) << ":"
                  << common::JsonString(v);

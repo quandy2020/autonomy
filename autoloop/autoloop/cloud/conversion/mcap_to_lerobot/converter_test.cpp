@@ -6,6 +6,8 @@
 #include "cloud/conversion/mcap_to_lerobot/clock_alignment.hpp"
 #include "cloud/conversion/mcap_to_lerobot/converter.hpp"
 #include "cloud/conversion/mcap_to_lerobot/parquet_writer.hpp"
+#include "cloud/conversion/mcap_to_lerobot/video_encoder.hpp"
+#include "common/base/path_util.hpp"
 
 #include <filesystem>
 
@@ -50,4 +52,44 @@ TEST(ClockAlignment, CausalAlignmentPreventsLookAheadLeakage) {
     EXPECT_EQ(causal[0], -1);
     EXPECT_EQ(causal[1], 1);
     EXPECT_EQ(causal[2], -1);
+}
+
+TEST(VideoEncoder, EncodesRgb24FramesToValidMp4ViaFfmpeg) {
+#ifdef AUTOLOOP_WITH_FFMPEG
+    ASSERT_TRUE(autoloop::cloud::VideoEncoder::FfmpegAvailable());
+    const auto mp4 = (std::filesystem::temp_directory_path() /
+                      "autoloop_test_encode.mp4")
+                         .string();
+    std::filesystem::remove(mp4);
+
+    constexpr int kW = 64;
+    constexpr int kH = 64;
+    std::vector<std::vector<uint8_t>> frames;
+    for (int f = 0; f < 10; ++f) {
+        std::vector<uint8_t> rgb(kW * kH * 3U);
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const size_t idx = (static_cast<size_t>(y) * kW + x) * 3U;
+                rgb[idx] = static_cast<uint8_t>((x * 4 + f * 20) & 0xFF);
+                rgb[idx + 1] = static_cast<uint8_t>((y * 4) & 0xFF);
+                rgb[idx + 2] = static_cast<uint8_t>(128);
+            }
+        }
+        frames.push_back(std::move(rgb));
+    }
+
+    autoloop::cloud::VideoEncoder enc;
+    ASSERT_TRUE(enc.Init().ok());
+    std::string codec_used;
+    ASSERT_TRUE(enc.EncodeRgbToMp4(mp4, kW, kH, 10, frames, &codec_used).ok());
+    EXPECT_FALSE(codec_used.empty());
+    ASSERT_TRUE(std::filesystem::exists(mp4));
+    EXPECT_GT(std::filesystem::file_size(mp4), 100U);
+
+    // ISO BMFF / MP4 container must contain an "ftyp" box in header bytes.
+    std::string bytes;
+    ASSERT_TRUE(autoloop::common::ReadFile(mp4, &bytes));
+    EXPECT_NE(bytes.find("ftyp"), std::string::npos);
+    std::filesystem::remove(mp4);
+#endif
 }

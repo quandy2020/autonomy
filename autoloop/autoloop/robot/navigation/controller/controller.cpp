@@ -16,7 +16,7 @@
 
 /**
  * @file controller.cpp
- * @brief Controller interface.
+ * @brief L0 unified local controller dispatcher.
  */
 
 #include "robot/navigation/controller/controller.hpp"
@@ -25,8 +25,29 @@ namespace autoloop {
 namespace robot {
 
 common::Status Controller::Init() {
+    auto s1 = pp_.Init();
+    if (!s1.ok()) return s1;
+    auto s2 = mpc_.Init();
+    if (!s2.ok()) return s2;
     ok_ = true;
     return common::Status::OK();
+}
+
+common::Status Controller::Compute(
+    const ControlPose2D& pose,
+    const std::vector<std::pair<double, double>>& path_xy,
+    const std::vector<std::pair<double, double>>& obstacles_xy,
+    ControlCmd* cmd) const {
+    if (!ok_) {
+        return common::Status::Error("controller not initialized");
+    }
+    if (cmd == nullptr || path_xy.empty()) {
+        return common::Status::Error("empty path or null cmd");
+    }
+    if (!obstacles_xy.empty()) {
+        return mpc_.ComputeCommand(pose, path_xy.back(), obstacles_xy, cmd);
+    }
+    return pp_.ComputeCommand(pose, path_xy, cmd);
 }
 
 }  // namespace robot

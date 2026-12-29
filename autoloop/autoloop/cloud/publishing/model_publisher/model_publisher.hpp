@@ -18,7 +18,7 @@
 
 /**
  * @file model_publisher.hpp
- * @brief Gate-enforced atomic model publisher for robot model_sync delivery.
+ * @brief Gate-enforced, cryptographically signed atomic model publisher.
  */
 
 #include <string>
@@ -34,6 +34,8 @@ struct PublishRequest {
     std::string expected_sha256;
     std::string dataset_id;
     std::string publish_root;
+    std::string signing_key;              ///< Optional HMAC-SHA256 key.
+    std::string ed25519_private_key_hex;  ///< Optional asymmetric Ed25519 private key (64 hex).
     bool safety_ok{false};
     bool regression_ok{false};
     bool replay_ok{false};
@@ -44,10 +46,19 @@ public:
     common::Status Init();
 
     /**
-     * @brief Enforce safety/regression/replay gates + SHA-256 and publish atomically.
+     * @brief Compute canonical HMAC-SHA256 signature over (version|dataset_id|sha256).
+     */
+    static std::string SignPayload(const std::string& version,
+                                   const std::string& dataset_id,
+                                   const std::string& sha256,
+                                   const std::string& signing_key);
+
+    /**
+     * @brief Enforce safety/regression/replay gates + SHA-256 + optional HMAC signature.
      */
     common::Status Publish(const PublishRequest& req,
-                           std::string* published_artifact = nullptr);
+                           std::string* published_artifact = nullptr,
+                           std::string* out_signature = nullptr);
 
     bool ok() const { return ok_; }
 

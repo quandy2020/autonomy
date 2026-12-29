@@ -18,7 +18,7 @@
 
 /**
  * @file video_encoder.hpp
- * @brief Deterministic video frame index writer for camera streams.
+ * @brief LeRobot v2.1 camera frame index & real FFmpeg MP4 video encoder (H.264 / MPEG-4).
  */
 
 #include <cstddef>
@@ -44,6 +44,21 @@ public:
                                    const std::vector<size_t>& frame_sizes,
                                    double fps = 10.0);
 
+    /**
+     * @brief Encode raw RGB24 frames into an atomic MP4 file via FFmpeg (H.264 or MPEG-4).
+     * @param [in] out_mp4_path: Target .mp4 file path.
+     * @param [in] width: Frame width (must be positive and even).
+     * @param [in] height: Frame height (must be positive and even).
+     * @param [in] fps: Frames per second (> 0).
+     * @param [in] rgb24_frames: Sequence of width*height*3 byte buffers.
+     * @param [out] codec_used: Optional name of encoder selected (e.g. libx264 / mpeg4).
+     */
+    common::Status EncodeRgbToMp4(
+        const std::string& out_mp4_path, int width, int height, int fps,
+        const std::vector<std::vector<uint8_t>>& rgb24_frames,
+        std::string* codec_used = nullptr);
+
+    static bool FfmpegAvailable();
     bool ok() const { return ok_; }
 
 private:

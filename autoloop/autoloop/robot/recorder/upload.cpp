@@ -30,6 +30,7 @@
 #include "nlohmann/json.hpp"
 
 #include "autolink/common/file.hpp"
+#include "common/base/hash_util.hpp"
 #include "robot/recorder/hash_chain.hpp"
 
 namespace autoloop {
@@ -88,19 +89,9 @@ struct PendingEpisode {
 };
 
 std::string HexSha256File(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+    std::string out;
+    if (!common::Sha256File(path, &out)) {
         return {};
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    const std::string raw = Sha256(ss.str());
-    static const char* kHex = "0123456789abcdef";
-    std::string out(raw.size() * 2, '\0');
-    for (size_t i = 0; i < raw.size(); ++i) {
-        const auto b = static_cast<unsigned char>(raw[i]);
-        out[i * 2] = kHex[b >> 4];
-        out[i * 2 + 1] = kHex[b & 0xf];
     }
     return out;
 }

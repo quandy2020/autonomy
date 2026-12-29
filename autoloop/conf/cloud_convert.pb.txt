@@ -1,0 +1,13 @@
+# Autoloop L2 Cloud MCAP -> LeRobot v2.1 conversion configuration.
+# Proto schema: autoloop/autoloop/common/proto/autoloop_conf.proto (CloudConvertOptions)
+# Loaded by `autoloop.convert` via autolink GetProtoFromFile.
+
+reference_channel: "/odom"
+max_skew_ns: 50000000
+fps: 10.0
+causal_only: true
+require_privacy_attestation: true
+require_plate_blur: false
+encode_mp4: true
+default_input_dir: ""
+default_output_dir: ""

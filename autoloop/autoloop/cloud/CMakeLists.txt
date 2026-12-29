@@ -70,6 +70,11 @@ if(PkgConfig_FOUND)
     target_link_libraries(autoloop_cloud PUBLIC ${SQLITE3_LIBRARIES})
     target_compile_definitions(autoloop_cloud PUBLIC AUTOLOOP_WITH_SQLITE3=1)
   endif()
+  pkg_check_modules(FFMPEG QUIET libavformat libavcodec libswscale libavutil)
+  if(FFMPEG_FOUND)
+    target_link_libraries(autoloop_cloud PUBLIC ${FFMPEG_LIBRARIES})
+    target_compile_definitions(autoloop_cloud PUBLIC AUTOLOOP_WITH_FFMPEG=1)
+  endif()
 endif()
 
 add_executable(autoloop.convert

@@ -20,6 +20,7 @@
 #include <cctype>
 #include <filesystem>
 
+#include "common/base/ed25519_util.hpp"
 #include "common/base/hash_util.hpp"
 #include "common/base/path_util.hpp"
 #include "robot/model_sync/model_fetcher.hpp"
@@ -34,14 +35,18 @@ bool IsSafeVersion(const std::string& v) {
            v.find("..") == std::string::npos;
 }
 
+std::string ToLower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
+
 bool HexEqual(const std::string& a, const std::string& b) {
     if (a.empty() || a.size() != b.size()) {
         return false;
     }
-    return std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) ==
-               std::tolower(static_cast<unsigned char>(y));
-    });
+    return common::ConstantTimeEquals(ToLower(a), ToLower(b));
 }
 
 }  // namespace
@@ -84,6 +89,42 @@ common::Status ModelSync::SyncVerified(const std::string& src_artifact,
         return common::Status::Error("artifact sha256 mismatch");
     }
     return registry_.SwitchTo(version);
+}
+
+common::Status ModelSync::SyncAuthenticated(
+    const std::string& src_artifact, const std::string& version,
+    const std::string& expected_sha256, const std::string& dataset_id,
+    const std::string& signature_hex, const std::string& signing_key) {
+    if (!IsSafeVersion(version) || expected_sha256.empty() ||
+        signature_hex.empty() || signing_key.empty()) {
+        return common::Status::Error("missing auth parameters");
+    }
+    const std::string canonical =
+        version + "|" + dataset_id + "|" + ToLower(expected_sha256);
+    const std::string expected_sig =
+        common::HmacSha256Hex(signing_key, canonical);
+    if (!HexEqual(expected_sig, signature_hex)) {
+        return common::Status::Error("manifest signature verification failed");
+    }
+    return SyncVerified(src_artifact, version, expected_sha256);
+}
+
+common::Status ModelSync::SyncEd25519(const std::string& src_artifact,
+                                      const std::string& version,
+                                      const std::string& expected_sha256,
+                                      const std::string& dataset_id,
+                                      const std::string& signature_hex,
+                                      const std::string& public_key_hex) {
+    if (!IsSafeVersion(version) || expected_sha256.empty() ||
+        signature_hex.empty() || public_key_hex.empty()) {
+        return common::Status::Error("missing ed25519 auth parameters");
+    }
+    const std::string canonical =
+        version + "|" + dataset_id + "|" + ToLower(expected_sha256);
+    if (!common::Ed25519VerifyHex(public_key_hex, canonical, signature_hex)) {
+        return common::Status::Error("ed25519 signature verification failed");
+    }
+    return SyncVerified(src_artifact, version, expected_sha256);
 }
 
 }  // namespace robot

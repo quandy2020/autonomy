@@ -318,7 +318,8 @@ int main(int argc, char** argv) {
     bool hil = false;
     bool sensors_only = false;
     std::string replay_profile = "open_loop";
-    replay->add_option("-i,--mcap", replay_mcap, "Input MCAP")->required();
+    replay->add_option("-i,--mcap", replay_mcap,
+                       "Input MCAP (or set AUTOLOOP_REPLAY_MCAP)");
     replay->add_option("-r,--rate", replay_rate,
                        "1=realtime, 0=as-fast-as-possible");
     replay->add_option("--profile", replay_profile,
@@ -330,6 +331,7 @@ int main(int argc, char** argv) {
 
     auto* safety =
         app.add_subcommand("safety", "L4 independent latch-only safety monitor");
+    safety->add_option("--conf", FLAGS_conf, "RecorderOptions text proto");
 
     auto* upload = app.add_subcommand(
         "upload", "Copy admitted P0–P3 episodes whose manifest.upload is true");
@@ -410,6 +412,16 @@ int main(int argc, char** argv) {
     const std::string conf =
         FLAGS_conf.empty() ? std::string("recorder.pb.txt") : FLAGS_conf;
     if (replay->parsed()) {
+        if (replay_mcap.empty()) {
+            if (const char* env = std::getenv("AUTOLOOP_REPLAY_MCAP");
+                env != nullptr && env[0] != '\0') {
+                replay_mcap = env;
+            }
+        }
+        if (replay_mcap.empty()) {
+            LOG(ERROR) << "replay requires --mcap or AUTOLOOP_REPLAY_MCAP";
+            return EXIT_FAILURE;
+        }
         return RunReplay(replay_mcap, replay_rate, hil, replay_profile,
                          sensors_only);
     }

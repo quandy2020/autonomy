@@ -16,10 +16,12 @@
 
 /**
  * @file privacy_gate.cpp
- * @brief Data compliance & desensitization gate (blocks raw unblurred camera data from training).
+ * @brief Data compliance & cryptographic desensitization attestation gate.
  */
 
 #include "cloud/ingestion/record_receiver/privacy_gate.hpp"
+
+#include "common/base/hash_util.hpp"
 
 namespace autoloop {
 namespace cloud {
@@ -42,6 +44,13 @@ PrivacyGateResult PrivacyGate::Evaluate(const PrivacyMetadata& meta,
     }
     if (require_plate_blur && !meta.plate_blur_applied) {
         r.reason += "plate_blur_missing;";
+    }
+    if (!meta.expected_frame_sha256.empty()) {
+        if (meta.attestation_sha256.empty() ||
+            !common::ConstantTimeEquals(meta.attestation_sha256,
+                                        meta.expected_frame_sha256)) {
+            r.reason += "blur_attestation_mismatch;";
+        }
     }
     r.compliant = r.reason.empty();
     return r;

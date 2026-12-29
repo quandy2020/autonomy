@@ -5,6 +5,7 @@ autoloop_library(autoloop_cloud_record_receiver
     record_receiver.cpp
     hash_verifier.cpp
     archive_store.cpp
+    object_store.cpp
     privacy_gate.cpp
   DEPENDENCIES
     autoloop_common_base

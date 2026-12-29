@@ -1,0 +1,40 @@
+<!--
+  Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
+  Licensed under the Apache License, Version 2.0.
+
+  Autoloop Edge closed-loop runtime stack (L1 Bypass Recorder + L4 Safety Monitor).
+  Both processes remain strictly decoupled from L0 control (never publish /cmd_vel).
+
+  Usage (from autonomy root or autoloop/):
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_PATH=$PWD/autoloop
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLOOP_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    autolink launch start autoloop.launch
+    # Stop cleanly:
+    autolink launch stop autoloop.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <!-- L1 bypass evidence recorder (rolling window + Zstd MCAP + sidecar) -->
+  <module>
+    <name>autoloop_recorder</name>
+    <type>binary</type>
+    <process_name>autoloop.recorder --conf=recorder.pb.txt</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+
+  <!-- L4 independent latch-only safety monitor (separate process isolation) -->
+  <module>
+    <name>autoloop_safety_monitor</name>
+    <type>binary</type>
+    <process_name>autoloop.recorder safety --conf=recorder_safety.pb.txt</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

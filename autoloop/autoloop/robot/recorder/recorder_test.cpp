@@ -1521,6 +1521,25 @@ TEST(L6Coverage, BitExactNegTamperedSafetyChainCorruptUploadAndShadowRec) {
     EXPECT_TRUE(found_shadow);
 }
 
+TEST(RecorderConfLoader, LoadsProductionFullAndSafetyConfigsViaAutolink) {
+    const auto prod = LoadRecorderOptions("recorder.pb.txt");
+    EXPECT_DOUBLE_EQ(prod.buffer_sec(), 30.0);
+    EXPECT_EQ(prod.buffer_max_bytes(), 134217728ULL);
+    EXPECT_TRUE(prod.compress_mcap());
+    EXPECT_FALSE(prod.full_dump());
+    EXPECT_GT(prod.channels_size(), 20);
+
+    const auto full = LoadRecorderOptions("recorder_full.pb.txt");
+    EXPECT_TRUE(full.full_dump());
+    EXPECT_DOUBLE_EQ(full.p2_sample_rate(), 1.0);
+    EXPECT_DOUBLE_EQ(full.p3_sample_rate(), 1.0);
+
+    const auto safe = LoadRecorderOptions("recorder_safety.pb.txt");
+    EXPECT_DOUBLE_EQ(safe.max_cmd_vx(), 1.5);
+    EXPECT_DOUBLE_EQ(safe.max_cmd_accel(), 3.0);
+    EXPECT_EQ(safe.channels_size(), 3);
+}
+
 }  // namespace
 }  // namespace recorder
 }  // namespace robot

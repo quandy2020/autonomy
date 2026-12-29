@@ -18,23 +18,42 @@
 
 /**
  * @file obstacle_detector.hpp
- * @brief Obstacle detector interface.
+ * @brief L0 2D Euclidean clustering obstacle detector from LiDAR Cartesian points.
  */
+
+#include <utility>
+#include <vector>
 
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct DetectedObstacle {
+    double cx{0.0};
+    double cy{0.0};
+    double radius_m{0.0};
+    double min_dist_m{0.0};
+    size_t point_count{0};
+};
+
 class ObstacleDetector {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    common::Status Init(double cluster_tol_m, size_t min_cluster_pts = 3);
+
+    /**
+     * @brief Cluster 2D points into obstacles sorted by ascending distance from robot.
+     */
+    common::Status Detect(
+        const std::vector<std::pair<double, double>>& points_xy,
+        std::vector<DetectedObstacle>* obstacles) const;
+
     bool ok() const { return ok_; }
 
 private:
+    double cluster_tol_m_{0.35};
+    size_t min_cluster_pts_{3};
     bool ok_{false};
 };
 

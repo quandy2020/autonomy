@@ -18,20 +18,34 @@
 
 /**
  * @file astar_planner.hpp
- * @brief A* planner.
+ * @brief L0 8-connected octile-heuristic A* global path planner on Costmap.
  */
 
+#include <utility>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "robot/navigation/costmap/costmap.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct Waypoint2D {
+    double x{0.0};
+    double y{0.0};
+};
+
 class AstarPlanner {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+
+    /**
+     * @brief Plan a collision-free path in world coordinates with bounded node expansions.
+     */
+    common::Status Plan(const Costmap& costmap, Waypoint2D start,
+                        Waypoint2D goal, std::vector<Waypoint2D>* out_path,
+                        size_t max_expansions = 50000) const;
+
     bool ok() const { return ok_; }
 
 private:

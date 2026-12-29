@@ -4,6 +4,7 @@
  */
 
 #include "cloud/ingestion/record_receiver/hash_verifier.hpp"
+#include "cloud/ingestion/record_receiver/object_store.hpp"
 #include "cloud/ingestion/record_receiver/privacy_gate.hpp"
 #include "cloud/ingestion/record_receiver/record_receiver.hpp"
 
@@ -80,4 +81,37 @@ TEST(PrivacyGate, BlocksUndesensitizedCameraEpisodes) {
     raw_cam.privacy_policy_version = "gdpr-v2";
     EXPECT_TRUE(gate.Evaluate(raw_cam, false).compliant);
     EXPECT_FALSE(gate.Evaluate(raw_cam, true).compliant);
+}
+
+TEST(ObjectStore, AtomicPutGetListDeleteAndTraversalGuard) {
+    const auto base =
+        std::filesystem::temp_directory_path() / "autoloop_objstore_test";
+    std::filesystem::remove_all(base);
+    std::filesystem::create_directories(base);
+
+    const std::string src = (base / "src.bin").string();
+    ASSERT_TRUE(autoloop::common::WriteFile(src, "object_payload_data"));
+    std::string sha;
+    ASSERT_TRUE(autoloop::common::Sha256File(src, &sha));
+
+    autoloop::cloud::LocalPosixObjectStore store((base / "bucket").string());
+    // Reject bad SHA-256 and path traversal keys.
+    EXPECT_FALSE(store.PutFile("episodes/ep1/data.bin", src, "badsha").ok());
+    EXPECT_FALSE(store.PutFile("../escape.bin", src, sha).ok());
+
+    ASSERT_TRUE(store.PutFile("episodes/ep1/data.bin", src, sha).ok());
+    EXPECT_TRUE(store.Exists("episodes/ep1/data.bin"));
+    const auto keys = store.List("episodes/");
+    ASSERT_EQ(keys.size(), 1U);
+    EXPECT_EQ(keys[0], "episodes/ep1/data.bin");
+
+    const std::string dst = (base / "downloaded.bin").string();
+    ASSERT_TRUE(store.GetFile("episodes/ep1/data.bin", dst).ok());
+    std::string got;
+    ASSERT_TRUE(autoloop::common::ReadFile(dst, &got));
+    EXPECT_EQ(got, "object_payload_data");
+
+    ASSERT_TRUE(store.Delete("episodes/ep1/data.bin").ok());
+    EXPECT_FALSE(store.Exists("episodes/ep1/data.bin"));
+    std::filesystem::remove_all(base);
 }

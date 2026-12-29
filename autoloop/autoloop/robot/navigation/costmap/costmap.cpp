@@ -16,17 +16,125 @@
 
 /**
  * @file costmap.cpp
- * @brief Costmap interface.
+ * @brief L0 2D occupancy grid and obstacle inflation layer.
  */
 
 #include "robot/navigation/costmap/costmap.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace autoloop {
 namespace robot {
 
-common::Status Costmap::Init() {
+common::Status Costmap::Init() { return Init(100, 100, 0.1, 0.0, 0.0); }
+
+common::Status Costmap::Init(int width, int height, double resolution_m,
+                             double origin_x, double origin_y) {
+    if (width <= 0 || height <= 0 || !std::isfinite(resolution_m) ||
+        resolution_m <= 0.0) {
+        return common::Status::Error("invalid costmap dimensions");
+    }
+    width_ = width;
+    height_ = height;
+    resolution_m_ = resolution_m;
+    origin_x_ = origin_x;
+    origin_y_ = origin_y;
+    data_.assign(static_cast<size_t>(width) * static_cast<size_t>(height),
+                 kFree);
     ok_ = true;
     return common::Status::OK();
+}
+
+bool Costmap::WorldToGrid(double wx, double wy, int* gx, int* gy) const {
+    if (!ok_ || gx == nullptr || gy == nullptr) {
+        return false;
+    }
+    const int x = static_cast<int>(std::floor((wx - origin_x_) / resolution_m_));
+    const int y = static_cast<int>(std::floor((wy - origin_y_) / resolution_m_));
+    if (x < 0 || y < 0 || x >= width_ || y >= height_) {
+        return false;
+    }
+    *gx = x;
+    *gy = y;
+    return true;
+}
+
+void Costmap::GridToWorld(int gx, int gy, double* wx, double* wy) const {
+    if (wx) *wx = origin_x_ + (static_cast<double>(gx) + 0.5) * resolution_m_;
+    if (wy) *wy = origin_y_ + (static_cast<double>(gy) + 0.5) * resolution_m_;
+}
+
+void Costmap::Clear() { std::fill(data_.begin(), data_.end(), kFree); }
+
+bool Costmap::SetCost(int gx, int gy, uint8_t cost) {
+    if (gx < 0 || gy < 0 || gx >= width_ || gy >= height_) {
+        return false;
+    }
+    data_[static_cast<size_t>(gy) * width_ + gx] = cost;
+    return true;
+}
+
+bool Costmap::MarkObstacleWorld(double wx, double wy) {
+    int gx = 0, gy = 0;
+    if (!WorldToGrid(wx, wy, &gx, &gy)) {
+        return false;
+    }
+    return SetCost(gx, gy, kLethal);
+}
+
+uint8_t Costmap::GetCost(int gx, int gy) const {
+    if (gx < 0 || gy < 0 || gx >= width_ || gy >= height_) {
+        return kLethal;
+    }
+    return data_[static_cast<size_t>(gy) * width_ + gx];
+}
+
+bool Costmap::IsLethal(int gx, int gy) const {
+    return GetCost(gx, gy) >= kInscribed;
+}
+
+void Costmap::Inflate(double inflation_radius_m, double inscribed_radius_m) {
+    if (!ok_ || inflation_radius_m <= 0.0) {
+        return;
+    }
+    const int cell_r =
+        static_cast<int>(std::ceil(inflation_radius_m / resolution_m_));
+    std::vector<std::pair<int, int>> lethals;
+    for (int y = 0; y < height_; ++y) {
+        for (int x = 0; x < width_; ++x) {
+            if (GetCost(x, y) == kLethal) {
+                lethals.emplace_back(x, y);
+            }
+        }
+    }
+    for (const auto& [lx, ly] : lethals) {
+        for (int dy = -cell_r; dy <= cell_r; ++dy) {
+            for (int dx = -cell_r; dx <= cell_r; ++dx) {
+                const int nx = lx + dx;
+                const int ny = ly + dy;
+                if (nx < 0 || ny < 0 || nx >= width_ || ny >= height_) {
+                    continue;
+                }
+                const double dist = std::hypot(dx, dy) * resolution_m_;
+                if (dist > inflation_radius_m || dist == 0.0) {
+                    continue;
+                }
+                uint8_t cost = kFree;
+                if (dist <= inscribed_radius_m) {
+                    cost = kInscribed;
+                } else {
+                    const double factor = std::exp(-3.0 * (dist - inscribed_radius_m));
+                    cost = static_cast<uint8_t>(
+                        std::clamp(std::round(factor * 252.0), 1.0, 252.0));
+                }
+                auto& cell = data_[static_cast<size_t>(ny) * width_ + nx];
+                if (cell != kLethal && cost > cell) {
+                    cell = cost;
+                }
+            }
+        }
+    }
 }
 
 }  // namespace robot

@@ -1,0 +1,66 @@
+/*
+ * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+syntax = "proto3";
+
+package autoloop.common;
+
+// L1 Edge DataAgent runtime configuration (loaded via autolink GetProtoFromFile).
+message DataAgentOptions {
+  string record_root = 1;
+  string robot_id = 2;
+  double ring_window_sec = 3;
+  uint64 ring_max_bytes = 4;
+  uint32 ring_max_samples = 5;
+  bool async_flush = 6;
+  uint32 max_pending_flushes = 7;
+  int32 worker_cpu_core = 8;      // < 0 disables core pinning
+  int64 watchdog_timeout_ms = 9;
+  string upload_dest = 10;        // local staging dir or http(s)://.../episodes
+  bool require_wifi = 11;
+  bool require_charging = 12;
+  uint64 upload_budget_bytes = 13;
+}
+
+// L2 Cloud MCAP -> LeRobot v2.1 conversion configuration.
+message CloudConvertOptions {
+  string reference_channel = 1;
+  int64 max_skew_ns = 2;
+  double fps = 3;
+  bool causal_only = 4;
+  bool require_privacy_attestation = 5;
+  bool require_plate_blur = 6;
+  bool encode_mp4 = 7;
+  string default_input_dir = 8;
+  string default_output_dir = 9;
+}
+
+// L2-L5 Cloud closed-loop ingestion, governance, publishing & OTA server config.
+message CloudPipelineOptions {
+  string archive_dir = 1;
+  string ingest_dir = 2;
+  string dedup_index_path = 3;
+  string metadata_db_path = 4;
+  string publish_root = 5;
+  string model_registry_path = 6;
+  string http_bind_host = 7;
+  uint32 http_port = 8;
+  string signature_alg = 9;       // "ed25519" or "hmac-sha256"
+  string public_key_hex = 10;
+  double max_single_robot_share = 11;
+  double max_single_task_share = 12;
+  double max_regression_rate = 13;
+}

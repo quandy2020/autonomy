@@ -18,23 +18,52 @@
 
 /**
  * @file pure_pursuit_controller.hpp
- * @brief Pure pursuit.
+ * @brief L0 geometric Pure Pursuit path-tracking controller with curvature speed regulation.
  */
+
+#include <utility>
+#include <vector>
 
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct ControlPose2D {
+    double x{0.0};
+    double y{0.0};
+    double yaw{0.0};
+};
+
+struct ControlCmd {
+    double vx{0.0};
+    double wz{0.0};
+};
+
+struct PurePursuitConfig {
+    double lookahead_m{0.6};
+    double target_speed_mps{0.8};
+    double max_angular_rps{1.8};
+    double goal_tolerance_m{0.15};
+};
+
 class PurePursuitController {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    common::Status Init(const PurePursuitConfig& cfg);
+
+    /**
+     * @brief Compute (vx, wz) to track path from pose; outputs zero twist inside goal_tolerance.
+     */
+    common::Status ComputeCommand(
+        const ControlPose2D& pose,
+        const std::vector<std::pair<double, double>>& path_xy,
+        ControlCmd* cmd) const;
+
     bool ok() const { return ok_; }
 
 private:
+    PurePursuitConfig cfg_{};
     bool ok_{false};
 };
 

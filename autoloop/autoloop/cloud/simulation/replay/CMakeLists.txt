@@ -3,6 +3,7 @@
 autoloop_library(autoloop_cloud_replay
   SOURCES
     replay_controller.cpp
+    kinematic_simulator.cpp
   DEPENDENCIES
     autoloop_common_base
 )

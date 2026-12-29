@@ -18,20 +18,38 @@
 
 /**
  * @file semantic_segmenter.hpp
- * @brief Semantic segmenter interface.
+ * @brief L0 semantic obstacle classifier (free, static, dynamic, person-sized, unknown).
  */
+
+#include <vector>
 
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
+enum class SemanticClass : int {
+    kUnknown = 0,
+    kFree = 1,
+    kStaticStructure = 2,
+    kDynamicAgent = 3,
+    kPedestrianCandidate = 4,
+};
+
+struct SemanticLabel {
+    SemanticClass cls{SemanticClass::kUnknown};
+    double confidence{0.0};
+};
+
 class SemanticSegmenter {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+
+    /**
+     * @brief Classify an observed cluster using size (radius) and speed cues.
+     */
+    SemanticLabel Classify(double radius_m, double speed_mps) const;
+
     bool ok() const { return ok_; }
 
 private:

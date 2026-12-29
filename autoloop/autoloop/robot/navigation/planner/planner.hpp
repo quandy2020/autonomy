@@ -18,23 +18,33 @@
 
 /**
  * @file planner.hpp
- * @brief Planner interface.
+ * @brief L0 high-level planner orchestrating A* search and path smoothing.
  */
 
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "robot/navigation/costmap/costmap.hpp"
+#include "robot/navigation/planner/astar_planner.hpp"
 
 namespace autoloop {
 namespace robot {
 
 class Planner {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+
+    /**
+     * @brief Plan and smooth a path from start to goal on costmap.
+     */
+    common::Status ComputePath(const Costmap& costmap, Waypoint2D start,
+                               Waypoint2D goal,
+                               std::vector<Waypoint2D>* out_path) const;
+
     bool ok() const { return ok_; }
 
 private:
+    AstarPlanner astar_;
     bool ok_{false};
 };
 

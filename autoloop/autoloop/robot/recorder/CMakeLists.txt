@@ -31,6 +31,7 @@ autoloop_library(autoloop_robot_recorder
     value_tier.cpp
     version_tuple.cpp
   DEPENDENCIES
+    autoloop_common_base
     autoloop_robot_recorder_proto
     autoloop_json)
 if(TARGET autoloop_autolink_headers)

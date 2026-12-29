@@ -1,24 +1,23 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "robot/navigation/costmap/costmap.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(Costmap, Init) {
-    autoloop::robot::Costmap u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(Costmap, MarksLethalObstaclesAndInflatesDecay) {
+    autoloop::robot::Costmap cm;
+    ASSERT_TRUE(cm.Init(30, 30, 0.1, 0.0, 0.0).ok());
+    ASSERT_TRUE(cm.MarkObstacleWorld(1.5, 1.5));
+    int gx = 0, gy = 0;
+    ASSERT_TRUE(cm.WorldToGrid(1.5, 1.5, &gx, &gy));
+    EXPECT_EQ(cm.GetCost(gx, gy), autoloop::robot::Costmap::kLethal);
+
+    cm.Inflate(0.5, 0.2);
+    EXPECT_EQ(cm.GetCost(gx + 1, gy), autoloop::robot::Costmap::kInscribed);
+    EXPECT_GT(cm.GetCost(gx + 3, gy), autoloop::robot::Costmap::kFree);
+    EXPECT_LT(cm.GetCost(gx + 3, gy), autoloop::robot::Costmap::kInscribed);
+    EXPECT_EQ(cm.GetCost(0, 0), autoloop::robot::Costmap::kFree);
 }

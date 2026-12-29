@@ -1,0 +1,25 @@
+<!--
+  Offline SIL replay of an evidence MCAP through autolink channels.
+  Set AUTOLOOP_REPLAY_MCAP=/path/to/episode.mcap before launching.
+
+  Note: HIL mode requires `HIL_ARMED=1` and `SafetyLatch == false`.
+
+  Usage:
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    export AUTOLOOP_REPLAY_MCAP=/tmp/autoloop/records/episodes/ep_001.mcap
+    autolink launch start replay.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <module>
+    <name>autoloop_replay</name>
+    <type>binary</type>
+    <process_name>autoloop.recorder replay --profile=mid_stack --rate=1.0</process_name>
+    <exception_handler>exit</exception_handler>
+  </module>
+</autolink>

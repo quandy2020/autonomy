@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
 # Licensed under the Apache License, Version 2.0.
-"""End-to-end smoke check for cloud training and regression evaluation."""
+"""End-to-end smoke check for cloud training and real closed-loop rollout evaluation."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def main() -> int:
                     "codebase_version": "v2.1",
                     "dataset_id": "ds_smoke",
                     "total_episodes": 1,
-                    "total_frames": 4,
+                    "total_frames": 6,
                 }
             ),
             encoding="utf-8",
@@ -41,17 +41,20 @@ def main() -> int:
                     "episode_id": "ep_smoke_1",
                     "robot_id": "robot_01",
                     "content_sha256": "a" * 64,
-                    "length": 4,
+                    "length": 6,
                 }
             )
             + "\n",
             encoding="utf-8",
         )
+        # Forward driving demonstration toward x = 2.0m along y = 0.0m.
         rows = [
-            {"observation.state": [0.0, 0.0, 0.0, 0.2, 0.0], "action": [0.2, 0.0]},
-            {"observation.state": [0.2, 0.0, 0.0, 0.3, 0.1], "action": [0.3, 0.1]},
-            {"observation.state": [0.5, 0.1, 0.1, 0.2, -0.1], "action": [0.2, -0.1]},
-            {"observation.state": [0.7, 0.1, 0.0, 0.0, 0.0], "action": [0.0, 0.0]},
+            {"observation.state": [0.0, 0.0, 0.0, 0.5, 0.0], "action": [0.6, 0.0]},
+            {"observation.state": [0.4, 0.0, 0.0, 0.6, 0.0], "action": [0.6, 0.0]},
+            {"observation.state": [0.8, 0.0, 0.0, 0.6, 0.0], "action": [0.6, 0.0]},
+            {"observation.state": [1.2, 0.0, 0.0, 0.6, 0.0], "action": [0.5, 0.0]},
+            {"observation.state": [1.6, 0.0, 0.0, 0.5, 0.0], "action": [0.4, 0.0]},
+            {"observation.state": [1.9, 0.0, 0.0, 0.3, 0.0], "action": [0.2, 0.0]},
         ]
         (ds_dir / "data" / "chunk-000" / "episode_000000.jsonl").write_text(
             "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
@@ -67,7 +70,7 @@ def main() -> int:
                 "--out",
                 str(out_dir),
                 "--epochs",
-                "20",
+                "80",
                 "--seed",
                 "42",
             ],
@@ -75,13 +78,27 @@ def main() -> int:
         )
         metrics = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
         assert len(metrics["model_sha256"]) == 64
-        assert metrics["training_samples"] == 4
+        assert metrics["training_samples"] == 6
 
         scenes = tmp_path / "scenes.jsonl"
         scenes.write_text(
-            json.dumps({"scene_id": "s1", "baseline_success": True, "candidate_success": True})
+            json.dumps(
+                {
+                    "scene_id": "corridor_rollout_1",
+                    "start": [0.0, 0.0, 0.0],
+                    "goal": [2.0, 0.0],
+                    "obstacles": [{"x": 1.0, "y": 1.5, "radius_m": 0.3}],
+                    "baseline_success": True,
+                }
+            )
             + "\n"
-            + json.dumps({"scene_id": "s2", "baseline_success": False, "candidate_success": True})
+            + json.dumps(
+                {
+                    "scene_id": "regression_summary_2",
+                    "baseline_success": False,
+                    "candidate_success": True,
+                }
+            )
             + "\n",
             encoding="utf-8",
         )
@@ -103,8 +120,19 @@ def main() -> int:
         )
         report = json.loads(report_path.read_text(encoding="utf-8"))
         assert report["gate_passed"] is True
+        assert report["rollout_evaluated"] == 1
+        assert report["collisions"] == 0
         assert report["model_sha256"] == metrics["model_sha256"]
-        print("E2E_CHECK_OK", json.dumps({"backend": metrics["backend"], "loss": metrics["final_loss"]}))
+        print(
+            "E2E_CHECK_OK",
+            json.dumps(
+                {
+                    "backend": metrics["backend"],
+                    "loss": metrics["final_loss"],
+                    "rollout_evaluated": report["rollout_evaluated"],
+                }
+            ),
+        )
     return 0
 
 

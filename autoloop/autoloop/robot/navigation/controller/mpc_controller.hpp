@@ -18,23 +18,43 @@
 
 /**
  * @file mpc_controller.hpp
- * @brief MPC controller.
+ * @brief L0 receding-horizon unicycle MPC/DWA rollout controller with obstacle clearance cost.
  */
 
+#include <utility>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "robot/navigation/controller/pure_pursuit_controller.hpp"
 
 namespace autoloop {
 namespace robot {
 
+struct MpcConfig {
+    int horizon_steps{10};
+    double dt_sec{0.1};
+    double max_vx{1.2};
+    double max_wz{1.8};
+    double obstacle_clearance_m{0.35};
+};
+
 class MpcController {
 public:
-    /**
-     * @brief Initialize. Loop-runtime interface; does not replace autonomy.
-     */
     common::Status Init();
+    common::Status Init(const MpcConfig& cfg);
+
+    /**
+     * @brief Evaluate candidate (vx, wz) rollouts minimizing goal + obstacle + control cost.
+     */
+    common::Status ComputeCommand(
+        const ControlPose2D& pose, std::pair<double, double> goal_xy,
+        const std::vector<std::pair<double, double>>& obstacles_xy,
+        ControlCmd* cmd) const;
+
     bool ok() const { return ok_; }
 
 private:
+    MpcConfig cfg_{};
     bool ok_{false};
 };
 
