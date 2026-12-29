@@ -96,6 +96,12 @@ int RunReplay(const std::string& mcap, double rate, bool hil,
     using autoloop::robot::recorder::ReplayProfile;
     ReplayProfile profile = ParseReplayProfile(profile_name);
     if (hil) {
+        const char* armed = std::getenv("HIL_ARMED");
+        if (armed == nullptr || std::string(armed) != "1") {
+            LOG(ERROR) << "HIL refused: set HIL_ARMED=1 after isolating robot "
+                          "actuators";
+            return EXIT_FAILURE;
+        }
         autoloop::robot::recorder::SafetyLatch latch;
         if (latch.IsLatched()) {
             LOG(ERROR) << "HIL refused: SafetyLatch latched (" << latch.Reason()
@@ -252,6 +258,23 @@ int RunPipeline(const std::string& sidecar_path, double match,
     }
     autoloop::robot::recorder::EpisodeBundle bundle;
     bundle.header = sidecar.header();
+    for (const auto& n : sidecar.graph().nodes()) {
+        if (n.bt_node().empty()) {
+            continue;
+        }
+        const auto colon = n.label().rfind(':');
+        const auto arrow =
+            colon == std::string::npos ? std::string::npos
+                                       : n.label().find("->", colon + 1);
+        if (colon != std::string::npos && arrow != std::string::npos) {
+            autoloop::robot::recorder::BtTransition t;
+            t.node_name = n.bt_node();
+            t.previous = n.label().substr(colon + 1, arrow - colon - 1);
+            t.current = n.label().substr(arrow + 2);
+            t.clock = n.clock();
+            bundle.transitions.push_back(std::move(t));
+        }
+    }
     for (const auto& t : sidecar.triggers()) {
         bundle.triggers.push_back(t);
     }
@@ -264,6 +287,7 @@ int RunPipeline(const std::string& sidecar_path, double match,
     bundle.replayed_actions.assign(sidecar.replayed_actions().begin(),
                                    sidecar.replayed_actions().end());
     bundle.bit_exact = sidecar.replay().bit_exact();
+    bundle.intervention_improved = sidecar.replay().intervention_improved();
     const auto out = autoloop::robot::recorder::RunEvidencePipeline(
         bundle, match, coverage);
     LOG(INFO) << "pipeline gate=" << out.gate().passed()

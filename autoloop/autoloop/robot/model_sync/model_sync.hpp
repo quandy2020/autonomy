@@ -29,7 +29,18 @@ class ModelSync {
 public:
     ModelSync(std::string registry_root, std::string cache_root);
     common::Status Sync(const std::string& src_artifact, const std::string& version);
+
+    /**
+     * @brief Fetch artifact, verify SHA-256 matches expected_sha256, then switch atomically.
+     * Deletes the staged file and leaves current untouched on hash mismatch.
+     */
+    common::Status SyncVerified(const std::string& src_artifact,
+                                const std::string& version,
+                                const std::string& expected_sha256);
+
+    common::Status Rollback() { return registry_.Rollback(); }
     std::string Current() const { return registry_.Current(); }
+    std::string Previous() const { return registry_.Previous(); }
 
 private:
     LocalRegistry registry_;

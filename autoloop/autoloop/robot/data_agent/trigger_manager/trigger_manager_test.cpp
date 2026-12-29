@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "robot/data_agent/trigger_manager/trigger_campaign.hpp"
 #include "robot/data_agent/trigger_manager/trigger_manager.hpp"
 
 #include <gtest/gtest.h>
@@ -31,4 +32,34 @@ TEST(TriggerManager, RisingEdge) {
     EXPECT_EQ(a.size(), 1u);
     auto b = m.Observe(s);
     EXPECT_TRUE(b.empty());
+}
+
+TEST(TriggerCampaign, EnforcesQuotaExpiryAndCooldown) {
+    autoloop::robot::TriggerCampaignManager mgr;
+    autoloop::robot::TriggerCampaignSpec spec;
+    spec.campaign_id = "camp_low_light";
+    spec.channel_match = "/camera";
+    spec.max_captures = 2;
+    spec.expires_utc_ns = 10'000'000'000;
+    spec.cooldown_ns = 1'000'000'000;
+    ASSERT_TRUE(mgr.UpsertCampaign(spec).ok());
+
+    autoloop::robot::Sample s;
+    s.channel = "/camera/image_raw";
+    s.clock.set_mono_ns(1'000'000'000);
+    EXPECT_EQ(mgr.Evaluate(s, 5'000'000'000).size(), 1U);
+
+    // Cooldown suppresses immediate repeat.
+    s.clock.set_mono_ns(1'200'000'000);
+    EXPECT_TRUE(mgr.Evaluate(s, 5'000'000'000).empty());
+
+    // Second capture hits quota=2.
+    s.clock.set_mono_ns(3'000'000'000);
+    EXPECT_EQ(mgr.Evaluate(s, 5'000'000'000).size(), 1U);
+    EXPECT_EQ(mgr.CapturedCount("camp_low_light"), 2U);
+    EXPECT_EQ(mgr.ActiveCount(5'000'000'000), 0U);
+
+    // Third capture is blocked by quota.
+    s.clock.set_mono_ns(6'000'000'000);
+    EXPECT_TRUE(mgr.Evaluate(s, 5'000'000'000).empty());
 }

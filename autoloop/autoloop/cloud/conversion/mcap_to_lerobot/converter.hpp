@@ -18,25 +18,42 @@
 
 /**
  * @file converter.hpp
- * @brief MCAP to LeRobot converter.
+ * @brief End-to-end MCAP episode to LeRobot v2.1 dataset converter.
  */
 
+#include <cstdint>
 #include <string>
+
+#include "cloud/conversion/mcap_to_lerobot/field_mapping.hpp"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct ConvertOptions {
+    double fps{10.0};
+    int64_t max_skew_ns{100'000'000};
+    std::string reference_channel{"/cmd_vel"};
+    bool causal_only{true};  ///< Enforce aux_t <= ref_t to prevent look-ahead leakage.
+};
+
 class Converter {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    /**
+     * @brief Validate, parse, align, and write an admitted episode to LeRobot v2.1.
+     */
+    common::Status ConvertEpisode(const std::string& episode_dir,
+                                  const std::string& out_dir,
+                                  const ConvertOptions& options = {});
+
+    FieldMapping& mapping() { return mapping_; }
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    FieldMapping mapping_;
 };
 
 }  // namespace cloud

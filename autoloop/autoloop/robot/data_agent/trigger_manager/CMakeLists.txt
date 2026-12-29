@@ -4,6 +4,7 @@ autoloop_library(autoloop_robot_trigger_manager
   SOURCES
     trigger_manager.cpp
     trigger_rule.cpp
+    trigger_campaign.cpp
   DEPENDENCIES
     autoloop_robot_ring_buffer
     autoloop_common_base

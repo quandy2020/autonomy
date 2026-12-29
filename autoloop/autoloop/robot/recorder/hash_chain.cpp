@@ -24,6 +24,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <sstream>
 #include <vector>
 
@@ -125,6 +126,24 @@ std::string Hex(const std::string& bytes) {
     return o;
 }
 
+std::string CanonicalBody(const proto::SafetyEvent& e) {
+    std::ostringstream body;
+    auto Put = [&](const std::string& s) {
+        body << s.size() << ':' << s << '\n';
+    };
+    Put(e.event_id());
+    Put(e.kind());
+    Put(e.episode_id());
+    Put(e.bt_node());
+    body << e.clock().monotonic_ns() << '\n'
+         << e.clock().wall_utc_ns() << '\n';
+    Put(e.version().policy_version());
+    Put(e.version().env_version());
+    Put(e.version().git_sha());
+    Put(e.version().seed());
+    return body.str();
+}
+
 }  // namespace
 
 std::string Sha256(const std::string& data) {
@@ -137,15 +156,7 @@ SafetyHashChain::SafetyHashChain(std::string robot_id)
 proto::SafetyEvent SafetyHashChain::Append(const proto::SafetyEvent& event) {
     proto::SafetyEvent sealed = event;
     sealed.set_prev_hash(prev_hash_);
-    std::ostringstream body;
-    body << sealed.event_id() << '\n'
-         << sealed.kind() << '\n'
-         << sealed.episode_id() << '\n'
-         << sealed.bt_node() << '\n'
-         << sealed.clock().monotonic_ns() << '\n'
-         << sealed.version().policy_version() << '\n'
-         << sealed.version().git_sha() << '\n';
-    const std::string digest = Sha256(prev_hash_ + body.str());
+    const std::string digest = Sha256(prev_hash_ + CanonicalBody(sealed));
     sealed.set_entry_hash(digest);
     prev_hash_ = digest;
     events_.push_back(sealed);
@@ -159,15 +170,7 @@ bool SafetyHashChain::Verify(
         if (e.prev_hash() != prev) {
             return false;
         }
-        std::ostringstream body;
-        body << e.event_id() << '\n'
-             << e.kind() << '\n'
-             << e.episode_id() << '\n'
-             << e.bt_node() << '\n'
-             << e.clock().monotonic_ns() << '\n'
-             << e.version().policy_version() << '\n'
-             << e.version().git_sha() << '\n';
-        const std::string digest = Sha256(prev + body.str());
+        const std::string digest = Sha256(prev + CanonicalBody(e));
         if (digest != e.entry_hash()) {
             return false;
         }
@@ -188,7 +191,17 @@ bool SafetyHashChain::Save(const std::string& path) const {
     for (const auto& e : events_) {
         *chain.add_events() = e;
     }
-    return autolink::common::SetProtoToBinaryFile(chain, path);
+    const std::string tmp = path + ".tmp";
+    if (!autolink::common::SetProtoToBinaryFile(chain, tmp)) {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
 }
 
 bool SafetyHashChain::Load(const std::string& path) {

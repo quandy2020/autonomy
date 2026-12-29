@@ -22,31 +22,38 @@
 #include "robot/recorder/root_cause.hpp"
 
 #include <algorithm>
+#include <queue>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace autoloop {
 namespace robot {
 namespace recorder {
 namespace {
 
-std::vector<std::string> Predecessors(const proto::EventGraph& graph,
-                                      const std::string& id) {
+std::vector<std::pair<std::string, size_t>> PredecessorsBfs(
+    const proto::EventGraph& graph, const std::string& id) {
     std::unordered_map<std::string, std::vector<std::string>> rev;
     for (const auto& e : graph.edges()) {
         rev[e.to_id()].push_back(e.from_id());
     }
-    std::vector<std::string> out;
-    std::unordered_set<std::string> seen;
-    std::vector<std::string> stack{id};
-    while (!stack.empty()) {
-        const std::string cur = stack.back();
-        stack.pop_back();
-        for (const auto& p : rev[cur]) {
+    std::vector<std::pair<std::string, size_t>> out;
+    std::unordered_set<std::string> seen{id};
+    std::queue<std::pair<std::string, size_t>> q;
+    q.push({id, 0});
+    while (!q.empty()) {
+        const auto [cur, dist] = q.front();
+        q.pop();
+        auto it = rev.find(cur);
+        if (it == rev.end()) {
+            continue;
+        }
+        for (const auto& p : it->second) {
             if (seen.insert(p).second) {
-                out.push_back(p);
-                stack.push_back(p);
+                out.emplace_back(p, dist + 1);
+                q.push({p, dist + 1});
             }
         }
     }
@@ -68,7 +75,7 @@ std::vector<proto::RootCauseCard> RankRootCauses(const proto::EventGraph& graph)
     if (fail == nullptr) {
         return cards;
     }
-    auto preds = Predecessors(graph, fail->id());
+    auto preds = PredecessorsBfs(graph, fail->id());
     proto::RootCauseCard primary;
     primary.set_hypothesis_id("h0");
     primary.set_evidence_node_id(fail->id());
@@ -76,9 +83,9 @@ std::vector<proto::RootCauseCard> RankRootCauses(const proto::EventGraph& graph)
     primary.set_confidence(1.0);
     cards.push_back(primary);
 
-    const size_t n = preds.size();
     for (size_t i = 0; i < preds.size(); ++i) {
-        const auto* node = by_id[preds[i]];
+        const auto& [pred_id, dist] = preds[i];
+        const auto* node = by_id[pred_id];
         if (node == nullptr) {
             continue;
         }
@@ -88,14 +95,14 @@ std::vector<proto::RootCauseCard> RankRootCauses(const proto::EventGraph& graph)
         card.set_hypothesis_id(hid.str());
         card.set_evidence_node_id(node->id());
         card.set_statement("Upstream of failure: " + node->label());
-        card.set_confidence(1.0 / static_cast<double>(i + 2));
+        card.set_confidence(1.0 / static_cast<double>(dist + 1));
         cards.push_back(card);
-        (void)n;
     }
-    std::sort(cards.begin(), cards.end(),
-              [](const proto::RootCauseCard& a, const proto::RootCauseCard& b) {
-                  return a.confidence() > b.confidence();
-              });
+    std::stable_sort(
+        cards.begin(), cards.end(),
+        [](const proto::RootCauseCard& a, const proto::RootCauseCard& b) {
+            return a.confidence() > b.confidence();
+        });
     return cards;
 }
 
@@ -128,7 +135,8 @@ bool RerollHypothesis(const CandidateFn& candidate,
                                 static_cast<double>(success_set.size());
     card->set_delta_fail_set(df);
     card->set_delta_success_set(-ds);
-    const bool passed = df > 0.0 && ds <= regression_limit;
+    const double limit = regression_limit < 0.0 ? 0.0 : regression_limit;
+    const bool passed = df > 0.0 && ds <= limit;
     card->set_reroll_passed(passed);
     return passed;
 }

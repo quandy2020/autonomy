@@ -45,7 +45,7 @@ bool Keep(const std::string& key, double rate) {
         return false;
     }
     const double u =
-        static_cast<double>(Mix(key) & 0xffffff) / static_cast<double>(0xffffff);
+        static_cast<double>(Mix(key) & 0xffffff) / static_cast<double>(0x1000000);
     return u < rate;
 }
 
@@ -70,13 +70,13 @@ UploadDecision DecideUpload(proto::Priority priority,
             break;
         case proto::PRIORITY_P2:
             d.sampled = true;
-            d.upload = Keep(key, p2_rate > 0 ? p2_rate : 0.5);
+            d.upload = Keep(key, p2_rate >= 0.0 ? p2_rate : 0.5);
             d.policy = d.upload ? "p2_sample_keep" : "p2_sample_drop";
             break;
         case proto::PRIORITY_P3:
         default:
             d.sampled = true;
-            d.upload = Keep(key, p3_rate > 0 ? p3_rate : 0.1);
+            d.upload = Keep(key, p3_rate >= 0.0 ? p3_rate : 0.1);
             d.policy = d.upload ? "p3_stratified_keep" : "p3_stratified_drop";
             break;
     }

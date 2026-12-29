@@ -24,45 +24,61 @@
 
 
 #include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <numeric>
+#include <stdexcept>
 #ifdef ALLOW_PARALLELIZATION
 #include <execution>
 #endif
 #include <vector>
-#include <utility>
 #include <limits>
 #include "autonomy/planning/planner/fields2cover/swath_generator/brute_force.hpp"
 
 namespace autonomy::planning::planner::fields2cover::sg {
 
 double BruteForce::GetStepAngle() const {
-  return this->step_angle;
+  return step_angle_;
 }
 
-void BruteForce::SetStepAngle(double d) {
-  this->step_angle = d;
+void BruteForce::SetStepAngle(double step_angle) {
+  constexpr double kFullTurn = boost::math::constants::two_pi<double>();
+  if (!std::isfinite(step_angle) || step_angle <= 0.0 ||
+      step_angle > kFullTurn ||
+      kFullTurn / step_angle > std::numeric_limits<int>::max()) {
+    throw std::invalid_argument("Invalid swath search angle step");
+  }
+  step_angle_ = step_angle;
 }
 
-double BruteForce::ComputeBestAngle(autonomy::planning::planner::fields2cover::obj::SGObjective& obj,
-    double op_width, const F2CCell& poly) {
-  int n = static_cast<int>(
-      boost::math::constants::two_pi<double>() / step_angle);
-  std::vector<double> costs(n);
-  std::vector<int> ids(n);
-  std::iota(ids.begin(), ids.end(), 0);
-
-  auto GetCostSwaths = [this, op_width, &poly, &obj] (const int& i) {
-    return ComputeCostOfAngle(obj, i * step_angle, op_width, poly);
+double BruteForce::ComputeBestAngle(obj::SGObjective& objective,
+                                    double op_width, const F2CCell& poly) {
+  const int count = static_cast<int>(
+      boost::math::constants::two_pi<double>() / step_angle_);
+  const auto cost_at = [&](int index) {
+    return ComputeCostOfAngle(objective, index * step_angle_, op_width, poly);
   };
-
-  #ifdef ALLOW_PARALLELIZATION
-    std::transform(std::execution::par_unseq, ids.begin(), ids.end(),
-        costs.begin(), GetCostSwaths);
-  #else
-    std::transform(ids.begin(), ids.end(), costs.begin(), GetCostSwaths);
-  #endif
-
-  return ids[std::min_element(
-      costs.begin(), costs.end()) - costs.begin()] * step_angle;
+#ifdef ALLOW_PARALLELIZATION
+  std::vector<double> costs(count);
+  std::vector<int> indices(count);
+  std::iota(indices.begin(), indices.end(), 0);
+  std::transform(std::execution::par_unseq, indices.begin(), indices.end(),
+                 costs.begin(), cost_at);
+  const auto best = std::min_element(costs.begin(), costs.end());
+  return std::distance(costs.begin(), best) * step_angle_;
+#else
+  // Preserve the first minimum without allocating two arrays per cell.
+  int best_index = 0;
+  double best_cost = cost_at(0);
+  for (int i = 1; i < count; ++i) {
+    const double cost = cost_at(i);
+    if (cost < best_cost) {
+      best_cost = cost;
+      best_index = i;
+    }
+  }
+  return best_index * step_angle_;
+#endif
 }
 
 }  // namespace autonomy::planning::planner::fields2cover::sg

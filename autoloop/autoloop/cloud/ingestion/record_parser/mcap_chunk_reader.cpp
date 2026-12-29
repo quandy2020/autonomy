@@ -15,11 +15,16 @@
  */
 
 #include "cloud/ingestion/record_parser/mcap_chunk_reader.hpp"
+
+#include <cstring>
+
 #include "common/base/path_util.hpp"
 
 namespace autoloop {
 namespace cloud {
 namespace {
+constexpr char kMagic[] = "\x89MCAP0\r\n";
+
 uint32_t U32(const std::string& b, size_t i) {
     uint32_t v = 0;
     for (int k = 0; k < 4; ++k) v |= static_cast<uint32_t>(static_cast<unsigned char>(b[i + k])) << (8 * k);
@@ -31,10 +36,10 @@ uint64_t U64(const std::string& b, size_t i) {
     return v;
 }
 bool GetStr(const std::string& b, size_t* i, std::string* o) {
-    if (*i + 4 > b.size()) return false;
+    if (*i > b.size() || b.size() - *i < 4) return false;
     const uint32_t n = U32(b, *i);
     *i += 4;
-    if (*i + n > b.size()) return false;
+    if (n > b.size() - *i) return false;
     o->assign(b.data() + *i, n);
     *i += n;
     return true;
@@ -45,13 +50,14 @@ bool ReadMcapSamples(const std::string& path, std::vector<robot::Sample>* out) {
     if (out == nullptr) return false;
     std::string b;
     if (!common::ReadFile(path, &b) || b.size() < 8) return false;
+    if (std::memcmp(b.data(), kMagic, 8) != 0) return false;
     size_t i = 8;
     while (i + 9 <= b.size()) {
         const uint8_t op = static_cast<uint8_t>(b[i]);
         ++i;
         const uint64_t n = U64(b, i);
         i += 8;
-        if (i + n > b.size()) return false;
+        if (n > b.size() - i) return false;
         if (op == 0x05) {
             size_t j = 0;
             const std::string rec = b.substr(i, static_cast<size_t>(n));

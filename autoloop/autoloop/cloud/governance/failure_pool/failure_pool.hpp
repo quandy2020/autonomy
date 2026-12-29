@@ -18,25 +18,43 @@
 
 /**
  * @file failure_pool.hpp
- * @brief Failed episode pool.
+ * @brief Priority-indexed pool of failure, safety, and takeover episodes.
  */
 
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
 #include <string>
+#include <unordered_set>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct FailureEntry {
+    std::string episode_id;
+    int32_t priority{0};  ///< 0=P0 highest severity.
+    std::string failure_reason;
+    std::string bt_node;
+};
+
 class FailurePool {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    common::Status Add(const FailureEntry& entry);
+    std::vector<FailureEntry> TopK(size_t k) const;
+    std::vector<FailureEntry> ByPriority(int32_t priority) const;
+    size_t size() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    mutable std::mutex mu_;
+    std::unordered_set<std::string> ids_;
+    std::vector<FailureEntry> entries_;
 };
 
 }  // namespace cloud

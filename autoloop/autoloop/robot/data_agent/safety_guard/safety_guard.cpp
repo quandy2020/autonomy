@@ -22,9 +22,11 @@ namespace robot {
 bool ShouldLatch(bool estop, bool cmd_mismatch) { return estop || cmd_mismatch; }
 
 void SafetyGuard::Observe(bool estop, bool cmd_mismatch) {
-    if (ShouldLatch(estop, cmd_mismatch)) latched_ = true;
+    if (ShouldLatch(estop, cmd_mismatch)) {
+        latched_.store(true, std::memory_order_release);
+    }
 }
-void SafetyGuard::Clear() { latched_ = false; }
+void SafetyGuard::Clear() { latched_.store(false, std::memory_order_release); }
 
 }  // namespace robot
 }  // namespace autoloop

@@ -35,10 +35,18 @@ proto::DualClock NowDualClock(proto::TimeSource source) {
 
 proto::DualClock DualClockFromMono(int64_t monotonic_ns,
                                    proto::TimeSource source) {
+    const int64_t now_mono =
+        static_cast<int64_t>(autolink::Time::MonoTime().ToNanosecond());
+    const int64_t now_wall =
+        static_cast<int64_t>(autolink::Time::Now().ToNanosecond());
+    const int64_t delta = now_mono - monotonic_ns;
+    int64_t wall_ns = now_wall - delta;
+    if (wall_ns < 0) {
+        wall_ns = 0;
+    }
     proto::DualClock clock;
     clock.set_monotonic_ns(monotonic_ns);
-    clock.set_wall_utc_ns(
-        static_cast<int64_t>(autolink::Time::Now().ToNanosecond()));
+    clock.set_wall_utc_ns(wall_ns);
     clock.set_time_source(source);
     return clock;
 }

@@ -109,6 +109,15 @@ class MapConnector {
   bool Free(double x, double y) const;
 
   /**
+   * @brief Traverse every crossed grid cell without sampling at a fixed step.
+   * @param[in] from Segment start in world metres.
+   * @param[in] to Segment end in world metres.
+   * @return False for invalid endpoints, occupied cells or blocked corners.
+   */
+  bool SegmentFree(const std::pair<double, double>& from,
+                   const std::pair<double, double>& to) const;
+
+  /**
    * @brief Shortest traversable link between two world points.
    *
    * Collinear stretches are collapsed, so the returned polyline only carries
@@ -164,6 +173,12 @@ class MapConnector {
    */
   bool CellFree(int column, int row) const;
 
+  /// Test a neighbouring step, including both side cells of a diagonal.
+  bool StepFree(int column, int row, int next_column, int next_row) const;
+
+  /// Transform world metres to fractional raster coordinates.
+  std::pair<double, double> GridPoint(double x, double y) const;
+
   /**
    * @brief Converts a world point to a raster cell.
    * @param[in] x World x coordinate in metres.
@@ -201,8 +216,9 @@ class MapConnector {
   // Map-frame y of the first cell corner.
   double origin_y_{0.0};
 
-  // Rotation of the raster in the map frame, radians.
-  double origin_yaw_{0.0};
+  // Cached rotation shared by raster traversal and world conversion.
+  double origin_cos_{1.0};
+  double origin_sin_{0.0};
 
   // Traversable mask after inflation (1 = free).
   std::vector<unsigned char> free_;

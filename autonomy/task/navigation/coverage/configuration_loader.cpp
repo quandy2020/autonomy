@@ -32,6 +32,10 @@ Configuration LoadConfiguration(const std::string& filename) {
 #define LOAD_COVERAGE_VALUE(name) config.name=data.value(#name,config.name)
   LOAD_COVERAGE_VALUE(robot_width);LOAD_COVERAGE_VALUE(operation_width);LOAD_COVERAGE_VALUE(min_turning_radius);
   LOAD_COVERAGE_VALUE(linear_curv_change);LOAD_COVERAGE_VALUE(cruise_speed);LOAD_COVERAGE_VALUE(turn_speed);
+  LOAD_COVERAGE_VALUE(checkpoint_directory);
+  LOAD_COVERAGE_VALUE(swath_type);
+  LOAD_COVERAGE_VALUE(max_angular_speed);
+  LOAD_COVERAGE_VALUE(max_lateral_accel);
   LOAD_COVERAGE_VALUE(headland_width);LOAD_COVERAGE_VALUE(headland_passes);
   LOAD_COVERAGE_VALUE(route_type);LOAD_COVERAGE_VALUE(path_type);
   LOAD_COVERAGE_VALUE(path_continuity_type);LOAD_COVERAGE_VALUE(turn_point_distance);LOAD_COVERAGE_VALUE(controller_id);

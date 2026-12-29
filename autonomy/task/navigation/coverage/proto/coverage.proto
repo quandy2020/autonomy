@@ -50,6 +50,10 @@ message CoverageRequest {
   optional double swath_spacing = 29;
   // Explicit wall ring count; overrides configuration when set.
   optional uint32 headland_passes = 30;
+  // Opt-in single recovery pass for occupancy-map regions.
+  bool enable_supplemental_pass = 31;
+  // Minimum reachable patch area in square metres. Defaults to 0.01.
+  optional double min_gap_area = 32;
 }
 message Swath { int32 id = 1; double width = 2; automsgs.msgs.nav_msgs.Path path = 3; }
 message PathState {
@@ -79,6 +83,10 @@ message CoverageRegion {
   double coverage = 8;
   int32 swath_count = 9;
   int32 order = 10;
+  // Planned tool footprint, never execution feedback.
+  double initial_coverage = 11;
+  uint32 supplemental_swaths = 12;
+  double uncovered_area = 13;  // Square metres including unreachable patches.
 }
 
 message ComputeCoveragePathAction {
@@ -98,14 +106,31 @@ message NavigateCompleteCoverageAction {
     CoverageRequest request = 1; string task_id = 2; string client_id = 3; string behavior_tree = 4;
     bool navigate_to_start = 5; string controller_id = 6; optional double timeout_sec = 7;
     bool tool_required = 8;
+    // Start a new persistent task or explicitly resume an existing one.
+    bool save_progress = 9;
+    bool resume_from_checkpoint = 10;
+    // Requires acknowledged tool commands and fresh map-frame localization.
+    bool track_work = 11;
   }
   message Feedback {
     automsgs.msgs.geometry_msgs.PoseStamped current_pose = 1;
     double navigation_time = 2; double estimated_time_remaining = 3;
     int32 number_of_recoveries = 4; double distance_remaining = 5;
     double progress = 6; string stage = 7;
+    uint32 completed_segments = 8;
+    // Length of successful work segments, not a measured area.
+    double completed_work_distance = 9;
+    double observed_work_distance = 10;
+    uint32 work_trace_breaks = 11;
   }
-  message Result { ErrorCode error_code = 1; string error_msg = 2; double navigation_time = 3; uint32 completed_segments = 4; }
+  message Result { ErrorCode error_code = 1; string error_msg = 2; double navigation_time = 3; uint32 completed_segments = 4;
+    double completed_work_distance = 5;
+    // Measurements cover only the current invocation, including on resume.
+    double observed_work_distance = 6;
+    uint32 work_trace_breaks = 7;
+    optional double observed_covered_area = 8;
+    string observation_error = 9;
+  }
 }
 message ToolCommand { string task_id = 1; uint64 sequence = 2; bool enabled = 3; double speed = 4; }
 message ToolAcknowledgment { string task_id = 1; uint64 sequence = 2; bool accepted = 3; bool enabled = 4; }

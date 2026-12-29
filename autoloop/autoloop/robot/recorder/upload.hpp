@@ -18,9 +18,10 @@
 
 /**
  * @file upload.hpp
- * @brief Copy episodes whose manifest.upload is true. P0/P1 always; P2/P3 sampled.
+ * @brief Policy-gated atomic episode upload (Wi-Fi/charging/byte budget/two-phase metadata).
  */
 
+#include <cstdint>
 #include <string>
 
 namespace autoloop {
@@ -28,24 +29,43 @@ namespace robot {
 namespace recorder {
 
 /**
- * @brief Counts from one UploadEpisodes run.
+ * @brief Edge upload policy modeled after AD fleet bandwidth governance.
  */
-struct UploadReport {
-    int copied{0};       ///< Successfully copied episode dirs.
-    int skipped{0};      ///< Manifest said do not upload.
-    int failed{0};       ///< I/O failures.
-    std::string reason;  ///< First failure reason, if any.
+struct UploadPolicy {
+    bool wifi_connected{true};         ///< Current robot Wi-Fi link state.
+    bool charging{true};               ///< Current charging-dock state.
+    bool require_wifi{false};          ///< Defer non-P0 uploads when off Wi-Fi.
+    bool require_charging{false};      ///< Defer heavy MCAP uploads until docked.
+    bool p0_bypass_gate{true};         ///< P0 safety/failure bypasses Wi-Fi/charging gates.
+    bool metadata_only{false};         ///< Two-phase upload: ship sidecar/manifest first, defer MCAP.
+    uint64_t max_bytes_budget{0};      ///< Per-run byte cap (0 = unlimited; P0 bypasses).
 };
 
 /**
- * @brief Copy admitted episode directories from src_dir to dest_dir.
- * @param [in] src_dir: Local episode root.
- * @param [in] dest_dir: Destination root.
- * @param [out] report: Optional counters.
- * @return True if dest_dir is usable and no hard failure stopped the walk.
+ * @brief Counts from one UploadEpisodes run.
+ */
+struct UploadReport {
+    int copied{0};           ///< Successfully copied files.
+    int skipped{0};          ///< Manifest said do not upload.
+    int deferred{0};         ///< Deferred by network/charging/byte-budget gate.
+    int failed{0};           ///< I/O failures.
+    uint64_t bytes_copied{0};///< Total bytes transferred this run.
+    std::string reason;      ///< First failure reason, if any.
+};
+
+/**
+ * @brief Copy admitted episode files from src_dir to dest_dir using default policy.
  */
 bool UploadEpisodes(const std::string& src_dir, const std::string& dest_dir,
                     UploadReport* report = nullptr);
+
+/**
+ * @brief Copy admitted episode files enforcing UploadPolicy (priority-ordered: P0 first).
+ */
+bool UploadEpisodesWithPolicy(const std::string& src_dir,
+                              const std::string& dest_dir,
+                              const UploadPolicy& policy,
+                              UploadReport* report = nullptr);
 
 }  // namespace recorder
 }  // namespace robot

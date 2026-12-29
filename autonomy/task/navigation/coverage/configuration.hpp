@@ -131,6 +131,14 @@ struct Configuration {
 
   // Follow-path controller id used for every segment.
   std::string controller_id{"rpp_controller"};
+
+  /// Angular speed limit for moving segments [rad/s]. Zero disables it.
+  double max_angular_speed{0.0};
+  /// Lateral acceleration limit [m/s^2]. Zero disables it.
+  double max_lateral_accel{0.0};
+
+  /// Trusted local checkpoint root. Empty disables persistent task progress.
+  std::string checkpoint_directory;
 };
 
 }  // namespace autonomy::task::coverage

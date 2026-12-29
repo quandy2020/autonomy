@@ -18,25 +18,47 @@
 
 /**
  * @file monitor_bridge.hpp
- * @brief Health to dashboard bridge.
+ * @brief Diagnostic alert bridge with bounded history and critical-alert tracking.
  */
 
+#include <cstddef>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+enum class AlertSeverity {
+    kInfo = 0,
+    kWarn = 1,
+    kCritical = 2,
+};
+
+struct DiagnosticAlert {
+    AlertSeverity severity{AlertSeverity::kInfo};
+    std::string source;
+    std::string episode_id;
+    std::string message;
+};
+
 class MonitorBridge {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    void Emit(const DiagnosticAlert& alert);
+    bool HasCriticalAlert() const;
+    std::vector<DiagnosticAlert> Alerts() const;
+    void Clear();
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    mutable std::mutex mu_;
+    std::deque<DiagnosticAlert> alerts_;
 };
 
 }  // namespace cloud

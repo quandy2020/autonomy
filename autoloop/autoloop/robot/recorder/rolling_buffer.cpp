@@ -25,12 +25,22 @@ namespace autoloop {
 namespace robot {
 namespace recorder {
 
-RollingBuffer::RollingBuffer(int64_t window_ns)
-    : window_ns_(window_ns > 0 ? window_ns : 30000000000LL) {}
+RollingBuffer::RollingBuffer(int64_t window_ns, size_t max_bytes)
+    : window_ns_(window_ns > 0 ? window_ns : 30000000000LL),
+      max_bytes_(max_bytes) {}
 
 void RollingBuffer::Push(Sample sample) {
     std::lock_guard<std::mutex> lock(mutex_);
     const int64_t now = sample.clock.monotonic_ns();
+    if (!samples_.empty() && window_ns_ > 0) {
+        const int64_t prev = samples_.back().clock.monotonic_ns();
+        const int64_t max_jump = window_ns_ * 10;
+        if (now > prev && (now - prev) > max_jump) {
+            ++clock_jump_count_;
+            return;  // Reject corrupt future timestamp so pre-crash window is not wiped.
+        }
+    }
+    current_bytes_ += sample.payload.size();
     samples_.push_back(std::move(sample));
     PruneLocked(now);
 }
@@ -48,6 +58,7 @@ std::vector<Sample> RollingBuffer::TakeAll() {
         out.push_back(std::move(sample));
     }
     samples_.clear();
+    current_bytes_ = 0;
     return out;
 }
 
@@ -55,6 +66,7 @@ void RollingBuffer::DropThrough(int64_t monotonic_ns) {
     std::lock_guard<std::mutex> lock(mutex_);
     while (!samples_.empty() &&
            samples_.front().clock.monotonic_ns() <= monotonic_ns) {
+        current_bytes_ -= samples_.front().payload.size();
         samples_.pop_front();
     }
 }
@@ -62,6 +74,7 @@ void RollingBuffer::DropThrough(int64_t monotonic_ns) {
 void RollingBuffer::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     samples_.clear();
+    current_bytes_ = 0;
 }
 
 size_t RollingBuffer::size() const {
@@ -69,11 +82,34 @@ size_t RollingBuffer::size() const {
     return samples_.size();
 }
 
+size_t RollingBuffer::bytes() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return current_bytes_;
+}
+
+uint64_t RollingBuffer::dropped_count() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return dropped_count_;
+}
+
+uint64_t RollingBuffer::clock_jump_count() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return clock_jump_count_;
+}
+
 void RollingBuffer::PruneLocked(int64_t now_ns) {
     const int64_t cutoff = now_ns - window_ns_;
     while (!samples_.empty() &&
            samples_.front().clock.monotonic_ns() < cutoff) {
+        current_bytes_ -= samples_.front().payload.size();
         samples_.pop_front();
+    }
+    if (max_bytes_ > 0) {
+        while (samples_.size() > 1 && current_bytes_ > max_bytes_) {
+            current_bytes_ -= samples_.front().payload.size();
+            samples_.pop_front();
+            ++dropped_count_;
+        }
     }
 }
 

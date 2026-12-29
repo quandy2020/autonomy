@@ -19,8 +19,7 @@
 namespace autoloop {
 namespace cloud {
 common::Status RunCheck(const std::string& episode_dir) {
-    RecordReceiver r("/tmp/autoloop_archive");
-    return r.Ingest(episode_dir);
+    return RecordReceiver::Validate(episode_dir);
 }
 }  // namespace cloud
 }  // namespace autoloop

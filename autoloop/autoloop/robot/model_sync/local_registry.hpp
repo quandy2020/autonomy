@@ -29,7 +29,9 @@ class LocalRegistry {
 public:
     explicit LocalRegistry(std::string root);
     common::Status SwitchTo(const std::string& version);
+    common::Status Rollback();
     std::string Current() const;
+    std::string Previous() const;
 
 private:
     std::string root_;

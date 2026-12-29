@@ -1,23 +1,36 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "robot/data_agent/snapshot_writer/mcap_exporter.hpp"
+#include "robot/data_agent/snapshot_writer/snapshot_writer.hpp"
+
+#include <filesystem>
 
 #include <gtest/gtest.h>
 
 TEST(McapExporter, EmptyOk) {
     EXPECT_TRUE(autoloop::robot::ExportMcap("/tmp/autoloop_empty.mcap", {}));
+}
+
+TEST(SnapshotWriter, RoutesUnadmittedToDiagnostics) {
+    const auto root =
+        std::filesystem::temp_directory_path() / "autoloop_snap_test";
+    std::filesystem::remove_all(root);
+
+    autoloop::robot::SnapshotWriter w({root.string(), "robot_x"});
+    autoloop::robot::TriggerEvent ev;
+    ev.kind = autoloop::robot::TriggerKind::kManual;
+    ev.priority = autoloop::robot::Priority::kP2;
+
+    autoloop::robot::VersionCheck unadm;
+    unadm.admitted = false;
+    unadm.missing = {"policy_version"};
+
+    std::string ep_dir;
+    ASSERT_TRUE(w.Write({}, ev, unadm, &ep_dir).ok());
+    EXPECT_NE(ep_dir.find("diagnostics"), std::string::npos);
+    EXPECT_TRUE(std::filesystem::exists(ep_dir + "/snapshot.mcap"));
+    EXPECT_TRUE(std::filesystem::exists(ep_dir + "/sidecar.pb"));
 }

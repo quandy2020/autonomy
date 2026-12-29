@@ -18,25 +18,35 @@
 
 /**
  * @file scenario_loader.hpp
- * @brief SIL scenario loader.
+ * @brief Deterministic simulation scenario loader and validator.
  */
 
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct SimScenario {
+    std::string scene_id;
+    std::string map_id;
+    std::string seed;
+    std::string episode_path;
+};
+
 class ScenarioLoader {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+    common::Status LoadJsonl(const std::string& path);
+    common::Status Add(const SimScenario& scenario);
+    const std::vector<SimScenario>& Scenarios() const { return scenarios_; }
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    std::vector<SimScenario> scenarios_;
 };
 
 }  // namespace cloud

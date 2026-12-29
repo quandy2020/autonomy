@@ -18,14 +18,27 @@
 
 /**
  * @file scene_clusterer.hpp
- * @brief Cluster similar scenes.
+ * @brief Cluster episodes by environment, scene tag, and priority with stratified quotas.
  */
 
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <mutex>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
+
+struct SceneSample {
+    std::string episode_id;
+    std::string env_version;
+    std::string scene_tag;
+    int32_t priority{3};  ///< 0=P0 (always admitted), 1=P1, 2=P2, 3=P3.
+};
 
 class SceneClusterer {
 public:
@@ -33,10 +46,28 @@ public:
      * @brief Initialize the cloud unit.
      */
     common::Status Init();
+
+    /**
+     * @brief Deterministic cluster key for a scene sample.
+     */
+    std::string ClusterKey(const SceneSample& sample) const;
+
+    /**
+     * @brief Admit an episode into its cluster; P0 bypasses quota caps.
+     * @param [in] max_per_cluster: 0 means unlimited.
+     * @return True if admitted, false if cluster quota reached or invalid id.
+     */
+    bool Admit(const SceneSample& sample, size_t max_per_cluster = 0);
+
+    std::map<std::string, std::vector<std::string>> Clusters() const;
+    size_t ClusterCount() const;
+    size_t TotalAdmitted() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    mutable std::mutex mu_;
+    std::map<std::string, std::vector<std::string>> clusters_;
 };
 
 }  // namespace cloud

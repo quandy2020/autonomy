@@ -21,23 +21,74 @@
 
 #include "robot/recorder/bt_attribution.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+
 namespace autoloop {
 namespace robot {
 namespace recorder {
+namespace {
+
+bool ContainsIgnoreCase(const std::string& haystack, const std::string& needle) {
+    if (needle.empty() || haystack.size() < needle.size()) {
+        return false;
+    }
+    auto it = std::search(haystack.begin(), haystack.end(), needle.begin(),
+                          needle.end(), [](char a, char b) {
+                              return std::tolower(static_cast<unsigned char>(a)) ==
+                                     std::tolower(static_cast<unsigned char>(b));
+                          });
+    return it != haystack.end();
+}
+
+bool IsContainerNode(const std::string& name) {
+    return ContainsIgnoreCase(name, "NavigateTo") ||
+           ContainsIgnoreCase(name, "NavigateThrough") ||
+           ContainsIgnoreCase(name, "Sequence") ||
+           ContainsIgnoreCase(name, "Fallback") ||
+           ContainsIgnoreCase(name, "RecoveryNode") ||
+           ContainsIgnoreCase(name, "RoundRobin") ||
+           ContainsIgnoreCase(name, "Parallel");
+}
+
+proto::BtFailure MakeBtFailure(const BtTransition& t) {
+    proto::BtFailure fail;
+    fail.set_node_name(t.node_name);
+    fail.set_previous_status(t.previous);
+    fail.set_current_status(t.current);
+    *fail.mutable_clock() = t.clock;
+    fail.set_condition(t.previous == "RUNNING" ? "post" : "pre");
+    return fail;
+}
+
+}  // namespace
 
 std::optional<proto::BtFailure> AttributeBtFailure(
     const std::vector<BtTransition>& transitions) {
+    const BtTransition* last_failure = nullptr;
     for (auto it = transitions.rbegin(); it != transitions.rend(); ++it) {
         if (it->current != "FAILURE") {
             continue;
         }
-        proto::BtFailure fail;
-        fail.set_node_name(it->node_name);
-        fail.set_previous_status(it->previous);
-        fail.set_current_status(it->current);
-        *fail.mutable_clock() = it->clock;
-        fail.set_condition(it->previous == "RUNNING" ? "post" : "pre");
-        return fail;
+        if (last_failure == nullptr) {
+            last_failure = &(*it);
+            if (!IsContainerNode(last_failure->node_name)) {
+                return MakeBtFailure(*last_failure);
+            }
+            continue;
+        }
+        // Unwind failure bubbling from container/root to the triggering leaf
+        // within a 500 ms propagation window.
+        constexpr int64_t kBubbleWindowNs = 500'000'000;
+        const int64_t dt = std::llabs(last_failure->clock.monotonic_ns() -
+                                      it->clock.monotonic_ns());
+        if (dt <= kBubbleWindowNs && !IsContainerNode(it->node_name)) {
+            return MakeBtFailure(*it);
+        }
+    }
+    if (last_failure != nullptr) {
+        return MakeBtFailure(*last_failure);
     }
     return std::nullopt;
 }

@@ -21,6 +21,7 @@
 
 #include "robot/recorder/sidecar.hpp"
 
+#include <filesystem>
 #include <sstream>
 
 #include "nlohmann/json.hpp"
@@ -31,6 +32,20 @@ namespace autoloop {
 namespace robot {
 namespace recorder {
 namespace {
+
+bool AtomicWriteAscii(const std::string& path, const std::string& content) {
+    const std::string tmp = path + ".tmp";
+    if (!autolink::common::SetStringToASCIIFile(content, tmp)) {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
 
 nlohmann::json ClockJson(const proto::DualClock& c) {
     return {{"monotonic_ns", c.monotonic_ns()},
@@ -45,6 +60,11 @@ bool WriteSidecarJson(const std::string& path,
     nlohmann::json j;
     j["episode_id"] = sidecar.header().episode_id();
     j["admitted"] = sidecar.header().admitted();
+    nlohmann::json missing = nlohmann::json::array();
+    for (const auto& m : sidecar.header().missing_fields()) {
+        missing.push_back(m);
+    }
+    j["missing_fields"] = missing;
     j["priority"] = proto::Priority_Name(sidecar.header().priority());
     j["bt_root"] = sidecar.header().bt_root();
     j["robot_id"] = sidecar.header().robot_id();
@@ -128,7 +148,7 @@ bool WriteSidecarJson(const std::string& path,
                           {"clock", ClockJson(s.clock())}});
     }
     j["safety_events"] = safety;
-    return autolink::common::SetStringToASCIIFile(j.dump(2) + "\n", path);
+    return AtomicWriteAscii(path, j.dump(2) + "\n");
 }
 
 bool WriteReplayOverlay(const std::string& path,
@@ -142,11 +162,12 @@ bool WriteReplayOverlay(const std::string& path,
         {"valid", report.valid()},
         {"reason", report.reason()},
     };
-    return autolink::common::SetStringToASCIIFile(j.dump(2) + "\n", path);
+    return AtomicWriteAscii(path, j.dump(2) + "\n");
 }
 
 bool WriteManifest(const std::string& path, const proto::EpisodeHeader& header,
-                   const UploadDecision& upload) {
+                   const UploadDecision& upload,
+                   const std::string& content_sha256) {
     nlohmann::json j = {
         {"episode_id", header.episode_id()},
         {"admitted", header.admitted()},
@@ -157,8 +178,9 @@ bool WriteManifest(const std::string& path, const proto::EpisodeHeader& header,
         {"policy", upload.policy},
         {"bt_root", header.bt_root()},
         {"robot_id", header.robot_id()},
+        {"content_sha256", content_sha256},
     };
-    return autolink::common::SetStringToASCIIFile(j.dump(2) + "\n", path);
+    return AtomicWriteAscii(path, j.dump(2) + "\n");
 }
 
 std::vector<proto::Observation> LoadObservationsJsonl(const std::string& path) {
@@ -174,18 +196,21 @@ std::vector<proto::Observation> LoadObservationsJsonl(const std::string& path) {
             continue;
         }
         auto j = nlohmann::json::parse(line, nullptr, false);
-        if (j.is_discarded()) {
+        if (j.is_discarded() || !j.is_object()) {
             continue;
         }
         proto::Observation o;
         o.set_observation_id(j.value("observation_id", ""));
         o.set_description(j.value("description", ""));
         o.set_bt_node(j.value("bt_node", ""));
-        o.set_start_monotonic_ns(j.value("start_monotonic_ns", 0));
-        o.set_end_monotonic_ns(j.value("end_monotonic_ns", 0));
-        if (j.contains("evidence_node_ids")) {
+        o.set_start_monotonic_ns(j.value("start_monotonic_ns", int64_t{0}));
+        o.set_end_monotonic_ns(j.value("end_monotonic_ns", int64_t{0}));
+        if (j.contains("evidence_node_ids") &&
+            j["evidence_node_ids"].is_array()) {
             for (const auto& id : j["evidence_node_ids"]) {
-                o.add_evidence_node_ids(id.get<std::string>());
+                if (id.is_string()) {
+                    o.add_evidence_node_ids(id.get<std::string>());
+                }
             }
         }
         out.push_back(std::move(o));
@@ -197,7 +222,9 @@ bool WriteHazardPointer(const std::string& log_root,
                         const std::string& episode_id,
                         const std::string& mcap_path,
                         const std::string& sidecar_json) {
-    if (log_root.empty() || episode_id.empty()) {
+    if (log_root.empty() || episode_id.empty() ||
+        episode_id.find('/') != std::string::npos ||
+        episode_id.find("..") != std::string::npos) {
         return false;
     }
     const std::string dir = log_root + "/events/recorder_" + episode_id;
@@ -209,8 +236,7 @@ bool WriteHazardPointer(const std::string& log_root,
                         {"episode_id", episode_id},
                         {"mcap", mcap_path},
                         {"sidecar_json", sidecar_json}};
-    return autolink::common::SetStringToASCIIFile(j.dump(2) + "\n",
-                                                  dir + "/manifest.json");
+    return AtomicWriteAscii(dir + "/manifest.json", j.dump(2) + "\n");
 }
 
 }  // namespace recorder

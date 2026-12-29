@@ -24,24 +24,50 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <sstream>
+#include <vector>
 
 namespace autoloop {
 namespace robot {
 namespace recorder {
 namespace {
 
+bool ParseNumericList(const std::string& s, std::vector<double>* out) {
+    if (s.empty()) {
+        return false;
+    }
+    std::istringstream iss(s);
+    std::string token;
+    while (std::getline(iss, token, ',')) {
+        if (token.empty()) {
+            return false;
+        }
+        char* end = nullptr;
+        const double val = std::strtod(token.c_str(), &end);
+        if (end == token.c_str() || *end != '\0' || !std::isfinite(val)) {
+            return false;
+        }
+        out->push_back(val);
+    }
+    return !out->empty();
+}
+
 bool ParamsClose(const std::string& a, const std::string& b, double tol) {
     if (a == b) {
         return true;
     }
-    char* ea = nullptr;
-    char* eb = nullptr;
-    const double da = std::strtod(a.c_str(), &ea);
-    const double db = std::strtod(b.c_str(), &eb);
-    if (ea != a.c_str() && eb != b.c_str()) {
-        return std::fabs(da - db) <= tol;
+    std::vector<double> va;
+    std::vector<double> vb;
+    if (!ParseNumericList(a, &va) || !ParseNumericList(b, &vb) ||
+        va.size() != vb.size()) {
+        return false;
     }
-    return false;
+    for (size_t i = 0; i < va.size(); ++i) {
+        if (std::fabs(va[i] - vb[i]) > tol) {
+            return false;
+        }
+    }
+    return true;
 }
 
 }  // namespace
@@ -106,9 +132,9 @@ proto::ReplayReport InterventionalReplay(
     report.set_mode(proto::REPLAY_INTERVENTIONAL);
     report.set_intervention_improved(improved);
     report.set_action_match(ActionMatch(recorded, replayed, 1e-3));
-    report.set_valid(report.action_match() >= match_threshold);
+    report.set_valid(improved && report.action_match() >= match_threshold);
     if (!report.valid()) {
-        report.set_reason("action_match");
+        report.set_reason(!improved ? "not_improved" : "action_match");
     }
     return report;
 }

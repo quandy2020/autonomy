@@ -22,16 +22,41 @@
 #include "robot/recorder/convert.hpp"
 
 #include <algorithm>
+#include <fstream>
+#include <sstream>
 
 #include "nlohmann/json.hpp"
 
 #include "autolink/common/file.hpp"
+#include "robot/recorder/hash_chain.hpp"
 #include "robot/recorder/mcap_writer.hpp"
 #include "robot/recorder/signals.hpp"
 
 namespace autoloop {
 namespace robot {
 namespace recorder {
+namespace {
+
+std::string HexSha256File(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return {};
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const std::string raw = Sha256(ss.str());
+    static const char* kHex = "0123456789abcdef";
+    std::string hex;
+    hex.resize(raw.size() * 2);
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const auto b = static_cast<unsigned char>(raw[i]);
+        hex[i * 2] = kHex[b >> 4];
+        hex[i * 2 + 1] = kHex[b & 0xf];
+    }
+    return hex;
+}
+
+}  // namespace
 
 bool ConvertMcapToLeRobot(const std::string& mcap_path,
                           const std::string& out_dir, double fps) {
@@ -39,6 +64,13 @@ bool ConvertMcapToLeRobot(const std::string& mcap_path,
     if (msgs.empty()) {
         return false;
     }
+    const auto meta = ReadMcapMetadata(mcap_path);
+    const std::string episode_id =
+        meta.count("episode_id") ? meta.at("episode_id") : "";
+    const std::string robot_id =
+        meta.count("robot_id") ? meta.at("robot_id") : "";
+    const std::string content_sha256 = HexSha256File(mcap_path);
+
     std::vector<std::pair<int64_t, automsgs::msgs::geometry_msgs::Pose2D>> odoms;
     std::vector<std::pair<int64_t, automsgs::msgs::geometry_msgs::Twist>> actions;
     for (const auto& m : msgs) {
@@ -60,6 +92,12 @@ bool ConvertMcapToLeRobot(const std::string& mcap_path,
     if (actions.empty()) {
         return false;
     }
+    std::stable_sort(
+        odoms.begin(), odoms.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::stable_sort(
+        actions.begin(), actions.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
 
     const std::string meta_dir = out_dir + "/meta";
     const std::string chunk_dir = out_dir + "/data/chunk-000";
@@ -69,6 +107,9 @@ bool ConvertMcapToLeRobot(const std::string& mcap_path,
     nlohmann::json info = {
         {"codebase_version", "v2.1"},
         {"robot_type", "autonomy"},
+        {"episode_id", episode_id},
+        {"robot_id", robot_id},
+        {"content_sha256", content_sha256},
         {"note",
          "state is odom+cmd_vel; camera/BEV/policy tensors stay in the MCAP"},
         {"fps", fps > 0 ? fps : 10.0},
@@ -87,6 +128,9 @@ bool ConvertMcapToLeRobot(const std::string& mcap_path,
                                            meta_dir + "/info.json");
     {
         nlohmann::json ep = {{"episode_index", 0},
+                             {"episode_id", episode_id},
+                             {"robot_id", robot_id},
+                             {"content_sha256", content_sha256},
                              {"length", static_cast<int>(actions.size())},
                              {"tasks", nlohmann::json::array({"navigate"})}};
         autolink::common::SetStringToASCIIFile(ep.dump() + "\n",
@@ -117,6 +161,9 @@ bool ConvertMcapToLeRobot(const std::string& mcap_path,
             {"index", static_cast<int>(i)},
             {"task_index", 0},
             {"next.done", i + 1 == actions.size()},
+            {"episode_id", episode_id},
+            {"robot_id", robot_id},
+            {"content_sha256", content_sha256},
             {"observation.state",
              {st.x(), st.y(), st.theta(), tw.linear().x(), tw.angular().z()}},
             {"action", {tw.linear().x(), tw.angular().z()}},

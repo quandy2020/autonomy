@@ -15,16 +15,21 @@
  */
 
 #include "cloud/conversion/cli/convert_command.hpp"
+
 #include "cloud/conversion/mcap_to_lerobot/converter.hpp"
-#include "common/base/path_util.hpp"
+
 namespace autoloop {
 namespace cloud {
-common::Status RunConvert(const std::string& in_dir, const std::string& out_dir) {
-    if (!common::EnsureDirectory(out_dir)) return common::Status::Error("out");
+
+common::Status RunConvert(const std::string& in_dir,
+                          const std::string& out_dir) {
     Converter c;
     auto st = c.Init();
-    (void)in_dir;
-    return st;
+    if (!st.ok()) {
+        return st;
+    }
+    return c.ConvertEpisode(in_dir, out_dir);
 }
+
 }  // namespace cloud
 }  // namespace autoloop

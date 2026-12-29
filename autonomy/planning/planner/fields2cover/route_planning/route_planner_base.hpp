@@ -30,8 +30,8 @@
 #include <limits>
 #include <utility>
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/rp_obj/rp_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/rp_obj/direct_dist_path_obj.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/route_planning/route_planning_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/route_planning/direct_distance_path_objective.hpp"
 #include "autonomy/planning/planner/fields2cover/route_planning/single_cell_swaths_order_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::rp {

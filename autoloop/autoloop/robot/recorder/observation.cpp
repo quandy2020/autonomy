@@ -21,6 +21,8 @@
 
 #include "robot/recorder/observation.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 
 #include "nlohmann/json.hpp"
@@ -28,10 +30,26 @@
 namespace autoloop {
 namespace robot {
 namespace recorder {
+namespace {
+
+bool HasNonWhitespace(const std::string& s) {
+    return std::any_of(s.begin(), s.end(), [](unsigned char c) {
+        return !std::isspace(c);
+    });
+}
+
+}  // namespace
 
 bool AcceptObservation(const proto::Observation& observation) {
-    return observation.evidence_node_ids_size() > 0 &&
-           !observation.description().empty();
+    if (!HasNonWhitespace(observation.description())) {
+        return false;
+    }
+    for (const auto& id : observation.evidence_node_ids()) {
+        if (HasNonWhitespace(id)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool AppendObservationJsonl(const std::string& path,
@@ -41,7 +59,9 @@ bool AppendObservationJsonl(const std::string& path,
     }
     nlohmann::json ids = nlohmann::json::array();
     for (const auto& id : observation.evidence_node_ids()) {
-        ids.push_back(id);
+        if (HasNonWhitespace(id)) {
+            ids.push_back(id);
+        }
     }
     nlohmann::json j = {{"observation_id", observation.observation_id()},
                         {"description", observation.description()},
@@ -54,7 +74,7 @@ bool AppendObservationJsonl(const std::string& path,
         return false;
     }
     out << j.dump() << '\n';
-    return true;
+    return static_cast<bool>(out);
 }
 
 }  // namespace recorder

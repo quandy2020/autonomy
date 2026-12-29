@@ -36,10 +36,10 @@ DataAgentComponent::DataAgentComponent(std::string record_root, std::string robo
 }
 
 common::Status DataAgentComponent::OnSample(Sample sample) {
-    const Sample view = sample;
+    const auto events = triggers_.Observe(sample);
     ring_.Push(std::move(sample));
     tel_.SetRingSamples(ring_.size());
-    for (const auto& ev : triggers_.Observe(view)) {
+    for (const auto& ev : events) {
         auto st = Flush(ev);
         if (!st.ok()) {
             return st;
@@ -52,17 +52,24 @@ common::Status DataAgentComponent::ManualSnapshot(const std::string& reason) {
     return Flush(triggers_.Manual(reason));
 }
 
-common::Status DataAgentComponent::PumpUpload() { return uploader_.PumpOnce(); }
+common::Status DataAgentComponent::PumpUpload() {
+    auto st = uploader_.PumpOnce();
+    tel_.SetUploadPending(uploader_.pending());
+    return st;
+}
 
 common::Status DataAgentComponent::Flush(const TriggerEvent& ev) {
     std::string dir;
-    auto st = writer_.Write(ring_.Snapshot(), ev, version_.check(), &dir);
+    const auto& ver = version_.check();
+    auto st = writer_.Write(ring_.Snapshot(), ev, ver, &dir);
     if (!st.ok()) {
         tel_.SetError(st.message());
         return st;
     }
     tel_.SetSnapshots(writer_.snapshots_written());
-    uploader_.Enqueue({dir, ev.priority, 0});
+    if (ver.admitted) {
+        uploader_.Enqueue({dir, ev.priority, 0});
+    }
     tel_.SetUploadPending(uploader_.pending());
     return common::Status::OK();
 }

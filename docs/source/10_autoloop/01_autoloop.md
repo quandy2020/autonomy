@@ -20,16 +20,17 @@
 
 云端 9 个模块串成一条流水线，每个模块都有独立目录与入口；训练是离线步骤，不在采集热路径上。
 
-## L1–L6 分层
+## L0–L6 分层
 
 | 层 | 模块 | 做什么 |
 |---|---|---|
-| L1 | `subscriber`、`rolling_buffer`、`trigger`、`mcap_writer` | 旁路订阅原始字节，滚动缓冲，触发落盘 |
-| L2 | `event_graph`、`root_cause` | 事件图与根因卡片，支持重跑 |
-| L3 | `bt_attribution` | 把失败定位到行为树节点 |
-| L4 | `hash_chain`、`safety_monitor` | 哈希链与只闩锁的安全进程 |
-| L5 | `metrics` | 机队指标：MPS/MPD、尾部、机上 `gate/latest.json`（运行时产物，不在仓库里） |
-| L6 | `replay`、`player` | 开环、中栈、传感器注入与 HIL 回放 |
+| L0 | `clock`、`version_tuple`、`episode`、`value_tier` | 双时钟偏移校正、版本四元组准入、episode 生命周期、P0–P3 分级抽样 |
+| L1 | `subscriber`、`rolling_buffer`、`trigger`、`mcap_writer` | 旁路订阅原始字节，滚动缓冲（支持字节预算），触发落盘与崩溃恢复 |
+| L2 | `event_graph`、`root_cause`、`observation` | 有向事件图、BFS 跳数根因卡片、绑定 `evidence_node_id` 的观测门禁 |
+| L3 | `bt_attribution` | 穿透行为树容器上抛链，定位失败到根因叶子节点 |
+| L4 | `hash_chain`、`safety_monitor`、`safety_latch` | 规范化 SHA-256 原子哈希链、只闩锁（含 `NaN`/合速度拦截）的安全进程 |
+| L5 | `metrics` | 机队指标：MPS/MPD、P95/P99 延迟与最差 5% 成功率、机上 `gate/latest.json` |
+| L6 | `replay`、`player`、`pipeline` | 多分量动作比对、开环/中栈/传感器注入与受 `HIL_ARMED=1` 保护的 HIL 回放 |
 
 边侧还有两个动作：`convert` 把 MCAP 转成 LeRobot v2.1 JSONL，`upload` 按 manifest 拷贝到投递目录。
 
@@ -96,6 +97,7 @@ sidecar 里的观测必须绑定 `evidence_node_id`，没有绑定就不能进 L
 |---|---|---|---|
 | `output_dir` | string，空 | 产物根目录 | 为空时取 `AUTOLOOP_RECORD_ROOT`，未设则 `$HOME/.autoloop/records` |
 | `buffer_sec` | double，30 | 触发前的滚动窗口 | 太短录不到前因，太长占内存 |
+| `buffer_max_bytes` | uint64，0 | 滚动缓冲载荷字节上限（0 表示不限） | 设得过小会提前驱逐高带宽传感器帧 |
 | `full_dump` | bool，false | 整个会话写单个 MCAP | 打开后体积按会话时长增长 |
 | `flush_period_sec` | double，1.0 | 全量模式下刷盘周期 | 过大时崩溃丢更多数据 |
 | `localization_quality_floor` | double，0.3 | 定位质量下限，低于即触发任务失败 | 过高会把正常抖动判成失败 |

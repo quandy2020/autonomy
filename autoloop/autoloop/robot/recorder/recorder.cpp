@@ -22,7 +22,9 @@
 #include "robot/recorder/recorder.hpp"
 
 #include <cstddef>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <unordered_map>
 
 #include "autolink/common/environment.hpp"
@@ -31,6 +33,8 @@
 #include "automsgs/msgs/nav_msgs/behavior_tree.pb.h"
 #include "automsgs/msgs/vehicle_msgs/robot_task_status.pb.h"
 #include "robot/recorder/clock.hpp"
+#include "robot/recorder/disk_guard.hpp"
+#include "robot/recorder/hash_chain.hpp"
 #include "robot/recorder/metrics.hpp"
 #include "robot/recorder/pipeline.hpp"
 #include "robot/recorder/sidecar.hpp"
@@ -52,6 +56,9 @@ void ApplyDefaults(proto::RecorderOptions* opts) {
     }
     if (opts->cmd_vel_channel().empty()) {
         opts->set_cmd_vel_channel("/cmd_vel");
+    }
+    if (opts->shadow_cmd_vel_channel().empty()) {
+        opts->set_shadow_cmd_vel_channel("/navigation/cmd_vel_candidate");
     }
     if (opts->odom_channel().empty()) {
         opts->set_odom_channel("/odom");
@@ -200,7 +207,8 @@ bool Recorder::Configure(const proto::RecorderOptions& options) {
                        : options_.time_source();
     const int64_t window_ns =
         static_cast<int64_t>(options_.buffer_sec() * 1e9);
-    buffer_ = std::make_unique<RollingBuffer>(window_ns);
+    buffer_ = std::make_unique<RollingBuffer>(
+        window_ns, static_cast<size_t>(options_.buffer_max_bytes()));
     triggers_ = std::make_unique<TriggerEngine>(options_);
     chain_ = SafetyHashChain(options_.robot_id());
     const std::string chain_path =
@@ -268,6 +276,9 @@ void Recorder::HandleSample(Sample sample) {
     }
     if (flags & kSampleCmdVel) {
         if (auto tw = ParseTwist(sample)) {
+            last_prod_vx_ = tw->linear().x();
+            last_prod_wz_ = tw->angular().z();
+            last_prod_cmd_ns_ = sample.clock.monotonic_ns();
             actions_.push_back(TwistToAction(
                 *tw, static_cast<uint32_t>(actions_.size()),
                 sample.clock.monotonic_ns()));
@@ -276,6 +287,17 @@ void Recorder::HandleSample(Sample sample) {
                 actions_.erase(actions_.begin(),
                                actions_.begin() + static_cast<std::ptrdiff_t>(
                                                       kMaxActions / 2));
+            }
+        }
+    }
+    if (sample.channel == options_.shadow_cmd_vel_channel() &&
+        last_prod_cmd_ns_ > 0 &&
+        (sample.clock.monotonic_ns() - last_prod_cmd_ns_) <= 500'000'000) {
+        if (auto cand = ParseTwist(sample)) {
+            if (auto trg = triggers_->OnShadowComparison(
+                    last_prod_vx_, last_prod_wz_, cand->linear().x(),
+                    cand->angular().z(), sample.clock)) {
+                pending_triggers_.push_back(*trg);
             }
         }
     }
@@ -363,8 +385,14 @@ proto::EpisodeHeader Recorder::MakeHeaderLocked(
     const auto& st = closed != nullptr ? *closed : episodes_.state();
     header.set_bt_root(st.bt_root);
     *header.mutable_start() = st.start;
-    *header.mutable_end() = NowDualClock(time_source_);
-    header.set_priority(triggers_->Classify(pending_triggers_, false));
+    if (closed != nullptr && closed->end.monotonic_ns() > 0) {
+        *header.mutable_end() = closed->end;
+    } else {
+        *header.mutable_end() = NowDualClock(time_source_);
+    }
+    const bool task_success =
+        closed != nullptr && closed->close_reason == "SUCCESS";
+    header.set_priority(triggers_->Classify(pending_triggers_, task_success));
     if (options_.require_version_tuple() && !version_.admitted) {
         header.set_admitted(false);
     }
@@ -383,6 +411,25 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     auto header = MakeHeaderLocked(episode_id, closed);
     const std::string dir = OutputDir(header.admitted());
     autolink::common::EnsureDirectory(dir);
+    const auto disk = EnsureDiskHeadroom(dir);
+    if (!disk.write_allowed) {
+        AWARN << "recorder: disk circuit breaker tripped, free_bytes="
+              << disk.available_bytes << " dropping flush for " << episode_id;
+        if (close_episode) {
+            if (writer_.is_open()) {
+                writer_.Close();
+            }
+            ++disk_dropped_episodes_;
+            pending_triggers_.clear();
+            observations_.clear();
+            actions_.clear();
+            pending_safety_.clear();
+            last_flushed_ns_ = 0;
+            last_periodic_flush_ns_ = 0;
+            buffer_->Clear();
+        }
+        return;
+    }
     const std::string mcap_path = dir + "/" + episode_id + ".mcap";
     if (!writer_.is_open()) {
         if (!writer_.Open(mcap_path, header)) {
@@ -392,11 +439,15 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     }
     auto batch = buffer_->TakeAll();
     for (const auto& sample : batch) {
-        writer_.WriteSample(sample);
+        if (!writer_.WriteSample(sample)) {
+            AWARN << "recorder: write error on " << mcap_path;
+            break;
+        }
         last_flushed_ns_ = sample.clock.monotonic_ns();
     }
     last_path_ = writer_.path();
     if (!close_episode) {
+        writer_.Flush();
         return;
     }
 
@@ -437,6 +488,23 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
         options_.attribution_coverage_floor());
     writer_.Close();
 
+    std::string content_sha256;
+    {
+        std::ifstream in(mcap_path, std::ios::binary);
+        if (in) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            const std::string raw = Sha256(ss.str());
+            static const char* kHex = "0123456789abcdef";
+            content_sha256.resize(raw.size() * 2);
+            for (size_t i = 0; i < raw.size(); ++i) {
+                const auto b = static_cast<unsigned char>(raw[i]);
+                content_sha256[i * 2] = kHex[b >> 4];
+                content_sha256[i * 2 + 1] = kHex[b & 0xf];
+            }
+        }
+    }
+
     const auto upload = DecideUpload(
         header.priority(), episode_id, header.bt_root(),
         options_.full_dump() ? 1.0 : options_.p2_sample_rate(),
@@ -444,7 +512,8 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     autolink::common::SetProtoToBinaryFile(
         sidecar, dir + "/" + episode_id + ".sidecar.pb");
     WriteSidecarJson(dir + "/" + episode_id + ".sidecar.json", sidecar);
-    WriteManifest(dir + "/" + episode_id + ".manifest.json", header, upload);
+    WriteManifest(dir + "/" + episode_id + ".manifest.json", header, upload,
+                  content_sha256);
     WriteReplayOverlay(dir + "/" + episode_id + ".overlay.json",
                        sidecar.replay());
     AppendEpisodeMetric(metrics_path, MetricFromSidecar(sidecar));

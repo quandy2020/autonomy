@@ -18,25 +18,60 @@
 
 /**
  * @file review_queue.hpp
- * @brief Human review queue.
+ * @brief Human-in-the-loop review state machine with atomic persistence.
  */
 
+#include <cstddef>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+enum class ReviewState {
+    kPending = 0,
+    kClaimed = 1,
+    kApproved = 2,
+    kRejected = 3,
+};
+
+struct ReviewItem {
+    std::string episode_id;
+    int32_t priority{0};
+    ReviewState state{ReviewState::kPending};
+    std::string reviewer;
+    std::string note;
+};
+
 class ReviewQueue {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+    common::Status Init(const std::string& queue_path);
+
+    common::Status Enqueue(const std::string& episode_id, int32_t priority = 0);
+    std::optional<ReviewItem> ClaimNext(const std::string& reviewer);
+    common::Status Approve(const std::string& episode_id,
+                           const std::string& reviewer,
+                           const std::string& note = "");
+    common::Status Reject(const std::string& episode_id,
+                          const std::string& reviewer,
+                          const std::string& note = "");
+    std::optional<ReviewItem> Get(const std::string& episode_id) const;
+    std::vector<std::string> ApprovedIds() const;
+    size_t PendingCount() const;
+    common::Status Save() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    std::string queue_path_;
+    mutable std::mutex mu_;
+    std::unordered_map<std::string, ReviewItem> items_;
 };
 
 }  // namespace cloud

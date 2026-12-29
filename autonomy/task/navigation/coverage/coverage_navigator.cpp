@@ -21,12 +21,65 @@
 
 #include "autonomy/task/navigation/coverage/coverage_navigator.hpp"
 
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
+
+#include <automsgs/msgs/time_utils.hpp>
+
+#include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
+#include "autonomy/task/navigation/coverage/work_trace.hpp"
+#include "autonomy/transform/buffer.hpp"
 
 #include <filesystem>
 #include <thread>
 
 namespace autonomy::task::coverage {
+namespace {
+
+/**
+ * @brief Sample only fresh transforms received after work dispatch.
+ * @param[in] frame Cartesian planning frame.
+ * @param[in] speed_limit Nominal maximum speed for jump rejection.
+ * @param[in,out] trace Observations from this invocation only.
+ * @param[out] feedback Current pose when a valid transform exists.
+ */
+void SampleWorkPose(const std::string& frame, double speed_limit,
+                    WorkTrace* trace, NavigateAction::Feedback* feedback) {
+  auto* buffer = ::autonomy::transform::Buffer::Instance();
+  if (!buffer || frame.empty()) {
+    trace->MissingPose();
+    return;
+  }
+  try {
+    const auto transform = buffer->lookupTransform(
+        frame, "base_link", automsgs::msgs::builtin_interfaces::ZeroTime(), 0.0f);
+    const auto now = automsgs::msgs::builtin_interfaces::Now();
+    const auto& stamp = transform.header().stamp();
+    const double age = static_cast<double>(now.sec()) - stamp.sec() +
+                       (static_cast<double>(now.nanosec()) - stamp.nanosec()) * 1e-9;
+    const auto& position = transform.transform().translation();
+    if (stamp.sec() <= 0 || now.sec() <= 0 || stamp.nanosec() >= 1000000000U ||
+        age < -0.01 || age > 0.5 || !std::isfinite(position.x()) ||
+        !std::isfinite(position.y())) {
+      trace->MissingPose();
+      return;
+    }
+    auto* pose = feedback->mutable_current_pose();
+    *pose->mutable_header() = transform.header();
+    pose->mutable_pose()->mutable_position()->set_x(position.x());
+    pose->mutable_pose()->mutable_position()->set_y(position.y());
+    *pose->mutable_pose()->mutable_orientation() = transform.transform().rotation();
+    const int64_t time_ns = static_cast<int64_t>(stamp.sec()) * 1000000000LL +
+                            stamp.nanosec();
+    trace->Observe({position.x(), position.y()}, time_ns, speed_limit);
+  } catch (const std::exception&) {
+    trace->MissingPose();
+  }
+}
+
+}  // namespace
+
 CoverageNavigator::CoverageNavigator(Configuration c,
                                      std::shared_ptr<CoverageServer> planner,
                                      navigation::NavigationClient::Ptr nav)
@@ -139,6 +192,8 @@ void CoverageNavigator::Execute(
   const double timeout =
       goal.has_timeout_sec() ? goal.timeout_sec() : config_.navigation_timeout;
   BT::NodeStatus status = BT::NodeStatus::FAILURE;
+  WorkTrace trace;
+  uint32_t observed_segment = 0;
   try {
     if (!std::isfinite(timeout) || timeout <= 0)
       throw RequestException("Navigation timeout must be positive and finite");
@@ -170,17 +225,33 @@ void CoverageNavigator::Execute(
       }
       status = tree.tickOnce();
       auto feedback = std::make_shared<NavigateAction::Feedback>();
+      if (goal.track_work()) {
+        if (observed_segment != execution->CompletedSegments()) {
+          trace.EndInterval();
+          observed_segment = execution->CompletedSegments();
+        }
+        if (execution->IsWorking()) {
+          SampleWorkPose(execution->Plan().nav_path().header().frame_id(),
+                         config_.cruise_speed, &trace, feedback.get());
+        } else {
+          trace.EndInterval();
+        }
+        feedback->set_observed_work_distance(trace.Distance());
+        feedback->set_work_trace_breaks(trace.Breaks());
+      }
       feedback->set_navigation_time(elapsed);
+      feedback->set_completed_segments(execution->CompletedSegments());
+      feedback->set_completed_work_distance(execution->CompletedWorkDistance());
       feedback->set_distance_remaining(execution->DistanceRemaining());
       feedback->set_progress(execution->ProgressValue());
-      feedback->set_estimated_time_remaining(execution->DistanceRemaining() /
+      feedback->set_estimated_time_remaining(feedback->distance_remaining() /
                                              config_.cruise_speed);
       feedback->set_stage(status == BT::NodeStatus::RUNNING ? "coverage"
                                                             : "terminal");
       handle->PublishFeedback(feedback);
       {
         std::lock_guard<std::mutex> lock(mutex_);
-        progress_ = execution->ProgressValue();
+        progress_ = feedback->progress();
       }
       if (status != BT::NodeStatus::RUNNING) break;
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -206,7 +277,30 @@ void CoverageNavigator::Execute(
   result->set_navigation_time(
       std::chrono::duration<double>(std::chrono::steady_clock::now() - began)
           .count());
+  if (goal.track_work()) {
+    result->set_observed_work_distance(trace.Distance());
+    result->set_work_trace_breaks(trace.Breaks());
+    if (trace.Path().size() == 0) {
+      result->set_observation_error("No continuous acknowledged work samples");
+    } else {
+      try {
+        F2CCells target;
+        target.ImportFromWkt(execution->Plan().field_wkt());
+        if (target.IsEmpty()) {
+          throw RequestException("Missing observed coverage target");
+        }
+        const double width = goal.request().has_robot_radius()
+                                 ? 2.0 * goal.request().robot_radius()
+                                 : config_.operation_width;
+        const auto report = f2c::EvaluateCoverage(target, trace.Path(), width);
+        result->set_observed_covered_area(report.covered_area);
+      } catch (const std::exception& error) {
+        result->set_observation_error(error.what());
+      }
+    }
+  }
   result->set_completed_segments(execution->CompletedSegments());
+  result->set_completed_work_distance(execution->CompletedWorkDistance());
   {
     std::lock_guard<std::mutex> lock(mutex_);
     lifecycle_ = result->error_code() == proto::NONE ? TaskLifecycle::kSucceeded

@@ -25,15 +25,38 @@ namespace cloud {
 RecordReceiver::RecordReceiver(std::string archive_root)
     : store_(std::move(archive_root)) {}
 
-common::Status RecordReceiver::Ingest(const std::string& episode_dir) {
+common::Status RecordReceiver::Validate(const std::string& episode_dir,
+                                        common::EpisodeSidecar* sidecar_out) {
+    if (episode_dir.empty()) {
+        return common::Status::Error("empty episode_dir");
+    }
     common::EpisodeSidecar sc;
     const auto side = common::JoinPath(episode_dir, "sidecar.pb");
-    if (!common::ReadProtoBinary(side, &sc)) return common::Status::Error("sidecar");
+    if (!common::ReadProtoBinary(side, &sc)) {
+        return common::Status::Error("sidecar");
+    }
+    if (sc.episode_id().empty() || sc.robot_id().empty()) {
+        return common::Status::Error("missing provenance id");
+    }
     if (!sc.admitted() || !robot::IsAdmitted(sc.version())) {
         return common::Status::Error("not admitted");
     }
     const auto mcap = common::JoinPath(episode_dir, "snapshot.mcap");
-    if (!VerifySidecarHash(sc, mcap)) return common::Status::Error("hash");
+    if (!VerifySidecarHash(sc, mcap)) {
+        return common::Status::Error("hash");
+    }
+    if (sidecar_out != nullptr) {
+        *sidecar_out = std::move(sc);
+    }
+    return common::Status::OK();
+}
+
+common::Status RecordReceiver::Ingest(const std::string& episode_dir) {
+    common::EpisodeSidecar sc;
+    auto st = Validate(episode_dir, &sc);
+    if (!st.ok()) {
+        return st;
+    }
     return store_.Put(episode_dir, sc);
 }
 

@@ -48,7 +48,8 @@ bool WriteSidecarJson(const std::string& path,
  * @return True on success.
  */
 bool WriteManifest(const std::string& path, const proto::EpisodeHeader& header,
-                   const UploadDecision& upload);
+                   const UploadDecision& upload,
+                   const std::string& content_sha256 = "");
 
 /**
  * @brief Write a replay overlay JSON for autoviz.

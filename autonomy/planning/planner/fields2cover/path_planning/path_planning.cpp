@@ -28,6 +28,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/path_planning/constrained_connection.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/path_planning.hpp"
@@ -388,14 +389,18 @@ F2CPath PlanPathForConnectionSwathsWithFreeSpace(const F2CRobot& robot,
 F2CPath PathPlanning::PlanPath(const F2CRobot& robot,
     const F2CRoute& route, TurningBase& turn, double clearance) {
   F2CPath path;
+  if (!std::isfinite(clearance) || clearance < 0.0) {
+    throw std::invalid_argument("Clearance must be finite and nonnegative");
+  }
   const F2CCells* field = route.GetField() ? &*route.GetField() : nullptr;
   std::optional<detail::FreeSpace> cached_free;
   if (field) {
     cached_free.emplace(detail::FreeSpace::WithClearance(*field, clearance));
   }
   const detail::FreeSpace* free_ptr = cached_free ? &*cached_free : nullptr;
+  const F2CSwaths empty_swaths;
   for (size_t i = 0; i < route.SizeVectorSwaths(); ++i) {
-    auto prev_swaths = (i > 0) ? route.GetSwaths(i - 1) : F2CSwaths();
+    const auto& prev_swaths = i > 0 ? route.GetSwaths(i - 1) : empty_swaths;
     path += PlanPathForConnectionSwathsWithFreeSpace(robot,
         prev_swaths, route.GetConnection(i), route.GetSwaths(i), turn, field,
         free_ptr);
@@ -413,6 +418,11 @@ F2CPath PathPlanning::PlanPath(const F2CRobot& robot,
     path += PlanPathForConnectionSwathsWithFreeSpace(robot,
       route.GetLastSwaths(), route.GetLastConnection(), F2CSwaths(), turn, field,
       free_ptr);
+  }
+  // Connection checks alone do not cover the interior of the work strips.
+  if (clearance > 0.0 && path.size() > 0 &&
+      (!free_ptr || !detail::ValidPath(path, robot, free_ptr))) {
+    throw std::runtime_error("Route violates the required clearance");
   }
   return path;
 }

@@ -18,10 +18,14 @@
 
 /**
  * @file video_encoder.hpp
- * @brief Video encoder stub.
+ * @brief Deterministic video frame index writer for camera streams.
  */
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -29,10 +33,17 @@ namespace cloud {
 
 class VideoEncoder {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    /**
+     * @brief Write deterministic frame-index metadata for a camera feature stream.
+     */
+    common::Status WriteFrameIndex(const std::string& out_dir,
+                                   const std::string& feature_name,
+                                   const std::vector<int64_t>& timestamps_ns,
+                                   const std::vector<size_t>& frame_sizes,
+                                   double fps = 10.0);
+
     bool ok() const { return ok_; }
 
 private:

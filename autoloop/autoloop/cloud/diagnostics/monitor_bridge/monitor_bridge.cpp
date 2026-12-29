@@ -16,7 +16,7 @@
 
 /**
  * @file monitor_bridge.cpp
- * @brief Health to dashboard bridge.
+ * @brief Diagnostic alert bridge with bounded history and critical-alert tracking.
  */
 
 #include "cloud/diagnostics/monitor_bridge/monitor_bridge.hpp"
@@ -25,8 +25,39 @@ namespace autoloop {
 namespace cloud {
 
 common::Status MonitorBridge::Init() {
+    std::lock_guard<std::mutex> lock(mu_);
     ok_ = true;
     return common::Status::OK();
+}
+
+void MonitorBridge::Emit(const DiagnosticAlert& alert) {
+    std::lock_guard<std::mutex> lock(mu_);
+    alerts_.push_back(alert);
+    constexpr size_t kMaxAlerts = 1024;
+    while (alerts_.size() > kMaxAlerts) {
+        alerts_.pop_front();
+    }
+    ok_ = true;
+}
+
+bool MonitorBridge::HasCriticalAlert() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto& a : alerts_) {
+        if (a.severity == AlertSeverity::kCritical) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<DiagnosticAlert> MonitorBridge::Alerts() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return {alerts_.begin(), alerts_.end()};
+}
+
+void MonitorBridge::Clear() {
+    std::lock_guard<std::mutex> lock(mu_);
+    alerts_.clear();
 }
 
 }  // namespace cloud

@@ -18,21 +18,38 @@
 
 /**
  * @file replay_controller.hpp
- * @brief Clock-aligned replay.
+ * @brief Deterministic batch replay controller for cloud simulation validation.
  */
 
+#include <cstddef>
+#include <functional>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct ReplayBatchSummary {
+    size_t total{0};
+    size_t passed{0};
+    size_t failed{0};
+    double pass_rate{0.0};
+    std::unordered_map<std::string, bool> outcomes;
+};
+
 class ReplayController {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
+    using ExecutorFn = std::function<bool(const std::string& scene_id)>;
+
     common::Status Init();
+
+    common::Status RunBatch(const std::vector<std::string>& scene_ids,
+                            const ExecutorFn& executor,
+                            ReplayBatchSummary* summary) const;
+
     bool ok() const { return ok_; }
 
 private:

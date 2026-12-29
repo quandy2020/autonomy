@@ -15,6 +15,9 @@
  */
 
 #include "cloud/ingestion/record_parser/record_parser.hpp"
+
+#include <algorithm>
+
 #include "cloud/ingestion/record_parser/mcap_chunk_reader.hpp"
 #include "common/base/path_util.hpp"
 
@@ -23,9 +26,18 @@ namespace cloud {
 
 common::Status RecordParser::Parse(const std::string& episode_dir,
                                    std::vector<robot::Sample>* samples) {
-    if (samples == nullptr) return common::Status::Error("null");
+    if (samples == nullptr || episode_dir.empty()) {
+        return common::Status::Error("null");
+    }
+    samples->clear();
     const auto p = common::JoinPath(episode_dir, "snapshot.mcap");
-    if (!ReadMcapSamples(p, samples)) return common::Status::Error("mcap");
+    if (!ReadMcapSamples(p, samples)) {
+        return common::Status::Error("mcap");
+    }
+    std::stable_sort(samples->begin(), samples->end(),
+                     [](const robot::Sample& a, const robot::Sample& b) {
+                         return a.clock.mono_ns() < b.clock.mono_ns();
+                     });
     return common::Status::OK();
 }
 

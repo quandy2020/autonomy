@@ -15,21 +15,52 @@
  */
 
 #include "cloud/ingestion/record_receiver/archive_store.hpp"
+
+#include <filesystem>
+
 #include "common/base/path_util.hpp"
 
 namespace autoloop {
 namespace cloud {
+namespace {
+
+bool IsSafeEpisodeId(const std::string& id) {
+    return !id.empty() && id.find('/') == std::string::npos &&
+           id.find('\\') == std::string::npos &&
+           id.find("..") == std::string::npos;
+}
+
+}  // namespace
 
 ArchiveStore::ArchiveStore(std::string root) : root_(std::move(root)) {}
 
 common::Status ArchiveStore::Put(const std::string& src_dir,
                                  const common::EpisodeSidecar& sc) {
+    if (!IsSafeEpisodeId(sc.episode_id())) {
+        return common::Status::Error("invalid episode_id");
+    }
+    if (!common::EnsureDirectory(root_)) {
+        return common::Status::Error("mkdir root");
+    }
     const auto dst = common::JoinPath(root_, sc.episode_id());
-    if (!common::EnsureDirectory(dst)) return common::Status::Error("mkdir");
+    const auto tmp_dir = dst + ".tmp";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    if (!common::EnsureDirectory(tmp_dir)) {
+        return common::Status::Error("mkdir");
+    }
     for (const auto& f : common::ListFiles(src_dir)) {
-        if (!common::CopyFile(common::JoinPath(src_dir, f), common::JoinPath(dst, f))) {
+        if (!common::CopyFile(common::JoinPath(src_dir, f),
+                              common::JoinPath(tmp_dir, f))) {
+            std::filesystem::remove_all(tmp_dir, ec);
             return common::Status::Error(f);
         }
+    }
+    std::filesystem::remove_all(dst, ec);
+    std::filesystem::rename(tmp_dir, dst, ec);
+    if (ec) {
+        std::filesystem::remove_all(tmp_dir, ec);
+        return common::Status::Error("rename");
     }
     return common::Status::OK();
 }

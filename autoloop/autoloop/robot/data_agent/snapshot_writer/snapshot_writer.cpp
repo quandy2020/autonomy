@@ -40,9 +40,12 @@ common::Status SnapshotWriter::Write(const std::vector<Sample>& samples,
                                      std::string* episode_dir) {
     const auto now = common::NowDualClock();
     std::ostringstream id;
-    id << "ep-" << now.utc_ns() << "-" << static_cast<int>(trigger.kind);
+    id << "ep-" << now.utc_ns() << "-" << static_cast<int>(trigger.kind) << "-"
+       << written_;
     const std::string eid = id.str();
-    const std::string dir = common::JoinPath(cfg_.root, eid);
+    const std::string bucket =
+        version.admitted ? cfg_.root : common::JoinPath(cfg_.root, "diagnostics");
+    const std::string dir = common::JoinPath(bucket, eid);
     if (!common::EnsureDirectory(dir)) {
         return common::Status::Error("mkdir " + dir);
     }
@@ -51,7 +54,9 @@ common::Status SnapshotWriter::Write(const std::vector<Sample>& samples,
         return common::Status::Error("mcap");
     }
     std::string digest;
-    common::Sha256File(mcap, &digest);
+    if (!common::Sha256File(mcap, &digest) || digest.empty()) {
+        return common::Status::Error("sha256");
+    }
     common::EpisodeSidecar sc;
     sc.set_episode_id(eid);
     *sc.mutable_version() = version.tuple;

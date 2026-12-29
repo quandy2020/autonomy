@@ -19,6 +19,8 @@
  * @file safety_guard.hpp
  * @brief L4 latch-only. Stays set until Clear().
  */
+#include <atomic>
+
 #include "robot/data_agent/safety_guard/safety_checker.hpp"
 
 namespace autoloop {
@@ -28,10 +30,10 @@ class SafetyGuard {
 public:
     void Observe(bool estop, bool cmd_mismatch);
     void Clear();
-    bool latched() const { return latched_; }
+    bool latched() const { return latched_.load(std::memory_order_acquire); }
 
 private:
-    bool latched_{false};
+    std::atomic<bool> latched_{false};
 };
 
 }  // namespace robot

@@ -114,6 +114,11 @@ public:
      */
     const std::string& last_path() const { return last_path_; }
 
+    /**
+     * @brief Number of episodes dropped due to disk-headroom circuit breaker.
+     */
+    uint64_t disk_dropped_episodes() const { return disk_dropped_episodes_; }
+
 private:
     /**
      * @brief Queue a trigger and flush if this sample opened a new event.
@@ -155,15 +160,19 @@ private:
     McapWriter writer_;
     PathTracker path_tracker_;
     SafetyHashChain chain_{};
-    safety::SafetyLatch latch_;  ///< Process-shared E-Stop; reused each SpinOnce.
+    SafetyLatch latch_;  ///< Process-shared E-Stop; reused each SpinOnce.
     std::mutex mutex_;
     std::vector<proto::TriggerEvent> pending_triggers_;
     std::vector<proto::Observation> observations_;
     std::vector<proto::ActionEvent> actions_;  ///< Capped (8192, keep last 4096).
     std::vector<proto::SafetyEvent> pending_safety_;
+    double last_prod_vx_{0.0};
+    double last_prod_wz_{0.0};
+    int64_t last_prod_cmd_ns_{0};
     int64_t last_flushed_ns_{0};
     int64_t last_periodic_flush_ns_{0};
     uint64_t episode_count_{0};
+    uint64_t disk_dropped_episodes_{0};
     std::string last_path_;
     proto::TimeSource time_source_{proto::TIME_SOURCE_SOFTWARE};
 };

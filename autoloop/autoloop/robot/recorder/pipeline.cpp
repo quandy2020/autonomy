@@ -62,13 +62,28 @@ proto::EpisodeSidecar RunEvidencePipeline(const EpisodeBundle& bundle,
     }
 
     SafetyHashChain chain(bundle.header.robot_id());
-    bool safety_ok = true;
+    bool all_presealed = !bundle.safety_events.empty();
     for (const auto& ev : bundle.safety_events) {
-        *sidecar.add_safety_events() = chain.Append(ev);
+        if (ev.entry_hash().empty()) {
+            all_presealed = false;
+            break;
+        }
     }
-    std::vector<proto::SafetyEvent> sealed(
-        sidecar.safety_events().begin(), sidecar.safety_events().end());
-    safety_ok = chain.Verify(sealed);
+    bool safety_ok = true;
+    if (all_presealed && bundle.safety_events.front().prev_hash() ==
+                             std::string(32, '\0')) {
+        for (const auto& ev : bundle.safety_events) {
+            *sidecar.add_safety_events() = ev;
+        }
+        safety_ok = chain.Verify(bundle.safety_events);
+    } else {
+        for (const auto& ev : bundle.safety_events) {
+            *sidecar.add_safety_events() = chain.Append(ev);
+        }
+        std::vector<proto::SafetyEvent> sealed(
+            sidecar.safety_events().begin(), sidecar.safety_events().end());
+        safety_ok = chain.Verify(sealed);
+    }
 
     proto::ReplayReport replay;
     if (bundle.replayed_actions.empty()) {

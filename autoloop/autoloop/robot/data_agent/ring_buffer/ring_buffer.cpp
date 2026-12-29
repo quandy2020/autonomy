@@ -26,11 +26,13 @@
 namespace autoloop {
 namespace robot {
 
-RingBuffer::RingBuffer(int64_t window_ns) : window_ns_(window_ns) {}
+RingBuffer::RingBuffer(int64_t window_ns, size_t max_bytes)
+    : window_ns_(window_ns), max_bytes_(max_bytes) {}
 
 void RingBuffer::Push(Sample sample) {
     std::lock_guard<std::mutex> lock(mu_);
     const int64_t now = sample.clock.mono_ns();
+    current_bytes_ += sample.payload.size();
     q_.push_back(std::move(sample));
     PruneLocked(now);
 }
@@ -48,6 +50,7 @@ std::vector<Sample> RingBuffer::TakeAll() {
         out.push_back(std::move(q_.front()));
         q_.pop_front();
     }
+    current_bytes_ = 0;
     return out;
 }
 
@@ -56,10 +59,28 @@ size_t RingBuffer::size() const {
     return q_.size();
 }
 
+size_t RingBuffer::bytes() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return current_bytes_;
+}
+
+uint64_t RingBuffer::dropped_count() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return dropped_count_;
+}
+
 void RingBuffer::PruneLocked(int64_t now_ns) {
     while (!q_.empty() && window_ns_ > 0 &&
            (now_ns - q_.front().clock.mono_ns()) > window_ns_) {
+        current_bytes_ -= q_.front().payload.size();
         q_.pop_front();
+    }
+    if (max_bytes_ > 0) {
+        while (q_.size() > 1 && current_bytes_ > max_bytes_) {
+            current_bytes_ -= q_.front().payload.size();
+            q_.pop_front();
+            ++dropped_count_;
+        }
     }
 }
 

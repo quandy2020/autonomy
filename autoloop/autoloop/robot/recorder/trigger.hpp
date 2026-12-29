@@ -126,6 +126,24 @@ public:
         double quality, const proto::DualClock& clock);
 
     /**
+     * @brief Shadow mode: compare production /cmd_vel vs candidate policy command.
+     * @param [in] prod_vx: Production linear velocity (m/s).
+     * @param [in] prod_wz: Production angular velocity (rad/s).
+     * @param [in] cand_vx: Shadow candidate linear velocity (m/s).
+     * @param [in] cand_wz: Shadow candidate angular velocity (rad/s).
+     * @param [in] clock: Dual clock.
+     * @return TRIGGER_SHADOW_DIVERGENCE when divergence exceeds threshold (with cooldown).
+     */
+    std::optional<proto::TriggerEvent> OnShadowComparison(
+        double prod_vx, double prod_wz, double cand_vx, double cand_wz,
+        const proto::DualClock& clock);
+
+    /**
+     * @brief Online shadow agreement rate in [0, 1] (1.0 when no comparisons yet).
+     */
+    double shadow_agreement_rate() const;
+
+    /**
      * @brief Scan the timeout table and emit TRIGGER_TIMEOUT for stale channels.
      * @param [in] now: Current dual clock.
      * @return Timeout events this tick (may be empty).
@@ -159,6 +177,11 @@ private:
     std::unordered_map<std::string, double> timeouts_sec_;   ///< Timeout seconds per channel.
     bool estop_latched_{false};                              ///< E-Stop edge memory.
     bool loc_quality_latched_{false};                        ///< Loc-quality edge memory.
+    int64_t last_path_deviate_ns_{0};                        ///< Cooldown for path deviation.
+    int64_t last_cost_spike_ns_{0};                          ///< Cooldown for cost spike.
+    int64_t last_shadow_div_ns_{0};                          ///< Cooldown for shadow divergence.
+    uint64_t shadow_total_{0};                               ///< Total shadow comparisons.
+    uint64_t shadow_agreed_{0};                              ///< Comparisons within threshold.
     std::vector<double> costs_;                              ///< Recent cost samples.
 };
 

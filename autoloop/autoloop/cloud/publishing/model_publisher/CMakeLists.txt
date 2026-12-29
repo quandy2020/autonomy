@@ -3,6 +3,7 @@
 autoloop_library(autoloop_cloud_model_publisher
   SOURCES
     model_publisher.cpp
+    canary_rollout.cpp
   DEPENDENCIES
     autoloop_common_base
 )

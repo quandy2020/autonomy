@@ -18,25 +18,49 @@
 
 /**
  * @file log_ingestion.hpp
- * @brief JSONL log ingestion.
+ * @brief Structured JSONL log ingestion and severity statistics.
  */
 
+#include <cstdint>
+#include <mutex>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct StructuredLogRecord {
+    std::string level;
+    std::string event_code;
+    std::string episode_id;
+    std::string message;
+};
+
+struct LogIngestStats {
+    uint64_t total_lines{0};
+    uint64_t parsed{0};
+    uint64_t errors{0};
+    uint64_t warnings{0};
+    uint64_t malformed{0};
+};
+
 class LogIngestion {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    bool IngestLine(const std::string& line);
+    common::Status IngestFile(const std::string& path);
+    LogIngestStats Stats() const;
+    std::vector<StructuredLogRecord> ErrorRecords() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    mutable std::mutex mu_;
+    LogIngestStats stats_;
+    std::vector<StructuredLogRecord> errors_;
 };
 
 }  // namespace cloud

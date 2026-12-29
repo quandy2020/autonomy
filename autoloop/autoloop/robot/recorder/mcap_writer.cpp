@@ -21,6 +21,7 @@
 
 #include "robot/recorder/mcap_writer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <fstream>
@@ -283,8 +284,19 @@ bool McapWriter::WriteSample(const Sample& sample) {
     ++message_count_;
     if (message_count_ == 1) {
         message_start_ = t;
+        message_end_ = t;
+    } else {
+        message_start_ = std::min(message_start_, t);
+        message_end_ = std::max(message_end_, t);
     }
-    message_end_ = t;
+    return static_cast<bool>(file_);
+}
+
+bool McapWriter::Flush() {
+    if (!file_.is_open()) {
+        return false;
+    }
+    file_.flush();
     return static_cast<bool>(file_);
 }
 
@@ -326,24 +338,32 @@ bool McapWriter::Close() {
     WriteRecord(kFooter, EncodeFooter(summary_start, summary_offset_start));
     file_.write(kMagic, 8);
     file_.flush();
+    const bool ok = static_cast<bool>(file_);
     file_.close();
     channels_.clear();
     channels_written_.clear();
     schemas_written_.clear();
     metadata_records_.clear();
     message_count_ = 0;
+    message_start_ = 0;
+    message_end_ = 0;
     metadata_count_ = 0;
     next_schema_ = 1;
     next_channel_ = 1;
-    return true;
+    return ok;
 }
 
 std::vector<McapMessage> RecoverMcap(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
     std::vector<McapMessage> out;
     if (!in) {
         return out;
     }
+    const std::streamoff total_size = in.tellg();
+    if (total_size < 8) {
+        return out;
+    }
+    in.seekg(0, std::ios::beg);
     std::array<char, 8> magic{};
     in.read(magic.data(), 8);
     if (in.gcount() != 8 || std::memcmp(magic.data(), kMagic, 8) != 0) {
@@ -369,7 +389,11 @@ std::vector<McapMessage> RecoverMcap(const std::string& path) {
             break;
         }
         const uint64_t len = ReadU64(lenb.data());
-        std::string data(len, '\0');
+        const std::streamoff pos = in.tellg();
+        if (pos < 0 || len > static_cast<uint64_t>(total_size - pos)) {
+            break;
+        }
+        std::string data(static_cast<size_t>(len), '\0');
         in.read(data.data(), static_cast<std::streamsize>(len));
         if (static_cast<uint64_t>(in.gcount()) != len) {
             break;
@@ -425,6 +449,75 @@ std::vector<McapMessage> RecoverMcap(const std::string& path) {
         }
     }
     return out;
+}
+
+std::unordered_map<std::string, std::string> ReadMcapMetadata(
+    const std::string& path, const std::string& metadata_name) {
+    std::unordered_map<std::string, std::string> result;
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) {
+        return result;
+    }
+    const std::streamoff total_size = in.tellg();
+    if (total_size < 8) {
+        return result;
+    }
+    in.seekg(0, std::ios::beg);
+    std::array<char, 8> magic{};
+    in.read(magic.data(), 8);
+    if (in.gcount() != 8 || std::memcmp(magic.data(), kMagic, 8) != 0) {
+        return result;
+    }
+    while (in) {
+        uint8_t opcode = 0;
+        in.read(reinterpret_cast<char*>(&opcode), 1);
+        if (in.gcount() != 1) {
+            break;
+        }
+        std::array<char, 8> lenb{};
+        in.read(lenb.data(), 8);
+        if (in.gcount() != 8) {
+            break;
+        }
+        const uint64_t len = ReadU64(lenb.data());
+        const std::streamoff pos = in.tellg();
+        if (pos < 0 || len > static_cast<uint64_t>(total_size - pos)) {
+            break;
+        }
+        if (opcode == kMetadata) {
+            std::string data(static_cast<size_t>(len), '\0');
+            in.read(data.data(), static_cast<std::streamsize>(len));
+            if (static_cast<uint64_t>(in.gcount()) != len) {
+                break;
+            }
+            size_t off = 0;
+            std::string name;
+            if (!ReadString(data.data(), data.size(), &off, &name) ||
+                name != metadata_name) {
+                continue;
+            }
+            if (off + 4 > data.size()) {
+                continue;
+            }
+            const uint32_t count = ReadU32(data.data() + off);
+            off += 4;
+            for (uint32_t i = 0; i < count; ++i) {
+                std::string k;
+                std::string v;
+                if (!ReadString(data.data(), data.size(), &off, &k) ||
+                    !ReadString(data.data(), data.size(), &off, &v)) {
+                    break;
+                }
+                result[std::move(k)] = std::move(v);
+            }
+            return result;
+        }
+        if (opcode == kDataEnd || opcode == kFooter) {
+            break;
+        }
+        in.seekg(static_cast<std::streamoff>(len), std::ios::cur);
+    }
+    return result;
 }
 
 }  // namespace recorder

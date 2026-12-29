@@ -21,8 +21,7 @@
 
 #include "autonomy/task/navigation/coverage/native_execution.hpp"
 
-#include <iostream>
-
+#include <algorithm>
 #include <cmath>
 
 #include "autonomy/task/navigation/coverage/path_segments.hpp"
@@ -53,6 +52,9 @@ BT::NodeStatus NativeExecution::Compute() {
   computed_ = true;
   if (!gate_ || !gate_->PermitValid())
     return Fail(proto::CANCELED, "Coverage movement permit revoked");
+  if (goal_.track_work() && (!goal_.tool_required() || !tool_)) {
+    return Fail(proto::INVALID_REQUEST, "Work tracking requires tool acknowledgement");
+  }
   if (goal_.request().has_coordinates_in_cartesian_frame() &&
       !goal_.request().coordinates_in_cartesian_frame())
     return Fail(proto::INVALID_REQUEST,
@@ -61,16 +63,28 @@ BT::NodeStatus NativeExecution::Compute() {
                             [this] { return !gate_->PermitValid(); });
   if (plan_.error_code() != proto::NONE)
     return Fail(plan_.error_code(), plan_.error_msg());
-  if (plan_ready_) plan_ready_(plan_);
   try {
     segments_ = BuildSegments(plan_, config_.max_transport_poses,
                               config_.controller_supports_reverse);
+    if (goal_.save_progress() || goal_.resume_from_checkpoint()) {
+      checkpoint_.emplace();
+      index_ = checkpoint_->Open(config_, goal_, plan_, segments_.size());
+    }
   } catch (const CoverageException& e) {
     return Fail(proto::CONTROLLER_UNSUPPORTED, e.what());
   } catch (const std::exception& e) {
     return Fail(proto::INVALID_REQUEST, e.what());
   }
-  for (const auto& segment : segments_) total_length_ += segment.length;
+  for (size_t i = 0; i < segments_.size(); ++i) {
+    const auto& segment = segments_[i];
+    total_length_ += segment.length;
+    if (i >= index_) {
+      remaining_length_ += segment.length;
+    } else if (segment.work) {
+      completed_work_distance_ += segment.length;
+    }
+  }
+  if (plan_ready_) plan_ready_(plan_);
   return BT::NodeStatus::SUCCESS;
 }
 BT::NodeStatus NativeExecution::Follow(const Segment& segment) {
@@ -98,45 +112,45 @@ BT::NodeStatus NativeExecution::Follow(const Segment& segment) {
                    });
   if (status != BT::NodeStatus::RUNNING) {
     sent_ = false;
-    if (tool_) tool_(false, 0);
+    if (tool_ && !tool_(false, 0) && status == BT::NodeStatus::SUCCESS) {
+      return Fail(proto::TOOL_FAILURE, "Tool shutdown was not acknowledged");
+    }
   }
   return status;
 }
 BT::NodeStatus NativeExecution::NavigateToStart() {
   if (approached_) return BT::NodeStatus::SUCCESS;
-  if (!goal_.navigate_to_start()) {
+  if (index_ >= segments_.size() ||
+      (!goal_.navigate_to_start() && !goal_.resume_from_checkpoint())) {
     approached_ = true;
     return BT::NodeStatus::SUCCESS;
   }
   if (!approach_planned_) {
-    // The tour already starts at the robot pose captured in the request; a
-    // zero-length planner query is rejected by the current-map validation, so
-    // skip the approach instead of failing the whole coverage goal.
-    if (goal_.request().has_robot_pose() && plan_.nav_path().poses_size() > 0) {
-      const auto& first = plan_.nav_path().poses(0).pose().position();
-      const auto& robot = goal_.request().robot_pose();
-      const double gap = std::hypot(first.x() - robot.axis1(),
-                                    first.y() - robot.axis2());
-      if (gap < 0.25) {
-        approached_ = true;
-        return BT::NodeStatus::SUCCESS;
-      }
+    // A retained request pose describes the original task. Always use live
+    // localization or a newly planned approach to the first unfinished chunk.
+    const auto& target = segments_[index_].path.poses(0);
+    if (navigation_->IsGoalReached(target, 0.10, 0.10)) {
+      approached_ = true;
+      return BT::NodeStatus::SUCCESS;
     }
     if (!navigation_->IsPlanningReady()) return BT::NodeStatus::RUNNING;
     NavPath path;
     int error = 0;
     std::string message;
-    if (!navigation_->ComputePathToPose(plan_.nav_path().poses(0), config_.planner_id, path,
+    if (!navigation_->ComputePathToPose(target, config_.planner_id, path,
                                         &error, &message)) {
-      // The coverage tour already starts where the robot stands, so the
-      // planner is asked for a zero-length path and rejects it.  Drive the
-      // coverage path directly instead of aborting the mission.
-      approached_ = true;
-      return BT::NodeStatus::SUCCESS;
+      return Fail(proto::SEND_GOAL_FAILURE,
+                  "Cannot reach coverage start: " + message);
     }
-    if (path.poses_size() < 2) {
-      approached_ = true;
-      return BT::NodeStatus::SUCCESS;
+    if (path.poses_size() < 2 ||
+        path.header().frame_id() != target.header().frame_id()) {
+      return Fail(proto::INVALID_REQUEST, "Invalid coverage approach path");
+    }
+    const auto& end = path.poses(path.poses_size() - 1).pose().position();
+    const auto& start = target.pose().position();
+    const double gap = std::hypot(end.x() - start.x(), end.y() - start.y());
+    if (!std::isfinite(gap) || gap > 0.10) {
+      return Fail(proto::INVALID_REQUEST, "Approach misses coverage start");
     }
     Segment segment;
     segment.path.mutable_header()->CopyFrom(path.header());
@@ -170,9 +184,28 @@ BT::NodeStatus NativeExecution::NavigateToStart() {
   return status;
 }
 BT::NodeStatus NativeExecution::FollowCoverage() {
+  if (!computed_ || error_ != proto::NONE) {
+    return Fail(proto::INVALID_REQUEST, "Coverage plan is not ready");
+  }
   if (index_ >= segments_.size()) return BT::NodeStatus::SUCCESS;
-  const auto status = Follow(segments_[index_]);
+  if (goal_.resume_from_checkpoint() && !approached_) {
+    return Fail(proto::INVALID_REQUEST, "Resume requires a validated approach");
+  }
+  const auto& segment = segments_[index_];
+  const auto status = Follow(segment);
   if (status == BT::NodeStatus::SUCCESS) {
+    if (checkpoint_) {
+      try {
+        checkpoint_->Commit(index_ + 1);
+      } catch (const std::exception& error) {
+        return Fail(proto::UNKNOWN,
+                    std::string("Cannot commit coverage progress: ") + error.what());
+      }
+    }
+    remaining_length_ = std::max(0.0, remaining_length_ - segment.length);
+    if (segment.work) {
+      completed_work_distance_ += segment.length;
+    }
     ++index_;
     return index_ >= segments_.size() ? BT::NodeStatus::SUCCESS
                                       : BT::NodeStatus::RUNNING;
@@ -185,10 +218,18 @@ void NativeExecution::Cancel() {
   if (tool_) tool_(false, 0);
 }
 double NativeExecution::DistanceRemaining() const {
-  double result = 0;
-  for (size_t i = index_; i < segments_.size(); ++i)
-    result += segments_[i].length;
-  return result;
+  if (index_ >= segments_.size()) return 0.0;
+  if (sent_ && approached_) {
+    automsgs::actions::FollowPathAction::Feedback feedback;
+    if (motion_.TryGetFeedback(&feedback) &&
+        std::isfinite(feedback.distance_to_goal()) &&
+        feedback.distance_to_goal() >= 0.0) {
+      const double travelled = std::max(
+          0.0, segments_[index_].length - feedback.distance_to_goal());
+      return std::max(0.0, remaining_length_ - travelled);
+    }
+  }
+  return remaining_length_;
 }
 double NativeExecution::ProgressValue() const {
   return total_length_ > 0 ? 1 - DistanceRemaining() / total_length_ : 0;

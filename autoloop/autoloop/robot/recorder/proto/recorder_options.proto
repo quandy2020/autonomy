@@ -60,4 +60,10 @@ message RecorderOptions {
   bool full_dump = 28;
   double flush_period_sec = 29;  // used when full_dump; 0 → 1.0
   double localization_quality_floor = 30;  // 0 → 0.3; below fires TASK_FAILURE
+  uint64 buffer_max_bytes = 31;  // 0 → unlimited rolling buffer byte budget
+  string shadow_cmd_vel_channel = 32;  // default /navigation/cmd_vel_candidate
+  double shadow_vx_diff = 33;  // m/s divergence threshold; 0 → 0.3
+  double shadow_wz_diff = 34;  // rad/s divergence threshold; 0 → 0.35
+  double max_cmd_accel = 35;   // L4 linear accel jump limit m/s^2; 0 → off
+  double max_cmd_alpha = 36;   // L4 angular accel jump limit rad/s^2; 0 → off
 }

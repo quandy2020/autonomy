@@ -47,9 +47,11 @@ struct BtTransition {
  */
 struct EpisodeState {
     bool open{false};                       ///< True while the window is open.
-    std::string episode_id;                 ///< e.g. rec_<wall>_<n>.
+    std::string episode_id;                 ///< e.g. ep_<wall>_<n>.
     std::string bt_root;                    ///< Root node at open.
+    std::string close_reason;               ///< Close reason (SUCCESS/FAILURE/recover/shutdown).
     proto::DualClock start;                 ///< Open time.
+    proto::DualClock end;                   ///< Close time.
     std::vector<BtTransition> transitions;  ///< BT transitions in the window.
 };
 

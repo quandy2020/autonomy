@@ -20,6 +20,10 @@
  */
 
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
+#include "autonomy/task/navigation/coverage/coverage_checkpoint.hpp"
+#include "autonomy/task/navigation/coverage/work_trace.hpp"
+#include <chrono>
+#include "autonomy/task/navigation/coverage/map_connector.hpp"
 #include "autonomy/task/navigation/coverage/region_orderer.hpp"
 #include "autonomy/task/navigation/coverage/region_segmenter.hpp"
 #include "autonomy/task/navigation/coverage/native_execution.hpp"
@@ -106,6 +110,184 @@ int main(int argc,char** argv) {
   std::vector<std::pair<std::string,std::function<void()>>> tests;
   auto add=[&](std::string name,std::function<void()> test){tests.emplace_back(std::move(name),std::move(test));};
   CoverageServer server;
+  add("blocked_diagonal_is_not_a_door", [] {
+    proto::OccupancyMap map;
+    map.set_width(2);
+    map.set_height(2);
+    map.set_resolution(1.0);
+    map.set_occupied_threshold(65);
+    for (int value : {0, 100, 100, 0}) {
+      map.add_data(value);
+    }
+    MapConnector connector(map);
+    Require(connector.Free(0.5, 0.5) && connector.Free(1.5, 1.5),
+            "Both sides of the blocked corner must be free");
+    Require(!connector.SegmentFree({0.5, 0.5}, {1.5, 1.5}),
+            "The final validator must reject a corner cut");
+    Require(connector.Distances({0.5, 0.5}, {{1.5, 1.5}}).front() > 1e10,
+            "Tour ordering must agree with route feasibility");
+    Require(connector.Connect({0.5, 0.5}, {1.5, 1.5}).points.empty(),
+            "A robot cannot squeeze between two touching obstacles");
+  });
+  add("segment_crossing_one_blocked_cell", [] {
+    proto::OccupancyMap map;
+    map.set_width(5);
+    map.set_height(2);
+    map.set_resolution(1.0);
+    for (int value : {0, 100, 0, 0, 0, 0, 0, 0, 0, 0}) {
+      map.add_data(value);
+    }
+    MapConnector connector(map);
+    Require(!connector.SegmentFree({0.5, 0.5}, {4.5, 0.5}),
+            "Free endpoints and midpoint cannot certify the whole segment");
+    Require(connector.SegmentFree({4.5, 1.5}, {0.5, 1.5}),
+            "The adjacent open lane must remain usable in reverse");
+    const auto costs = connector.Distances({0.5, 1.5}, {{4.1, 1.5}, {4.8, 1.5}});
+    Require(costs[0] == 4.0 && costs[1] == 4.0,
+            "Two room anchors sharing one raster cell need equal finite costs");
+  });
+  add("observations_do_not_bridge_tool_or_pose_gaps", [] {
+    WorkTrace trace;
+    trace.Observe({0, 0}, 1000000000, 1.0);
+    trace.Observe({0.1, 0}, 1100000000, 1.0);
+    trace.EndInterval();
+    trace.Observe({3, 0}, 1200000000, 1.0);
+    trace.Observe({3.1, 0}, 1300000000, 1.0);
+    trace.MissingPose();
+    trace.MissingPose();
+    trace.Observe({4, 0}, 1500000000, 1.0);
+    trace.Observe({8, 0}, 1600000000, 1.0);
+    trace.Observe({8.1, 0}, 1700000000, 1.0);
+    Require(trace.Breaks() == 2 && trace.Path().size() == 3 &&
+                std::abs(trace.Distance() - 0.3) < 1e-8,
+            "Only consecutive valid work samples contribute distance");
+  });
+  add("checkpoint_rejects_changed_route_and_skipped_work", [] {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+        ("autonomy-coverage-" + std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    Require(fs::create_directory(root), "Need an isolated checkpoint root");
+    Configuration config;
+    config.checkpoint_directory = root.string();
+    NavigateAction::Goal goal;
+    goal.set_task_id("checkpoint-test");
+    goal.set_save_progress(true);
+    *goal.mutable_request() = TwoRoomMap();
+    ComputeAction::Result plan;
+    plan.mutable_nav_path()->mutable_header()->set_frame_id("map");
+    plan.mutable_coverage_path()->add_states()->set_len(3.0);
+    CoverageCheckpoint checkpoint;
+    Require(checkpoint.Open(config, goal, plan, 3) == 0,
+            "A new task cannot inherit progress");
+    checkpoint.Commit(1);
+    bool rejected = false;
+    try {
+      checkpoint.Commit(3);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "A skipped segment cannot be confirmed");
+    goal.set_save_progress(false);
+    goal.set_resume_from_checkpoint(true);
+    CoverageCheckpoint resumed;
+    Require(resumed.Open(config, goal, plan, 3) == 1,
+            "A restart must retry the first unfinished transport segment");
+    const auto rejects = [&] {
+      try {
+        CoverageCheckpoint fresh;
+        fresh.Open(config, goal, plan, 3);
+        return false;
+      } catch (const RequestException&) {
+        return true;
+      }
+    };
+    plan.mutable_coverage_path()->mutable_states(0)->set_len(4.0);
+    Require(rejects(), "A changed route cannot reuse old progress");
+    plan.mutable_coverage_path()->mutable_states(0)->set_len(3.0);
+    goal.mutable_request()->mutable_map()->set_data(0, 0);
+    Require(rejects(), "A changed map must invalidate the saved cursor");
+    goal.mutable_request()->mutable_map()->set_data(0, 100);
+    std::ofstream(root / goal.task_id() / "progress") << "2 2\n";
+    Require(rejects(), "Reject inconsistent remaining and completed counts");
+    goal.set_task_id("../escape");
+    Require(rejects(), "External task IDs must stay under the configured root");
+    fs::remove_all(root);
+  });
+  add("balanced_swath_objective", [&] {
+    auto request = Rectangle();
+    auto* mode = request.mutable_swath_mode();
+    mode->set_mode("BRUTE_FORCE");
+    mode->set_objective("BALANCED");
+    mode->set_step_angle(M_PI / 2.0);
+    Success(server.Compute(request));
+  });
+  add("negative_curvature_limit_rejected", [] {
+    Configuration config;
+    config.max_lateral_accel = -0.1;
+    bool rejected = false;
+    try {
+      CoverageServer invalid(config);
+    } catch (const std::invalid_argument&) {
+      rejected = true;
+    }
+    Require(rejected, "Negative lateral acceleration cannot disable the limit");
+  });
+  add("recovery_requires_map_regions_and_valid_area", [&] {
+    auto field = Rectangle();
+    field.set_enable_supplemental_pass(true);
+    Require(server.Compute(field).error_code() == proto::INVALID_REQUEST,
+            "Polygon-only requests must not silently ignore map recovery");
+    auto map = TwoRoomMap();
+    map.set_enable_supplemental_pass(true);
+    map.set_min_gap_area(-0.01);
+    Require(server.Compute(map).error_code() == proto::INVALID_REQUEST,
+            "Negative patch area must be rejected before planning");
+  });
+  add("recovery_keeps_primary_route_when_all_gaps_are_filtered", [] {
+    Configuration config;
+    config.robot_width = 0.3;
+    config.operation_width = 0.5;
+    config.min_turning_radius = 0.3;
+    config.headland_width = 0.6;
+    CoverageServer planner(config);
+    auto request = TwoRoomMap();
+    const auto original = planner.Compute(request);
+    Require(original.error_code() == proto::NONE && original.regions_size() == 2,
+            "Primary route must reach both rooms");
+    const auto& components = original.coverage_path();
+    Require(components.velocities_size() == original.nav_path().poses_size() &&
+                components.is_backward_size() == original.nav_path().poses_size(),
+            "Every global pose needs aligned speed and direction metadata");
+    double transfer_length = 0.0;
+    for (const auto& state : components.states()) {
+      if (state.type() == static_cast<int>(f2c::types::PathSectionType::TRANSIT)) {
+        transfer_length += state.len();
+      }
+    }
+    Require(transfer_length > 0.0 &&
+                std::abs(transfer_length - original.travel_distance()) < 1e-5,
+            "Execution states must carry the complete inter-room grid route");
+    request.set_enable_supplemental_pass(true);
+    request.set_min_gap_area(100.0);
+    const auto filtered = planner.Compute(request);
+    Require(filtered.error_code() == proto::NONE &&
+                filtered.regions_size() == original.regions_size(),
+            "Filtering every candidate must preserve both rooms");
+    for (int i = 0; i < filtered.regions_size(); ++i) {
+      const auto& before = original.regions(i);
+      const auto& after = filtered.regions(i);
+      Require(before.supplemental_swaths() == 0 && after.supplemental_swaths() == 0,
+              "Neither disabled nor filtered recovery may append work");
+      Require(after.nav_path().poses_size() == before.nav_path().poses_size() &&
+                  std::abs(after.coverage() - before.coverage()) < 1e-8 &&
+                  std::abs(after.initial_coverage() - after.coverage()) < 1e-8,
+              "Recovery must retain primary path and footprint");
+      Require(std::abs(after.uncovered_area() -
+                       after.area() * (1.0 - after.coverage())) < 1e-5,
+              "The report must account for all residual area");
+    }
+  });
   add("complete_rect",[&]{auto result=server.Compute(Rectangle());Success(result);Require(result.core_coverage()>.95,"Coverage below 95%");Require(result.nav_path().poses_size()>0,"Missing nav path");});
   add("complete_hole",[&]{auto result=server.Compute(Rectangle(true));Success(result);Require(result.core_coverage()>.95,"Hole core coverage below 95%");});
   add("robot_radius_drives_swath",[&]{auto r=Rectangle();r.set_robot_radius(0.3);auto out=server.Compute(r);Success(out);Require(out.coverage_path().swaths_size()>1,"Radius did not raise swath count");for(const auto& s:out.coverage_path().swaths())Require(std::abs(s.width()-0.6)<1e-9,"Swath width is not twice the radius");});

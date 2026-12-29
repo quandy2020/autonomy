@@ -9,6 +9,8 @@ autoloop_library(autoloop_cloud_mcap_to_lerobot
     parquet_writer.cpp
   DEPENDENCIES
     autoloop_common_base
+    autoloop_cloud_record_parser
+    autoloop_cloud_record_receiver
 )
 autoloop_test(autoloop_cloud_mcap_to_lerobot_test
   SOURCES

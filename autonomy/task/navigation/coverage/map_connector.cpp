@@ -48,9 +48,12 @@ MapConnector::MapConnector(const proto::OccupancyMap& map,
   resolution_ = map.resolution();
   origin_x_ = map.origin_x();
   origin_y_ = map.origin_y();
-  origin_yaw_ = map.origin_yaw();
-  if (width_ <= 0 || height_ <= 0 || resolution_ <= 0.0 ||
-      map.data_size() < width_ * height_) {
+  origin_cos_ = std::cos(map.origin_yaw());
+  origin_sin_ = std::sin(map.origin_yaw());
+  if (width_ <= 0 || height_ <= 0 || !std::isfinite(resolution_) ||
+      resolution_ <= 0.0 || !std::isfinite(origin_x_) ||
+      !std::isfinite(origin_y_) || !std::isfinite(map.origin_yaw()) ||
+      map.data_size() / width_ < height_) {
     width_ = 0;
     height_ = 0;
     return;
@@ -75,29 +78,78 @@ bool MapConnector::CellFree(int column, int row) const {
   return free_[static_cast<std::size_t>(row * width_ + column)] != 0;
 }
 
-std::pair<int, int> MapConnector::Cell(double x, double y) const {
+bool MapConnector::StepFree(int column, int row, int next_column,
+                            int next_row) const {
+  return CellFree(next_column, next_row) &&
+         (column == next_column || row == next_row ||
+          (CellFree(next_column, row) && CellFree(column, next_row)));
+}
+
+std::pair<double, double> MapConnector::GridPoint(double x, double y) const {
   const double dx = x - origin_x_;
   const double dy = y - origin_y_;
-  const double cosine = std::cos(origin_yaw_);
-  const double sine = std::sin(origin_yaw_);
-  const double local_x = cosine * dx + sine * dy;
-  const double local_y = -sine * dx + cosine * dy;
-  return {static_cast<int>(std::floor(local_x / resolution_)),
-          static_cast<int>(std::floor(local_y / resolution_))};
+  const double local_x = origin_cos_ * dx + origin_sin_ * dy;
+  const double local_y = -origin_sin_ * dx + origin_cos_ * dy;
+  return {local_x / resolution_, local_y / resolution_};
+}
+
+std::pair<int, int> MapConnector::Cell(double x, double y) const {
+  const auto [column, row] = GridPoint(x, y);
+  return {static_cast<int>(std::floor(column)), static_cast<int>(std::floor(row))};
 }
 
 std::pair<double, double> MapConnector::World(int column, int row) const {
   const double local_x = (static_cast<double>(column) + 0.5) * resolution_;
   const double local_y = (static_cast<double>(row) + 0.5) * resolution_;
-  const double cosine = std::cos(origin_yaw_);
-  const double sine = std::sin(origin_yaw_);
-  return {origin_x_ + cosine * local_x - sine * local_y,
-          origin_y_ + sine * local_x + cosine * local_y};
+  return {origin_x_ + origin_cos_ * local_x - origin_sin_ * local_y,
+          origin_y_ + origin_sin_ * local_x + origin_cos_ * local_y};
 }
 
 bool MapConnector::Free(double x, double y) const {
   const auto cell = Cell(x, y);
   return CellFree(cell.first, cell.second);
+}
+
+bool MapConnector::SegmentFree(const std::pair<double, double>& from,
+                               const std::pair<double, double>& to) const {
+  if (!Valid()) {
+    return false;
+  }
+  const auto [x, y] = GridPoint(from.first, from.second);
+  const auto [end_x, end_y] = GridPoint(to.first, to.second);
+  const auto inside = [this](double u, double v) {
+    return u >= 0.0 && v >= 0.0 && u < width_ && v < height_;
+  };
+  if (!inside(x, y) || !inside(end_x, end_y)) {
+    return false;
+  }
+  int column = static_cast<int>(x);
+  int row = static_cast<int>(y);
+  const int goal_column = static_cast<int>(end_x);
+  const int goal_row = static_cast<int>(end_y);
+  if (!CellFree(column, row)) {
+    return false;
+  }
+  const int dx = end_x > x ? 1 : -1;
+  const int dy = end_y > y ? 1 : -1;
+  // Compare crossing parameters by cross multiplication. Once one axis
+  // reaches its goal cell, only the other axis may advance.
+  while (column != goal_column || row != goal_row) {
+    const double tx = std::abs(column + (dx > 0) - x) * std::abs(end_y - y);
+    const double ty = std::abs(row + (dy > 0) - y) * std::abs(end_x - x);
+    const bool move_x = column != goal_column &&
+                        (row == goal_row || tx <= ty + 1e-12);
+    const bool move_y = row != goal_row &&
+                        (column == goal_column || ty <= tx + 1e-12);
+    const int next_column = move_x ? column + dx : column;
+    const int next_row = move_y ? row + dy : row;
+    if (!StepFree(column, row, next_column, next_row)) {
+      return false;
+    }
+    column = next_column;
+    row = next_row;
+  }
+  return true;
 }
 
 void MapConnector::Inflate(double clearance) {
@@ -204,7 +256,7 @@ MapConnector::Visit MapConnector::Connect(
     for (const auto& step : kSteps) {
       const int next_column = column + step[0];
       const int next_row = row + step[1];
-      if (!CellFree(next_column, next_row)) {
+      if (!StepFree(column, row, next_column, next_row)) {
         continue;
       }
       const auto next = static_cast<std::size_t>(next_row * width_ + next_column);
@@ -233,6 +285,10 @@ MapConnector::Visit MapConnector::Connect(
   std::reverse(reversed.begin(), reversed.end());
   // Collapse collinear runs so the exported path stays compact.
   visit.points.push_back(snapped_from);
+  // Off-centre endpoints can shift a long diagonal into a blocked cell.
+  if (reversed.size() > 1 && snapped_from != reversed.front()) {
+    visit.points.push_back(reversed.front());
+  }
   for (std::size_t index = 1; index + 1 < reversed.size(); ++index) {
     const auto& previous = reversed[index - 1];
     const auto& current = reversed[index];
@@ -244,6 +300,9 @@ MapConnector::Visit MapConnector::Connect(
     if (std::abs(cross) > 1e-9) {
       visit.points.push_back(current);
     }
+  }
+  if (reversed.size() > 1 && snapped_to != reversed.back()) {
+    visit.points.push_back(reversed.back());
   }
   visit.points.push_back(snapped_to);
   for (std::size_t index = 1; index < visit.points.size(); ++index) {
@@ -271,7 +330,8 @@ std::vector<double> MapConnector::Distances(
     return result;
   }
   const std::size_t total = free_.size();
-  std::unordered_map<std::size_t, std::size_t> wanted;
+  std::unordered_multimap<std::size_t, std::size_t> wanted;
+  wanted.reserve(targets.size());
   for (std::size_t i = 0; i < targets.size(); ++i) {
     const auto snapped = NearestFree(targets[i]);
     const auto cell = Cell(snapped.first, snapped.second);
@@ -294,8 +354,8 @@ std::vector<double> MapConnector::Distances(
     if (cost > best[index] + 1e-12) {
       continue;
     }
-    const auto hit = wanted.find(index);
-    if (hit != wanted.end()) {
+    const auto [first, last] = wanted.equal_range(index);
+    for (auto hit = first; hit != last; ++hit) {
       result[hit->second] = cost;
       --remaining;
     }
@@ -304,7 +364,7 @@ std::vector<double> MapConnector::Distances(
     for (const auto& step : kSteps) {
       const int next_column = column + step[0];
       const int next_row = row + step[1];
-      if (!CellFree(next_column, next_row)) {
+      if (!StepFree(column, row, next_column, next_row)) {
         continue;
       }
       const auto next =

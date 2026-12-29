@@ -18,25 +18,44 @@
 
 /**
  * @file trace_index.hpp
- * @brief Trace / episode index.
+ * @brief Multi-key episode trace index (episode_id, robot_id, git_sha).
  */
 
+#include <cstddef>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct TraceEntry {
+    std::string episode_id;
+    std::string robot_id;
+    std::string git_sha;
+    std::string policy_version;
+    std::string artifact_path;
+};
+
 class TraceIndex {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    common::Status Index(const TraceEntry& entry);
+    std::optional<TraceEntry> FindByEpisode(const std::string& episode_id) const;
+    std::vector<TraceEntry> FindByRobot(const std::string& robot_id) const;
+    std::vector<TraceEntry> FindByGitSha(const std::string& git_sha) const;
+    size_t size() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    mutable std::mutex mu_;
+    std::unordered_map<std::string, TraceEntry> by_episode_;
 };
 
 }  // namespace cloud

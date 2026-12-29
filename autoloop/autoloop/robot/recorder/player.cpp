@@ -21,6 +21,8 @@
 
 #include "robot/recorder/player.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <unordered_map>
 
@@ -60,7 +62,15 @@ proto::ReplayReport CompareMcaps(const std::string& recorded_mcap,
     const auto rec = ActionsFromMcap(recorded_mcap);
     const auto rep = ActionsFromMcap(replayed_mcap);
     if (factual) {
-        return FactualReplay(recorded_mcap, rec.size() == rep.size(), rec, rep,
+        bool bit_exact = rec.size() == rep.size();
+        for (size_t i = 0; bit_exact && i < rec.size(); ++i) {
+            if (rec[i].type() != rep[i].type() ||
+                rec[i].target() != rep[i].target() ||
+                rec[i].params() != rep[i].params()) {
+                bit_exact = false;
+            }
+        }
+        return FactualReplay(recorded_mcap, bit_exact, rec, rep,
                              match_threshold);
     }
     return InterventionalReplay(recorded_mcap, true, rec, rep, match_threshold);
@@ -98,11 +108,17 @@ bool PlayMcap(const std::shared_ptr<autolink::Node>& node,
     if (!node) {
         return false;
     }
-    const auto msgs = RecoverMcap(mcap_path);
+    auto msgs = RecoverMcap(mcap_path);
     if (msgs.empty()) {
         AWARN << "recorder replay: empty or unreadable " << mcap_path;
         return false;
     }
+    std::stable_sort(msgs.begin(), msgs.end(),
+                     [](const McapMessage& a, const McapMessage& b) {
+                         return a.log_time_ns < b.log_time_ns;
+                     });
+    const double effective_rate =
+        (std::isfinite(rate) && rate > 0.0) ? rate : 0.0;
     std::unordered_map<
         std::string, std::shared_ptr<autolink::Writer<autolink::message::RawMessage>>>
         writers;
@@ -125,11 +141,11 @@ bool PlayMcap(const std::shared_ptr<autolink::Node>& node,
         if (it == writers.end() || !it->second) {
             continue;
         }
-        if (rate > 0.0 && prev > 0 &&
+        if (effective_rate > 0.0 && prev > 0 &&
             static_cast<int64_t>(m.log_time_ns) > prev) {
             const auto dt_ns = static_cast<int64_t>(
                 static_cast<double>(m.log_time_ns - static_cast<uint64_t>(prev)) /
-                rate);
+                effective_rate);
             if (dt_ns > 0) {
                 autolink::Duration(dt_ns).Sleep();
             }

@@ -26,7 +26,7 @@
 #include <boost/math/constants/constants.hpp>
 #include <cmath>
 #include <stdexcept>
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/field_coverage.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/field_coverage.hpp"
 #include "autonomy/planning/planner/fields2cover/swath_generator/swath_generator_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::sg {

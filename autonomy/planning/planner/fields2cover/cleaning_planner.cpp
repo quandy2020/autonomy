@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -57,63 +58,163 @@ void RetagSection(F2CPath* path, size_t start_idx,
   }
 }
 
-void AppendRingStates(F2CPath* path, const F2CLinearRing& ring,
-                      double step_size, double speed,
-                      types::PathSectionType type) {
-  if (ring.size() < 2) {
+using types::PathSectionType;
+using pp::detail::FreeSpace;
+
+/**
+ * @brief Connect two poses without relaxing the mission clearance on failure.
+ * @throws std::runtime_error If either endpoint or the turn is infeasible.
+ */
+void AppendConnection(F2CPath* path, const F2CRobot& robot,
+                      pp::TurningBase& turn, const FreeSpace& free_space,
+                      const F2CPoint& from, double from_angle,
+                      const F2CPoint& to, double to_angle,
+                      PathSectionType section) {
+  if (!free_space.Contains(from) || !free_space.Contains(to)) {
+    throw std::runtime_error("Connection endpoint violates clearance");
+  }
+  if (from.Distance(to) < 1e-8 &&
+      F2CPoint::GetAngleDiffAbs(from_angle, to_angle) < 1e-8) {
     return;
   }
-  const double ds = std::max(step_size, 1e-2);
-  for (size_t i = 0; i + 1 < ring.size(); ++i) {
-    const F2CPoint a = ring.GetGeometry(i);
-    const F2CPoint b = ring.GetGeometry(i + 1);
-    const double seg_len = a.Distance(b);
-    if (seg_len < 1e-6) {
-      continue;
-    }
-    const double heading = (b - a).GetAngleFromPoint();
-    const int steps = std::max(1, static_cast<int>(std::ceil(seg_len / ds)));
-    const double sub_len = seg_len / static_cast<double>(steps);
-    for (int s = 0; s < steps; ++s) {
-      const double t = static_cast<double>(s) / static_cast<double>(steps);
-      path->AddState(a + (b - a) * t, heading, sub_len,
-                     types::PathDirection::FORWARD, type, speed);
-    }
-  }
+  const size_t start = path->size();
+  *path += pp::detail::SearchConnection(robot, turn, from, from_angle, to,
+                                        to_angle, free_space);
+  RetagSection(path, start, section);
 }
 
-std::vector<F2CSwath> FlattenRouteSwaths(const F2CRoute& route) {
-  std::vector<F2CSwath> flat;
-  for (size_t i = 0; i < route.SizeVectorSwaths(); ++i) {
-    const auto& group = route.GetSwaths(i);
-    for (size_t j = 0; j < group.size(); ++j) {
-      flat.push_back(group[j]);
+/**
+ * @brief Join independent rings through free space and turn at each corner.
+ * @param[in] trim Corner setback in metres, zero for in-place rotations.
+ */
+F2CPath ConnectRings(const F2CCells& rings, const F2CRobot& robot,
+                     double step_size, double trim, pp::TurningBase& turn,
+                     const FreeSpace& free_space) {
+  if (!std::isfinite(step_size) || step_size <= 0.0) {
+    throw std::invalid_argument("Edge step must be finite and positive");
+  }
+  F2CPath path;
+  const double speed = std::min(robot.GetCruiseVel(), robot.GetTurnVel());
+  for (const auto& cell : rings) {
+    for (const auto& ring : cell) {
+      const size_t ring_start = path.size();
+      std::optional<size_t> first_edge;
+      for (size_t i = 1; i < ring.size(); ++i) {
+        const auto start = ring.GetGeometry(i - 1);
+        const auto end = ring.GetGeometry(i);
+        const double length = start.Distance(end);
+        if (length < 1e-6) {
+          continue;
+        }
+        const double inset = std::min(trim, 0.4 * length);
+        const auto direction = (end - start) * (1.0 / length);
+        const auto entry = start + direction * inset;
+        const double heading = direction.GetAngleFromPoint();
+        if (path.size() > 0) {
+          const auto& last = path.back();
+          AppendConnection(&path, robot, turn, free_space, last.AtEnd(),
+                           last.angle, entry, heading,
+                           path.size() == ring_start ? PathSectionType::TRANSIT
+                                                     : PathSectionType::TURN);
+        }
+        if (!first_edge) {
+          first_edge = path.size();
+        }
+        const double distance = length - 2.0 * inset;
+        const size_t count = static_cast<size_t>(
+            std::max(1.0, std::ceil(distance / std::max(0.01, step_size))));
+        const double step = distance / count;
+        for (size_t j = 0; j < count; ++j) {
+          path.AddState(entry + direction * (step * j), heading, step,
+                        types::PathDirection::FORWARD, PathSectionType::EDGE,
+                        speed);
+        }
+      }
+      if (trim > 0.0 && first_edge) {
+        const auto first = path[*first_edge];
+        const auto& last = path.back();
+        AppendConnection(&path, robot, turn, free_space, last.AtEnd(),
+                         last.angle, first.point, first.angle,
+                         PathSectionType::TURN);
+      }
     }
   }
-  return flat;
-}
-
-F2CPath SafeConnect(const F2CRobot& robot, pp::TurningBase& turn,
-                    const F2CPoint& from, double from_angle,
-                    const F2CPoint& to, double to_angle,
-                    const F2CCells& navigable, double clearance,
-                    const pp::detail::FreeSpace& free) {
-  const F2CCells* field_ptr = &navigable;
-  if (free.Contains(from) && free.Contains(to)) {
-    try {
-      return pp::detail::SearchConnection(
-          robot, turn, from, from_angle, to, to_angle, free);
-    } catch (const std::exception&) {
-      // Fall back to direct turn below only if unobstructed; otherwise rethrow.
-    }
-  }
-  (void)clearance;
-  F2CPath direct = pp::PathPlanning::PlanPathForConnection(
-      robot, from, from_angle, F2CMultiPoint(), to, to_angle, turn, field_ptr);
-  return direct;
+  return path;
 }
 
 }  // namespace
+
+CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
+                                double tool_width) {
+  if (!std::isfinite(tool_width) || tool_width <= 0.0) {
+    throw std::invalid_argument("Tool width must be finite and positive");
+  }
+  CoverageReport report;
+  report.target_area = target.Area();
+  report.uncovered = target;
+  if (report.target_area <= 0.0) {
+    return report;
+  }
+  for (size_t i = 0; i < path.size() && !report.uncovered.IsEmpty(); ++i) {
+    const auto& state = path[i];
+    if (state.len <= 0.0 || (state.type != PathSectionType::SWATH &&
+                            state.type != PathSectionType::HL_SWATH &&
+                            state.type != PathSectionType::EDGE)) {
+      continue;
+    }
+    // Collapse sampled straight runs before expensive polygon operations.
+    auto end = state.AtEnd();
+    while (i + 1 < path.size()) {
+      const auto& next = path[i + 1];
+      if (next.type != state.type || next.dir != state.dir ||
+          std::abs(next.angle - state.angle) > 1e-10 ||
+          end.Distance(next.point) > 1e-8) {
+        break;
+      }
+      end = next.AtEnd();
+      ++i;
+    }
+    const auto sweep = F2CCells::buffer(F2CLineString(state.point, end),
+                                        0.5 * tool_width);
+    report.uncovered = report.uncovered.difference(sweep);
+  }
+  report.covered_area = std::clamp(report.target_area - report.uncovered.Area(),
+                                   0.0, report.target_area);
+  report.coverage_ratio = report.covered_area / report.target_area;
+  return report;
+}
+
+F2CSwaths GenerateGapSwaths(const F2CCells& uncovered, const F2CCells& centers,
+                            double tool_width, double min_gap_area) {
+  if (!std::isfinite(tool_width) || tool_width <= 0.0 ||
+      !std::isfinite(min_gap_area) || min_gap_area < 0.0) {
+    throw std::invalid_argument("Invalid recovery width or area threshold");
+  }
+  F2CSwaths strips;
+  if (uncovered.IsEmpty() || centers.IsEmpty()) {
+    return strips;
+  }
+  const auto gaps = uncovered.intersection(centers);
+  sg::BruteForce generator;
+  for (const auto& gap : gaps) {
+    if (gap.Area() < min_gap_area) {
+      continue;
+    }
+    const double width = gap.GetWidth();
+    const double height = gap.GetHeight();
+    const double angle = width >= height ? 0.0 : 0.5 * M_PI;
+    if (std::min(width, height) <= tool_width) {
+      // A half-width phase may lie outside a narrow residual band.
+      const F2CPoint center(gap.GetDimMinX() + 0.5 * width,
+                            gap.GetDimMinY() + 0.5 * height);
+      const auto line = gap.CreateStraightLongLine(center, angle);
+      strips.Append(gap.GetLinesInside(line), tool_width);
+    } else {
+      strips.Append(generator.GenerateSwaths(angle, tool_width, gap));
+    }
+  }
+  return strips;
+}
 
 F2CCells ApplyExclusionZones(const F2CCells& field,
                              const F2CCells& no_go_zones,
@@ -131,71 +232,111 @@ F2CCells ApplyExclusionZones(const F2CCells& field,
 
 F2CPath BuildEdgeCleanPath(const F2CCells& rings, const F2CRobot& robot,
                            double step_size) {
-  F2CPath path;
-  const double edge_speed = std::min(robot.GetCruiseVel(), robot.GetTurnVel() > 0.0
-      ? std::max(robot.GetCruiseVel(), robot.GetTurnVel())
-      : robot.GetCruiseVel());
-  for (size_t c = 0; c < rings.size(); ++c) {
-    const F2CCell cell = rings.GetGeometry(c);
-    for (size_t r = 0; r < cell.size(); ++r) {
-      AppendRingStates(&path, cell.GetGeometry(r), step_size, edge_speed,
-                       types::PathSectionType::EDGE);
-    }
+  pp::DiffDriveTurn turn;
+  // Hole boundaries are excluded by FreeSpace. Keep the centre just inside.
+  return ConnectRings(rings.buffer(-1e-5), robot, step_size, 0.0, turn,
+                      FreeSpace(rings));
+}
+
+void ApplyCurvatureSpeedLimits(F2CPath* path, double max_angular_speed,
+                               double max_lateral_accel) {
+  if (!std::isfinite(max_angular_speed) || max_angular_speed < 0.0 ||
+      !std::isfinite(max_lateral_accel) || max_lateral_accel < 0.0) {
+    throw std::invalid_argument("Curvature limits must be finite and nonnegative");
   }
-  return path;
+  if (!path || (max_angular_speed == 0.0 && max_lateral_accel == 0.0)) {
+    return;
+  }
+  for (size_t i = 1; i < path->size(); ++i) {
+    auto& previous = (*path)[i - 1];
+    auto& current = (*path)[i];
+    if (previous.type == PathSectionType::SPIN ||
+        current.type == PathSectionType::SPIN || previous.dir != current.dir ||
+        previous.len <= 0.0 || current.len <= 0.0) {
+      continue;
+    }
+    const double angle = F2CPoint::GetAngleDiffAbs(previous.angle, current.angle);
+    if (angle <= 1e-12) {
+      continue;
+    }
+    // Each heading describes a straight chord. Use the shorter adjacent
+    // distance so a long work strip cannot mask a tight entry into a turn.
+    const double radius = std::min(previous.len, current.len) / angle;
+    double limit = std::numeric_limits<double>::infinity();
+    if (max_angular_speed > 0.0) {
+      limit = max_angular_speed * radius;
+    }
+    if (max_lateral_accel > 0.0) {
+      limit = std::min(limit, std::sqrt(max_lateral_accel * radius));
+    }
+    previous.velocity = std::min(previous.velocity, limit);
+    current.velocity = std::min(current.velocity, limit);
+  }
 }
 
 void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
                                      double turn_vel, double max_accel,
-                                     double max_decel) {
+                                     double max_decel, double max_angular_speed,
+                                     double max_lateral_accel) {
   if (path == nullptr || path->size() == 0) {
     return;
   }
   const size_t n = path->size();
-  const double v_cruise = std::max(0.05, cruise_vel);
-  const double v_turn = std::clamp(turn_vel, 0.05, v_cruise);
-  const double accel = std::max(1e-3, max_accel);
-  const double decel = std::max(1e-3, max_decel);
+  for (double limit : {cruise_vel, turn_vel, max_accel, max_decel}) {
+    if (!std::isfinite(limit) || limit <= 0.0) {
+      throw std::invalid_argument("Motion limits must be finite and positive");
+    }
+  }
+  const double v_cruise = cruise_vel;
+  const double v_turn = std::min(turn_vel, v_cruise);
 
-  std::vector<double> vmax(n, v_cruise);
+  ApplyCurvatureSpeedLimits(path, max_angular_speed, max_lateral_accel);
+  std::vector<double> vel(n, v_cruise);
   for (size_t i = 0; i < n; ++i) {
     const auto& st = (*path)[i];
+    if (max_angular_speed > 0.0 || max_lateral_accel > 0.0) {
+      vel[i] = std::min(vel[i], st.velocity);
+    }
     if (st.type == types::PathSectionType::SPIN) {
-      vmax[i] = 0.0;
+      vel[i] = 0.0;
       continue;
     }
     if (st.type == types::PathSectionType::TURN ||
         st.type == types::PathSectionType::EDGE ||
         st.type == types::PathSectionType::DOCK) {
-      vmax[i] = std::min(vmax[i], v_turn);
+      vel[i] = std::min(vel[i], v_turn);
     }
     if (i + 1 < n) {
       const auto& next = (*path)[i + 1];
       if (next.type == types::PathSectionType::SPIN ||
           next.dir != st.dir ||
           F2CPoint::GetAngleDiffAbs(st.angle, next.angle) > 0.2) {
-        vmax[i] = std::min(vmax[i], v_turn);
+        vel[i] = std::min(vel[i], v_turn);
       }
     }
   }
-  vmax.front() = std::min(vmax.front(), v_turn);
-  vmax.back() = std::min(vmax.back(), 0.0);
+  vel.front() = std::min(vel.front(), v_turn);
+  if (path->back().len == 0.0) {
+    vel.back() = 0.0;
+  } else {
+    vel.back() = std::min(vel.back(), std::sqrt(2.0 * max_decel * path->back().len));
+  }
 
   // Forward acceleration pass.
-  std::vector<double> vel(n, 0.0);
-  vel[0] = std::min(vmax[0], v_turn);
   for (size_t i = 1; i < n; ++i) {
     if ((*path)[i].type == types::PathSectionType::SPIN) {
       vel[i] = 0.0;
       continue;
     }
-    const double ds = std::max(0.0, (*path)[i - 1].len);
-    const double v_reach = std::sqrt(vel[i - 1] * vel[i - 1] + 2.0 * accel * ds);
-    vel[i] = std::min(vmax[i], v_reach);
+    // A spin has no travel distance. Accelerate along the outgoing segment.
+    const double ds = (*path)[i - 1].type == types::PathSectionType::SPIN
+                          ? (*path)[i].len
+                          : (*path)[i - 1].len;
+    const double v_reach = std::sqrt(vel[i - 1] * vel[i - 1] + 2.0 * max_accel * ds);
+    vel[i] = std::min(vel[i], v_reach);
   }
 
   // Backward deceleration pass.
-  vel[n - 1] = std::min(vel[n - 1], vmax[n - 1]);
   for (size_t i = n - 1; i > 0; --i) {
     const size_t prev = i - 1;
     if ((*path)[prev].type == types::PathSectionType::SPIN) {
@@ -203,7 +344,7 @@ void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
       continue;
     }
     const double ds = std::max(0.0, (*path)[prev].len);
-    const double v_allow = std::sqrt(vel[i] * vel[i] + 2.0 * decel * ds);
+    const double v_allow = std::sqrt(vel[i] * vel[i] + 2.0 * max_decel * ds);
     vel[prev] = std::min(vel[prev], v_allow);
   }
 
@@ -212,91 +353,226 @@ void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
   }
 }
 
-CleaningPlan PlanCleaningTask(const F2CRobot& robot, const F2CCells& field,
-                              const CleaningOptions& opt) {
-  CleaningPlan plan;
-  plan.navigable_area = ApplyExclusionZones(
-      field, opt.no_go_zones, opt.mop_free_zones, opt.is_mopping);
-  if (plan.navigable_area.IsEmpty()) {
-    plan.error = "Navigable area is empty after applying exclusion zones";
-    return plan;
+namespace {
+
+/**
+ * @brief Append a work strip only after finding a feasible approach.
+ * @param[in,out] plan Mission with global, zero-based resume indices.
+ * @param[in] index Strip index in the flattened route, including recovery.
+ */
+void AppendWorkStrip(CleaningPlan* plan, const F2CRobot& robot,
+                     pp::TurningBase& turn, const FreeSpace& free_space,
+                     const F2CSwath& swath, size_t index) {
+  auto& path = plan->path;
+  if (path.size() > 0) {
+    const auto& last = path.back();
+    AppendConnection(&path, robot, turn, free_space, last.AtEnd(), last.angle,
+                     swath.StartPoint(), swath.GetInAngle(),
+                     PathSectionType::TRANSIT);
   }
+  const size_t start = path.size();
+  path.AppendSwath(swath, robot.GetCruiseVel(), PathSectionType::SWATH);
+  plan->swath_spans.push_back({index, start, path.size()});
+}
 
+/**
+ * @brief Make one bounded recovery pass over reachable residual polygons.
+ *
+ * Infeasible approaches leave the patch in the final coverage report. Only
+ * accepted strips enter the route, so resume indices remain stable.
+ */
+void RecoverGaps(CleaningPlan* plan, const F2CRobot& robot,
+                 const CleaningOptions& options, pp::TurningBase& turn,
+                 const FreeSpace& free_space, const F2CCells& centers) {
+  F2CSwaths accepted;
+  auto strips = GenerateGapSwaths(plan->coverage->uncovered, centers,
+                                  robot.GetCovWidth(), options.min_gap_area);
+  for (auto& strip : strips) {
+    if (strip.Length() < 1e-6 ||
+        !free_space.Segment(strip.StartPoint(), strip.EndPoint())) {
+      continue;
+    }
+    const auto cursor = plan->path.back().AtEnd();
+    if (cursor.Distance(strip.EndPoint()) < cursor.Distance(strip.StartPoint())) {
+      strip.Reverse();
+    }
+    for (int direction = 0; direction < 2; ++direction) {
+      if (direction == 1) {
+        strip.Reverse();
+      }
+      strip.SetId(static_cast<int>(plan->swath_spans.size()));
+      try {
+        AppendWorkStrip(plan, robot, turn, free_space, strip,
+                        plan->swath_spans.size());
+      } catch (const std::runtime_error&) {
+        // SearchConnection throws before appending an infeasible approach.
+        continue;
+      }
+      accepted.emplace_back(strip);
+      break;
+    }
+  }
+  if (accepted.size() > 0) {
+    plan->route.AddConnectedSwaths(F2CMultiPoint(), accepted);
+    plan->supplemental_swaths = accepted.size();
+    plan->coverage = EvaluateCoverage(plan->navigable_area, plan->path,
+                                      robot.GetCovWidth());
+  }
+}
+
+/**
+ * @brief Cut a prefix from a copy of a polyline without moving later vertices.
+ * @throws std::out_of_range When the entire strip has already been traversed.
+ */
+F2CSwath RemainingStrip(const F2CSwath& strip, double distance) {
+  if (!std::isfinite(distance) || distance < 0.0) {
+    throw std::invalid_argument("Invalid completed strip distance");
+  }
+  for (size_t i = 1; i < strip.NumPoints(); ++i) {
+    const auto start = strip.GetPoint(i - 1);
+    const auto end = strip.GetPoint(i);
+    const double length = start.Distance(end);
+    if (distance >= length) {
+      distance -= length;
+      continue;
+    }
+    F2CLineString suffix;
+    suffix.AddPoint(start + (end - start) * (distance / length));
+    for (size_t j = i; j < strip.NumPoints(); ++j) {
+      suffix.AddPoint(strip.GetPoint(j));
+    }
+    F2CSwath remaining(strip);
+    remaining.SetPath(suffix);
+    return remaining;
+  }
+  throw std::out_of_range("Completed distance reaches or exceeds strip length");
+}
+
+/**
+ * @brief Assemble initial and resumed missions under the same constraints.
+ * @param[in] previous Null for a new mission. Resume rechecks current zones.
+ * @param[in] origin Dock or current robot position, if specified.
+ * @return An empty executable path on any mandatory planning failure.
+ */
+CleaningPlan BuildMission(const F2CRobot& robot, const F2CCells& field,
+                          const CleaningOptions& options,
+                          const CleaningPlan* previous, size_t first_strip,
+                          const std::optional<F2CPoint>& origin, double heading,
+                          double completed_distance = 0.0) {
+  CleaningPlan plan;
   try {
-    plan.route = PlanCovRoute(robot, plan.navigable_area, opt.planner_options);
-    auto turn = MakeTurnPlanner(opt.planner_options);
-    const double clearance = std::max(0.0, opt.planner_options.robot_clearance);
-    const pp::detail::FreeSpace free =
-        pp::detail::FreeSpace::WithClearance(plan.navigable_area, clearance);
+    const auto& settings = options.planner_options;
+    const double clearance = settings.robot_clearance;
+    if (!std::isfinite(clearance) || clearance < 0.0 ||
+        !std::isfinite(options.min_gap_area) || options.min_gap_area < 0.0) {
+      throw std::invalid_argument("Invalid clearance or minimum gap area");
+    }
+    plan.navigable_area = ApplyExclusionZones(
+        field, options.no_go_zones, options.mop_free_zones, options.is_mopping);
+    if (plan.navigable_area.IsEmpty()) {
+      throw std::runtime_error("Empty cleaning target after exclusions");
+    }
+    const auto centers = clearance > 0.0
+                             ? plan.navigable_area.buffer(-clearance)
+                             : plan.navigable_area;
+    if (centers.IsEmpty()) {
+      throw std::runtime_error("No space left after applying clearance");
+    }
+    const FreeSpace free_space(centers);
+    auto turn = MakeTurnPlanner(settings);
+    if (previous) {
+      plan.route = previous->route;
+      plan.route.SetField(plan.navigable_area);
+    } else {
+      plan.route = PlanCovRoute(robot, plan.navigable_area, settings);
+    }
 
-    // Optional edge-cleaning wall-follow rings.
-    if (opt.enable_edge_clean) {
-      const double edge_inset = std::max(clearance, 0.5 * robot.GetWidth());
-      F2CCells edge_rings = plan.navigable_area.buffer(-edge_inset);
-      if (edge_rings.IsEmpty()) {
-        edge_rings = plan.navigable_area;
+    if (!previous && options.enable_edge_clean) {
+      const double inset = std::max(clearance, 0.5 * robot.GetWidth()) + 1e-5;
+      const auto rings = plan.navigable_area.buffer(-inset);
+      if (rings.IsEmpty()) {
+        throw std::runtime_error("No feasible wall-following perimeter");
       }
-      F2CPath edge_path = BuildEdgeCleanPath(edge_rings, robot, opt.edge_step_size);
-      if (edge_path.size() > 0) {
-        if (opt.dock_point) {
-          const size_t before = plan.path.size();
-          plan.path += SafeConnect(robot, *turn, *opt.dock_point, opt.dock_heading,
-              edge_path[0].point, edge_path[0].angle,
-              plan.navigable_area, clearance, free);
-          RetagSection(&plan.path, before, types::PathSectionType::TRANSIT);
+      const double trim = settings.pp_alg == PPAlg::DIFF_DRIVE
+                              ? 0.0 : robot.GetMinTurningRadius();
+      const auto edge = ConnectRings(rings, robot, options.edge_step_size, trim,
+                                     *turn, free_space);
+      if (edge.size() == 0) {
+        throw std::runtime_error("Empty perimeter path");
+      }
+      if (origin) {
+        AppendConnection(&plan.path, robot, *turn, free_space, *origin, heading,
+                         edge[0].point, edge[0].angle, PathSectionType::TRANSIT);
+      }
+      plan.path += edge;
+    }
+
+    size_t index = 0;
+    for (const auto& group : plan.route.GetVectorSwaths()) {
+      for (const auto& original : group) {
+        if (index >= first_strip) {
+          std::optional<F2CSwath> remaining;
+          if (index == first_strip && completed_distance != 0.0) {
+            remaining = RemainingStrip(original, completed_distance);
+          }
+          const auto& strip = remaining ? *remaining : original;
+          if (plan.path.size() == 0 && origin) {
+            AppendConnection(&plan.path, robot, *turn, free_space, *origin,
+                             heading, strip.StartPoint(), strip.GetInAngle(),
+                             PathSectionType::TRANSIT);
+          }
+          AppendWorkStrip(&plan, robot, *turn, free_space, strip, index);
         }
-        plan.path += edge_path;
+        ++index;
       }
     }
-
-    // Coverage swaths with exact per-swath state index spans for breakpoint resume.
-    const std::vector<F2CSwath> flat_swaths = FlattenRouteSwaths(plan.route);
-    plan.swath_spans.reserve(flat_swaths.size());
-    for (size_t i = 0; i < flat_swaths.size(); ++i) {
-      const F2CSwath& sw = flat_swaths[i];
-      if (plan.path.size() > 0) {
-        const auto& last = plan.path.back();
-        const size_t before_conn = plan.path.size();
-        plan.path += pp::PathPlanning::PlanPathForConnection(
-            robot, last.AtEnd(), last.angle, F2CMultiPoint(),
-            sw.StartPoint(), sw.GetInAngle(), *turn, &plan.navigable_area);
-        RetagSection(&plan.path, before_conn, types::PathSectionType::TRANSIT);
-      } else if (opt.dock_point) {
-        const size_t before_conn = plan.path.size();
-        plan.path += SafeConnect(robot, *turn, *opt.dock_point, opt.dock_heading,
-            sw.StartPoint(), sw.GetInAngle(),
-            plan.navigable_area, clearance, free);
-        RetagSection(&plan.path, before_conn, types::PathSectionType::TRANSIT);
-      }
-      const size_t span_start = plan.path.size();
-      plan.path.AppendSwath(sw, robot.GetCruiseVel(), types::PathSectionType::SWATH);
-      plan.swath_spans.push_back({i, span_start, plan.path.size()});
+    if (previous && first_strip >= index) {
+      throw std::out_of_range("Resume swath index is out of range");
+    }
+    if (plan.path.size() == 0) {
+      throw std::runtime_error("Generated cleaning path is empty");
     }
 
-    // Optional return-to-dock leg.
-    if (opt.dock_point && opt.return_to_dock && plan.path.size() > 0) {
+    // A resumed suffix alone cannot establish what was already cleaned.
+    const bool recover = !previous && options.enable_supplemental_pass;
+    if (options.evaluate_coverage || options.enable_supplemental_pass) {
+      plan.coverage = EvaluateCoverage(plan.navigable_area, plan.path,
+                                       robot.GetCovWidth());
+      if (recover && !plan.coverage->uncovered.IsEmpty()) {
+        RecoverGaps(&plan, robot, options, *turn, free_space, centers);
+      }
+    }
+    if (options.dock_point && options.return_to_dock) {
       const auto& last = plan.path.back();
-      const size_t before_dock = plan.path.size();
-      plan.path += SafeConnect(robot, *turn, last.AtEnd(), last.angle,
-          *opt.dock_point, opt.dock_heading,
-          plan.navigable_area, clearance, free);
-      RetagSection(&plan.path, before_dock, types::PathSectionType::DOCK);
+      AppendConnection(&plan.path, robot, *turn, free_space, last.AtEnd(),
+                       last.angle, *options.dock_point, options.dock_heading,
+                       PathSectionType::DOCK);
     }
-
-    if (opt.apply_velocity_profile) {
+    if (!pp::detail::ValidPath(plan.path, robot, &free_space)) {
+      throw std::runtime_error("Cleaning path violates geometry or clearance");
+    }
+    if (options.apply_velocity_profile) {
       ApplyTrapezoidalVelocityProfile(&plan.path, robot.GetCruiseVel(),
-          opt.turn_speed, opt.max_accel, opt.max_decel);
+          options.turn_speed, options.max_accel, options.max_decel,
+          options.max_angular_speed, options.max_lateral_accel);
+    } else {
+      ApplyCurvatureSpeedLimits(&plan.path, options.max_angular_speed,
+                                options.max_lateral_accel);
     }
-
-    plan.ok = (plan.path.size() > 0);
-    if (!plan.ok) {
-      plan.error = "Generated cleaning path is empty";
-    }
-  } catch (const std::exception& e) {
-    plan.ok = false;
-    plan.error = e.what();
+    plan.ok = true;
+  } catch (const std::exception& error) {
+    plan = CleaningPlan{};
+    plan.error = error.what();
   }
   return plan;
+}
+
+}  // namespace
+
+CleaningPlan PlanCleaningTask(const F2CRobot& robot, const F2CCells& field,
+                              const CleaningOptions& options) {
+  return BuildMission(robot, field, options, nullptr, 0, options.dock_point,
+                      options.dock_heading);
 }
 
 CleaningPlan PlanResumeFromSwath(const F2CRobot& robot,
@@ -304,69 +580,20 @@ CleaningPlan PlanResumeFromSwath(const F2CRobot& robot,
                                  size_t next_swath_index,
                                  const F2CPoint& current_pose,
                                  double current_heading,
-                                 const CleaningOptions& opt) {
-  CleaningPlan plan;
-  plan.navigable_area = previous_plan.navigable_area;
-  plan.route = previous_plan.route;
-  if (plan.navigable_area.IsEmpty()) {
-    plan.error = "Previous plan has empty navigable area";
-    return plan;
-  }
+                                 const CleaningOptions& options) {
+  return PlanResumeWithinSwath(robot, previous_plan, next_swath_index, 0.0,
+                               current_pose, current_heading, options);
+}
 
-  const std::vector<F2CSwath> flat_swaths = FlattenRouteSwaths(previous_plan.route);
-  if (next_swath_index >= flat_swaths.size()) {
-    plan.error = "Resume swath index is out of range";
-    return plan;
-  }
-
-  try {
-    auto turn = MakeTurnPlanner(opt.planner_options);
-    const double clearance = std::max(0.0, opt.planner_options.robot_clearance);
-    const pp::detail::FreeSpace free =
-        pp::detail::FreeSpace::WithClearance(plan.navigable_area, clearance);
-
-    // Transit from current pose to the target resume swath.
-    const F2CSwath& first = flat_swaths[next_swath_index];
-    plan.path += SafeConnect(robot, *turn, current_pose, current_heading,
-        first.StartPoint(), first.GetInAngle(),
-        plan.navigable_area, clearance, free);
-    RetagSection(&plan.path, 0, types::PathSectionType::TRANSIT);
-
-    for (size_t i = next_swath_index; i < flat_swaths.size(); ++i) {
-      const F2CSwath& sw = flat_swaths[i];
-      if (i > next_swath_index && plan.path.size() > 0) {
-        const auto& last = plan.path.back();
-        const size_t before_conn = plan.path.size();
-        plan.path += pp::PathPlanning::PlanPathForConnection(
-            robot, last.AtEnd(), last.angle, F2CMultiPoint(),
-            sw.StartPoint(), sw.GetInAngle(), *turn, &plan.navigable_area);
-        RetagSection(&plan.path, before_conn, types::PathSectionType::TRANSIT);
-      }
-      const size_t span_start = plan.path.size();
-      plan.path.AppendSwath(sw, robot.GetCruiseVel(), types::PathSectionType::SWATH);
-      plan.swath_spans.push_back({i, span_start, plan.path.size()});
-    }
-
-    if (opt.dock_point && opt.return_to_dock && plan.path.size() > 0) {
-      const auto& last = plan.path.back();
-      const size_t before_dock = plan.path.size();
-      plan.path += SafeConnect(robot, *turn, last.AtEnd(), last.angle,
-          *opt.dock_point, opt.dock_heading,
-          plan.navigable_area, clearance, free);
-      RetagSection(&plan.path, before_dock, types::PathSectionType::DOCK);
-    }
-
-    if (opt.apply_velocity_profile) {
-      ApplyTrapezoidalVelocityProfile(&plan.path, robot.GetCruiseVel(),
-          opt.turn_speed, opt.max_accel, opt.max_decel);
-    }
-
-    plan.ok = (plan.path.size() > 0);
-  } catch (const std::exception& e) {
-    plan.ok = false;
-    plan.error = e.what();
-  }
-  return plan;
+CleaningPlan PlanResumeWithinSwath(const F2CRobot& robot,
+                                   const CleaningPlan& previous_plan,
+                                   size_t swath_index, double completed_distance,
+                                   const F2CPoint& current_pose,
+                                   double current_heading,
+                                   const CleaningOptions& options) {
+  return BuildMission(robot, previous_plan.navigable_area, options,
+                      &previous_plan, swath_index, current_pose,
+                      current_heading, completed_distance);
 }
 
 }  // namespace autonomy::planning::planner::fields2cover

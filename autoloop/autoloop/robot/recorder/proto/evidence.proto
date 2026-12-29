@@ -42,6 +42,7 @@ enum TriggerKind {
   TRIGGER_COST_SPIKE = 5;
   TRIGGER_TASK_FAILURE = 6;
   TRIGGER_TAKEOVER = 7;
+  TRIGGER_SHADOW_DIVERGENCE = 8;
 }
 
 enum NodeKind {

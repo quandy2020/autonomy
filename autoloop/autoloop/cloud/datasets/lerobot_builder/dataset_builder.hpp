@@ -18,21 +18,57 @@
 
 /**
  * @file dataset_builder.hpp
- * @brief LeRobot dataset builder.
+ * @brief Multi-episode LeRobot v2.1 dataset builder with deterministic lineage hash.
  */
 
+#include <cstdint>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct DatasetEpisodeSpec {
+    std::string episode_id;
+    std::string robot_id;
+    std::string content_sha256;
+    uint64_t frames{0};
+    std::string task{"navigate"};
+    bool admitted{false};
+};
+
+struct DatasetBalancePolicy {
+    size_t min_episodes{1};
+    double max_single_robot_share{1.0};  ///< (0, 1]; e.g. 0.7 prevents single-robot skew.
+    double max_single_task_share{1.0};   ///< (0, 1]; e.g. 0.8 prevents single-task collapse.
+};
+
+struct DatasetBuildResult {
+    std::string dataset_id;
+    std::string dataset_sha256;
+    uint64_t total_episodes{0};
+    uint64_t total_frames{0};
+    size_t unique_robots{0};
+    size_t unique_tasks{0};
+};
+
 class DatasetBuilder {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    /**
+     * @brief Build a multi-episode LeRobot v2.1 manifest and lineage file atomically.
+     * Rejects any unadmitted episode, missing provenance, or distribution skew breach.
+     */
+    common::Status Build(const std::string& dataset_id,
+                         const std::string& out_dir,
+                         const std::vector<DatasetEpisodeSpec>& episodes,
+                         double fps = 10.0,
+                         DatasetBuildResult* result = nullptr,
+                         const DatasetBalancePolicy& balance = {});
+
     bool ok() const { return ok_; }
 
 private:

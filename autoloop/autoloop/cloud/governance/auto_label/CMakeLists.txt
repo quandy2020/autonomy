@@ -3,6 +3,7 @@
 autoloop_library(autoloop_cloud_auto_label
   SOURCES
     auto_labeler.cpp
+    hard_example_miner.cpp
   DEPENDENCIES
     autoloop_common_base
 )

@@ -16,7 +16,7 @@
 
 /**
  * @file regression_runner.cpp
- * @brief Regression runner.
+ * @brief Batch regression evaluator for cloud CI gates.
  */
 
 #include "cloud/diagnostics/regression_runner/regression_runner.hpp"
@@ -27,6 +27,35 @@ namespace cloud {
 common::Status RegressionRunner::Init() {
     ok_ = true;
     return common::Status::OK();
+}
+
+RegressionRunSummary RegressionRunner::Run(
+    const std::vector<RegressionCase>& cases,
+    double max_regression_rate) const {
+    RegressionRunSummary s;
+    s.total = cases.size();
+    if (cases.empty()) {
+        s.passed = false;
+        return s;
+    }
+    size_t baseline_ok = 0;
+    for (const auto& c : cases) {
+        if (c.baseline_success) {
+            ++baseline_ok;
+            if (!c.candidate_success) {
+                ++s.regressed;
+            }
+        } else if (c.candidate_success) {
+            ++s.improved;
+        }
+    }
+    s.regression_rate =
+        baseline_ok == 0
+            ? 0.0
+            : static_cast<double>(s.regressed) / static_cast<double>(baseline_ok);
+    const double limit = max_regression_rate < 0.0 ? 0.0 : max_regression_rate;
+    s.passed = s.regression_rate <= limit;
+    return s;
 }
 
 }  // namespace cloud

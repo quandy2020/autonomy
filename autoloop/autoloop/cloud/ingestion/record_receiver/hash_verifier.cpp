@@ -15,15 +15,31 @@
  */
 
 #include "cloud/ingestion/record_receiver/hash_verifier.hpp"
+
+#include <algorithm>
+#include <cctype>
+
 #include "common/base/hash_util.hpp"
 
 namespace autoloop {
 namespace cloud {
 
 bool VerifySidecarHash(const common::EpisodeSidecar& sc, const std::string& mcap_path) {
+    if (sc.content_sha256().empty()) {
+        return false;
+    }
     std::string d;
-    if (!common::Sha256File(mcap_path, &d)) return false;
-    return d == sc.content_sha256();
+    if (!common::Sha256File(mcap_path, &d) || d.empty()) {
+        return false;
+    }
+    if (d.size() != sc.content_sha256().size()) {
+        return false;
+    }
+    return std::equal(d.begin(), d.end(), sc.content_sha256().begin(),
+                      [](char a, char b) {
+                          return std::tolower(static_cast<unsigned char>(a)) ==
+                                 std::tolower(static_cast<unsigned char>(b));
+                      });
 }
 
 }  // namespace cloud

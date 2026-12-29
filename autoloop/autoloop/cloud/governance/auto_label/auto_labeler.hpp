@@ -18,21 +18,32 @@
 
 /**
  * @file auto_labeler.hpp
- * @brief Heuristic auto-labeler.
+ * @brief Rule-based episode auto-labeling and pool routing.
  */
 
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "common/proto/version_tuple.pb.h"
 
 namespace autoloop {
 namespace cloud {
 
+struct AutoLabelResult {
+    std::string episode_id;
+    std::string pool;  ///< "diagnostics" | "failure_pool" | "success_pool"
+    std::vector<std::string> tags;
+    bool needs_human_review{false};
+    bool trainable{false};
+};
+
 class AutoLabeler {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    AutoLabelResult Label(const common::EpisodeSidecar& sidecar) const;
+
     bool ok() const { return ok_; }
 
 private:

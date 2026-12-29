@@ -16,7 +16,7 @@
 
 /**
  * @file success_pool.cpp
- * @brief Successful episode pool.
+ * @brief Stratified pool of admitted successful episodes for training.
  */
 
 #include "cloud/governance/success_pool/success_pool.hpp"
@@ -25,8 +25,45 @@ namespace autoloop {
 namespace cloud {
 
 common::Status SuccessPool::Init() {
+    std::lock_guard<std::mutex> lock(mu_);
     ok_ = true;
     return common::Status::OK();
+}
+
+common::Status SuccessPool::Add(const SuccessEntry& entry,
+                                size_t max_per_scene) {
+    if (entry.episode_id.empty()) {
+        return common::Status::Error("empty episode_id");
+    }
+    std::lock_guard<std::mutex> lock(mu_);
+    if (ids_.count(entry.episode_id) > 0) {
+        return common::Status::Error("duplicate");
+    }
+    const std::string scene =
+        entry.scene_tag.empty() ? "default" : entry.scene_tag;
+    if (max_per_scene > 0 && scene_counts_[scene] >= max_per_scene) {
+        return common::Status::Error("scene quota reached");
+    }
+    ids_.insert(entry.episode_id);
+    ++scene_counts_[scene];
+    entries_.push_back(entry);
+    ok_ = true;
+    return common::Status::OK();
+}
+
+bool SuccessPool::Contains(const std::string& episode_id) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return ids_.count(episode_id) > 0;
+}
+
+std::vector<SuccessEntry> SuccessPool::List() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return entries_;
+}
+
+size_t SuccessPool::size() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return entries_.size();
 }
 
 }  // namespace cloud

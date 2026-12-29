@@ -1,24 +1,23 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/diagnostics/regression_runner/regression_runner.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(RegressionRunner, Init) {
-    autoloop::cloud::RegressionRunner u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(RegressionRunner, ComputesRegressionRateAndGate) {
+    autoloop::cloud::RegressionRunner rr;
+    ASSERT_TRUE(rr.Init().ok());
+
+    const auto pass = rr.Run({{"s1", true, true}, {"s2", false, true}}, 0.0);
+    EXPECT_TRUE(pass.passed);
+    EXPECT_EQ(pass.improved, 1U);
+    EXPECT_EQ(pass.regressed, 0U);
+
+    const auto fail = rr.Run({{"s1", true, false}, {"s2", true, true}}, 0.1);
+    EXPECT_FALSE(fail.passed);
+    EXPECT_EQ(fail.regressed, 1U);
+    EXPECT_DOUBLE_EQ(fail.regression_rate, 0.5);
 }

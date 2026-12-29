@@ -16,7 +16,7 @@
 
 /**
  * @file regression_set.cpp
- * @brief Fixed-seed regression set.
+ * @brief Fixed-seed regression scene set and candidate regression gate evaluator.
  */
 
 #include "cloud/datasets/regression_set/regression_set.hpp"
@@ -27,6 +27,58 @@ namespace cloud {
 common::Status RegressionSet::Init() {
     ok_ = true;
     return common::Status::OK();
+}
+
+common::Status RegressionSet::AddScene(const RegressionScene& scene) {
+    if (locked_) {
+        return common::Status::Error("regression set locked");
+    }
+    if (scene.scene_id.empty() || scene.seed.empty()) {
+        return common::Status::Error("missing scene_id or seed");
+    }
+    if (index_.count(scene.scene_id) > 0) {
+        return common::Status::Error("duplicate scene_id");
+    }
+    index_[scene.scene_id] = scenes_.size();
+    scenes_.push_back(scene);
+    ok_ = true;
+    return common::Status::OK();
+}
+
+RegressionReport RegressionSet::Evaluate(
+    const std::unordered_map<std::string, bool>& candidate_outcomes,
+    double max_regression_rate) const {
+    RegressionReport r;
+    r.total = scenes_.size();
+    if (scenes_.empty()) {
+        r.gate_passed = false;
+        return r;
+    }
+    size_t baseline_ok = 0;
+    for (const auto& s : scenes_) {
+        auto it = candidate_outcomes.find(s.scene_id);
+        const bool cand_ok = (it != candidate_outcomes.end()) && it->second;
+        if (cand_ok) {
+            ++r.candidate_passed;
+        }
+        if (s.baseline_success) {
+            ++baseline_ok;
+            if (!cand_ok) {
+                ++r.regressed;
+            }
+        } else if (cand_ok) {
+            ++r.improved;
+        }
+    }
+    r.pass_rate = static_cast<double>(r.candidate_passed) /
+                  static_cast<double>(r.total);
+    r.regression_rate =
+        baseline_ok == 0
+            ? 0.0
+            : static_cast<double>(r.regressed) / static_cast<double>(baseline_ok);
+    const double limit = max_regression_rate < 0.0 ? 0.0 : max_regression_rate;
+    r.gate_passed = (r.regression_rate <= limit);
+    return r;
 }
 
 }  // namespace cloud

@@ -18,21 +18,39 @@
 
 /**
  * @file regression_runner.hpp
- * @brief Regression runner.
+ * @brief Batch regression evaluator for cloud CI gates.
  */
 
+#include <cstddef>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct RegressionCase {
+    std::string scene_id;
+    bool baseline_success{true};
+    bool candidate_success{true};
+};
+
+struct RegressionRunSummary {
+    size_t total{0};
+    size_t regressed{0};
+    size_t improved{0};
+    double regression_rate{0.0};
+    bool passed{false};
+};
+
 class RegressionRunner {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    RegressionRunSummary Run(const std::vector<RegressionCase>& cases,
+                             double max_regression_rate = 0.0) const;
+
     bool ok() const { return ok_; }
 
 private:

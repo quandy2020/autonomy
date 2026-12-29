@@ -42,11 +42,26 @@ SafetyVerdict EvaluateCommand(const SafetyCheckInput& in) {
     if (in.teleop_active) {
         return SafetyVerdict::kHandover;
     }
+    const double vx = in.cmd.linear().x();
+    const double vy = in.cmd.linear().y();
+    const double wz = in.cmd.angular().z();
+    if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(wz)) {
+        return SafetyVerdict::kFallback;
+    }
     const double max_vx = in.max_vx > 0.0 ? in.max_vx : 2.0;
     const double max_wz = in.max_wz > 0.0 ? in.max_wz : 2.0;
-    if (std::abs(in.cmd.linear().x()) > max_vx ||
-        std::abs(in.cmd.angular().z()) > max_wz) {
+    if (std::hypot(vx, vy) > max_vx || std::abs(wz) > max_wz) {
         return SafetyVerdict::kFallback;
+    }
+    if (in.has_prev && in.dt_sec > 1e-4 && std::isfinite(in.dt_sec)) {
+        if (in.max_accel > 0.0 &&
+            std::abs(vx - in.prev_vx) / in.dt_sec > in.max_accel) {
+            return SafetyVerdict::kFallback;
+        }
+        if (in.max_alpha > 0.0 &&
+            std::abs(wz - in.prev_wz) / in.dt_sec > in.max_alpha) {
+            return SafetyVerdict::kFallback;
+        }
     }
     return SafetyVerdict::kPass;
 }
@@ -97,6 +112,10 @@ void SafetyMonitor::SpinOnce() {
     }
     if (chain_.Save(chain_path_)) {
         dirty_ = false;
+    } else {
+        ++save_failures_;
+        LOG(ERROR) << "safety_monitor: failed to persist hash chain to "
+                   << chain_path_;
     }
 }
 
@@ -104,8 +123,12 @@ void SafetyMonitor::Shutdown() {
     subscriber_.Reset();
     std::lock_guard<std::mutex> lock(mu_);
     if (dirty_) {
-        chain_.Save(chain_path_);
-        dirty_ = false;
+        if (chain_.Save(chain_path_)) {
+            dirty_ = false;
+        } else {
+            ++save_failures_;
+            LOG(ERROR) << "safety_monitor: failed to persist hash chain on shutdown";
+        }
     }
 }
 
@@ -117,6 +140,11 @@ SafetyVerdict SafetyMonitor::last_verdict() const {
 size_t SafetyMonitor::chain_size() const {
     std::lock_guard<std::mutex> lock(mu_);
     return chain_.size();
+}
+
+uint64_t SafetyMonitor::save_failures() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return save_failures_;
 }
 
 void SafetyMonitor::OnSample(const Sample& sample) {
@@ -135,6 +163,19 @@ void SafetyMonitor::OnSample(const Sample& sample) {
     in.teleop_active = false;
     in.max_vx = options_.max_cmd_vx();
     in.max_wz = options_.max_cmd_wz();
+    in.max_accel = options_.max_cmd_accel();
+    in.max_alpha = options_.max_cmd_alpha();
+    const int64_t now_ns = sample.clock.monotonic_ns();
+    if (has_prev_cmd_ && now_ns > prev_cmd_ns_) {
+        in.has_prev = true;
+        in.prev_vx = prev_vx_;
+        in.prev_wz = prev_wz_;
+        in.dt_sec = static_cast<double>(now_ns - prev_cmd_ns_) / 1e9;
+    }
+    has_prev_cmd_ = true;
+    prev_vx_ = twist->linear().x();
+    prev_wz_ = twist->angular().z();
+    prev_cmd_ns_ = now_ns;
     ApplyLocked(EvaluateCommand(in), sample.channel, sample.clock);
 }
 
@@ -157,6 +198,9 @@ void SafetyMonitor::ApplyLocked(SafetyVerdict verdict, const std::string& detail
     dirty_ = true;
     if (verdict == SafetyVerdict::kFallback) {
         latch_.SetLatched(true, "safety_monitor_cmd_limit");
+        if (!chain_path_.empty() && chain_.Save(chain_path_)) {
+            dirty_ = false;
+        }
         LOG(WARNING) << "safety_monitor fallback latch cmd_limit " << detail;
     } else {
         LOG(INFO) << "safety_monitor handover " << detail;

@@ -1,22 +1,83 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/ingestion/record_receiver/hash_verifier.hpp"
+#include "cloud/ingestion/record_receiver/privacy_gate.hpp"
+#include "cloud/ingestion/record_receiver/record_receiver.hpp"
+
+#include <filesystem>
+
 #include <gtest/gtest.h>
-TEST(HashVerifier, MissingFile) {
+
+#include "common/base/hash_util.hpp"
+#include "common/base/path_util.hpp"
+
+TEST(HashVerifier, MissingFileAndEmptyHashRejected) {
     autoloop::common::EpisodeSidecar sc;
     EXPECT_FALSE(autoloop::cloud::VerifySidecarHash(sc, "/no/such"));
+}
+
+TEST(RecordReceiver, ValidateIngestAndRejectBadHashOrUnadmitted) {
+    const auto base =
+        std::filesystem::temp_directory_path() / "autoloop_recv_test";
+    std::filesystem::remove_all(base);
+    const auto ep_dir = base / "ep_ok";
+    const auto archive = base / "archive";
+    std::filesystem::create_directories(ep_dir);
+
+    const std::string mcap = (ep_dir / "snapshot.mcap").string();
+    ASSERT_TRUE(autoloop::common::WriteFile(mcap, "\x89MCAP0\r\npayload"));
+    std::string sha;
+    ASSERT_TRUE(autoloop::common::Sha256File(mcap, &sha));
+
+    autoloop::common::EpisodeSidecar sc;
+    sc.set_episode_id("ep_ok");
+    sc.set_robot_id("robot_1");
+    sc.set_admitted(true);
+    sc.set_content_sha256(sha);
+    sc.mutable_version()->set_policy_version("p1");
+    sc.mutable_version()->set_env_version("e1");
+    sc.mutable_version()->set_git_sha("abc123");
+    sc.mutable_version()->set_seed("42");
+    ASSERT_TRUE(autoloop::common::WriteProtoBinary(
+        sc, (ep_dir / "sidecar.pb").string()));
+
+    EXPECT_TRUE(autoloop::cloud::RecordReceiver::Validate(ep_dir.string()).ok());
+    autoloop::cloud::RecordReceiver recv(archive.string());
+    ASSERT_TRUE(recv.Ingest(ep_dir.string()).ok());
+    EXPECT_TRUE(std::filesystem::exists(archive / "ep_ok" / "snapshot.mcap"));
+
+    // Tampered hash must be rejected.
+    sc.set_content_sha256("0000");
+    ASSERT_TRUE(autoloop::common::WriteProtoBinary(
+        sc, (ep_dir / "sidecar.pb").string()));
+    EXPECT_FALSE(
+        autoloop::cloud::RecordReceiver::Validate(ep_dir.string()).ok());
+
+    // Path traversal episode_id must be rejected on Ingest.
+    sc.set_content_sha256(sha);
+    sc.set_episode_id("../escape");
+    ASSERT_TRUE(autoloop::common::WriteProtoBinary(
+        sc, (ep_dir / "sidecar.pb").string()));
+    EXPECT_FALSE(recv.Ingest(ep_dir.string()).ok());
+}
+
+TEST(PrivacyGate, BlocksUndesensitizedCameraEpisodes) {
+    autoloop::cloud::PrivacyGate gate;
+    autoloop::cloud::PrivacyMetadata no_cam;
+    no_cam.contains_camera_frames = false;
+    EXPECT_TRUE(gate.Evaluate(no_cam).compliant);
+
+    autoloop::cloud::PrivacyMetadata raw_cam;
+    raw_cam.contains_camera_frames = true;
+    raw_cam.desensitized = false;
+    EXPECT_FALSE(gate.Evaluate(raw_cam).compliant);
+
+    raw_cam.desensitized = true;
+    raw_cam.face_blur_applied = true;
+    raw_cam.privacy_policy_version = "gdpr-v2";
+    EXPECT_TRUE(gate.Evaluate(raw_cam, false).compliant);
+    EXPECT_FALSE(gate.Evaluate(raw_cam, true).compliant);
 }

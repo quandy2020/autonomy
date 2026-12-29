@@ -16,7 +16,7 @@
 
 /**
  * @file field_mapping.cpp
- * @brief Channel to LeRobot field map.
+ * @brief Channel-to-LeRobot feature mapping table.
  */
 
 #include "cloud/conversion/mcap_to_lerobot/field_mapping.hpp"
@@ -25,8 +25,35 @@ namespace autoloop {
 namespace cloud {
 
 common::Status FieldMapping::Init() {
+    if (map_.empty()) {
+        LoadDefaultNavigation();
+    }
     ok_ = true;
     return common::Status::OK();
+}
+
+void FieldMapping::LoadDefaultNavigation() {
+    map_["/odom"] = "observation.state";
+    map_["/cmd_vel"] = "action";
+    map_["/camera/image_raw"] = "observation.images.front";
+    map_["/scan"] = "observation.lidar";
+    map_["/imu"] = "observation.imu";
+    map_["/plan"] = "observation.plan";
+}
+
+void FieldMapping::MapChannel(const std::string& channel,
+                              const std::string& feature) {
+    if (!channel.empty() && !feature.empty()) {
+        map_[channel] = feature;
+    }
+}
+
+std::string FieldMapping::Resolve(const std::string& channel) const {
+    auto it = map_.find(channel);
+    if (it != map_.end()) {
+        return it->second;
+    }
+    return {};
 }
 
 }  // namespace cloud

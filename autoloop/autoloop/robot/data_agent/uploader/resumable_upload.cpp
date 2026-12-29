@@ -15,6 +15,10 @@
  */
 
 #include "robot/data_agent/uploader/resumable_upload.hpp"
+
+#include <algorithm>
+#include <filesystem>
+
 #include "common/base/path_util.hpp"
 
 namespace autoloop {
@@ -25,13 +29,30 @@ common::Status ResumeCopy(const std::string& src_dir, const std::string& dst_dir
     if (!common::EnsureDirectory(dst_dir)) {
         return common::Status::Error("dst");
     }
-    const auto files = common::ListFiles(src_dir);
+    auto files = common::ListFiles(src_dir);
+    std::sort(files.begin(), files.end());
+    const uint64_t start = offset != nullptr ? *offset : 0;
     uint64_t n = 0;
     for (const auto& f : files) {
         const auto from = common::JoinPath(src_dir, f);
         const auto to = common::JoinPath(dst_dir, f);
-        if (!common::CopyFile(from, to)) {
+        if (n < start && common::PathExists(to)) {
+            ++n;
+            continue;
+        }
+        const auto tmp = to + ".tmp";
+        if (!common::CopyFile(from, tmp)) {
+            std::error_code ec;
+            std::filesystem::remove(tmp, ec);
+            if (offset) *offset = n;
             return common::Status::Error("copy " + f);
+        }
+        std::error_code ec;
+        std::filesystem::rename(tmp, to, ec);
+        if (ec) {
+            std::filesystem::remove(tmp, ec);
+            if (offset) *offset = n;
+            return common::Status::Error("rename " + f);
         }
         ++n;
     }

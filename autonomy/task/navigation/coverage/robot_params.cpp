@@ -31,6 +31,12 @@ RobotParams::RobotParams(const Configuration& c)
   Positive(c.linear_curv_change, "linear_curv_change");
   Positive(c.cruise_speed, "cruise_speed");
   Positive(c.turn_speed, "turn_speed");
+  if (c.max_angular_speed != 0.0) {
+    Positive(c.max_angular_speed, "max_angular_speed");
+  }
+  if (c.max_lateral_accel != 0.0) {
+    Positive(c.max_lateral_accel, "max_lateral_accel");
+  }
   robot_.SetMinTurningRadius(c.min_turning_radius);
   robot_.SetMaxDiffCurv(c.linear_curv_change);
   robot_.SetCruiseVel(c.cruise_speed);

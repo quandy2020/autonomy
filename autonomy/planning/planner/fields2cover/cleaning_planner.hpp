@@ -52,6 +52,18 @@ struct CleaningOptions {
   double max_accel{0.5};   // [m/s^2]
   double max_decel{0.5};   // [m/s^2]
   double turn_speed{0.25}; // [m/s]
+
+  /// Compute the planned footprint after routing. Polygon operations are opt-in.
+  bool evaluate_coverage{false};
+  /// Try one additional pass over uncovered components before returning home.
+  bool enable_supplemental_pass{false};
+  /// Ignore smaller components during recovery only, in square metres.
+  double min_gap_area{0.01};
+
+  /// Angular speed limit for moving segments [rad/s]. Zero disables it.
+  double max_angular_speed{0.0};
+  /// Lateral acceleration limit [m/s^2]. Zero disables it.
+  double max_lateral_accel{0.0};
 };
 
 /**
@@ -64,6 +76,41 @@ struct SwathSpan {
 };
 
 /**
+ * @brief Flat-ended tool sweep clipped to the original cleaning target.
+ *
+ * Areas are in square metres. Unreachable patches remain in the denominator.
+ */
+struct CoverageReport {
+  double target_area{0.0};
+  double covered_area{0.0};
+  double coverage_ratio{0.0};
+  F2CCells uncovered;
+};
+
+/**
+ * @brief Measure work segments without counting travel or repeated passes twice.
+ * @param[in] target Cleanable polygons after applying exclusion zones.
+ * @param[in] path Planned or executed states tagged with tool activity.
+ * @param[in] tool_width Physical cleaning width in metres, independent of spacing.
+ * @return Coverage of the supplied path only. Empty targets have ratio zero.
+ * @throws std::invalid_argument If the tool width is nonpositive or nonfinite.
+ */
+CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
+                                double tool_width);
+
+/**
+ * @brief Clip one set of recovery strips to feasible robot-centre positions.
+ * @param[in] uncovered Remaining target polygons in map coordinates.
+ * @param[in] centers Admissible robot centres after clearance and exclusions.
+ * @param[in] tool_width Effective tool width in metres.
+ * @param[in] min_gap_area Minimum clipped component area in square metres.
+ * @return Unordered strips. Callers must validate approaches before execution.
+ * @throws std::invalid_argument For invalid width or area thresholds.
+ */
+F2CSwaths GenerateGapSwaths(const F2CCells& uncovered, const F2CCells& centers,
+                            double tool_width, double min_gap_area);
+
+/**
  * @brief Result returned by PlanCleaningTask / PlanResumeFromSwath.
  */
 struct CleaningPlan {
@@ -73,6 +120,9 @@ struct CleaningPlan {
   F2CRoute route;
   F2CPath path;
   std::vector<SwathSpan> swath_spans;
+  /// On resume this measures only the newly planned path.
+  std::optional<CoverageReport> coverage;
+  size_t supplemental_swaths{0};
 };
 
 /**
@@ -84,24 +134,59 @@ F2CCells ApplyExclusionZones(const F2CCells& field,
                              bool is_mopping = false);
 
 /**
- * @brief Build discretized wall-following EDGE states along every ring of @p rings.
+ * @brief Build a differential-drive perimeter path with collision-checked links.
+ * @param[in] rings Robot-centre polygons, already inset for clearance.
+ * @param[in] robot Robot geometry and speeds.
+ * @param[in] step_size Maximum straight sampling interval in metres (min 0.01).
+ * @return Connected EDGE, SPIN and TRANSIT states.
+ * @throws std::runtime_error If a perimeter cannot be reached.
  */
 F2CPath BuildEdgeCleanPath(const F2CCells& rings, const F2CRobot& robot,
                            double step_size = 0.1);
 
 /**
+ * @brief Cap moving speeds using the absolute heading change per metre.
+ *
+ * Both sides of a bend receive the lower limit. Direction changes, spins and
+ * zero-length markers do not define a moving arc. Existing lower speeds stay
+ * unchanged. Use zero to disable either constraint.
+ * @param[in,out] path Sampled metric path. Geometry and direction are preserved.
+ * @param[in] max_angular_speed Maximum moving yaw rate in radians per second.
+ * @param[in] max_lateral_accel Maximum lateral acceleration in metres/s².
+ * @throws std::invalid_argument For a negative or nonfinite limit.
+ */
+void ApplyCurvatureSpeedLimits(F2CPath* path, double max_angular_speed,
+                               double max_lateral_accel);
+
+/**
  * @brief Apply a forward-backward trapezoidal velocity profile in place.
  *
  * SPIN states receive zero linear velocity; sharp turns and segment endpoints
- * are clamped to @p turn_vel and decelerated smoothly using @p max_decel.
+ * are limited by the available braking distance. A terminal work segment
+ * retains positive speed, while a zero-length stop has zero speed.
+ * @param[in,out] path States to update. Null and empty inputs are ignored.
+ * @param[in] cruise_vel Maximum linear speed in metres per second.
+ * @param[in] turn_vel Speed cap for turns, edges and docking.
+ * @param[in] max_accel Positive acceleration limit in metres per second squared.
+ * @param[in] max_decel Positive braking limit in metres per second squared.
+ * @param[in] max_angular_speed Optional moving yaw rate limit [rad/s].
+ * @param[in] max_lateral_accel Optional lateral acceleration limit [m/s²].
+ * @throws std::invalid_argument For invalid speed or acceleration limits.
  */
 void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
                                      double turn_vel, double max_accel,
-                                     double max_decel);
+                                     double max_decel,
+                                     double max_angular_speed = 0.0,
+                                     double max_lateral_accel = 0.0);
 
 /**
  * @brief Plan a full cleaning mission with exclusion zones, edge pass, dock
  *        legs, swath progress spans, and optional velocity profiling.
+ * @param[in] robot Motion model and physical tool width.
+ * @param[in] field Cleaning target in local metric coordinates.
+ * @param[in] opt Mission settings. Clearance is a centreline inset in metres.
+ * @return A validated path or an empty path with an error. Success indicates
+ *         feasibility, not complete coverage. Inspect the optional report.
  */
 CleaningPlan PlanCleaningTask(const F2CRobot& robot, const F2CCells& field,
                               const CleaningOptions& opt = CleaningOptions());
@@ -109,6 +194,14 @@ CleaningPlan PlanCleaningTask(const F2CRobot& robot, const F2CCells& field,
 /**
  * @brief Plan a breakpoint-resume mission starting at @p current_pose and
  *        continuing from swath @p next_swath_index of @p previous_plan.
+ * @param[in] robot Current motion model.
+ * @param[in] previous_plan Saved route with its original exclusions.
+ * @param[in] next_swath_index Zero-based global strip index.
+ * @param[in] current_pose Current robot centre in map metres.
+ * @param[in] current_heading Current heading in radians.
+ * @param[in] opt Current exclusions and motion limits.
+ * @return Remaining route validated against additional exclusions. The report
+ *         covers only this suffix and no new recovery pass is generated.
  */
 CleaningPlan PlanResumeFromSwath(const F2CRobot& robot,
                                  const CleaningPlan& previous_plan,
@@ -116,5 +209,24 @@ CleaningPlan PlanResumeFromSwath(const F2CRobot& robot,
                                  const F2CPoint& current_pose,
                                  double current_heading,
                                  const CleaningOptions& opt = CleaningOptions());
+
+/**
+ * @brief Resume a partially completed strip by arclength in its travel direction.
+ * @param[in] robot Current motion model.
+ * @param[in] previous_plan Original plan with the complete ordered route.
+ * @param[in] swath_index Zero-based index in the original route.
+ * @param[in] completed_distance Confirmed work in metres, in [0, strip length).
+ * @param[in] current_pose Current robot centre in the map frame.
+ * @param[in] current_heading Current heading in radians.
+ * @param[in] options Current exclusions, motion limits and dock settings.
+ * @return Validated suffix with original strip indices, or an empty failed plan.
+ *         The saved route remains intact for subsequent absolute offsets.
+ */
+CleaningPlan PlanResumeWithinSwath(const F2CRobot& robot,
+                                   const CleaningPlan& previous_plan,
+                                   size_t swath_index, double completed_distance,
+                                   const F2CPoint& current_pose,
+                                   double current_heading,
+                                   const CleaningOptions& options = {});
 
 }  // namespace autonomy::planning::planner::fields2cover

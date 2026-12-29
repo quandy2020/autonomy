@@ -1,31 +1,32 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "robot/data_agent/ring_buffer/ring_buffer.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(RingBuffer, PushTake) {
-    autoloop::robot::RingBuffer buf(2'000'000'000);
-    autoloop::robot::Sample s;
-    s.channel = "/odom";
-    s.clock.set_mono_ns(1);
-    buf.Push(std::move(s));
+TEST(RingBuffer, PushTakeAndByteBudgetEviction) {
+    autoloop::robot::RingBuffer buf(2'000'000'000, 16);
+    autoloop::robot::Sample s1;
+    s1.channel = "/odom";
+    s1.payload = std::string(10, 'a');
+    s1.clock.set_mono_ns(1);
+    buf.Push(std::move(s1));
+
+    autoloop::robot::Sample s2;
+    s2.channel = "/odom";
+    s2.payload = std::string(10, 'b');
+    s2.clock.set_mono_ns(2);
+    buf.Push(std::move(s2));
+
     EXPECT_EQ(buf.size(), 1u);
+    EXPECT_EQ(buf.bytes(), 10u);
+    EXPECT_EQ(buf.dropped_count(), 1u);
+
     auto all = buf.TakeAll();
     EXPECT_EQ(all.size(), 1u);
     EXPECT_EQ(buf.size(), 0u);
+    EXPECT_EQ(buf.bytes(), 0u);
 }

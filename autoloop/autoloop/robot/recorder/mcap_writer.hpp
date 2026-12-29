@@ -86,6 +86,12 @@ public:
                        const std::unordered_map<std::string, std::string>& kv);
 
     /**
+     * @brief Flush buffered bytes to the underlying file stream.
+     * @return True if stream is healthy after flush.
+     */
+    bool Flush();
+
+    /**
      * @brief Write Summary / Footer and close the file.
      * @return True on success.
      */
@@ -203,6 +209,16 @@ private:
  * @return Recovered messages.
  */
 std::vector<McapMessage> RecoverMcap(const std::string& path);
+
+/**
+ * @brief Read key/value entries from a named MCAP Metadata record (e.g. "autonomy.evidence").
+ * @param [in] path: MCAP path.
+ * @param [in] metadata_name: Metadata record name to match.
+ * @return Key/value map (empty if not found or unreadable).
+ */
+std::unordered_map<std::string, std::string> ReadMcapMetadata(
+    const std::string& path,
+    const std::string& metadata_name = "autonomy.evidence");
 
 }  // namespace recorder
 }  // namespace robot

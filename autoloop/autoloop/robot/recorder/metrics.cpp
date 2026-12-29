@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -56,11 +57,20 @@ double Percentile(std::vector<double> values, double p) {
 
 EpisodeMetric MetricFromSidecar(const proto::EpisodeSidecar& sidecar) {
     EpisodeMetric metric;
-    metric.success = sidecar.bt_failure().node_name().empty();
+    bool has_p0_trigger = false;
+    for (const auto& t : sidecar.triggers()) {
+        if (t.kind() == proto::TRIGGER_ESTOP ||
+            t.kind() == proto::TRIGGER_TASK_FAILURE) {
+            has_p0_trigger = true;
+            break;
+        }
+    }
+    metric.dangerous = sidecar.safety_events_size() > 0;
+    metric.success = sidecar.bt_failure().node_name().empty() &&
+                     !has_p0_trigger && !metric.dangerous;
     metric.attributed = !sidecar.bt_failure().node_name().empty() ||
                         sidecar.root_causes_size() > 0;
     metric.stupid = !metric.success;
-    metric.dangerous = sidecar.safety_events_size() > 0;
     const int64_t dt = sidecar.header().end().monotonic_ns() -
                        sidecar.header().start().monotonic_ns();
     metric.latency_sec = dt > 0 ? static_cast<double>(dt) / 1e9 : 0.0;
@@ -164,7 +174,7 @@ bool AppendEpisodeMetric(const std::string& path, const EpisodeMetric& metric) {
         return false;
     }
     out << j.dump() << '\n';
-    return true;
+    return static_cast<bool>(out);
 }
 
 std::vector<EpisodeMetric> LoadEpisodeMetrics(const std::string& path,
@@ -218,9 +228,21 @@ bool WriteGateSnapshot(const std::string& path, const proto::PublishGate& gate,
           {"mps", snap.mps},
           {"mpd", snap.mpd},
           {"attribution_coverage", snap.attribution_coverage},
-          {"p95_latency", snap.p95_latency}}},
+          {"p95_latency", snap.p95_latency},
+          {"p99_latency", snap.p99_latency},
+          {"worst5_success", snap.worst5_success}}},
     };
-    return autolink::common::SetStringToASCIIFile(j.dump(2) + "\n", path);
+    const std::string tmp = path + ".tmp";
+    if (!autolink::common::SetStringToASCIIFile(j.dump(2) + "\n", tmp)) {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
 }
 
 }  // namespace recorder

@@ -69,10 +69,11 @@ struct Sample {
 class RollingBuffer {
 public:
     /**
-     * @brief Construct a buffer with a fixed window.
+     * @brief Construct a buffer with a fixed window and optional byte budget.
      * @param [in] window_ns: Retention window in nanoseconds.
+     * @param [in] max_bytes: Optional payload byte budget (0 = unlimited).
      */
-    explicit RollingBuffer(int64_t window_ns);
+    explicit RollingBuffer(int64_t window_ns, size_t max_bytes = 0);
 
     /**
      * @brief Append a sample and prune entries older than the window.
@@ -109,14 +110,36 @@ public:
      */
     size_t size() const;
 
+    /**
+     * @brief Total payload bytes currently buffered.
+     * @return Byte count.
+     */
+    size_t bytes() const;
+
+    /**
+     * @brief Total number of samples evicted due to byte budget overflow.
+     * @return Dropped sample count.
+     */
+    uint64_t dropped_count() const;
+
+    /**
+     * @brief Total number of samples rejected due to corrupt forward clock jump.
+     * @return Clock-jump anomaly count.
+     */
+    uint64_t clock_jump_count() const;
+
 private:
     /**
-     * @brief Drop expired samples; caller must hold mutex_.
+     * @brief Drop expired or over-budget samples; caller must hold mutex_.
      * @param [in] now_ns: Current monotonic time.
      */
     void PruneLocked(int64_t now_ns);
 
     int64_t window_ns_;           ///< Window length, nanoseconds.
+    size_t max_bytes_{0};         ///< Optional byte cap (0 = unlimited).
+    size_t current_bytes_{0};     ///< Sum of buffered sample payload sizes.
+    uint64_t dropped_count_{0};   ///< Samples evicted by byte cap.
+    uint64_t clock_jump_count_{0};///< Samples dropped for absurd forward clock jump.
     mutable std::mutex mutex_;    ///< Guards samples_.
     std::deque<Sample> samples_;  ///< Increasing time order.
 };

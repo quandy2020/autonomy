@@ -28,6 +28,8 @@ namespace cloud {
 class RecordReceiver {
 public:
     explicit RecordReceiver(std::string archive_root);
+    static common::Status Validate(const std::string& episode_dir,
+                                   common::EpisodeSidecar* sidecar_out = nullptr);
     common::Status Ingest(const std::string& episode_dir);
 
 private:

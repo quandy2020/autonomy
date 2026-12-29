@@ -1,24 +1,22 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/observability/telemetry_gate/telemetry_gate.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(TelemetryGate, Init) {
-    autoloop::cloud::TelemetryGate u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(TelemetryGate, DetectsOverflowAndHighDropRate) {
+    autoloop::cloud::TelemetryGate gate;
+    ASSERT_TRUE(gate.Init().ok());
+
+    autoloop::cloud::FleetTelemetrySnapshot ok_snap{0.001, 0.001, 0.2, 0};
+    EXPECT_TRUE(gate.Evaluate(ok_snap).healthy);
+
+    autoloop::cloud::FleetTelemetrySnapshot bad_snap{0.05, 0.001, 0.2, 2};
+    const auto d = gate.Evaluate(bad_snap);
+    EXPECT_FALSE(d.healthy);
+    EXPECT_NE(d.reason.find("drop_rate"), std::string::npos);
+    EXPECT_NE(d.reason.find("buffer_overflow"), std::string::npos);
 }

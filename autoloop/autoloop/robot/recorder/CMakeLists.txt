@@ -8,6 +8,7 @@ autoloop_library(autoloop_robot_recorder
     bt_attribution.cpp
     clock.cpp
     convert.cpp
+    disk_guard.cpp
     episode.cpp
     event_graph.cpp
     hash_chain.cpp

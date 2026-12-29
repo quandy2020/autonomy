@@ -18,21 +18,37 @@
 
 /**
  * @file model_publisher.hpp
- * @brief Publish admitted models.
+ * @brief Gate-enforced atomic model publisher for robot model_sync delivery.
  */
 
 #include <string>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct PublishRequest {
+    std::string version;
+    std::string src_artifact;
+    std::string expected_sha256;
+    std::string dataset_id;
+    std::string publish_root;
+    bool safety_ok{false};
+    bool regression_ok{false};
+    bool replay_ok{false};
+};
+
 class ModelPublisher {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    /**
+     * @brief Enforce safety/regression/replay gates + SHA-256 and publish atomically.
+     */
+    common::Status Publish(const PublishRequest& req,
+                           std::string* published_artifact = nullptr);
+
     bool ok() const { return ok_; }
 
 private:

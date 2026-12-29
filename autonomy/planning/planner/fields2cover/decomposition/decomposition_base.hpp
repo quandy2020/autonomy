@@ -25,7 +25,7 @@
 
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/decomp_obj/decomp_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/decomposition/decomposition_objective.hpp"
 
 namespace autonomy::planning::planner::fields2cover::decomp {
 

@@ -15,16 +15,33 @@
  */
 
 #include "robot/model_sync/model_fetcher.hpp"
+
+#include <filesystem>
+
 #include "common/base/path_util.hpp"
 
 namespace autoloop {
 namespace robot {
 
 common::Status FetchModel(const std::string& src, const std::string& dst) {
+    if (src.empty() || dst.empty()) {
+        return common::Status::Error("empty path");
+    }
     if (!common::EnsureDirectory(common::DirName(dst))) {
         return common::Status::Error("dst dir");
     }
-    if (!common::CopyFile(src, dst)) return common::Status::Error("copy");
+    const std::string tmp = dst + ".tmp";
+    if (!common::CopyFile(src, tmp)) {
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        return common::Status::Error("copy");
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, dst, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return common::Status::Error("rename");
+    }
     return common::Status::OK();
 }
 

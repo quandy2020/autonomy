@@ -56,10 +56,11 @@ struct Sample {
 class RingBuffer {
 public:
     /**
-     * @brief Construct a buffer with a fixed window.
+     * @brief Construct a buffer with a fixed window and optional byte budget.
      * @param [in] window_ns: Retention window in nanoseconds.
+     * @param [in] max_bytes: Optional payload byte budget (0 = unlimited).
      */
-    explicit RingBuffer(int64_t window_ns);
+    explicit RingBuffer(int64_t window_ns, size_t max_bytes = 0);
 
     /**
      * @brief Append a sample and prune entries older than the window.
@@ -78,11 +79,16 @@ public:
     std::vector<Sample> TakeAll();
 
     size_t size() const;
+    size_t bytes() const;
+    uint64_t dropped_count() const;
 
 private:
     void PruneLocked(int64_t now_ns);
 
     int64_t window_ns_{0};
+    size_t max_bytes_{0};
+    size_t current_bytes_{0};
+    uint64_t dropped_count_{0};
     mutable std::mutex mu_;
     std::deque<Sample> q_;
 };

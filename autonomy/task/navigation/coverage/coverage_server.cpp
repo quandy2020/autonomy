@@ -39,6 +39,7 @@
 #include <utility>
 #include <vector>
 
+#include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/constrained_connection.hpp"
 
 namespace autonomy::task::coverage {
@@ -1067,14 +1068,15 @@ RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
   // then covers the wall edge while the interior is swept separately.  This
   // is what keeps a narrow doorway or a wall-adjacent strip from becoming a
   // permanent grey hole in the coverage display.
-  const bool use_band = headland || goal.generate_regions();
+  const bool use_band = headland;
   // The room boundary still contains the strip between the robot clearance and
   // the obstacle cells.  Drawing the outermost pass on that boundary puts the
   // footprint inside the costmap's inflation layer, where the controller stops
   // with "robot in obstacle".  Inset the work area by half the robot width so
   // the wall pass keeps a real gap from the walls.
   F2CCells work = cells;
-  const double wall_margin = std::max(0.25, 0.5 * config.robot_width);
+  const double wall_margin =
+      std::max({0.25, config.robot_radius, 0.5 * config.robot_width});
   {
     proto::HeadlandMode margin_mode = band_mode;
     margin_mode.set_mode("CONSTANT");
@@ -1267,18 +1269,96 @@ RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
     TracePlan( "room sweep: %d arc turns, %d in-place turns\n", smooth,
                  tight);
   }
-  double core_coverage = 0.0;
-  if (!core.IsEmpty() && core.Area() > 1e-9 && ordered.size() > 0) {
-    core_coverage = f2c::obj::FieldCoverage().ComputeCost(core, ordered);
-  }
-  const double room_area = cells.Area();
-  const double band_area = std::max(0.0, room_area - core.Area());
-  output.coverage =
-      room_area > 1e-9
-          ? (core_coverage * core.Area() + (perimeter ? band_area : 0.0)) /
-                room_area
-          : core_coverage;
   return output;
+}
+
+/**
+ * @brief Build an optional recovery suffix without modifying the primary route.
+ * @param[in] primary Validated work path and ordered strips for this room.
+ * @param[in] uncovered Residual target polygons after the primary pass.
+ * @param[in] centers Room interior inset for the robot footprint.
+ * @param[in] connector Inflated occupancy grid used by the primary planner.
+ * @param[in] config Motion limits and nominal velocities.
+ * @param[in] goal Request specifying the steering model and recovery threshold.
+ * @param[in] tool_width Physical implement width, independent of row spacing.
+ * @param[in] cancel Cooperative cancellation callback.
+ * @return Connected additional strips only. Infeasible patches remain uncovered.
+ */
+RoomCoverage PlanRoomRecovery(const RoomCoverage& primary,
+                              const F2CCells& uncovered, const F2CCells& centers,
+                              const MapConnector& connector,
+                              const Configuration& config,
+                              const proto::CoverageRequest& goal,
+                              double tool_width, const CancelChecker& cancel) {
+  RoomCoverage suffix;
+  const double min_area = goal.has_min_gap_area() ? goal.min_gap_area() : 0.01;
+  auto strips = f2c::GenerateGapSwaths(uncovered, centers, tool_width, min_area);
+  if (strips.size() == 0) {
+    return suffix;
+  }
+  RobotParams params(config);
+  auto& robot = params.GetRobot();
+  robot.SetCovWidth(tool_width);
+  auto turn = PathGenerator(config).CreateCurve(goal.path_mode());
+  const FreeSpace free_space(centers);
+  const auto traversable = [&](const F2CPoint& from, const F2CPoint& to) {
+    return connector.SegmentFree({from.GetX(), from.GetY()},
+                                 {to.GetX(), to.GetY()});
+  };
+  for (auto& strip : strips) {
+    CheckCanceled(cancel);
+    if (strip.Length() < 1e-6 ||
+        !free_space.Segment(strip.StartPoint(), strip.EndPoint()) ||
+        !traversable(strip.StartPoint(), strip.EndPoint())) {
+      continue;
+    }
+    const auto& previous = suffix.path.size() ? suffix.path : primary.path;
+    const auto cursor = previous.AtEnd();
+    const double heading = previous.back().angle;
+    if (cursor.Distance(strip.EndPoint()) < cursor.Distance(strip.StartPoint())) {
+      strip.Reverse();
+    }
+    // Try the nearer endpoint first. Avoid an unbounded detour search for
+    // optional work when neither direct steering manoeuvre fits the room.
+    for (int direction = 0; direction < 2; ++direction) {
+      if (direction == 1) {
+        strip.Reverse();
+      }
+      F2CPath candidate;
+      if (cursor.Distance(strip.StartPoint()) > 1e-8 ||
+          F2CPoint::GetAngleDiffAbs(heading, strip.GetInAngle()) > 1e-8) {
+        candidate = turn->CreateTurn(robot, cursor, heading, strip.StartPoint(),
+                                     strip.GetInAngle());
+        if (candidate.size() == 0 ||
+            cursor.Distance(candidate[0].point) > 1e-6 ||
+            candidate.AtEnd().Distance(strip.StartPoint()) > 1e-6 ||
+            F2CPoint::GetAngleDiffAbs(candidate[0].angle, heading) > 1e-4 ||
+            F2CPoint::GetAngleDiffAbs(candidate.back().angle,
+                                      strip.GetInAngle()) > 1e-4) {
+          continue;
+        }
+      }
+      candidate.AppendSwath(strip, config.cruise_speed);
+      if (!f2c::pp::detail::ValidPath(candidate, robot, &free_space)) {
+        continue;
+      }
+      bool clear = true;
+      for (const auto& state : candidate) {
+        if (!traversable(state.point, state.AtEnd())) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) {
+        continue;
+      }
+      strip.SetId(static_cast<int>(primary.swaths.size() + suffix.swaths.size()));
+      suffix.path += candidate;
+      suffix.swaths.emplace_back(strip);
+      break;
+    }
+  }
+  return suffix;
 }
 
 /**
@@ -1351,7 +1431,8 @@ proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
 }
 
 ComputeAction::Result PlanMapRegions(
-    const Configuration& config, const proto::CoverageRequest& goal,
+    const Configuration& config, double tool_width,
+    const proto::CoverageRequest& goal,
     const F2CField& master, const F2CCells& field, const std::string& frame,
     const CancelChecker& cancel,
     const std::function<void(const std::string&, double)>& stage) {
@@ -1406,11 +1487,13 @@ ComputeAction::Result PlanMapRegions(
   }
 
   const bool have_start = goal.has_robot_pose();
-  const std::pair<double, double> start =
-      have_start
-          ? connector.NearestFree(
-                {goal.robot_pose().axis1(), goal.robot_pose().axis2()})
-          : anchors.front();
+  auto start = anchors.front();
+  if (have_start) {
+    start = {goal.robot_pose().axis1(), goal.robot_pose().axis2()};
+    if (!connector.SegmentFree(start, start)) {
+      throw RequestException("Robot start pose violates map clearance");
+    }
+  }
   const double kUnreachable = std::numeric_limits<double>::max() / 4.0;
   std::vector<std::vector<double>> costs(
       rooms.size(), std::vector<double>(rooms.size(), kUnreachable));
@@ -1508,31 +1591,24 @@ ComputeAction::Result PlanMapRegions(
   components->set_contains_turns(true);
   components->set_swaths_ordered(true);
 
-  auto emit_pose = [&](double x, double y, double yaw) {
-    auto* pose = nav->add_poses();
-    pose->mutable_header()->set_frame_id(frame);
-    auto* position = pose->mutable_pose()->mutable_position();
-    position->set_x(x);
-    position->set_y(y);
-    auto* orientation = pose->mutable_pose()->mutable_orientation();
-    orientation->set_z(std::sin(yaw * 0.5));
-    orientation->set_w(std::cos(yaw * 0.5));
-  };
-  auto emit_leg = [&](const std::pair<double, double>& from,
-                      const std::pair<double, double>& to) {
-    const double distance =
-        std::hypot(to.first - from.first, to.second - from.second);
-    if (distance < 1e-6) {
-      return;
+  // Preserve the same ordering for execution states, sampled poses and
+  // per-pose speeds. A transfer ends at the next room's first pose.
+  const auto append_path = [&](const ComputeAction::Result& part,
+                               bool omit_last_pose) {
+    const auto& path = part.nav_path();
+    const auto& source = part.coverage_path();
+    const int count = path.poses_size() - (omit_last_pose ? 1 : 0);
+    if (count < 0 || source.velocities_size() != path.poses_size() ||
+        source.is_backward_size() != path.poses_size()) {
+      throw RequestException("Inconsistent coverage path sample metadata");
     }
-    const double yaw =
-        std::atan2(to.second - from.second, to.first - from.first);
-    const int steps = std::max(1, static_cast<int>(std::ceil(distance / 0.15)));
-    emit_pose(from.first, from.second, yaw);
-    for (int step = 1; step < steps; ++step) {
-      const double ratio = static_cast<double>(step) / steps;
-      emit_pose(from.first + (to.first - from.first) * ratio,
-                from.second + (to.second - from.second) * ratio, yaw);
+    for (const auto& state : source.states()) {
+      *components->add_states() = state;
+    }
+    for (int i = 0; i < count; ++i) {
+      *nav->add_poses() = path.poses(i);
+      components->add_velocities(source.velocities(i));
+      components->add_is_backward(source.is_backward(i));
     }
   };
 
@@ -1577,80 +1653,111 @@ ComputeAction::Result PlanMapRegions(
       }
     }
 
-    RoomCoverage room;
-    try {
-      room = PlanRoom(cells, config, goal, headland);
-    } catch (const std::exception& error) {
-      result.add_warnings("Region " + std::to_string(index + 1) + ": " +
-                          error.what());
-      // A headland band that cannot host a turn still leaves the room
-      // coverable: retry with a plain boustrophedon sweep.
-      try {
-        room = PlanRoom(cells, config, goal, false);
-      } catch (const std::exception& retry) {
-        // Household rooms are tight: fall back to a turning radius suited to
-        // the robot footprint before reporting the room as unplannable.
-        Configuration tight = config;
-        tight.min_turning_radius =
-            std::max(0.15, std::min(config.min_turning_radius,
-                                    radius > 0.0 ? radius : 0.4));
-        try {
-          room = PlanRoom(cells, tight, goal, false);
-        } catch (const std::exception& last) {
-          result.add_warnings("Region " + std::to_string(index + 1) +
-                              " tight-radius retry failed: " + last.what());
-        }
-        result.add_warnings("Region " + std::to_string(index + 1) +
-                            " retry failed: " + retry.what());
-      }
+    total_area += area;
+    if (!reachable) {
+      region->set_coverage(0.0);
+      region->set_uncovered_area(area);
+      region->set_swath_count(0);
+      ++index;
+      continue;
     }
-    ComputeAction::Result planned_room;
+
     F2CField room_field(cells);
     room_field.SetRefPoint(F2CPoint(0.0, 0.0));
     room_field.SetCRS(frame);
+    RoomCoverage room;
+    ComputeAction::Result planned_room;
+    const auto export_checked = [&](F2CPath& route,
+                                    ComputeAction::Result& output) {
+      if (route.size() < 2) {
+        throw RequestException("Empty room path");
+      }
+      output.Clear();
+      f2c::ApplyCurvatureSpeedLimits(&route, config.max_angular_speed,
+                                     config.max_lateral_accel);
+      ExportPath(route, room_field, frame, true, config.turn_point_distance,
+                 output);
+      const auto& path = output.nav_path();
+      if (path.poses_size() == 0) {
+        throw RequestException("Empty exported room path");
+      }
+      // Snapping an individual pose changes its neighbours' segments and
+      // leaves the work states inconsistent with the navigation path.
+      for (int i = 0; i < path.poses_size(); ++i) {
+        const auto& from = path.poses(std::max(0, i - 1)).pose().position();
+        const auto& to = path.poses(i).pose().position();
+        if (!connector.SegmentFree({from.x(), from.y()}, {to.x(), to.y()})) {
+          throw RequestException("Blocked segment at pose " + std::to_string(i));
+        }
+      }
+    };
+    const auto plan_room = [&](bool with_band) {
+      room = PlanRoom(cells, config, goal, with_band);
+      export_checked(room.path, planned_room);
+    };
+    try {
+      plan_room(headland);
+    } catch (const std::exception& error) {
+      if (!headland) {
+        throw;
+      }
+      result.add_warnings("Region " + std::to_string(index + 1) +
+                          " retry without perimeter: " + error.what());
+      plan_room(false);
+    }
+    // The requested spacing changes the strip density, not the tool width.
+    auto report = f2c::EvaluateCoverage(cells, room.path, tool_width);
+    region->set_initial_coverage(report.coverage_ratio);
+    const auto append_recovery = [&] {
+      CheckCanceled(cancel);
+      const double inset = std::max(radius, 0.5 * config.robot_width);
+      const auto centers = cells.buffer(-inset);
+      const auto suffix = PlanRoomRecovery(room, report.uncovered, centers,
+                                           connector, config, goal, tool_width,
+                                           cancel);
+      if (suffix.swaths.size() == 0) {
+        return;
+      }
+      // Only the residual polygons need another footprint computation.
+      auto remaining = f2c::EvaluateCoverage(report.uncovered, suffix.path,
+                                              tool_width);
+      if (remaining.covered_area <= 0.0) {
+        return;
+      }
+      const size_t original_size = room.path.size();
+      const double original_exit_speed = room.path.back().velocity;
+      room.path += suffix.path;
+      ComputeAction::Result extended;
+      try {
+        export_checked(room.path, extended);
+      } catch (const RequestException& error) {
+        room.path.GetStates().resize(original_size);
+        room.path.back().velocity = original_exit_speed;
+        result.add_warnings("Region " + std::to_string(index + 1) +
+                            " recovery rejected: " + error.what());
+        return;
+      }
+      planned_room.Swap(&extended);
+      room.swaths.Append(suffix.swaths);
+      room.swath_count = static_cast<int>(room.swaths.size());
+      region->set_supplemental_swaths(suffix.swaths.size());
+      report.uncovered = std::move(remaining.uncovered);
+      report.covered_area = report.target_area - report.uncovered.Area();
+      report.coverage_ratio = std::clamp(
+          report.covered_area / report.target_area, 0.0, 1.0);
+    };
+    if (goal.enable_supplemental_pass() && !report.uncovered.IsEmpty() &&
+        report.target_area > 0.0) {
+      append_recovery();
+    }
+    region->set_uncovered_area(report.uncovered.Area());
+    room.coverage = report.coverage_ratio;
     if (room.swaths.size() > 0) {
       ExportSwaths(room.swaths, room_field, frame, true, true,
                    *planned_room.mutable_coverage_path());
     }
-    if (room.path.size() > 1) {
-      ExportPath(room.path, room_field, frame, true,
-                 config.turn_point_distance, planned_room);
-    }
-    // A rounded corner in a thin wall band can graze a cell the occupancy grid
-    // marks blocked.  Drop those samples so the published tour never enters an
-    // obstacle; the neighbouring samples are a few centimetres apart, so the
-    // drawn line still follows the same pass.
-    if (planned_room.nav_path().poses_size() > 0) {
-      NavPath filtered;
-      filtered.mutable_header()->CopyFrom(planned_room.nav_path().header());
-      int adjusted = 0;
-      for (const auto& pose : planned_room.nav_path().poses()) {
-        const auto& p = pose.pose().position();
-        auto* out = filtered.add_poses();
-        *out = pose;
-        if (connector.Free(p.x(), p.y())) {
-          continue;
-        }
-        // The wall pass is drawn on the outermost free line; rounding a
-        // corner can push a sample one cell into the obstacle.  Pull it back
-        // to the nearest traversable cell instead of deleting the pass.
-        const auto free_point = connector.NearestFree({p.x(), p.y()});
-        out->mutable_pose()->mutable_position()->set_x(free_point.first);
-        out->mutable_pose()->mutable_position()->set_y(free_point.second);
-        ++adjusted;
-      }
-      if (adjusted > 0) {
-        result.add_warnings("Region " + std::to_string(index + 1) + ": " +
-                            std::to_string(adjusted) +
-                            " pose(s) snapped out of occupied cells");
-        *planned_room.mutable_nav_path() = filtered;
-      }
-    }
     for (const auto& swath : planned_room.coverage_path().swaths()) {
       *components->add_swaths() = swath;
-    }
-    for (const auto& state : planned_room.coverage_path().states()) {
-      *components->add_states() = state;
     }
     *region->mutable_nav_path() = planned_room.nav_path();
     for (const auto& state : planned_room.coverage_path().states()) {
@@ -1659,9 +1766,9 @@ ComputeAction::Result PlanMapRegions(
     arc_turns += room.arc_turns;
     pivot_turns += room.pivot_turns;
     link_turns += room.link_turns;
-    region->set_coverage(reachable ? room.coverage : 0.0);
-    region->set_swath_count(reachable ? room.swath_count : 0);
-    if (reachable && planned_room.nav_path().poses_size() > 0) {
+    region->set_coverage(room.coverage);
+    region->set_swath_count(room.swath_count);
+    {
       const auto& entry_pose = planned_room.nav_path().poses(0).pose().position();
       const std::pair<double, double> entry{entry_pose.x(), entry_pose.y()};
       if (have_cursor) {
@@ -1670,8 +1777,24 @@ ComputeAction::Result PlanMapRegions(
         // leg, so the tour never cuts through a wall.
         const auto link = connector.Connect(cursor, entry);
         if (!link.points.empty()) {
+          F2CPath transfer;
           for (std::size_t point = 1; point < link.points.size(); ++point) {
-            emit_leg(link.points[point - 1], link.points[point]);
+            if (!connector.SegmentFree(link.points[point - 1], link.points[point])) {
+              throw RequestException("Blocked inter-room path segment");
+            }
+            const auto& from = link.points[point - 1];
+            const auto& to = link.points[point];
+            transfer.AppendStraight({from.first, from.second},
+                                    {to.first, to.second}, config.cruise_speed,
+                                    f2c::types::PathSectionType::TRANSIT);
+          }
+          if (transfer.size() > 0) {
+            f2c::ApplyCurvatureSpeedLimits(&transfer, config.max_angular_speed,
+                                           config.max_lateral_accel);
+            ComputeAction::Result exported;
+            ExportPath(transfer, room_field, frame, true, 0.15, exported);
+            append_path(exported, true);
+            task_time += transfer.GetTaskTime();
           }
           travel += link.distance;
           ++connected;
@@ -1679,25 +1802,22 @@ ComputeAction::Result PlanMapRegions(
                               std::to_string(link.distance) + " m, " +
                               std::to_string(link.points.size()) + " nodes");
         } else {
-          result.add_warnings("A* link " + std::to_string(index + 1) +
-                              " failed: no traversable route from the "
-                              "previous room");
+          throw RequestException("No traversable connection to region " +
+                                 std::to_string(index + 1));
         }
       }
-      for (const auto& pose : planned_room.nav_path().poses()) {
-        *nav->add_poses() = pose;
-      }
+      append_path(planned_room, false);
       const auto& last = nav->poses(nav->poses_size() - 1).pose().position();
       cursor = {last.x(), last.y()};
       have_cursor = true;
       ++planned;
     }
-    if (area > 1e-9) {
-      weighted_coverage += (reachable ? room.coverage : 0.0) * area;
-    }
-    total_area += area;
+    weighted_coverage += room.coverage * area;
     task_time += room.path.GetTaskTime();
     ++index;
+  }
+  if (planned == 0) {
+    throw RequestException("No reachable room has an executable path");
   }
   result.set_core_coverage(total_area > 0.0 ? weighted_coverage / total_area
                                             : 0.0);
@@ -1793,6 +1913,14 @@ ComputeAction::Result CoverageServer::Compute(
     if (feedback) feedback(name, progress);
   };
   try {
+    if (goal.enable_supplemental_pass() &&
+        (!goal.generate_regions() || !goal.has_map())) {
+      throw RequestException("Supplemental passes require occupancy-map regions");
+    }
+    if (goal.has_min_gap_area() &&
+        (!std::isfinite(goal.min_gap_area()) || goal.min_gap_area() < 0.0)) {
+      throw RequestException("min_gap_area must be finite and nonnegative");
+    }
     Configuration effective = config_;
     if (goal.has_robot_radius()) {
       if (!std::isfinite(goal.robot_radius()) || goal.robot_radius() <= 0.0)
@@ -1801,6 +1929,7 @@ ComputeAction::Result CoverageServer::Compute(
       effective.operation_width = 2.0 * goal.robot_radius();
       RobotParams validate(effective);
     }
+    const double tool_width = effective.operation_width;
     if (goal.has_swath_spacing()) {
       if (!std::isfinite(goal.swath_spacing()) ||
           goal.swath_spacing() <= 0.0) {
@@ -1894,8 +2023,8 @@ ComputeAction::Result CoverageServer::Compute(
     // the bounding rectangle has to cross walls and its turn connections are
     // frequently infeasible. Per-room plans are stitched afterwards.
     if (goal.generate_regions() && goal.has_map()) {
-      result = PlanMapRegions(effective, goal, master, field, frame, cancel,
-                              stage);
+      result = PlanMapRegions(effective, tool_width, goal, master, field,
+                              frame, cancel, stage);
       stage("complete", 1.0);
       result.set_error_code(proto::NONE);
       result.set_planning_time(
@@ -2049,6 +2178,8 @@ ComputeAction::Result CoverageServer::Compute(
         for (const auto& state : path)
           if (!std::isfinite(state.velocity) || state.velocity < 0)
             throw std::runtime_error("Invalid path velocity");
+        f2c::ApplyCurvatureSpeedLimits(&path, effective.max_angular_speed,
+                                       effective.max_lateral_accel);
         ExportPath(path, master, frame, cartesian, effective.turn_point_distance,
                    result);
         const double task_time = path.GetTaskTime();

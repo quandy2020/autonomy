@@ -23,6 +23,7 @@
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_NATIVE_EXECUTION_HPP_
 
 #include "autonomy/task/navigation/action_session.hpp"
+#include "autonomy/task/navigation/coverage/coverage_checkpoint.hpp"
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
 #include "autonomy/task/navigation/coverage/execution.hpp"
 #include "autonomy/task/navigation/coverage/segment.hpp"
@@ -54,7 +55,7 @@ class NativeExecution : public Execution {
    */
   void Cancel() override;
   /**
-   * @brief Return the sum of remaining coverage segment lengths.
+   * @brief Return remaining metres, using fresh feedback on the active segment.
    */
   double DistanceRemaining() const;
   /**
@@ -65,6 +66,14 @@ class NativeExecution : public Execution {
    * @brief Return the number of successful coverage segments.
    */
   uint32_t CompletedSegments() const { return static_cast<uint32_t>(index_); }
+  /// True only after tool acknowledgement and action acceptance for a work leg.
+  bool IsWorking() const {
+    return goal_.tool_required() && tool_ && approached_ && sent_ &&
+           index_ < segments_.size() && segments_[index_].work &&
+           motion_.has_goal_handle();
+  }
+  /// Successful work-segment length in metres, excluding approach and transit.
+  double CompletedWorkDistance() const { return completed_work_distance_; }
   /**
    * @brief Return the current domain error code.
    */
@@ -97,7 +106,10 @@ class NativeExecution : public Execution {
   navigation::ActionSession<automsgs::actions::FollowPathAction> motion_;
   proto::ErrorCode error_{proto::NONE};
   std::string message_;
-  double total_length_{0};
+  std::optional<CoverageCheckpoint> checkpoint_;
+  double total_length_{0.0};
+  double remaining_length_{0.0};
+  double completed_work_distance_{0.0};
 };
 }  // namespace autonomy::task::coverage
 

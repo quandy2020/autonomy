@@ -26,7 +26,7 @@
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/sg_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_generation_objective.hpp"
 
 namespace autonomy::planning::planner::fields2cover::sg {
 

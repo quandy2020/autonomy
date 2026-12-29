@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -37,7 +39,9 @@
 #include "robot/recorder/rolling_buffer.hpp"
 #include "robot/recorder/root_cause.hpp"
 #include "robot/recorder/convert.hpp"
+#include "robot/recorder/disk_guard.hpp"
 #include "robot/recorder/sidecar.hpp"
+#include "robot/recorder/safety_latch.hpp"
 #include "robot/recorder/safety_monitor.hpp"
 #include "robot/recorder/signals.hpp"
 #include "robot/recorder/trigger.hpp"
@@ -765,11 +769,279 @@ TEST(Observation, AppendRejectsUnbound) {
     proto::Observation bad;
     bad.set_description("no nodes");
     EXPECT_FALSE(AppendObservationJsonl(path, bad));
+    proto::Observation blank_id;
+    blank_id.set_description("blank id");
+    blank_id.add_evidence_node_ids("   ");
+    EXPECT_FALSE(AcceptObservation(blank_id));
     proto::Observation ok;
     ok.set_observation_id("o2");
     ok.set_description("bound");
     ok.add_evidence_node_ids("n1");
     EXPECT_TRUE(AppendObservationJsonl(path, ok));
+}
+
+TEST(VersionTuple, RejectsWhitespaceAndPlaceholders) {
+    unsetenv("AUTOLOOP_POLICY_VERSION");
+    unsetenv("AUTOLOOP_ENV_VERSION");
+    unsetenv("AUTOLOOP_SEED");
+    unsetenv("AUTOLOOP_GIT_SHA");
+    proto::RecorderOptions opts;
+    opts.set_policy_version("   ");
+    opts.set_env_version("none");
+    opts.set_seed("42");
+    opts.set_git_sha("abc1234");
+    const auto check = MakeVersionTuple(opts);
+    EXPECT_FALSE(check.admitted);
+    EXPECT_EQ(check.missing.size(), 2U);
+}
+
+TEST(ValueTier, ZeroRateDisablesSampling) {
+    auto p2 = DecideUpload(proto::PRIORITY_P2, "ep_zero", "nav", 0.0, 0.0);
+    EXPECT_FALSE(p2.upload);
+    auto p3 = DecideUpload(proto::PRIORITY_P3, "ep_zero", "nav", 0.0, 0.0);
+    EXPECT_FALSE(p3.upload);
+}
+
+TEST(RollingBuffer, EvictsWhenOverByteBudget) {
+    RollingBuffer buf(10'000'000'000, 16);
+    buf.Push(MakeSample("/scan", 100, std::string(10, 'a')));
+    buf.Push(MakeSample("/scan", 200, std::string(10, 'b')));
+    EXPECT_EQ(buf.size(), 1U);
+    EXPECT_EQ(buf.bytes(), 10U);
+    EXPECT_EQ(buf.dropped_count(), 1U);
+}
+
+TEST(TriggerEngine, ClassifyPicksHighestPriorityAndZeroLocQuality) {
+    proto::RecorderOptions opts;
+    opts.set_localization_quality_floor(0.3);
+    TriggerEngine eng(opts);
+    proto::TriggerEvent p2;
+    p2.set_kind(proto::TRIGGER_PATH_DEVIATE);
+    proto::TriggerEvent p0;
+    p0.set_kind(proto::TRIGGER_ESTOP);
+    EXPECT_EQ(eng.Classify({p2, p0}, true), proto::PRIORITY_P0);
+
+    auto zero_loc = eng.OnLocalizationQuality(0.0, ClockAt(10));
+    ASSERT_TRUE(zero_loc);
+    EXPECT_EQ(zero_loc->kind(), proto::TRIGGER_TASK_FAILURE);
+}
+
+TEST(McapWriter, RecoverIgnoresCorruptedLength) {
+    const auto dir = std::filesystem::temp_directory_path() / "autonomy_corrupt";
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "corrupt.mcap").string();
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write("\x89MCAP0\r\n", 8);
+        const char bad_record[9] = {0x05, '\xff', '\xff', '\xff', '\xff',
+                                    '\xff', '\xff', '\xff', '\x7f'};
+        out.write(bad_record, sizeof(bad_record));
+    }
+    const auto msgs = RecoverMcap(path);
+    EXPECT_TRUE(msgs.empty());
+}
+
+TEST(EventGraph, PreTriggerLinksIntoFailureForRootCause) {
+    const std::vector<BtTransition> ts = {
+        Bt("CheckCollision", "RUNNING", "FAILURE", 2'000'000'000),
+    };
+    proto::TriggerEvent trg;
+    trg.set_kind(proto::TRIGGER_COST_SPIKE);
+    trg.set_evidence_node_id("trg_cost");
+    *trg.mutable_clock() = ClockAt(1'500'000'000);
+    trg.set_detail("cost spike");
+    const auto graph = BuildEventGraph(ts, {trg});
+    const auto cards = RankRootCauses(graph);
+    ASSERT_GE(cards.size(), 2U);
+    EXPECT_EQ(cards[1].evidence_node_id(), "trg_cost");
+}
+
+TEST(BtAttribution, UnwindsContainerToLeafFailure) {
+    const std::vector<BtTransition> ts = {
+        Bt("NavigateToPose", "IDLE", "RUNNING", 1'000'000'000),
+        Bt("FollowPath", "RUNNING", "FAILURE", 2'000'000'000),
+        Bt("NavigateToPose", "RUNNING", "FAILURE", 2'010'000'000),
+    };
+    auto fail = AttributeBtFailure(ts);
+    ASSERT_TRUE(fail);
+    EXPECT_EQ(fail->node_name(), "FollowPath");
+}
+
+TEST(SafetyMonitor, RejectsNonFiniteAndPlanarSpeed) {
+    SafetyCheckInput in;
+    in.max_vx = 1.0;
+    in.max_wz = 1.0;
+    in.cmd.mutable_linear()->set_x(std::numeric_limits<double>::quiet_NaN());
+    EXPECT_EQ(EvaluateCommand(in), SafetyVerdict::kFallback);
+
+    in.cmd.mutable_linear()->set_x(0.8);
+    in.cmd.mutable_linear()->set_y(0.8);
+    EXPECT_EQ(EvaluateCommand(in), SafetyVerdict::kFallback);
+}
+
+TEST(HashChain, DetectsVersionAndWallTamper) {
+    SafetyHashChain chain("robot-b");
+    proto::SafetyEvent e;
+    e.set_event_id("e1");
+    e.set_kind("estop");
+    e.set_episode_id("ep1");
+    *e.mutable_clock() = ClockAt(1, 100);
+    e.mutable_version()->set_env_version("env-1");
+    e.mutable_version()->set_seed("42");
+    auto sealed = chain.Append(e);
+    EXPECT_TRUE(chain.Verify({sealed}));
+    sealed.mutable_version()->set_seed("99");
+    EXPECT_FALSE(chain.Verify({sealed}));
+}
+
+TEST(Replay, ParamsCloseChecksAllCommaComponents) {
+    proto::ActionEvent rec;
+    rec.set_type("cmd_vel");
+    rec.set_target("base");
+    rec.set_params("0.5,1.0");
+    proto::ActionEvent rep = rec;
+    rep.set_params("0.5,-1.0");
+    EXPECT_DOUBLE_EQ(ActionMatch({rec}, {rep}, 1e-3), 0.0);
+
+    auto not_imp = InterventionalReplay("ep", false, {rec}, {rec}, 0.95);
+    EXPECT_FALSE(not_imp.valid());
+    EXPECT_EQ(not_imp.reason(), "not_improved");
+}
+
+TEST(Metrics, P0TriggerWithoutBtIsFailure) {
+    proto::EpisodeSidecar sidecar;
+    sidecar.add_triggers()->set_kind(proto::TRIGGER_ESTOP);
+    const auto m = MetricFromSidecar(sidecar);
+    EXPECT_FALSE(m.success);
+    EXPECT_TRUE(m.stupid);
+}
+
+TEST(Convert, PreservesProvenanceMetadataInRows) {
+    const auto dir = std::filesystem::temp_directory_path() / "autonomy_prov";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto mcap = (dir / "ep.mcap").string();
+    const auto out = (dir / "ds").string();
+
+    proto::EpisodeHeader header;
+    header.set_episode_id("ep_prov_1");
+    header.set_robot_id("robot_7");
+    header.mutable_version()->set_policy_version("p");
+    header.mutable_version()->set_env_version("e");
+    header.mutable_version()->set_git_sha("g");
+    header.mutable_version()->set_seed("1");
+    header.set_admitted(true);
+
+    automsgs::msgs::geometry_msgs::Twist tw;
+    tw.mutable_linear()->set_x(0.2);
+
+    McapWriter w;
+    ASSERT_TRUE(w.Open(mcap, header));
+    ASSERT_TRUE(w.WriteSample(MakeSample("/cmd_vel", 200, tw.SerializeAsString())));
+    ASSERT_TRUE(w.Close());
+
+    const auto meta = ReadMcapMetadata(mcap);
+    EXPECT_EQ(meta.at("episode_id"), "ep_prov_1");
+    EXPECT_EQ(meta.at("robot_id"), "robot_7");
+
+    ASSERT_TRUE(ConvertMcapToLeRobot(mcap, out, 10.0));
+    std::ifstream in(std::filesystem::path(out) / "data" / "chunk-000" /
+                     "episode_000000.jsonl");
+    std::string line;
+    ASSERT_TRUE(std::getline(in, line));
+    const auto j = nlohmann::json::parse(line);
+    EXPECT_EQ(j["episode_id"], "ep_prov_1");
+    EXPECT_EQ(j["robot_id"], "robot_7");
+    EXPECT_EQ(j["content_sha256"].get<std::string>().size(), 64U);
+}
+
+TEST(TriggerEngine, ShadowModeDivergenceAndAgreement) {
+    proto::RecorderOptions opts;
+    opts.set_shadow_vx_diff(0.2);
+    opts.set_shadow_wz_diff(0.2);
+    TriggerEngine eng(opts);
+
+    EXPECT_FALSE(eng.OnShadowComparison(0.5, 0.0, 0.55, 0.05,
+                                        ClockAt(1'000'000'000)));
+    auto div = eng.OnShadowComparison(0.5, 0.0, 0.0, 0.6,
+                                      ClockAt(2'000'000'000));
+    ASSERT_TRUE(div);
+    EXPECT_EQ(div->kind(), proto::TRIGGER_SHADOW_DIVERGENCE);
+    EXPECT_EQ(eng.Classify({*div}, true), proto::PRIORITY_P2);
+    EXPECT_NEAR(eng.shadow_agreement_rate(), 0.5, 1e-9);
+}
+
+TEST(Upload, PolicyDefersNonP0OffWifiAndTwoPhaseMetadata) {
+    const auto src = std::filesystem::temp_directory_path() / "up_pol_src";
+    const auto dest = std::filesystem::temp_directory_path() / "up_pol_dest";
+    std::filesystem::remove_all(src);
+    std::filesystem::remove_all(dest);
+    std::filesystem::create_directories(src);
+    {
+        std::ofstream m0(src / "ep0.manifest.json");
+        m0 << R"({"episode_id":"ep0","priority":"PRIORITY_P0","admitted":true,"upload":true})"
+           << "\n";
+        std::ofstream d0(src / "ep0.mcap");
+        d0 << "mcap_p0";
+        std::ofstream m3(src / "ep3.manifest.json");
+        m3 << R"({"episode_id":"ep3","priority":"PRIORITY_P3","admitted":true,"upload":true})"
+           << "\n";
+        std::ofstream d3(src / "ep3.mcap");
+        d3 << "mcap_p3";
+    }
+    UploadPolicy policy;
+    policy.require_wifi = true;
+    policy.wifi_connected = false;
+    policy.p0_bypass_gate = true;
+
+    UploadReport report;
+    ASSERT_TRUE(UploadEpisodesWithPolicy(src.string(), dest.string(), policy,
+                                         &report));
+    EXPECT_TRUE(std::filesystem::exists(dest / "ep0.mcap"));
+    EXPECT_FALSE(std::filesystem::exists(dest / "ep3.mcap"));
+    EXPECT_EQ(report.deferred, 1);
+}
+
+TEST(FirstPrinciples, FailClosedLatchAccelGuardAndDiskGuard) {
+    const auto dir = std::filesystem::temp_directory_path() / "autoloop_fp_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+
+    // 1. Fail-closed SafetyLatch: missing -> false, '0' -> false, corrupted -> true.
+    const std::string latch_file = (dir / "latch").string();
+    SafetyLatch latch(latch_file);
+    EXPECT_FALSE(latch.IsLatched());
+    ASSERT_TRUE(latch.SetLatched(false, "clear"));
+    EXPECT_FALSE(latch.IsLatched());
+    {
+        std::ofstream corrupt(latch_file, std::ios::trunc);
+        corrupt << "";  // Truncated/corrupted existing file must fail-closed.
+    }
+    EXPECT_TRUE(latch.IsLatched());
+
+    // 2. Acceleration jump guard catches sudden jerk even under max_vx.
+    SafetyCheckInput in;
+    in.cmd.mutable_linear()->set_x(1.5);
+    in.max_vx = 2.0;
+    in.max_wz = 2.0;
+    in.has_prev = true;
+    in.prev_vx = 0.0;
+    in.dt_sec = 0.1;
+    in.max_accel = 5.0;  // 15 m/s^2 > 5 m/s^2
+    EXPECT_EQ(EvaluateCommand(in), SafetyVerdict::kFallback);
+
+    // 3. DiskGuard allows writes when headroom is satisfied.
+    const auto dg = EnsureDiskHeadroom(dir.string(), 1024);
+    EXPECT_TRUE(dg.write_allowed);
+    EXPECT_GT(dg.available_bytes, 0U);
+
+    // 4. RollingBuffer rejects absurd future clock jump without wiping pre-crash window.
+    RollingBuffer rb(1'000'000'000);
+    rb.Push(MakeSample("/odom", 1'000'000'000, "a"));
+    rb.Push(MakeSample("/odom", 1'500'000'000, "b"));
+    rb.Push(MakeSample("/odom", 100'000'000'000, "corrupt_future"));
+    EXPECT_EQ(rb.size(), 2U);
+    EXPECT_EQ(rb.clock_jump_count(), 1U);
 }
 
 }  // namespace

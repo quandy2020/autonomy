@@ -18,21 +18,44 @@
 
 /**
  * @file telemetry_gate.hpp
- * @brief Admission gate for metrics.
+ * @brief Online fleet telemetry health gate.
  */
 
+#include <cstdint>
 #include <string>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct FleetTelemetrySnapshot {
+    double drop_rate{0.0};
+    double error_rate{0.0};
+    double p95_latency_sec{0.0};
+    uint64_t buffer_overflows{0};
+};
+
+struct TelemetryThresholds {
+    double max_drop_rate{0.01};
+    double max_error_rate{0.01};
+    double max_p95_latency_sec{1.0};
+    uint64_t max_buffer_overflows{0};
+};
+
+struct TelemetryGateDecision {
+    bool healthy{false};
+    std::string reason;
+};
+
 class TelemetryGate {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    TelemetryGateDecision Evaluate(
+        const FleetTelemetrySnapshot& snapshot,
+        const TelemetryThresholds& thresholds = {}) const;
+
     bool ok() const { return ok_; }
 
 private:

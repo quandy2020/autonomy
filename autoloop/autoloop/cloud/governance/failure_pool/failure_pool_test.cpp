@@ -1,24 +1,23 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/governance/failure_pool/failure_pool.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(FailurePool, Init) {
-    autoloop::cloud::FailurePool u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(FailurePool, RanksBySeverityAndFiltersByPriority) {
+    autoloop::cloud::FailurePool pool;
+    ASSERT_TRUE(pool.Init().ok());
+    ASSERT_TRUE(pool.Add({"ep_p2", 2, "cost_spike", "FollowPath"}).ok());
+    ASSERT_TRUE(pool.Add({"ep_p0", 0, "estop", "CheckCollision"}).ok());
+    ASSERT_TRUE(pool.Add({"ep_p1", 1, "takeover", "Teleop"}).ok());
+    EXPECT_FALSE(pool.Add({"ep_p0", 0, "dup", ""}).ok());
+
+    const auto top2 = pool.TopK(2);
+    ASSERT_EQ(top2.size(), 2U);
+    EXPECT_EQ(top2[0].episode_id, "ep_p0");
+    EXPECT_EQ(top2[1].episode_id, "ep_p1");
+    EXPECT_EQ(pool.ByPriority(0).size(), 1U);
 }

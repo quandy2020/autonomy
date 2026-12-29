@@ -47,12 +47,13 @@ class BruteForce : public SwathGeneratorBase {
 
   /**
    * @brief Set the angular step of the exhaustive search.
-   * @param[in] d Step in radians.
+   * @param[in] step_angle Step in radians for a full revolution.
+   * @throws std::invalid_argument If the step cannot produce a valid sample count.
    */
-  void SetStepAngle(double d);
+  void SetStepAngle(double step_angle);
 
   /**
-   * @brief Search headings in [0, pi) and return the lowest-cost angle.
+   * @brief Search headings in [0, 2*pi) and return the lowest-cost angle.
    * @param[in] obj Swath-generation objective.
    * @param[in] op_width Implement width.
    * @param[in] poly Cell to cover.
@@ -62,7 +63,7 @@ class BruteForce : public SwathGeneratorBase {
       double op_width, const F2CCell& poly) override;
 
  private:
-  double step_angle {boost::math::constants::degree<double>()};  // radians
+  double step_angle_{boost::math::constants::degree<double>()};  // radians
 };
 
 

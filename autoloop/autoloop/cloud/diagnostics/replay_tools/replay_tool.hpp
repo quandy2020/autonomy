@@ -18,21 +18,33 @@
 
 /**
  * @file replay_tool.hpp
- * @brief Offline replay tool.
+ * @brief Cloud replay comparison over multi-dimensional numeric action trajectories.
  */
 
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct ActionCompareResult {
+    bool bit_exact{false};
+    double match_rate{0.0};
+    double max_abs_error{0.0};
+    bool valid{false};
+};
+
 class ReplayTool {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    ActionCompareResult CompareTrajectories(
+        const std::vector<std::vector<double>>& recorded,
+        const std::vector<std::vector<double>>& replayed,
+        double tolerance = 1e-3, double min_match_rate = 0.95) const;
+
     bool ok() const { return ok_; }
 
 private:

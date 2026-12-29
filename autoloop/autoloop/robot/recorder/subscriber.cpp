@@ -22,6 +22,7 @@
 #include "robot/recorder/subscriber.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 
 #include "autolink/message/raw_message.hpp"
@@ -110,10 +111,12 @@ bool BypassSubscriber::Attach(const std::shared_ptr<autolink::Node>& node,
                                 ? proto::TIME_SOURCE_SOFTWARE
                                 : options.time_source();
         auto schema_once = std::make_shared<std::string>(std::move(proto_desc));
+        auto schema_sent = std::make_shared<std::atomic<bool>>(false);
         auto reader = node->CreateReader<autolink::message::RawMessage>(
-            cfg, [callback, name, msg_type, flags, source, schema_once](
+            cfg, [callback, name, msg_type, flags, source, schema_once,
+                  schema_sent](
                      const std::shared_ptr<autolink::message::RawMessage>&
-                         msg) mutable {
+                         msg) {
                 if (!msg) {
                     return;
                 }
@@ -122,10 +125,9 @@ bool BypassSubscriber::Attach(const std::shared_ptr<autolink::Node>& node,
                 sample.message_type = msg_type;
                 sample.flags = flags;
                 sample.payload = msg->message;
-                if (schema_once && !schema_once->empty()) {
-                    sample.proto_desc = std::move(*schema_once);
-                    schema_once->clear();
-                    schema_once.reset();
+                if (!schema_sent->exchange(true, std::memory_order_acq_rel) &&
+                    schema_once && !schema_once->empty()) {
+                    sample.proto_desc = *schema_once;
                 }
                 if (msg->timestamp != 0) {
                     sample.clock = DualClockFromMono(

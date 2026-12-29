@@ -94,7 +94,11 @@ proto::TriggerEvent TriggerEngine::Make(proto::TriggerKind kind,
 }
 
 std::optional<proto::TriggerEvent> TriggerEngine::OnSample(const Sample& sample) {
-    last_seen_ns_[sample.channel] = sample.clock.monotonic_ns();
+    const int64_t ts = sample.clock.monotonic_ns();
+    auto it = last_seen_ns_.find(sample.channel);
+    if (it == last_seen_ns_.end() || ts > it->second) {
+        last_seen_ns_[sample.channel] = ts;
+    }
     return std::nullopt;
 }
 
@@ -136,9 +140,19 @@ std::optional<proto::TriggerEvent> TriggerEngine::OnSafetyLatch(
 
 std::optional<proto::TriggerEvent> TriggerEngine::OnPathDeviation(
     double meters, const proto::DualClock& clock) {
+    if (!std::isfinite(meters)) {
+        return std::nullopt;
+    }
     const double limit =
         options_.path_deviate_m() > 0.0 ? options_.path_deviate_m() : 0.5;
     if (meters >= limit) {
+        constexpr int64_t kCooldownNs = 1'000'000'000;
+        const int64_t now_ns = clock.monotonic_ns();
+        if (last_path_deviate_ns_ > 0 && now_ns >= last_path_deviate_ns_ &&
+            (now_ns - last_path_deviate_ns_) < kCooldownNs) {
+            return std::nullopt;
+        }
+        last_path_deviate_ns_ = now_ns;
         std::ostringstream d;
         d << "path deviation " << meters << " m >= " << limit;
         return Make(proto::TRIGGER_PATH_DEVIATE, clock, d.str(), "/plan");
@@ -148,23 +162,39 @@ std::optional<proto::TriggerEvent> TriggerEngine::OnPathDeviation(
 
 std::optional<proto::TriggerEvent> TriggerEngine::OnCost(
     double value, const proto::DualClock& clock) {
+    if (!std::isfinite(value)) {
+        return std::nullopt;
+    }
+    std::optional<proto::TriggerEvent> event;
+    if (costs_.size() >= 8) {
+        const double mean = Mean(costs_);
+        const double sd = Stddev(costs_, mean);
+        const double sigma =
+            options_.cost_spike_sigma() > 0.0 ? options_.cost_spike_sigma() : 3.0;
+        const double diff = value - mean;
+        const bool is_spike =
+            (sd > 0.0 && diff >= sigma * sd) ||
+            (sd == 0.0 && diff > 0.0 && value > mean * 2.0);
+        if (is_spike) {
+            constexpr int64_t kCooldownNs = 1'000'000'000;
+            const int64_t now_ns = clock.monotonic_ns();
+            const bool cooled = last_cost_spike_ns_ == 0 ||
+                                now_ns < last_cost_spike_ns_ ||
+                                (now_ns - last_cost_spike_ns_) >= kCooldownNs;
+            if (cooled) {
+                last_cost_spike_ns_ = now_ns;
+                std::ostringstream d;
+                d << "controller cost " << value << " mean " << mean << " sd " << sd;
+                event = Make(proto::TRIGGER_COST_SPIKE, clock, d.str(),
+                             "/control/cost");
+            }
+        }
+    }
     costs_.push_back(value);
     if (costs_.size() > 256) {
         costs_.erase(costs_.begin(), costs_.begin() + 64);
     }
-    if (costs_.size() < 8) {
-        return std::nullopt;
-    }
-    const double mean = Mean(costs_);
-    const double sd = Stddev(costs_, mean);
-    const double sigma =
-        options_.cost_spike_sigma() > 0.0 ? options_.cost_spike_sigma() : 3.0;
-    if (sd > 0.0 && (value - mean) >= sigma * sd) {
-        std::ostringstream d;
-        d << "controller cost " << value << " mean " << mean << " sd " << sd;
-        return Make(proto::TRIGGER_COST_SPIKE, clock, d.str(), "/control/cost");
-    }
-    return std::nullopt;
+    return event;
 }
 
 std::optional<proto::TriggerEvent> TriggerEngine::OnTakeover(
@@ -180,10 +210,13 @@ std::optional<proto::TriggerEvent> TriggerEngine::OnTaskFailure(
 
 std::optional<proto::TriggerEvent> TriggerEngine::OnLocalizationQuality(
     double quality, const proto::DualClock& clock) {
+    if (!std::isfinite(quality) || quality < 0.0) {
+        return std::nullopt;
+    }
     const double floor = options_.localization_quality_floor() > 0.0
                              ? options_.localization_quality_floor()
                              : 0.3;
-    if (quality > 0.0 && quality < floor && !loc_quality_latched_) {
+    if (quality < floor && !loc_quality_latched_) {
         loc_quality_latched_ = true;
         std::ostringstream d;
         d << "localization_quality " << quality << " < " << floor;
@@ -194,6 +227,47 @@ std::optional<proto::TriggerEvent> TriggerEngine::OnLocalizationQuality(
         loc_quality_latched_ = false;
     }
     return std::nullopt;
+}
+
+std::optional<proto::TriggerEvent> TriggerEngine::OnShadowComparison(
+    double prod_vx, double prod_wz, double cand_vx, double cand_wz,
+    const proto::DualClock& clock) {
+    if (!std::isfinite(prod_vx) || !std::isfinite(prod_wz) ||
+        !std::isfinite(cand_vx) || !std::isfinite(cand_wz)) {
+        return std::nullopt;
+    }
+    ++shadow_total_;
+    const double vx_limit =
+        options_.shadow_vx_diff() > 0.0 ? options_.shadow_vx_diff() : 0.3;
+    const double wz_limit =
+        options_.shadow_wz_diff() > 0.0 ? options_.shadow_wz_diff() : 0.35;
+    const double dvx = std::fabs(prod_vx - cand_vx);
+    const double dwz = std::fabs(prod_wz - cand_wz);
+    if (dvx < vx_limit && dwz < wz_limit) {
+        ++shadow_agreed_;
+        return std::nullopt;
+    }
+    constexpr int64_t kCooldownNs = 1'000'000'000;
+    const int64_t now_ns = clock.monotonic_ns();
+    if (last_shadow_div_ns_ > 0 && now_ns >= last_shadow_div_ns_ &&
+        (now_ns - last_shadow_div_ns_) < kCooldownNs) {
+        return std::nullopt;
+    }
+    last_shadow_div_ns_ = now_ns;
+    std::ostringstream d;
+    d << "shadow divergence dvx=" << dvx << " dwz=" << dwz;
+    const std::string ch = options_.shadow_cmd_vel_channel().empty()
+                               ? "/navigation/cmd_vel_candidate"
+                               : options_.shadow_cmd_vel_channel();
+    return Make(proto::TRIGGER_SHADOW_DIVERGENCE, clock, d.str(), ch);
+}
+
+double TriggerEngine::shadow_agreement_rate() const {
+    if (shadow_total_ == 0) {
+        return 1.0;
+    }
+    return static_cast<double>(shadow_agreed_) /
+           static_cast<double>(shadow_total_);
 }
 
 std::vector<proto::TriggerEvent> TriggerEngine::PollTimeouts(
@@ -219,6 +293,13 @@ std::vector<proto::TriggerEvent> TriggerEngine::PollTimeouts(
 
 proto::Priority TriggerEngine::Classify(
     const std::vector<proto::TriggerEvent>& events, bool task_success) const {
+    proto::Priority best =
+        task_success ? proto::PRIORITY_P3 : proto::PRIORITY_P0;
+    auto Promote = [&](proto::Priority p) {
+        if (best == proto::PRIORITY_UNSPECIFIED || p < best) {
+            best = p;
+        }
+    };
     for (const auto& e : events) {
         if (e.kind() == proto::TRIGGER_ESTOP ||
             e.kind() == proto::TRIGGER_BT_RECOVER ||
@@ -226,15 +307,15 @@ proto::Priority TriggerEngine::Classify(
             return proto::PRIORITY_P0;
         }
         if (e.kind() == proto::TRIGGER_TAKEOVER) {
-            return proto::PRIORITY_P1;
-        }
-        if (e.kind() == proto::TRIGGER_COST_SPIKE ||
-            e.kind() == proto::TRIGGER_PATH_DEVIATE ||
-            e.kind() == proto::TRIGGER_CHANNEL_TIMEOUT) {
-            return proto::PRIORITY_P2;
+            Promote(proto::PRIORITY_P1);
+        } else if (e.kind() == proto::TRIGGER_COST_SPIKE ||
+                   e.kind() == proto::TRIGGER_PATH_DEVIATE ||
+                   e.kind() == proto::TRIGGER_CHANNEL_TIMEOUT ||
+                   e.kind() == proto::TRIGGER_SHADOW_DIVERGENCE) {
+            Promote(proto::PRIORITY_P2);
         }
     }
-    return task_success ? proto::PRIORITY_P3 : proto::PRIORITY_P0;
+    return best;
 }
 
 }  // namespace recorder

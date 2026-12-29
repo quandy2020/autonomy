@@ -59,6 +59,12 @@ struct SafetyCheckInput {
     bool teleop_active{false};                 ///< Teleop currently driving.
     double max_vx{2.0};                        ///< Linear speed limit, m/s.
     double max_wz{2.0};                        ///< Angular speed limit, rad/s.
+    bool has_prev{false};                      ///< True when previous cmd is valid.
+    double prev_vx{0.0};                       ///< Previous linear x, m/s.
+    double prev_wz{0.0};                       ///< Previous angular z, rad/s.
+    double dt_sec{0.0};                        ///< Time since previous cmd, s.
+    double max_accel{0.0};                     ///< Optional max linear accel m/s^2 (0=off).
+    double max_alpha{0.0};                     ///< Optional max angular accel rad/s^2 (0=off).
 };
 
 /**
@@ -111,6 +117,11 @@ public:
      */
     size_t chain_size() const;
 
+    /**
+     * @brief Number of failed hash-chain persistence attempts.
+     */
+    uint64_t save_failures() const;
+
 private:
     /**
      * @brief Parse a cmd_vel / teleop sample and maybe latch.
@@ -129,13 +140,18 @@ private:
 
     proto::RecorderOptions options_;
     BypassSubscriber subscriber_;
-    safety::SafetyLatch latch_;
+    SafetyLatch latch_;
     SafetyHashChain chain_;
     mutable std::mutex mu_;
     SafetyVerdict last_{SafetyVerdict::kPass};
     bool dirty_{false};        ///< Chain needs Save.
     std::string chain_path_;   ///< Persistence path.
     uint64_t seq_{0};          ///< SafetyEvent sequence.
+    uint64_t save_failures_{0};///< Failed chain_.Save() count.
+    bool has_prev_cmd_{false};
+    double prev_vx_{0.0};
+    double prev_wz_{0.0};
+    int64_t prev_cmd_ns_{0};
 };
 
 }  // namespace recorder

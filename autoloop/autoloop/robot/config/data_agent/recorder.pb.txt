@@ -8,6 +8,7 @@
 
 output_dir: ""
 buffer_sec: 30
+buffer_max_bytes: 268435456
 full_dump: false
 flush_period_sec: 1.0
 localization_quality_floor: 0.3
@@ -48,6 +49,9 @@ channels { name: "/goal_pose" timeout_sec: 0 }
 
 bt_log_channel: "/behavior_tree/log"
 cmd_vel_channel: "/cmd_vel"
+shadow_cmd_vel_channel: "/navigation/cmd_vel_candidate"
+shadow_vx_diff: 0.3
+shadow_wz_diff: 0.35
 odom_channel: "/odom"
 plan_channel: "/plan"
 cost_channel: ""
@@ -73,5 +77,7 @@ regression_delta_limit: 0.05
 require_version_tuple: true
 max_cmd_vx: 2.0
 max_cmd_wz: 2.0
+max_cmd_accel: 6.0
+max_cmd_alpha: 8.0
 safety_chain_path: ""
 upload_dest: ""

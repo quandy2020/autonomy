@@ -1,24 +1,25 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/diagnostics/replay_tools/replay_tool.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(ReplayTool, Init) {
-    autoloop::cloud::ReplayTool u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(ReplayTool, ComparesMultiDimTrajectoriesAndBitExact) {
+    autoloop::cloud::ReplayTool tool;
+    ASSERT_TRUE(tool.Init().ok());
+
+    const std::vector<std::vector<double>> rec = {{0.5, 0.1}, {0.4, -0.2}};
+    const auto exact = tool.CompareTrajectories(rec, rec, 1e-4, 0.95);
+    EXPECT_TRUE(exact.bit_exact);
+    EXPECT_TRUE(exact.valid);
+    EXPECT_DOUBLE_EQ(exact.match_rate, 1.0);
+
+    const std::vector<std::vector<double>> drifted = {{0.5, 0.1}, {0.4, 0.8}};
+    const auto diff = tool.CompareTrajectories(rec, drifted, 1e-2, 0.95);
+    EXPECT_FALSE(diff.bit_exact);
+    EXPECT_FALSE(diff.valid);
+    EXPECT_NEAR(diff.max_abs_error, 1.0, 1e-9);
 }

@@ -72,7 +72,10 @@ void Path::SetStates(const std::vector<PathState>& v_ps) {
 
 double Path::GetTaskTime() const {
   return std::accumulate(this->begin(), this->end(), 0.0,
-      [] (double d, const PathState& s) {return s.len / s.velocity + d;});
+      [](double elapsed, const PathState& state) {
+        // An in-place rotation has no translational time (and may have v=0).
+        return state.len == 0.0 ? elapsed : elapsed + state.len / state.velocity;
+      });
 }
 
 std::vector<PathState>::const_iterator Path::cbegin() const {

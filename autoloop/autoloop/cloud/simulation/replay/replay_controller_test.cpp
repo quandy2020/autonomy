@@ -1,24 +1,24 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/simulation/replay/replay_controller.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(ReplayController, Init) {
-    autoloop::cloud::ReplayController u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(ReplayController, RunsDeterministicBatchAndSummarizes) {
+    autoloop::cloud::ReplayController rc;
+    ASSERT_TRUE(rc.Init().ok());
+
+    autoloop::cloud::ReplayBatchSummary summary;
+    ASSERT_TRUE(
+        rc.RunBatch({"s1", "s2", "s3", "s4"},
+                    [](const std::string& id) { return id != "s3"; }, &summary)
+            .ok());
+    EXPECT_EQ(summary.total, 4U);
+    EXPECT_EQ(summary.passed, 3U);
+    EXPECT_EQ(summary.failed, 1U);
+    EXPECT_DOUBLE_EQ(summary.pass_rate, 0.75);
+    EXPECT_FALSE(summary.outcomes.at("s3"));
 }

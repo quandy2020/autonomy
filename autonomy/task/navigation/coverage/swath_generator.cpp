@@ -37,11 +37,13 @@ F2CSwathsByCells SwathGenerator::GenerateSwathsByCells(
     obj = std::make_unique<f2c::obj::NSwath>();
   else if (objective == "NUMBER_MODIFIED")
     obj = std::make_unique<f2c::obj::NSwathModified>();
+  else if (objective == "BALANCED")
+    obj = std::make_unique<f2c::obj::Balanced>();
   else if (objective == "COVERAGE")
     obj = std::make_unique<f2c::obj::FieldCoverage>();
   else
     throw CoverageException(
-        "Swath objective must be LENGTH, NUMBER, NUMBER_MODIFIED or COVERAGE");
+        "Swath objective must be LENGTH, NUMBER, NUMBER_MODIFIED, COVERAGE or BALANCED");
   f2c::sg::BruteForce gen;
   gen.SetAllowOverlap(config_.allow_overlap);
   if (mode == "BRUTE_FORCE") {

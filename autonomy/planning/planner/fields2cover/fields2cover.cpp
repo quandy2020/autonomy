@@ -71,6 +71,9 @@ std::unique_ptr<obj::SGObjective> GetSGObjPtr(const Options& opt) {
     case SGObjFunc::FIELD_COV:
       ptr = std::make_unique<obj::FieldCoverage>();
       break;
+    case SGObjFunc::BALANCED:
+      ptr = std::make_unique<obj::Balanced>();
+      break;
     case SGObjFunc::OVERLAPS:
       ptr = std::make_unique<obj::Overlaps>();
       break;
@@ -226,10 +229,16 @@ F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CCells& cells,
   // crossing swaths that share a midpoint (e.g. square center) cannot collide
   // in Graph2D's point-keyed node table.
   if (opt.double_pass && swaths.size() > 0) {
-    const double base_angle = (opt.sg_alg == SGAlg::GIVEN_ANGLE || swaths[0].size() == 0) ?
-        opt.sg_angle : swaths[0][0].GetInAngle();
-    F2CSwathsByCells cross_swaths = bf.GenerateSwaths(
-        base_angle + 0.5 * M_PI, effective_width, mainland);
+    F2CSwathsByCells cross_swaths;
+    for (size_t i = 0; i < mainland.size(); ++i) {
+      // Automatic orientation is optimized independently for each cell.
+      const double base_angle =
+          opt.sg_alg == SGAlg::GIVEN_ANGLE || swaths[i].size() == 0
+              ? opt.sg_angle
+              : swaths[i][0].GetInAngle();
+      cross_swaths.emplace_back(bf.GenerateSwaths(
+          base_angle + 0.5 * M_PI, effective_width, mainland.GetGeometry(i)));
+    }
     if (cross_swaths.SizeTotal() > 0) {
       rp::RoutePlannerBase cross_rp;
       auto cross_route = cross_rp.GenRoute(fast_hl_rings, cross_swaths);

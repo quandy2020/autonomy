@@ -1,24 +1,25 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "robot/data_agent/version_stamp/version_tuple.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(VersionStamp, MissingNotAdmitted) {
+TEST(VersionStamp, MissingAndPlaceholderNotAdmitted) {
     autoloop::common::VersionTuple t;
     EXPECT_FALSE(autoloop::robot::IsAdmitted(t));
+
+    t.set_policy_version("p1");
+    t.set_env_version("e1");
+    t.set_git_sha("abc");
+    t.set_seed("   ");
+    EXPECT_FALSE(autoloop::robot::IsAdmitted(t));
+
+    t.set_seed("unknown");
+    EXPECT_FALSE(autoloop::robot::IsAdmitted(t));
+
+    t.set_seed("42");
+    EXPECT_TRUE(autoloop::robot::IsAdmitted(t));
 }

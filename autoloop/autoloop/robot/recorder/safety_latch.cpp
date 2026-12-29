@@ -45,15 +45,26 @@ std::string SafetyLatch::DefaultPath() {
 SafetyLatch::SafetyLatch(std::string path) : path_(std::move(path)) {}
 
 bool SafetyLatch::IsLatched() const {
+    std::error_code ec;
+    const bool exists = fs::exists(path_, ec);
+    if (ec) {
+        return true;  // Fail-closed if filesystem stat fails.
+    }
+    if (!exists) {
+        return false;
+    }
     std::ifstream in(path_);
     if (!in) {
-        return false;
+        return true;  // File exists but unreadable -> fail-closed.
     }
     std::string line;
-    if (!std::getline(in, line)) {
+    if (!std::getline(in, line) || line.empty()) {
+        return true;  // Truncated/corrupted latch file -> fail-closed.
+    }
+    if (line[0] == '0') {
         return false;
     }
-    return !line.empty() && line[0] == '1';
+    return true;  // '1' or any unexpected byte -> fail-closed.
 }
 
 std::string SafetyLatch::Reason() const {
@@ -70,16 +81,32 @@ std::string SafetyLatch::Reason() const {
 
 bool SafetyLatch::SetLatched(bool latched, const std::string& reason) {
     try {
-        fs::create_directories(fs::path(path_).parent_path());
+        const auto parent = fs::path(path_).parent_path();
+        if (!parent.empty()) {
+            fs::create_directories(parent);
+        }
     } catch (...) {
         return false;
     }
-    std::ofstream out(path_, std::ios::trunc);
-    if (!out) {
+    const std::string tmp = path_ + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        if (!out) {
+            return false;
+        }
+        out << (latched ? '1' : '0') << '\n' << reason << '\n';
+        out.flush();
+        if (!out) {
+            return false;
+        }
+    }
+    std::error_code ec;
+    fs::rename(tmp, path_, ec);
+    if (ec) {
+        fs::remove(tmp, ec);
         return false;
     }
-    out << (latched ? '1' : '0') << '\n' << reason << '\n';
-    return static_cast<bool>(out);
+    return true;
 }
 
 }  // namespace recorder

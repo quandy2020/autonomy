@@ -35,24 +35,25 @@
 
 #include "autonomy/planning/planner/fields2cover/objectives/base_objective.hpp"
 
-#include "autonomy/planning/planner/fields2cover/objectives/hg_obj/hg_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/hg_obj/rem_area.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/headland_generation/headland_generation_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/headland_generation/remaining_area.hpp"
 
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/sg_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/n_swath.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/n_swath_modified.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/field_coverage.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/overlaps.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/sg_obj/swath_length.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/balanced.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_generation_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_count.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/modified_swath_count.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/field_coverage.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/overlaps.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_length.hpp"
 
-#include "autonomy/planning/planner/fields2cover/objectives/rp_obj/rp_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/rp_obj/direct_dist_path_obj.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/rp_obj/complete_turn_path_obj.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/route_planning/route_planning_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/route_planning/direct_distance_path_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/route_planning/complete_turn_path_objective.hpp"
 
-#include "autonomy/planning/planner/fields2cover/objectives/pp_obj/pp_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/objectives/pp_obj/path_length.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/path_planning/path_planning_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/path_planning/path_length.hpp"
 
-#include "autonomy/planning/planner/fields2cover/objectives/decomp_obj/decomp_objective.hpp"
+#include "autonomy/planning/planner/fields2cover/objectives/decomposition/decomposition_objective.hpp"
 
 
 #include "autonomy/planning/planner/fields2cover/decomposition/decomposition_base.hpp"
@@ -121,6 +122,7 @@ enum class SGObjFunc {
   SWATH_LENGTH = 2,
   FIELD_COV = 3,
   OVERLAPS = 4,
+  BALANCED = 5,
 };
 
 /**

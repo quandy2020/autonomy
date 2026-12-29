@@ -21,6 +21,9 @@
 
 #include "robot/recorder/version_tuple.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 #include "autolink/common/environment.hpp"
 
 namespace autoloop {
@@ -28,14 +31,36 @@ namespace robot {
 namespace recorder {
 namespace {
 
+std::string Trim(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() &&
+           std::isspace(static_cast<unsigned char>(s[start]))) {
+        ++start;
+    }
+    size_t end = s.size();
+    while (end > start &&
+           std::isspace(static_cast<unsigned char>(s[end - 1]))) {
+        --end;
+    }
+    return s.substr(start, end - start);
+}
+
+std::string ToLower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
+
 std::string EnvOr(const char* key, const std::string& fallback) {
-    const std::string env = autolink::common::GetEnv(key);
-    return env.empty() ? fallback : env;
+    const std::string env = Trim(autolink::common::GetEnv(key));
+    return env.empty() ? Trim(fallback) : env;
 }
 
 std::string ParseGitSha(const std::string& configured) {
-    if (!configured.empty()) {
-        return configured;
+    const std::string trimmed = Trim(configured);
+    if (!trimmed.empty()) {
+        return trimmed;
     }
     const std::string from_env = EnvOr("AUTOLOOP_GIT_SHA", EnvOr("AUTONOMY_GIT_SHA", ""));
     if (!from_env.empty()) {
@@ -43,16 +68,20 @@ std::string ParseGitSha(const std::string& configured) {
     }
 #ifdef AUTOLOOP_GIT_SHA
     const char* compiled = AUTOLOOP_GIT_SHA;
-    if (compiled != nullptr && compiled[0] != '\0' &&
-        std::string(compiled) != "unknown") {
-        return compiled;
+    if (compiled != nullptr && compiled[0] != '\0') {
+        const std::string c = Trim(compiled);
+        if (!c.empty() && ToLower(c) != "unknown") {
+            return c;
+        }
     }
 #endif
     return {};
 }
 
 bool Missing(const std::string& value) {
-    return value.empty() || value == "unknown";
+    const std::string t = ToLower(Trim(value));
+    return t.empty() || t == "unknown" || t == "none" || t == "null" ||
+           t == "unset";
 }
 
 }  // namespace

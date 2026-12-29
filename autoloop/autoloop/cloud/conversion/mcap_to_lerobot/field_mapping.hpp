@@ -18,10 +18,12 @@
 
 /**
  * @file field_mapping.hpp
- * @brief Channel to LeRobot field map.
+ * @brief Channel-to-LeRobot feature mapping table.
  */
 
+#include <map>
 #include <string>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -29,14 +31,18 @@ namespace cloud {
 
 class FieldMapping {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    void LoadDefaultNavigation();
+    void MapChannel(const std::string& channel, const std::string& feature);
+    std::string Resolve(const std::string& channel) const;
+    const std::map<std::string, std::string>& Mappings() const { return map_; }
+
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    std::map<std::string, std::string> map_;
 };
 
 }  // namespace cloud

@@ -18,21 +18,42 @@
 
 /**
  * @file parquet_writer.hpp
- * @brief Parquet writer stub.
+ * @brief LeRobot v2.1 episode frame writer with full provenance and atomic commit.
  */
 
+#include <cstdint>
+#include <map>
 #include <string>
+#include <vector>
+
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
+struct LeRobotFrame {
+    int64_t frame_index{0};
+    int64_t episode_index{0};
+    double timestamp_sec{0.0};
+    std::string episode_id;
+    std::string robot_id;
+    std::string content_sha256;
+    std::map<std::string, std::string> features;
+};
+
 class ParquetWriter {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+
+    /**
+     * @brief Write LeRobot v2.1 meta/ and data/chunk-000/ atomically.
+     */
+    common::Status WriteEpisode(const std::string& out_dir,
+                                const std::string& episode_id,
+                                const std::string& robot_id,
+                                const std::string& content_sha256, double fps,
+                                const std::vector<LeRobotFrame>& frames);
+
     bool ok() const { return ok_; }
 
 private:

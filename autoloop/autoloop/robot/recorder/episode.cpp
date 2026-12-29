@@ -92,12 +92,12 @@ std::optional<EpisodeState> EpisodeTracker::OnBtStatus(
     const BtTransition& transition) {
     if (state_.open) {
         state_.transitions.push_back(transition);
-        constexpr size_t kMaxTransitions = 2048;
-        if (session_mode_ && state_.transitions.size() > kMaxTransitions) {
+        const size_t max_transitions = session_mode_ ? 2048U : 16384U;
+        if (state_.transitions.size() > max_transitions) {
             state_.transitions.erase(
                 state_.transitions.begin(),
                 state_.transitions.begin() +
-                    static_cast<std::ptrdiff_t>(kMaxTransitions / 2));
+                    static_cast<std::ptrdiff_t>(max_transitions / 2));
         }
     }
 
@@ -132,14 +132,15 @@ std::optional<EpisodeState> EpisodeTracker::OnBtStatus(
 }
 
 std::optional<EpisodeState> EpisodeTracker::Close(const proto::DualClock& clock,
-                                                  const std::string& /*reason*/) {
+                                                  const std::string& reason) {
     if (!state_.open) {
         return std::nullopt;
     }
     EpisodeState closed = state_;
     closed.open = false;
+    closed.end = clock;
+    closed.close_reason = reason;
     state_ = EpisodeState{};
-    (void)clock;
     return closed;
 }
 

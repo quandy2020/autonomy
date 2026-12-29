@@ -18,25 +18,54 @@
 
 /**
  * @file metadata_store.hpp
- * @brief Episode metadata store.
+ * @brief Persistent episode metadata index with atomic JSONL persistence.
  */
 
+#include <cstddef>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "common/base/status.hpp"
+#include "common/proto/version_tuple.pb.h"
 
 namespace autoloop {
 namespace cloud {
 
+struct EpisodeMetaRecord {
+    std::string episode_id;
+    std::string robot_id;
+    std::string policy_version;
+    std::string env_version;
+    std::string git_sha;
+    std::string seed;
+    std::string content_sha256;
+    int32_t priority{0};
+    bool admitted{false};
+};
+
 class MetadataStore {
 public:
-    /**
-     * @brief Initialize the cloud unit.
-     */
     common::Status Init();
+    common::Status Init(const std::string& store_path);
+
+    common::Status Put(const common::EpisodeSidecar& sidecar);
+    common::Status PutRecord(const EpisodeMetaRecord& record);
+    std::optional<EpisodeMetaRecord> Get(const std::string& episode_id) const;
+    std::vector<EpisodeMetaRecord> QueryAdmitted() const;
+    std::vector<EpisodeMetaRecord> QueryByPolicy(
+        const std::string& policy_version) const;
+    common::Status Save() const;
+    size_t size() const;
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
+    std::string store_path_;
+    mutable std::mutex mu_;
+    std::unordered_map<std::string, EpisodeMetaRecord> records_;
 };
 
 }  // namespace cloud

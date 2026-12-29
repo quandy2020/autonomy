@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <sstream>
+#include <unordered_set>
 #include <vector>
 
 namespace autoloop {
@@ -64,12 +65,21 @@ proto::EventGraph BuildEventGraph(
     const std::vector<BtTransition>& transitions,
     const std::vector<proto::TriggerEvent>& triggers) {
     proto::EventGraph graph;
+    std::vector<BtTransition> sorted_transitions = transitions;
+    std::stable_sort(
+        sorted_transitions.begin(), sorted_transitions.end(),
+        [](const BtTransition& a, const BtTransition& b) {
+            return a.clock.monotonic_ns() < b.clock.monotonic_ns();
+        });
     std::vector<BtRef> bt_refs;
+    std::unordered_set<std::string> used_ids;
     std::string prev_id;
     size_t i = 0;
-    for (const auto& t : transitions) {
+    for (const auto& t : sorted_transitions) {
         auto* node = graph.add_nodes();
-        node->set_id(NodeId("bt", i, t.clock.monotonic_ns()));
+        const std::string id = NodeId("bt", i, t.clock.monotonic_ns());
+        used_ids.insert(id);
+        node->set_id(id);
         node->set_kind(KindFromBt(t.current));
         *node->mutable_clock() = t.clock;
         node->set_label(t.node_name + ":" + t.previous + "->" + t.current);
@@ -89,9 +99,14 @@ proto::EventGraph BuildEventGraph(
     }
     for (const auto& trg : triggers) {
         auto* node = graph.add_nodes();
-        node->set_id(trg.evidence_node_id().empty()
-                         ? NodeId("trg", i, trg.clock().monotonic_ns())
-                         : trg.evidence_node_id());
+        std::string id = trg.evidence_node_id().empty()
+                             ? NodeId("trg", i, trg.clock().monotonic_ns())
+                             : trg.evidence_node_id();
+        if (!used_ids.insert(id).second) {
+            id = id + "_" + std::to_string(i);
+            used_ids.insert(id);
+        }
+        node->set_id(id);
         node->set_kind(trg.kind() == proto::TRIGGER_ESTOP ||
                                trg.kind() == proto::TRIGGER_TASK_FAILURE
                            ? proto::NODE_FAILURE_SOURCE
@@ -111,8 +126,13 @@ proto::EventGraph BuildEventGraph(
         }
         if (nearest != bt_refs.end()) {
             auto* edge = graph.add_edges();
-            edge->set_from_id(nearest->id);
-            edge->set_to_id(node->id());
+            if (tns < nearest->ns) {
+                edge->set_from_id(node->id());
+                edge->set_to_id(nearest->id);
+            } else {
+                edge->set_from_id(nearest->id);
+                edge->set_to_id(node->id());
+            }
             edge->set_relation("context");
         }
         if (graph.failure_source_id().empty() &&

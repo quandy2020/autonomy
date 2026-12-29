@@ -16,7 +16,7 @@
 
 /**
  * @file replay_controller.cpp
- * @brief Clock-aligned replay.
+ * @brief Deterministic batch replay controller for cloud simulation validation.
  */
 
 #include "cloud/simulation/replay/replay_controller.hpp"
@@ -26,6 +26,33 @@ namespace cloud {
 
 common::Status ReplayController::Init() {
     ok_ = true;
+    return common::Status::OK();
+}
+
+common::Status ReplayController::RunBatch(
+    const std::vector<std::string>& scene_ids, const ExecutorFn& executor,
+    ReplayBatchSummary* summary) const {
+    if (!executor || summary == nullptr) {
+        return common::Status::Error("null executor or summary");
+    }
+    *summary = ReplayBatchSummary{};
+    summary->total = scene_ids.size();
+    for (const auto& id : scene_ids) {
+        if (id.empty()) {
+            continue;
+        }
+        const bool pass = executor(id);
+        summary->outcomes[id] = pass;
+        if (pass) {
+            ++summary->passed;
+        } else {
+            ++summary->failed;
+        }
+    }
+    summary->pass_rate = summary->total == 0
+                             ? 0.0
+                             : static_cast<double>(summary->passed) /
+                                   static_cast<double>(summary->total);
     return common::Status::OK();
 }
 

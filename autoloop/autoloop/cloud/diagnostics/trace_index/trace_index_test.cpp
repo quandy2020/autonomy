@@ -1,24 +1,22 @@
 /*
  * Copyright 2026 The OpenRobotic Beginner Authors (duyongquan)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
 
 #include "cloud/diagnostics/trace_index/trace_index.hpp"
 
 #include <gtest/gtest.h>
 
-TEST(TraceIndex, Init) {
-    autoloop::cloud::TraceIndex u;
-    EXPECT_TRUE(u.Init().ok());
+TEST(TraceIndex, IndexesAndQueriesByEpisodeRobotAndGitSha) {
+    autoloop::cloud::TraceIndex idx;
+    ASSERT_TRUE(idx.Init().ok());
+    ASSERT_TRUE(idx.Index({"ep1", "r1", "sha_a", "p1", "/a"}).ok());
+    ASSERT_TRUE(idx.Index({"ep2", "r1", "sha_b", "p2", "/b"}).ok());
+    ASSERT_TRUE(idx.Index({"ep3", "r2", "sha_a", "p1", "/c"}).ok());
+
+    EXPECT_EQ(idx.size(), 3U);
+    ASSERT_TRUE(idx.FindByEpisode("ep2").has_value());
+    EXPECT_EQ(idx.FindByEpisode("ep2")->artifact_path, "/b");
+    EXPECT_EQ(idx.FindByRobot("r1").size(), 2U);
+    EXPECT_EQ(idx.FindByGitSha("sha_a").size(), 2U);
 }
