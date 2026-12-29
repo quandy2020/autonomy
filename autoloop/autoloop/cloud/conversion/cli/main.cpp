@@ -16,7 +16,7 @@
 
 /**
  * @file main.cpp
- * @brief autoloop-convert CLI.
+ * @brief autoloop.convert CLI.
  */
 #include <iostream>
 #include "cloud/conversion/cli/check_command.hpp"
@@ -24,7 +24,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "usage: autoloop-convert convert|check ...\n";
+        std::cerr << "usage: autoloop.convert convert|check ...\n";
         return 2;
     }
     const std::string cmd = argv[1];

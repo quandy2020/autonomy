@@ -11,7 +11,7 @@
 | [01_architecture.md](01_architecture.md) | 端云总架构、三大不变量、L0–L6 分层模型、系统边界与落盘结构 | 理解整体设计与分层职责 |
 | [02_workflows.md](02_workflows.md) | 端云闭环流程、机上采集/触发状态机、L1→L6 证据链、回放裁决与模型回灌流程 | 梳理端到端数据流与状态流转 |
 | [03_modules.md](03_modules.md) | `common` / `robot` / `cloud` 全模块职责、源码映射、Proto 与产物 Schema | 二次开发、接口对接与代码走读 |
-| [04_usage.md](04_usage.md) | 构建选项、环境变量、配置预设、Launch、`autoloop.recorder` / `autoloop-convert` CLI、HIL 安全规程与排障 | 部署、运行、回放、CI 门禁与故障排查 |
+| [04_usage.md](04_usage.md) | 构建选项、环境变量、配置预设、Launch、`autoloop.recorder` / `autoloop.convert` CLI、HIL 安全规程与排障 | 部署、运行、回放、CI 门禁与故障排查 |
 | [05_ad_inspired_enhancements.md](05_ad_inspired_enhancements.md) | 参考无人驾驶数据闭环的 6 项机器人增强（影子模式、动态触发配额、弱网/充电分级回传、隐私脱敏、难例挖掘、金丝雀自动回滚） | 工业级数据飞轮演进与架构参考 |
 | [06_first_principles.md](06_first_principles.md) | 从第一性原理证明 `autoloop` 的正确性、稳定性与安全性（五条公理与机械化保障） | 架构评审、安全审计与核心不变量理解 |
 

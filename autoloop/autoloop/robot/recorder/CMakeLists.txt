@@ -42,15 +42,15 @@ endif()
 if(TARGET glog::glog)
   target_link_libraries(autoloop_robot_recorder PUBLIC glog::glog)
 endif()
-
-option(AUTOLOOP_BUILD_RECORDER "Build autoloop.recorder binary" ON)
-if(AUTOLOOP_BUILD_RECORDER)
-  add_executable(autoloop.recorder recorder_main.cpp)
-  target_link_libraries(autoloop.recorder PRIVATE
-    autoloop_robot_recorder
-    autoloop_cli11)
-  target_include_directories(autoloop.recorder PRIVATE
-    ${AUTOLOOP_SRC_ROOT} ${AUTOLOOP_GEN_DIR})
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(ZSTD QUIET libzstd)
+  if(ZSTD_FOUND)
+    target_include_directories(autoloop_robot_recorder PRIVATE ${ZSTD_INCLUDE_DIRS})
+    target_link_libraries(autoloop_robot_recorder PUBLIC ${ZSTD_LIBRARIES})
+    target_compile_definitions(autoloop_robot_recorder PUBLIC AUTOLOOP_WITH_ZSTD=1)
+    message(STATUS "Autoloop recorder: zstd chunk compression enabled")
+  endif()
 endif()
 
 autoloop_test(autoloop_robot_recorder_test

@@ -16,7 +16,10 @@
 
 #include "robot/data_agent/structured_log/event_writer.hpp"
 
+#include <filesystem>
+
 #include "common/base/json_util.hpp"
+#include "common/base/path_util.hpp"
 #include "common/base/time_util.hpp"
 #include "robot/data_agent/structured_log/trace_context.hpp"
 
@@ -35,8 +38,20 @@ void EventWriter::Write(EventCode code, const std::string& payload_json) {
         {"payload", payload_json},
     });
     std::lock_guard<std::mutex> lock(mu_);
+    const std::string parent = common::DirName(path_);
+    if (!parent.empty()) {
+        common::EnsureDirectory(parent);
+    }
+    constexpr uint64_t kMaxLogBytes = 64ULL * 1024 * 1024;
+    std::error_code ec;
+    if (std::filesystem::exists(path_, ec) &&
+        std::filesystem::file_size(path_, ec) >= kMaxLogBytes && !ec) {
+        std::filesystem::rename(path_, path_ + ".1", ec);
+    }
     std::ofstream out(path_, std::ios::app);
-    out << line << '\n';
+    if (out) {
+        out << line << '\n';
+    }
 }
 
 }  // namespace robot

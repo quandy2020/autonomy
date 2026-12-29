@@ -114,6 +114,9 @@ void ApplyDefaults(proto::RecorderOptions* opts) {
     if (opts->flush_period_sec() <= 0) {
         opts->set_flush_period_sec(1.0);
     }
+    if (opts->post_trigger_sec() <= 0) {
+        opts->set_post_trigger_sec(5.0);
+    }
     if (opts->localization_quality_floor() <= 0) {
         opts->set_localization_quality_floor(0.3);
     }
@@ -198,6 +201,8 @@ proto::RecorderOptions LoadRecorderOptions(const std::string& conf_file) {
     return options;
 }
 
+Recorder::~Recorder() { Shutdown(); }
+
 bool Recorder::Configure(const proto::RecorderOptions& options) {
     options_ = options;
     ApplyDefaults(&options_);
@@ -222,6 +227,10 @@ bool Recorder::Configure(const proto::RecorderOptions& options) {
 bool Recorder::Start(const std::shared_ptr<autolink::Node>& node) {
     if (!buffer_ || !triggers_) {
         return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(flush_mu_);
+        EnsureFlushWorkerStartedLocked();
     }
     if (options_.full_dump()) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -343,6 +352,11 @@ void Recorder::HandleTrigger(const proto::TriggerEvent& event) {
     if (!episodes_.state().open) {
         episodes_.OnGoal(event.clock());
     }
+    if (!options_.full_dump()) {
+        const int64_t post_ns =
+            static_cast<int64_t>(options_.post_trigger_sec() * 1e9);
+        post_trigger_deadline_ns_ = event.clock().monotonic_ns() + post_ns;
+    }
     FlushLocked(episodes_.state().episode_id, false, nullptr);
 }
 
@@ -359,6 +373,16 @@ void Recorder::SpinOnce() {
                                             now)) {
         pending_triggers_.push_back(*trg);
         HandleTrigger(*trg);
+    }
+    if (!options_.full_dump() && episodes_.state().open &&
+        post_trigger_deadline_ns_ > 0 &&
+        now.monotonic_ns() >= post_trigger_deadline_ns_) {
+        post_trigger_deadline_ns_ = 0;
+        auto closed = episodes_.Close(now, "post_trigger_window");
+        if (closed) {
+            FlushLocked(closed->episode_id, true, &*closed);
+        }
+        return;
     }
     if (options_.full_dump() && episodes_.state().open) {
         const int64_t period_ns = static_cast<int64_t>(
@@ -403,59 +427,161 @@ std::string Recorder::OutputDir(bool admitted) const {
     return options_.output_dir() + (admitted ? "/episodes" : "/diagnostics");
 }
 
+void Recorder::EnsureFlushWorkerStartedLocked() {
+    if (!flush_thread_.joinable()) {
+        flush_stop_ = false;
+        flush_thread_ = std::thread(&Recorder::FlushWorkerLoop, this);
+    }
+}
+
+void Recorder::StopFlushWorker() {
+    std::thread worker;
+    {
+        std::lock_guard<std::mutex> lock(flush_mu_);
+        flush_stop_ = true;
+        flush_cv_.notify_all();
+        worker = std::move(flush_thread_);
+    }
+    if (worker.joinable()) {
+        worker.join();
+    }
+}
+
+void Recorder::DrainPendingFlushes() {
+    std::unique_lock<std::mutex> lock(flush_mu_);
+    flush_done_cv_.wait(lock, [this]() {
+        return flush_queue_.empty() && !flush_active_;
+    });
+}
+
+void Recorder::FlushWorkerLoop() {
+    while (true) {
+        FlushJob job;
+        {
+            std::unique_lock<std::mutex> lock(flush_mu_);
+            flush_cv_.wait(lock, [this]() {
+                return flush_stop_ || !flush_queue_.empty();
+            });
+            if (flush_queue_.empty()) {
+                if (flush_stop_) {
+                    break;
+                }
+                continue;
+            }
+            job = std::move(flush_queue_.front());
+            flush_queue_.pop_front();
+            flush_active_ = true;
+        }
+        ExecuteFlushJob(std::move(job));
+        {
+            std::lock_guard<std::mutex> lock(flush_mu_);
+            flush_active_ = false;
+            if (flush_queue_.empty()) {
+                flush_done_cv_.notify_all();
+            }
+        }
+    }
+    if (writer_.is_open()) {
+        writer_.Close();
+    }
+}
+
 void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
                            const EpisodeState* closed) {
     if (buffer_ == nullptr || episode_id.empty()) {
         return;
     }
-    auto header = MakeHeaderLocked(episode_id, closed);
-    const std::string dir = OutputDir(header.admitted());
+    FlushJob job;
+    job.episode_id = episode_id;
+    job.header = MakeHeaderLocked(episode_id, closed);
+    job.batch = buffer_->TakeAll();
+    if (!job.batch.empty()) {
+        last_flushed_ns_ = job.batch.back().clock.monotonic_ns();
+    }
+    job.close_episode = close_episode;
+    if (close_episode) {
+        job.transitions = closed != nullptr ? closed->transitions
+                                            : episodes_.state().transitions;
+        job.triggers = std::move(pending_triggers_);
+        job.observations = std::move(observations_);
+        job.actions = std::move(actions_);
+        pending_triggers_.clear();
+        observations_.clear();
+        actions_.clear();
+        pending_safety_.clear();
+        last_flushed_ns_ = 0;
+        last_periodic_flush_ns_ = 0;
+        post_trigger_deadline_ns_ = 0;
+    }
+
+    std::lock_guard<std::mutex> fl(flush_mu_);
+    EnsureFlushWorkerStartedLocked();
+    constexpr size_t kMaxFlushQueue = 16;
+    if (flush_queue_.size() >= kMaxFlushQueue) {
+        bool evicted = false;
+        for (auto it = flush_queue_.begin(); it != flush_queue_.end(); ++it) {
+            if (!it->close_episode &&
+                it->header.priority() != proto::PRIORITY_P0) {
+                flush_queue_.erase(it);
+                ++dropped_flush_jobs_;
+                evicted = true;
+                break;
+            }
+        }
+        if (!evicted && !close_episode) {
+            ++dropped_flush_jobs_;
+            return;
+        }
+    }
+    flush_queue_.push_back(std::move(job));
+    flush_cv_.notify_one();
+}
+
+void Recorder::ExecuteFlushJob(FlushJob&& job) {
+    const std::string dir = OutputDir(job.header.admitted());
     autolink::common::EnsureDirectory(dir);
     const auto disk = EnsureDiskHeadroom(dir);
     if (!disk.write_allowed) {
         AWARN << "recorder: disk circuit breaker tripped, free_bytes="
-              << disk.available_bytes << " dropping flush for " << episode_id;
-        if (close_episode) {
+              << disk.available_bytes << " dropping flush for "
+              << job.episode_id;
+        if (job.close_episode) {
             if (writer_.is_open()) {
                 writer_.Close();
             }
             ++disk_dropped_episodes_;
-            pending_triggers_.clear();
-            observations_.clear();
-            actions_.clear();
-            pending_safety_.clear();
-            last_flushed_ns_ = 0;
-            last_periodic_flush_ns_ = 0;
-            buffer_->Clear();
         }
         return;
     }
-    const std::string mcap_path = dir + "/" + episode_id + ".mcap";
+    const std::string mcap_path = dir + "/" + job.episode_id + ".mcap";
     if (!writer_.is_open()) {
-        if (!writer_.Open(mcap_path, header)) {
+        if (!writer_.Open(mcap_path, job.header, options_.compress_mcap())) {
             AWARN << "recorder: failed to open " << mcap_path;
             return;
         }
     }
-    auto batch = buffer_->TakeAll();
-    for (const auto& sample : batch) {
+    for (const auto& sample : job.batch) {
         if (!writer_.WriteSample(sample)) {
             AWARN << "recorder: write error on " << mcap_path;
             break;
         }
-        last_flushed_ns_ = sample.clock.monotonic_ns();
     }
-    last_path_ = writer_.path();
-    if (!close_episode) {
+    {
+        std::lock_guard<std::mutex> fl(flush_mu_);
+        last_path_ = writer_.path();
+    }
+    if (!job.close_episode) {
         writer_.Flush();
         return;
     }
 
-    const auto obs_path = dir + "/" + episode_id + ".observations.jsonl";
+    const auto obs_path = dir + "/" + job.episode_id + ".observations.jsonl";
     auto loaded = LoadObservationsJsonl(obs_path);
-    observations_.insert(observations_.end(), loaded.begin(), loaded.end());
+    job.observations.insert(job.observations.end(), loaded.begin(),
+                            loaded.end());
 
-    for (const auto& trg : pending_triggers_) {
+    std::vector<proto::SafetyEvent> safety_events;
+    for (const auto& trg : job.triggers) {
         if (trg.kind() != proto::TRIGGER_ESTOP &&
             trg.kind() != proto::TRIGGER_TASK_FAILURE) {
             continue;
@@ -463,22 +589,21 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
         proto::SafetyEvent ev;
         ev.set_event_id(trg.evidence_node_id());
         ev.set_kind(proto::TriggerKind_Name(trg.kind()));
-        ev.set_episode_id(episode_id);
+        ev.set_episode_id(job.episode_id);
         *ev.mutable_clock() = trg.clock();
-        *ev.mutable_version() = header.version();
-        ev.set_bt_node(header.bt_root());
-        pending_safety_.push_back(chain_.Append(ev));
+        *ev.mutable_version() = job.header.version();
+        ev.set_bt_node(job.header.bt_root());
+        safety_events.push_back(chain_.Append(ev));
     }
 
     EpisodeBundle bundle;
-    bundle.header = header;
-    bundle.transitions = closed != nullptr ? closed->transitions
-                                           : episodes_.state().transitions;
-    bundle.triggers = pending_triggers_;
-    bundle.observations = observations_;
-    bundle.recorded_actions = actions_;
+    bundle.header = job.header;
+    bundle.transitions = std::move(job.transitions);
+    bundle.triggers = std::move(job.triggers);
+    bundle.observations = std::move(job.observations);
+    bundle.recorded_actions = std::move(job.actions);
     bundle.bit_exact = false;
-    bundle.safety_events = pending_safety_;
+    bundle.safety_events = std::move(safety_events);
     const std::string metrics_dir = options_.output_dir() + "/metrics";
     autolink::common::EnsureDirectory(metrics_dir);
     const std::string metrics_path = metrics_dir + "/episodes.jsonl";
@@ -506,15 +631,15 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     }
 
     const auto upload = DecideUpload(
-        header.priority(), episode_id, header.bt_root(),
+        job.header.priority(), job.episode_id, job.header.bt_root(),
         options_.full_dump() ? 1.0 : options_.p2_sample_rate(),
         options_.full_dump() ? 1.0 : options_.p3_sample_rate());
     autolink::common::SetProtoToBinaryFile(
-        sidecar, dir + "/" + episode_id + ".sidecar.pb");
-    WriteSidecarJson(dir + "/" + episode_id + ".sidecar.json", sidecar);
-    WriteManifest(dir + "/" + episode_id + ".manifest.json", header, upload,
-                  content_sha256);
-    WriteReplayOverlay(dir + "/" + episode_id + ".overlay.json",
+        sidecar, dir + "/" + job.episode_id + ".sidecar.pb");
+    WriteSidecarJson(dir + "/" + job.episode_id + ".sidecar.json", sidecar);
+    WriteManifest(dir + "/" + job.episode_id + ".manifest.json", job.header,
+                  upload, content_sha256);
+    WriteReplayOverlay(dir + "/" + job.episode_id + ".overlay.json",
                        sidecar.replay());
     AppendEpisodeMetric(metrics_path, MetricFromSidecar(sidecar));
     const std::string gate_dir = options_.output_dir() + "/gate";
@@ -522,12 +647,12 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     auto fleet = bundle.history;
     fleet.push_back(MetricFromSidecar(sidecar));
     WriteGateSnapshot(gate_dir + "/latest.json", sidecar.gate(),
-                      ComputeMetrics(fleet), episode_id);
-    if (header.priority() == proto::PRIORITY_P0) {
+                      ComputeMetrics(fleet), job.episode_id);
+    if (job.header.priority() == proto::PRIORITY_P0) {
         const std::string log_root = autolink::common::GetEnv("AUTOLOOP_LOG_ROOT");
         if (!log_root.empty()) {
-            WriteHazardPointer(log_root, episode_id, mcap_path,
-                               dir + "/" + episode_id + ".sidecar.json");
+            WriteHazardPointer(log_root, job.episode_id, mcap_path,
+                               dir + "/" + job.episode_id + ".sidecar.json");
         }
     }
 
@@ -536,29 +661,23 @@ void Recorder::FlushLocked(const std::string& episode_id, bool close_episode,
     chain_.Save(safety_dir + "/chain.bin");
 
     ++episode_count_;
-    pending_triggers_.clear();
-    observations_.clear();
-    actions_.clear();
-    pending_safety_.clear();
-    last_flushed_ns_ = 0;
-    last_periodic_flush_ns_ = 0;
-    buffer_->Clear();
     AINFO << "recorder: flushed " << mcap_path
-          << " admitted=" << header.admitted()
+          << " admitted=" << job.header.admitted()
           << " upload=" << upload.upload;
 }
 
 void Recorder::Shutdown() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    subscriber_.Reset();
-    if (episodes_.state().open) {
-        auto closed = episodes_.Close(NowDualClock(time_source_), "shutdown");
-        if (closed) {
-            FlushLocked(closed->episode_id, true, &*closed);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        subscriber_.Reset();
+        if (episodes_.state().open) {
+            auto closed = episodes_.Close(NowDualClock(time_source_), "shutdown");
+            if (closed) {
+                FlushLocked(closed->episode_id, true, &*closed);
+            }
         }
-    } else if (writer_.is_open()) {
-        writer_.Close();
     }
+    StopFlushWorker();
 }
 
 }  // namespace recorder

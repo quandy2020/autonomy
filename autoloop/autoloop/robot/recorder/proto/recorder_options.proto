@@ -66,4 +66,6 @@ message RecorderOptions {
   double shadow_wz_diff = 34;  // rad/s divergence threshold; 0 → 0.35
   double max_cmd_accel = 35;   // L4 linear accel jump limit m/s^2; 0 → off
   double max_cmd_alpha = 36;   // L4 angular accel jump limit rad/s^2; 0 → off
+  double post_trigger_sec = 37; // Auto-flush/close aftermath window after trigger; 0 → 5.0
+  bool compress_mcap = 38;      // Enable MCAP Chunk (0x06) + Zstd compression when available
 }

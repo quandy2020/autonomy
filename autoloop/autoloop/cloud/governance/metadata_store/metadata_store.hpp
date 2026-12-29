@@ -48,6 +48,9 @@ struct EpisodeMetaRecord {
 
 class MetadataStore {
 public:
+    MetadataStore() = default;
+    ~MetadataStore();
+
     common::Status Init();
     common::Status Init(const std::string& store_path);
 
@@ -59,11 +62,15 @@ public:
         const std::string& policy_version) const;
     common::Status Save() const;
     size_t size() const;
+    bool using_sqlite() const { return db_ != nullptr; }
     bool ok() const { return ok_; }
 
 private:
+    void CloseDbLocked();
+
     bool ok_{false};
     std::string store_path_;
+    void* db_{nullptr};  ///< Optional sqlite3* handle when path ends with .db/.sqlite.
     mutable std::mutex mu_;
     std::unordered_map<std::string, EpisodeMetaRecord> records_;
 };

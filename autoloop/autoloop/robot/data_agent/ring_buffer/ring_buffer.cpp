@@ -16,7 +16,7 @@
 
 /**
  * @file ring_buffer.cpp
- * @brief Mutex-protected ring with monotonic prune.
+ * @brief Bounded rolling buffer with monotonic prune and backward clock-jump guard.
  */
 
 #include "robot/data_agent/ring_buffer/ring_buffer.hpp"
@@ -26,12 +26,23 @@
 namespace autoloop {
 namespace robot {
 
-RingBuffer::RingBuffer(int64_t window_ns, size_t max_bytes)
-    : window_ns_(window_ns), max_bytes_(max_bytes) {}
+RingBuffer::RingBuffer(int64_t window_ns, size_t max_bytes, size_t max_samples)
+    : window_ns_(window_ns),
+      max_bytes_(max_bytes),
+      max_samples_(max_samples) {}
 
 void RingBuffer::Push(Sample sample) {
     std::lock_guard<std::mutex> lock(mu_);
     const int64_t now = sample.clock.mono_ns();
+    // Guard against non-monotonic clock regression (e.g., sim reset or RTC glitch):
+    // flush future-stamped samples so window eviction cannot deadlock.
+    if (last_mono_ns_ > 0 && now < last_mono_ns_) {
+        ++clock_jump_count_;
+        dropped_count_ += q_.size();
+        q_.clear();
+        current_bytes_ = 0;
+    }
+    last_mono_ns_ = now;
     current_bytes_ += sample.payload.size();
     q_.push_back(std::move(sample));
     PruneLocked(now);
@@ -39,7 +50,10 @@ void RingBuffer::Push(Sample sample) {
 
 std::vector<Sample> RingBuffer::Snapshot() const {
     std::lock_guard<std::mutex> lock(mu_);
-    return {q_.begin(), q_.end()};
+    std::vector<Sample> out;
+    out.reserve(q_.size());
+    out.insert(out.end(), q_.begin(), q_.end());
+    return out;
 }
 
 std::vector<Sample> RingBuffer::TakeAll() {
@@ -69,11 +83,23 @@ uint64_t RingBuffer::dropped_count() const {
     return dropped_count_;
 }
 
+uint64_t RingBuffer::clock_jump_count() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return clock_jump_count_;
+}
+
 void RingBuffer::PruneLocked(int64_t now_ns) {
     while (!q_.empty() && window_ns_ > 0 &&
            (now_ns - q_.front().clock.mono_ns()) > window_ns_) {
         current_bytes_ -= q_.front().payload.size();
         q_.pop_front();
+    }
+    if (max_samples_ > 0) {
+        while (q_.size() > max_samples_) {
+            current_bytes_ -= q_.front().payload.size();
+            q_.pop_front();
+            ++dropped_count_;
+        }
     }
     if (max_bytes_ > 0) {
         while (q_.size() > 1 && current_bytes_ > max_bytes_) {

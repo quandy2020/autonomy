@@ -45,3 +45,49 @@ TEST(MetadataStore, PutQueryAndAtomicReload) {
     ASSERT_TRUE(got.has_value());
     EXPECT_EQ(got->content_sha256, "sha1");
 }
+
+#ifdef AUTOLOOP_WITH_SQLITE3
+TEST(MetadataStore, SqliteWalBackendPersistsAndQueriesIndexed) {
+    const auto path = (std::filesystem::temp_directory_path() /
+                       "autoloop_meta_store.db")
+                          .string();
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    std::filesystem::remove(path + "-wal", ec);
+    std::filesystem::remove(path + "-shm", ec);
+
+    {
+        autoloop::cloud::MetadataStore db;
+        ASSERT_TRUE(db.Init(path).ok());
+        EXPECT_TRUE(db.using_sqlite());
+
+        autoloop::cloud::EpisodeMetaRecord r1;
+        r1.episode_id = "ep_sql_1";
+        r1.robot_id = "r1";
+        r1.policy_version = "pol_v2";
+        r1.env_version = "env1";
+        r1.git_sha = "deadbeef";
+        r1.seed = "7";
+        r1.content_sha256 = "sha_sql_1";
+        r1.priority = 0;
+        r1.admitted = true;
+        ASSERT_TRUE(db.PutRecord(r1).ok());
+
+        autoloop::cloud::EpisodeMetaRecord r2 = r1;
+        r2.episode_id = "ep_sql_2";
+        r2.policy_version = "pol_v1";
+        r2.admitted = false;
+        ASSERT_TRUE(db.PutRecord(r2).ok());
+    }
+
+    autoloop::cloud::MetadataStore reopened;
+    ASSERT_TRUE(reopened.Init(path).ok());
+    EXPECT_TRUE(reopened.using_sqlite());
+    EXPECT_EQ(reopened.size(), 2U);
+    EXPECT_EQ(reopened.QueryAdmitted().size(), 1U);
+    EXPECT_EQ(reopened.QueryByPolicy("pol_v2").size(), 1U);
+    auto got = reopened.Get("ep_sql_1");
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(got->content_sha256, "sha_sql_1");
+}
+#endif

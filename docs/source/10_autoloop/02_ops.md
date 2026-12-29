@@ -9,7 +9,7 @@
 cmake --preset default
 cmake --build build
 cmake --build build --target autoloop.recorder
-cmake --build build --target autoloop-convert
+cmake --build build --target autoloop.convert
 ```
 
 从仓库根联编时，`automsgs` 与 `autolink` 走 `cmake/WorkspaceDeps.cmake`。只要采集、不要其它组件，
@@ -57,7 +57,7 @@ autoloop.recorder replay -i ep.mcap --profile mid_stack
 autoloop.recorder verdict -a rec.mcap -b replay.mcap -o overlay.json
 autoloop.recorder gate -d ~/.autonomy/records
 autoloop.recorder convert -i ep.mcap -o /tmp/lerobot --fps 10
-autoloop-convert check <episode_dir>
+autoloop.convert check <episode_dir>
 ```
 
 `verdict`、`pipeline`、`gate` 在 `valid=false` 或 `publish_allowed=false` 时返回非零，可以直接进 CI。
@@ -82,7 +82,7 @@ autoloop-convert check <episode_dir>
 1. 导出四元组后启动，日志出现 `admitted=1`。
 2. 触发一次任务或急停，对应目录出现同 stem 的文件。
 3. `verify-chain` 对 `safety/chain.bin` 返回 ok。
-4. `autoloop-convert check` 通过；人为删字段则应失败。
+4. `autoloop.convert check` 通过；人为删字段则应失败。
 5. 清空 `AUTOLOOP_POLICY_VERSION`，新 episode 进 `diagnostics/` 且接收端拒收。
 
 第 5 条最容易被跳过，但它验证的是准入链路真的在拦，而不是摆设。

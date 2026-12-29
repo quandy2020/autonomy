@@ -24,9 +24,13 @@
  * publishers. Flush moves payloads via TakeAll and writes MCAP + sidecar.
  */
 
+#include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "autolink/node/node.hpp"
@@ -66,6 +70,9 @@ std::string DefaultRecordRoot();
  */
 class Recorder {
 public:
+    Recorder() = default;
+    ~Recorder();
+
     /**
      * @brief Apply options, version quadruple, buffer, and trigger engine.
      * @param [in] options: RecorderOptions.
@@ -97,6 +104,11 @@ public:
     void HandleSample(Sample sample);
 
     /**
+     * @brief Wait until all queued background flush jobs finish.
+     */
+    void DrainPendingFlushes();
+
+    /**
      * @brief Version-quadruple check from Configure.
      * @return Admitted flag and missing field names.
      */
@@ -106,20 +118,49 @@ public:
      * @brief Number of episodes flushed this process.
      * @return Episode count.
      */
-    size_t episode_count() const { return episode_count_; }
+    size_t episode_count() const {
+        return static_cast<size_t>(episode_count_.load(std::memory_order_acquire));
+    }
 
     /**
      * @brief Path of the last flushed MCAP (or sidecar dir).
      * @return Last output path; empty before the first flush.
      */
-    const std::string& last_path() const { return last_path_; }
+    std::string last_path() const {
+        std::lock_guard<std::mutex> lock(flush_mu_);
+        return last_path_;
+    }
 
     /**
      * @brief Number of episodes dropped due to disk-headroom circuit breaker.
      */
-    uint64_t disk_dropped_episodes() const { return disk_dropped_episodes_; }
+    uint64_t disk_dropped_episodes() const {
+        return disk_dropped_episodes_.load(std::memory_order_acquire);
+    }
+
+    /**
+     * @brief Number of incremental flush jobs dropped due to slow-disk queue overflow.
+     */
+    uint64_t dropped_flush_jobs() const {
+        return dropped_flush_jobs_.load(std::memory_order_acquire);
+    }
 
 private:
+    struct FlushJob {
+        std::string episode_id;
+        proto::EpisodeHeader header;
+        std::vector<Sample> batch;
+        bool close_episode{false};
+        std::vector<BtTransition> transitions;
+        std::vector<proto::TriggerEvent> triggers;
+        std::vector<proto::Observation> observations;
+        std::vector<proto::ActionEvent> actions;
+    };
+
+    void EnsureFlushWorkerStartedLocked();
+    void StopFlushWorker();
+    void FlushWorkerLoop();
+    void ExecuteFlushJob(FlushJob&& job);
     /**
      * @brief Queue a trigger and flush if this sample opened a new event.
      * @param [in] event: Trigger to enqueue.
@@ -171,8 +212,17 @@ private:
     int64_t last_prod_cmd_ns_{0};
     int64_t last_flushed_ns_{0};
     int64_t last_periodic_flush_ns_{0};
-    uint64_t episode_count_{0};
-    uint64_t disk_dropped_episodes_{0};
+    int64_t post_trigger_deadline_ns_{0};
+    std::atomic<uint64_t> episode_count_{0};
+    std::atomic<uint64_t> disk_dropped_episodes_{0};
+    std::atomic<uint64_t> dropped_flush_jobs_{0};
+    mutable std::mutex flush_mu_;
+    std::condition_variable flush_cv_;
+    std::condition_variable flush_done_cv_;
+    std::deque<FlushJob> flush_queue_;
+    bool flush_stop_{false};
+    bool flush_active_{false};
+    std::thread flush_thread_;
     std::string last_path_;
     proto::TimeSource time_source_{proto::TIME_SOURCE_SOFTWARE};
 };

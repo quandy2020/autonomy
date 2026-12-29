@@ -16,17 +16,16 @@
 
 /**
  * @file hash_util.cpp
- * @brief SHA-256 (autolink has no hash primitive).
+ * @brief Streaming O(1)-RAM SHA-256 and RFC 2104 HMAC-SHA256 implementation.
  */
 
 #include "common/base/hash_util.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <vector>
-
-#include "common/base/path_util.hpp"
+#include <fstream>
 
 namespace autoloop {
 namespace common {
@@ -45,87 +44,153 @@ constexpr uint32_t kK[64] = {
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
-uint32_t Rotr(uint32_t x, uint32_t n) { return (x >> n) | (x << (32 - n)); }
+inline uint32_t Rotr(uint32_t x, uint32_t n) {
+    return (x >> n) | (x << (32U - n));
+}
 
-std::string HashBytes(const uint8_t* data, size_t len) {
-    uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    std::vector<uint8_t> msg(data, data + len);
-    const uint64_t bitlen = static_cast<uint64_t>(len) * 8;
-    msg.push_back(0x80);
-    while ((msg.size() % 64) != 56) {
-        msg.push_back(0);
-    }
-    for (int i = 7; i >= 0; --i) {
-        msg.push_back(static_cast<uint8_t>((bitlen >> (8 * i)) & 0xff));
-    }
-    for (size_t off = 0; off < msg.size(); off += 64) {
-        uint32_t w[64];
-        for (int i = 0; i < 16; ++i) {
-            w[i] = (static_cast<uint32_t>(msg[off + i * 4]) << 24) |
-                   (static_cast<uint32_t>(msg[off + i * 4 + 1]) << 16) |
-                   (static_cast<uint32_t>(msg[off + i * 4 + 2]) << 8) |
-                   static_cast<uint32_t>(msg[off + i * 4 + 3]);
-        }
-        for (int i = 16; i < 64; ++i) {
-            const uint32_t s0 =
-                Rotr(w[i - 15], 7) ^ Rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            const uint32_t s1 =
-                Rotr(w[i - 2], 17) ^ Rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
-        uint32_t e = h[4], f = h[5], g = h[6], hh = h[7];
-        for (int i = 0; i < 64; ++i) {
-            const uint32_t S1 = Rotr(e, 6) ^ Rotr(e, 11) ^ Rotr(e, 25);
-            const uint32_t ch = (e & f) ^ ((~e) & g);
-            const uint32_t temp1 = hh + S1 + ch + kK[i] + w[i];
-            const uint32_t S0 = Rotr(a, 2) ^ Rotr(a, 13) ^ Rotr(a, 22);
-            const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-            const uint32_t temp2 = S0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + temp1;
-            d = c;
-            c = b;
-            b = a;
-            a = temp1 + temp2;
-        }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
-        h[4] += e;
-        h[5] += f;
-        h[6] += g;
-        h[7] += hh;
-    }
-    std::string out(32, '\0');
-    for (int i = 0; i < 8; ++i) {
-        out[i * 4] = static_cast<char>((h[i] >> 24) & 0xff);
-        out[i * 4 + 1] = static_cast<char>((h[i] >> 16) & 0xff);
-        out[i * 4 + 2] = static_cast<char>((h[i] >> 8) & 0xff);
-        out[i * 4 + 3] = static_cast<char>(h[i] & 0xff);
+std::string BytesToHex(const uint8_t* bytes, size_t len) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out(len * 2U, '\0');
+    for (size_t i = 0; i < len; ++i) {
+        const uint8_t b = bytes[i];
+        out[i * 2U] = kHex[b >> 4U];
+        out[i * 2U + 1U] = kHex[b & 0x0FU];
     }
     return out;
 }
 
-std::string ToHex(const std::string& bytes) {
-    static const char* kHex = "0123456789abcdef";
-    std::string o(bytes.size() * 2, '\0');
-    for (size_t i = 0; i < bytes.size(); ++i) {
-        const auto b = static_cast<unsigned char>(bytes[i]);
-        o[i * 2] = kHex[b >> 4];
-        o[i * 2 + 1] = kHex[b & 0xf];
-    }
-    return o;
-}
-
 }  // namespace
 
+Sha256Hasher::Sha256Hasher() { Reset(); }
+
+void Sha256Hasher::Reset() {
+    state_[0] = 0x6a09e667;
+    state_[1] = 0xbb67ae85;
+    state_[2] = 0x3c6ef372;
+    state_[3] = 0xa54ff53a;
+    state_[4] = 0x510e527f;
+    state_[5] = 0x9b05688c;
+    state_[6] = 0x1f83d9ab;
+    state_[7] = 0x5be0cd19;
+    buffer_len_ = 0;
+    total_bytes_ = 0;
+}
+
+void Sha256Hasher::TransformBlock(const uint8_t block[64]) {
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i) {
+        w[i] = (static_cast<uint32_t>(block[i * 4]) << 24U) |
+               (static_cast<uint32_t>(block[i * 4 + 1]) << 16U) |
+               (static_cast<uint32_t>(block[i * 4 + 2]) << 8U) |
+               static_cast<uint32_t>(block[i * 4 + 3]);
+    }
+    for (int i = 16; i < 64; ++i) {
+        const uint32_t s0 =
+            Rotr(w[i - 15], 7) ^ Rotr(w[i - 15], 18) ^ (w[i - 15] >> 3U);
+        const uint32_t s1 =
+            Rotr(w[i - 2], 17) ^ Rotr(w[i - 2], 19) ^ (w[i - 2] >> 10U);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = state_[0];
+    uint32_t b = state_[1];
+    uint32_t c = state_[2];
+    uint32_t d = state_[3];
+    uint32_t e = state_[4];
+    uint32_t f = state_[5];
+    uint32_t g = state_[6];
+    uint32_t hh = state_[7];
+    for (int i = 0; i < 64; ++i) {
+        const uint32_t S1 = Rotr(e, 6) ^ Rotr(e, 11) ^ Rotr(e, 25);
+        const uint32_t ch = (e & f) ^ ((~e) & g);
+        const uint32_t temp1 = hh + S1 + ch + kK[i] + w[i];
+        const uint32_t S0 = Rotr(a, 2) ^ Rotr(a, 13) ^ Rotr(a, 22);
+        const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        const uint32_t temp2 = S0 + maj;
+        hh = g;
+        g = f;
+        f = e;
+        e = d + temp1;
+        d = c;
+        c = b;
+        b = a;
+        a = temp1 + temp2;
+    }
+    state_[0] += a;
+    state_[1] += b;
+    state_[2] += c;
+    state_[3] += d;
+    state_[4] += e;
+    state_[5] += f;
+    state_[6] += g;
+    state_[7] += hh;
+}
+
+void Sha256Hasher::Update(const uint8_t* data, size_t len) {
+    if (data == nullptr || len == 0) {
+        return;
+    }
+    total_bytes_ += static_cast<uint64_t>(len);
+    size_t offset = 0;
+
+    if (buffer_len_ > 0) {
+        const size_t fill = std::min(64U - buffer_len_, len);
+        std::memcpy(buffer_ + buffer_len_, data, fill);
+        buffer_len_ += fill;
+        offset += fill;
+        if (buffer_len_ == 64U) {
+            TransformBlock(buffer_);
+            buffer_len_ = 0;
+        }
+    }
+    while (offset + 64U <= len) {
+        TransformBlock(data + offset);
+        offset += 64U;
+    }
+    if (offset < len) {
+        buffer_len_ = len - offset;
+        std::memcpy(buffer_, data + offset, buffer_len_);
+    }
+}
+
+void Sha256Hasher::Update(std::string_view bytes) {
+    Update(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+}
+
+std::array<uint8_t, 32> Sha256Hasher::FinalizeRaw() {
+    const uint64_t total_bits = total_bytes_ * 8ULL;
+    buffer_[buffer_len_++] = 0x80U;
+    if (buffer_len_ > 56U) {
+        std::memset(buffer_ + buffer_len_, 0, 64U - buffer_len_);
+        TransformBlock(buffer_);
+        buffer_len_ = 0;
+    }
+    std::memset(buffer_ + buffer_len_, 0, 56U - buffer_len_);
+    for (int i = 0; i < 8; ++i) {
+        buffer_[56 + i] =
+            static_cast<uint8_t>((total_bits >> (56 - i * 8)) & 0xFFU);
+    }
+    TransformBlock(buffer_);
+
+    std::array<uint8_t, 32> digest{};
+    for (int i = 0; i < 8; ++i) {
+        digest[i * 4] = static_cast<uint8_t>((state_[i] >> 24U) & 0xFFU);
+        digest[i * 4 + 1] = static_cast<uint8_t>((state_[i] >> 16U) & 0xFFU);
+        digest[i * 4 + 2] = static_cast<uint8_t>((state_[i] >> 8U) & 0xFFU);
+        digest[i * 4 + 3] = static_cast<uint8_t>(state_[i] & 0xFFU);
+    }
+    Reset();
+    return digest;
+}
+
+std::string Sha256Hasher::FinalizeHex() {
+    const auto raw = FinalizeRaw();
+    return BytesToHex(raw.data(), raw.size());
+}
+
 std::string Sha256Hex(const uint8_t* data, size_t len) {
-    return ToHex(HashBytes(data, len));
+    Sha256Hasher hasher;
+    hasher.Update(data, len);
+    return hasher.FinalizeHex();
 }
 
 std::string Sha256Hex(std::string_view bytes) {
@@ -137,12 +202,65 @@ bool Sha256File(const std::string& path, std::string* digest) {
     if (digest == nullptr) {
         return false;
     }
-    std::string content;
-    if (!ReadFile(path, &content)) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
         return false;
     }
-    *digest = Sha256Hex(content);
+    Sha256Hasher hasher;
+    std::array<uint8_t, 65536> buf{};
+    while (in) {
+        in.read(reinterpret_cast<char*>(buf.data()),
+                static_cast<std::streamsize>(buf.size()));
+        const std::streamsize got = in.gcount();
+        if (got > 0) {
+            hasher.Update(buf.data(), static_cast<size_t>(got));
+        }
+    }
+    if (in.bad()) {
+        return false;
+    }
+    *digest = hasher.FinalizeHex();
     return true;
+}
+
+std::string HmacSha256Hex(std::string_view key, std::string_view message) {
+    std::array<uint8_t, 64> key_block{};
+    if (key.size() > 64U) {
+        Sha256Hasher kh;
+        kh.Update(key);
+        const auto hashed = kh.FinalizeRaw();
+        std::memcpy(key_block.data(), hashed.data(), hashed.size());
+    } else if (!key.empty()) {
+        std::memcpy(key_block.data(), key.data(), key.size());
+    }
+
+    std::array<uint8_t, 64> o_key_pad{};
+    std::array<uint8_t, 64> i_key_pad{};
+    for (size_t i = 0; i < 64U; ++i) {
+        o_key_pad[i] = static_cast<uint8_t>(key_block[i] ^ 0x5CU);
+        i_key_pad[i] = static_cast<uint8_t>(key_block[i] ^ 0x36U);
+    }
+
+    Sha256Hasher inner;
+    inner.Update(i_key_pad.data(), i_key_pad.size());
+    inner.Update(message);
+    const auto inner_raw = inner.FinalizeRaw();
+
+    Sha256Hasher outer;
+    outer.Update(o_key_pad.data(), o_key_pad.size());
+    outer.Update(inner_raw.data(), inner_raw.size());
+    return outer.FinalizeHex();
+}
+
+bool ConstantTimeEquals(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    volatile uint8_t diff = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        diff |= static_cast<uint8_t>(a[i] ^ b[i]);
+    }
+    return diff == 0;
 }
 
 }  // namespace common

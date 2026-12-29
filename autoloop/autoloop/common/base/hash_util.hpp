@@ -18,9 +18,11 @@
 
 /**
  * @file hash_util.hpp
- * @brief SHA-256 helpers. Autolink has no hash API; this is first-party.
+ * @brief Streaming O(1)-RAM SHA-256, HMAC-SHA256, and constant-time verify.
  */
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -29,7 +31,39 @@ namespace autoloop {
 namespace common {
 
 /**
- * @brief Hex-encoded SHA-256 of a byte buffer.
+ * @brief Incremental streaming SHA-256 hasher with O(1) memory footprint.
+ *
+ * Never buffers the full message in memory; safe for multi-GB MCAP and model
+ * weight files on memory-constrained edge robots.
+ */
+class Sha256Hasher {
+public:
+    Sha256Hasher();
+
+    /// Reset internal state to hash a new message.
+    void Reset();
+
+    /// Feed arbitrary byte chunks into the running digest.
+    void Update(const uint8_t* data, size_t len);
+    void Update(std::string_view bytes);
+
+    /// Finalize and return the 32-byte raw digest (resets state after call).
+    std::array<uint8_t, 32> FinalizeRaw();
+
+    /// Finalize and return the 64-char lowercase hex digest.
+    std::string FinalizeHex();
+
+private:
+    void TransformBlock(const uint8_t block[64]);
+
+    uint32_t state_[8];
+    uint8_t buffer_[64];
+    size_t buffer_len_{0};
+    uint64_t total_bytes_{0};
+};
+
+/**
+ * @brief Hex-encoded SHA-256 of a byte buffer (zero-copy streaming).
  * @param [in] data: Bytes.
  * @param [in] len: Length.
  * @return 64-char lowercase hex digest.
@@ -44,12 +78,25 @@ std::string Sha256Hex(const uint8_t* data, size_t len);
 std::string Sha256Hex(std::string_view bytes);
 
 /**
- * @brief SHA-256 of a file's contents.
+ * @brief Streaming SHA-256 of a file's contents using a fixed 64 KB buffer.
  * @param [in] path: File path.
  * @param [out] digest: Hex digest on success.
- * @return True if the file was read.
+ * @return True if the file was opened and hashed completely without I/O error.
  */
 bool Sha256File(const std::string& path, std::string* digest);
+
+/**
+ * @brief RFC 2104 HMAC-SHA256 hex digest for cryptographic authenticity.
+ * @param [in] key: Shared secret key.
+ * @param [in] message: Payload to authenticate.
+ * @return 64-char lowercase hex MAC.
+ */
+std::string HmacSha256Hex(std::string_view key, std::string_view message);
+
+/**
+ * @brief Constant-time byte-string comparison resistant to timing side-channels.
+ */
+bool ConstantTimeEquals(std::string_view a, std::string_view b);
 
 }  // namespace common
 }  // namespace autoloop

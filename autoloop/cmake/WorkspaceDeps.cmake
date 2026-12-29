@@ -4,6 +4,7 @@
 # Sibling workspace: autolink thirdparty headers, automsgs, glog.
 
 set(_ws "${CMAKE_SOURCE_DIR}/..")
+set(_ws_build "${_ws}/build")
 
 if(NOT TARGET autoloop_cli11)
   add_library(autoloop_cli11 INTERFACE)
@@ -19,6 +20,18 @@ endif()
 
 if(NOT TARGET automsgs)
   find_package(automsgs QUIET)
+endif()
+if(NOT TARGET automsgs)
+  find_library(AUTOMSGS_LIBRARY
+    NAMES automsgs
+    HINTS "${_ws_build}/lib")
+  if(AUTOMSGS_LIBRARY AND EXISTS "${_ws_build}/automsgs/proto/gen")
+    add_library(automsgs INTERFACE)
+    target_include_directories(automsgs INTERFACE
+      "${_ws}/automsgs"
+      "${_ws_build}/automsgs/proto/gen")
+    target_link_libraries(automsgs INTERFACE ${AUTOMSGS_LIBRARY})
+  endif()
 endif()
 if(TARGET automsgs)
   set(AUTOLOOP_WITH_AUTOMSGS ON)

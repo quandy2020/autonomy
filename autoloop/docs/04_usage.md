@@ -10,7 +10,7 @@ cmake --build build
 
 # 按需单独构建目标
 cmake --build build --target autoloop.recorder
-cmake --build build --target autoloop-convert
+cmake --build build --target autoloop.convert
 ```
 
 常用 CMake 选项：
@@ -136,10 +136,10 @@ autoloop.recorder convert -i ep.mcap -o /tmp/lerobot_ds --fps 10
 autoloop.recorder upload -s ~/.autoloop/records/episodes -d /data/inbox
 
 # 云端只读校验（验证四元组、溯源 ID 与 SHA-256，不写磁盘）
-autoloop-convert check /data/inbox/ep_xxx
+autoloop.convert check /data/inbox/ep_xxx
 
 # 云端准入后转换
-autoloop-convert convert /data/inbox/ep_xxx /data/lerobot_out
+autoloop.convert convert /data/inbox/ep_xxx /data/lerobot_out
 ```
 
 ---
@@ -149,7 +149,7 @@ autoloop-convert convert /data/inbox/ep_xxx /data/lerobot_out
 1. **准入生效**：导出完整四元组启动 `autoloop.recorder`，确认日志输出 `admitted=1`。
 2. **触发落盘**：触发一次任务完成/失败或急停，确认 `episodes/` 下生成同 stem 的 `.mcap`、`.sidecar.pb`、`.sidecar.json`、`.manifest.json`、`.overlay.json`。
 3. **安全链有效**：执行 `autoloop.recorder verify-chain -i <root>/safety/chain.bin` 返回 0 并输出 64 位 `seal`。
-4. **转换与反查**：执行 `autoloop.recorder convert` 后抽查 `episode_000000.jsonl` 含 `episode_id`、`robot_id`、`content_sha256`；执行 `autoloop-convert check` 通过，人为破坏字段或文件后应失败。
+4. **转换与反查**：执行 `autoloop.recorder convert` 后抽查 `episode_000000.jsonl` 含 `episode_id`、`robot_id`、`content_sha256`；执行 `autoloop.convert check` 通过，人为破坏字段或文件后应失败。
 5. **负向拦截**：清空 `AUTOLOOP_POLICY_VERSION` 后触发录制，确认新 episode 进入 `diagnostics/` 而非 `episodes/`，且上传与云端接收端均拒收。
 
 ---

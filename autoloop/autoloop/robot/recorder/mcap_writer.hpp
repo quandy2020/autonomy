@@ -65,9 +65,11 @@ public:
      * @brief Create the file and write MCAP Header plus episode metadata.
      * @param [in] path: Output path.
      * @param [in] header: EpisodeHeader stored as metadata.
+     * @param [in] enable_zstd: Enable MCAP Chunk (0x06) + Zstd compression (if built with libzstd).
      * @return True on success.
      */
-    bool Open(const std::string& path, const proto::EpisodeHeader& header);
+    bool Open(const std::string& path, const proto::EpisodeHeader& header,
+              bool enable_zstd = false);
 
     /**
      * @brief Write one sample. Registers channel/schema on first appearance.
@@ -184,13 +186,21 @@ private:
      * @brief Encode a Footer record.
      * @param [in] summary_start: Summary start offset.
      * @param [in] summary_offset_start: SummaryOffset start.
+     * @param [in] summary_crc: IEEE CRC-32 of summary section.
      * @return Bytes.
      */
     std::string EncodeFooter(uint64_t summary_start,
-                             uint64_t summary_offset_start) const;
+                             uint64_t summary_offset_start,
+                             uint32_t summary_crc = 0) const;
+
+    void FlushChunkLocked();
 
     std::string path_;
     std::ofstream file_;
+    bool compress_zstd_{false};
+    std::string chunk_buf_;
+    uint64_t chunk_start_ns_{0};
+    uint64_t chunk_end_ns_{0};
     uint16_t next_schema_{1};
     uint16_t next_channel_{1};
     std::unordered_map<std::string, ChannelInfo> channels_;
@@ -198,9 +208,21 @@ private:
     uint64_t message_start_{0};
     uint64_t message_end_{0};
     uint32_t metadata_count_{0};
+    uint32_t data_crc_{0};
     std::vector<std::pair<std::string, std::string>> schemas_written_;
     std::vector<ChannelInfo> channels_written_;
     std::vector<std::string> metadata_records_;
+};
+
+/**
+ * @brief Integrity statistics returned by RecoverMcapWithStats.
+ */
+struct McapRecoveryStats {
+    size_t messages{0};
+    bool has_data_end{false};
+    bool crc_checked{false};
+    bool crc_ok{true};
+    bool truncated_tail{false};
 };
 
 /**
@@ -209,6 +231,12 @@ private:
  * @return Recovered messages.
  */
 std::vector<McapMessage> RecoverMcap(const std::string& path);
+
+/**
+ * @brief Scan an MCAP, verify IEEE CRC-32 if present, and return recovery stats.
+ */
+std::vector<McapMessage> RecoverMcapWithStats(const std::string& path,
+                                              McapRecoveryStats* stats);
 
 /**
  * @brief Read key/value entries from a named MCAP Metadata record (e.g. "autonomy.evidence").

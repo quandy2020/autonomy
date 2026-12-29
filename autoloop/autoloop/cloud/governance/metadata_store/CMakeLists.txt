@@ -6,6 +6,16 @@ autoloop_library(autoloop_cloud_metadata_store
   DEPENDENCIES
     autoloop_common_base
 )
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(SQLITE3 QUIET sqlite3)
+  if(SQLITE3_FOUND)
+    target_include_directories(autoloop_cloud_metadata_store PRIVATE ${SQLITE3_INCLUDE_DIRS})
+    target_link_libraries(autoloop_cloud_metadata_store PUBLIC ${SQLITE3_LIBRARIES})
+    target_compile_definitions(autoloop_cloud_metadata_store PUBLIC AUTOLOOP_WITH_SQLITE3=1)
+    message(STATUS "Autoloop metadata_store: SQLite3 WAL backend enabled")
+  endif()
+endif()
 autoloop_test(autoloop_cloud_metadata_store_test
   SOURCES
     metadata_store_test.cpp

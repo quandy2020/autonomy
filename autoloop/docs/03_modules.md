@@ -86,7 +86,7 @@
 | **入库** | `cloud/ingestion/record_receiver/` | `RecordReceiver::Validate`（只读校验）、`Ingest`、`HashVerifier`（禁空哈希、大小写不敏感）、`ArchiveStore`（防路径穿越、原子归档） |
 | | `cloud/ingestion/record_parser/` | `RecordParser`（时间稳定排序）、`mcap_chunk_reader`（魔数与防溢出校验）、`GroupByChannel` |
 | | `cloud/ingestion/dedup/` | `Dedup`（SHA-256/`episode_id` 持久化原子去重索引）、`SceneClusterer`（按环境/场景/优先级分层配额，P0 豁免配额） |
-| **转换** | `cloud/conversion/cli/` | `autoloop-convert` CLI：`check`（只读校验）与 `convert`（端到端转换） |
+| **转换** | `cloud/conversion/cli/` | `autoloop.convert` CLI：`check`（只读校验）与 `convert`（端到端转换） |
 | | `cloud/conversion/mcap_to_lerobot/` | `ClockAlignment`（单调校验+最近邻对齐）、`FieldMapping`、`ParquetWriter`（原子写 LeRobot v2.1 与溯源字段）、`VideoEncoder`（确定性帧索引）、`Converter::ConvertEpisode` |
 | **治理** | `cloud/governance/` | `MetadataStore`（原子 JSONL 索引）、`AutoLabeler`（准入+优先级自动分流）、`SuccessPool`（分层配额）、`FailurePool`（优先级 TopK）、`ReviewQueue`（Pending/Claimed/Approved/Rejected 持久化状态机） |
 | **数据集** | `cloud/datasets/` | `DatasetBuilder`（多 episode 聚合与确定性 `dataset_sha256` 血缘清单）、`RegressionSet`（固定种子锁定与回归率门禁） |

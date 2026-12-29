@@ -4,6 +4,7 @@ autoloop_library(autoloop_cloud_model_publisher
   SOURCES
     model_publisher.cpp
     canary_rollout.cpp
+    http_model_server.cpp
   DEPENDENCIES
     autoloop_common_base
 )
@@ -12,4 +13,5 @@ autoloop_test(autoloop_cloud_model_publisher_test
     model_publisher_test.cpp
   DEPENDENCIES
     autoloop_cloud_model_publisher
+    autoloop_robot_model_sync
 )

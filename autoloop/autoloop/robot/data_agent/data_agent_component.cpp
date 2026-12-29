@@ -16,29 +16,99 @@
 
 /**
  * @file data_agent_component.cpp
- * @brief Bypass capture loop. Never publishes /cmd_vel.
+ * @brief Bypass capture loop with optional async disk flush worker. Never publishes /cmd_vel.
  */
+
 #include "robot/data_agent/data_agent_component.hpp"
+
 #include "common/base/path_util.hpp"
 
 namespace autoloop {
 namespace robot {
 
-DataAgentComponent::DataAgentComponent(std::string record_root, std::string robot_id)
+DataAgentComponent::DataAgentComponent(std::string record_root,
+                                       std::string robot_id)
     : robot_id_(std::move(robot_id)),
-      ring_(2'000'000'000),
+      ring_(2'000'000'000, 64ULL * 1024ULL * 1024ULL),
       writer_({record_root, robot_id_}),
       uploader_(common::JoinPath(record_root, "staging")) {
     tel_.SetRobotId(robot_id_);
-    triggers_.AddRule(TriggerRule(TriggerKind::kTakeover, Priority::kP0, kSampleTeleop));
-    triggers_.AddRule(TriggerRule(TriggerKind::kTaskFail, Priority::kP0, kSampleFeedback));
+    triggers_.AddRule(
+        TriggerRule(TriggerKind::kTakeover, Priority::kP0, kSampleTeleop));
+    triggers_.AddRule(
+        TriggerRule(TriggerKind::kTaskFail, Priority::kP0, kSampleFeedback));
     triggers_.AddRule(TriggerRule(TriggerKind::kEstop, Priority::kP0, 0));
+}
+
+DataAgentComponent::~DataAgentComponent() { StopAsync(); }
+
+void DataAgentComponent::StartAsync(size_t max_pending_flushes) {
+    std::lock_guard<std::mutex> lock(async_mu_);
+    if (async_running_) {
+        return;
+    }
+    max_pending_flushes_ = max_pending_flushes == 0 ? 1 : max_pending_flushes;
+    async_running_ = true;
+    async_worker_ = std::thread(&DataAgentComponent::AsyncWorkerLoop, this);
+}
+
+void DataAgentComponent::DrainAsync() {
+    std::unique_lock<std::mutex> lock(async_mu_);
+    drain_cv_.wait(lock, [this]() {
+        return async_queue_.empty() && async_inflight_ == 0;
+    });
+}
+
+void DataAgentComponent::StopAsync() {
+    {
+        std::lock_guard<std::mutex> lock(async_mu_);
+        if (!async_running_) {
+            return;
+        }
+        async_running_ = false;
+    }
+    async_cv_.notify_all();
+    if (async_worker_.joinable()) {
+        async_worker_.join();
+    }
+}
+
+void DataAgentComponent::AsyncWorkerLoop() {
+    while (true) {
+        FlushJob job;
+        {
+            std::unique_lock<std::mutex> lock(async_mu_);
+            async_cv_.wait(lock, [this]() {
+                return !async_running_ || !async_queue_.empty();
+            });
+            if (async_queue_.empty()) {
+                if (!async_running_) {
+                    return;
+                }
+                continue;
+            }
+            job = std::move(async_queue_.front());
+            async_queue_.pop_front();
+            ++async_inflight_;
+        }
+        (void)ExecuteFlush(job.samples, job.event);
+        {
+            std::lock_guard<std::mutex> lock(async_mu_);
+            --async_inflight_;
+        }
+        drain_cv_.notify_all();
+    }
 }
 
 common::Status DataAgentComponent::OnSample(Sample sample) {
     const auto events = triggers_.Observe(sample);
     ring_.Push(std::move(sample));
     tel_.SetRingSamples(ring_.size());
+    const uint64_t dropped = ring_.dropped_count();
+    if (dropped > last_ring_dropped_) {
+        tel_.AddDropped(dropped - last_ring_dropped_);
+        last_ring_dropped_ = dropped;
+    }
     for (const auto& ev : events) {
         auto st = Flush(ev);
         if (!st.ok()) {
@@ -53,15 +123,36 @@ common::Status DataAgentComponent::ManualSnapshot(const std::string& reason) {
 }
 
 common::Status DataAgentComponent::PumpUpload() {
+    std::lock_guard<std::mutex> lock(io_mu_);
     auto st = uploader_.PumpOnce();
     tel_.SetUploadPending(uploader_.pending());
     return st;
 }
 
 common::Status DataAgentComponent::Flush(const TriggerEvent& ev) {
+    auto snapshot = ring_.Snapshot();
+    {
+        std::lock_guard<std::mutex> lock(async_mu_);
+        if (async_running_) {
+            if (async_queue_.size() >= max_pending_flushes_) {
+                async_dropped_.fetch_add(1U, std::memory_order_relaxed);
+                tel_.AddDropped(1U);
+                return common::Status::OK();  // Non-blocking backpressure.
+            }
+            async_queue_.push_back({std::move(snapshot), ev});
+            async_cv_.notify_one();
+            return common::Status::OK();
+        }
+    }
+    return ExecuteFlush(snapshot, ev);
+}
+
+common::Status DataAgentComponent::ExecuteFlush(
+    const std::vector<Sample>& samples, const TriggerEvent& ev) {
+    std::lock_guard<std::mutex> lock(io_mu_);
     std::string dir;
     const auto& ver = version_.check();
-    auto st = writer_.Write(ring_.Snapshot(), ev, ver, &dir);
+    auto st = writer_.Write(samples, ev, ver, &dir);
     if (!st.ok()) {
         tel_.SetError(st.message());
         return st;

@@ -94,5 +94,5 @@ flowchart LR
 
 1. **边侧上传**：`upload`（或 `data_agent/uploader`）仅复制 `admitted=true && upload=true` 的 episode；所有文件通过 `.tmp` + 原子 `rename` 落盘，且 `.manifest.json` 最后提交，保证下游消费者不会读到半成品。
 2. **云端校验与归档**：`RecordReceiver::Validate` 校验 `sidecar.pb`、`episode_id`/`robot_id` 溯源字段、四元组准入以及 `snapshot.mcap` 的 SHA-256（拒绝空哈希）；`ArchiveStore::Put` 校验 `episode_id` 防路径穿越，通过临时目录原子切换入库。
-3. **格式转换**：边侧 `autoloop.recorder convert` 与云端 `autoloop-convert` 将 MCAP 转为 LeRobot v2.1 格式，按时间戳稳定排序对齐里程计与动作，并在每条记录写入 `episode_id`、`robot_id`、`content_sha256` 供反查。
+3. **格式转换**：边侧 `autoloop.recorder convert` 与云端 `autoloop.convert` 将 MCAP 转为 LeRobot v2.1 格式，按时间戳稳定排序对齐里程计与动作，并在每条记录写入 `episode_id`、`robot_id`、`content_sha256` 供反查。
 4. **模型回灌**：`ModelSync::Sync` 先由 `FetchModel` 原子拷贝模型到缓存，再由 `LocalRegistry::SwitchTo` 校验版本名防路径穿越、记录 `previous` 并原子切换 `current`；异常时可调用 `LocalRegistry::Rollback()` 一键回退。

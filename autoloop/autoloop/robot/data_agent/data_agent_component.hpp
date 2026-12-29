@@ -15,12 +15,22 @@
  */
 
 #pragma once
+
 /**
  * @file data_agent_component.hpp
- * @brief Wires ring / trigger / snapshot / upload / latch. Independent process.
+ * @brief L1 bypass capture loop (sync or non-blocking async flush). Never publishes /cmd_vel.
  */
+
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
+
 #include "common/base/status.hpp"
 #include "robot/data_agent/ring_buffer/ring_buffer.hpp"
 #include "robot/data_agent/safety_guard/safety_guard.hpp"
@@ -36,14 +46,38 @@ namespace robot {
 class DataAgentComponent {
 public:
     DataAgentComponent(std::string record_root, std::string robot_id);
+    ~DataAgentComponent();
+
+    /// Start background flush worker so OnSample never blocks on disk I/O.
+    void StartAsync(size_t max_pending_flushes = 16);
+
+    /// Wait until all queued async flushes have completed.
+    void DrainAsync();
+
+    /// Stop background flush worker cleanly (drains pending work).
+    void StopAsync();
+
     common::Status OnSample(Sample sample);
     common::Status ManualSnapshot(const std::string& reason);
     common::Status PumpUpload();
+
     SafetyGuard& safety() { return safety_; }
     const TelemetryCollector& telemetry() const { return tel_; }
+    uint64_t async_dropped_flushes() const {
+        return async_dropped_.load(std::memory_order_relaxed);
+    }
 
 private:
+    struct FlushJob {
+        std::vector<Sample> samples;
+        TriggerEvent event;
+    };
+
     common::Status Flush(const TriggerEvent& ev);
+    common::Status ExecuteFlush(const std::vector<Sample>& samples,
+                                const TriggerEvent& ev);
+    void AsyncWorkerLoop();
+
     std::string robot_id_;
     RingBuffer ring_;
     TriggerManager triggers_;
@@ -52,6 +86,18 @@ private:
     VersionStamp version_;
     SafetyGuard safety_;
     TelemetryCollector tel_;
+    uint64_t last_ring_dropped_{0};
+
+    std::mutex io_mu_;
+    std::mutex async_mu_;
+    std::condition_variable async_cv_;
+    std::condition_variable drain_cv_;
+    std::deque<FlushJob> async_queue_;
+    size_t max_pending_flushes_{16};
+    bool async_running_{false};
+    size_t async_inflight_{0};
+    std::atomic<uint64_t> async_dropped_{0};
+    std::thread async_worker_;
 };
 
 }  // namespace robot
