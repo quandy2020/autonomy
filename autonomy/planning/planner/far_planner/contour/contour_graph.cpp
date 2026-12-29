@@ -942,7 +942,7 @@ void ContourGraph::UpdateOdometryFreePosition(
     }
 }
 
-ConnectPair ContourGraph::ReprojectEdge(const ContourNode::SharedPtr& contour_node,
+ContourGraph::ConnectPair ContourGraph::ReprojectEdge(const ContourNode::SharedPtr& contour_node,
                                         const NavigationNode::SharedPtr& node,
                                         float distance) {
     ConnectPair edge;
@@ -956,7 +956,7 @@ ConnectPair ContourGraph::ReprojectEdge(const ContourNode::SharedPtr& contour_no
     return edge;
 }
 
-ConnectPair ContourGraph::ReprojectEdge(const NavigationNode::SharedPtr& first_node,
+ContourGraph::ConnectPair ContourGraph::ReprojectEdge(const NavigationNode::SharedPtr& first_node,
                                         const NavigationNode::SharedPtr& second_node,
                                         float distance, bool is_global_check) {
     ConnectPair edge;

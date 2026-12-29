@@ -25,6 +25,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include <pcl/common/distances.h>
+#include <pcl/common/io.h>
+
 #include "autonomy/common/math/math.hpp"
 #include "autonomy/planning/planner/far_planner/common/cloud_operations.hpp"
 

@@ -27,6 +27,8 @@
 #include <cmath>
 #include <deque>
 
+#include <pcl/common/io.h>
+
 #include "autonomy/common/logging.hpp"
 
 namespace autonomy {

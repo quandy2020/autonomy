@@ -39,6 +39,7 @@
 #include <automsgs/srvs/get_plan.pb.h>
 
 #include "autonomy/common/navigation/reachability.hpp"
+#include "autonomy/common/observation/data/map_reader.hpp"
 #include "autonomy/planning/planner/far_planner/constants.hpp"
 #include "autonomy/planning/planner/far_planner/options.hpp"
 #include "autonomy/planning/planner/far_planner/graph/update_statistics.hpp"

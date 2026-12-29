@@ -53,9 +53,9 @@ LineSegment2d ToSegment(const Point3D& start, const Point3D& end) {
 // Convert vertices, then delegate to Polygon2d. Degenerate rings cannot
 // construct Polygon2d, so each edge is tested with LineSegment2d::IsPointIn.
 template <typename Vertex, typename Convert>
-bool PointInsidePolygon(const std::vector<Vertex>& vertices,
-                        const Vec2d& point,
-                        Convert convert) {
+bool ContainsPoint(const std::vector<Vertex>& vertices,
+                   const Vec2d& point,
+                   Convert convert) {
     if (vertices.size() < 3) {
         return false;
     }
@@ -131,13 +131,13 @@ bool Geometry::IsInCylinder(const Point3D& start,
 }
 
 bool Geometry::PointInsidePolygon(const std::vector<Point3D>& polygon, const Point3D& point) {
-    return PointInsidePolygon(polygon, ToVec2d(point),
-                              [](const Point3D& vertex) { return ToVec2d(vertex); });
+    return ContainsPoint(polygon, ToVec2d(point),
+                         [](const Point3D& vertex) { return ToVec2d(vertex); });
 }
 
 bool Geometry::PointInsidePolygon(const std::vector<cv::Point2f>& polygon, const cv::Point2f& point) {
-    return PointInsidePolygon(polygon, ToVec2d(point),
-                              [](const cv::Point2f& vertex) { return ToVec2d(vertex); });
+    return ContainsPoint(polygon, ToVec2d(point),
+                         [](const cv::Point2f& vertex) { return ToVec2d(vertex); });
 }
 
 bool Geometry::ClockwiseLess(const Point3D& left, const Point3D& right) {

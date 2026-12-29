@@ -35,6 +35,11 @@ namespace autonomy {
 namespace planning {
 namespace planner {
 namespace far_planner {
+namespace {
+
+using Marker = automsgs::msgs::visualization_msgs::Marker;
+
+}  // namespace
 
 void TerrainPlanner::Initialize(const TerrainPlannerParams& params) {
     params_ = params;

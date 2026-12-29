@@ -325,8 +325,8 @@ void ContourDetector::SameAndLowerLevelIndices(
 void ContourDetector::ClampImageIndices(int& row_index, int& column_index,
                                   bool is_resized_image) {
     const int max_size = is_resized_image ? resized_image_size_ : image_size_;
-    row_index = autonomy::common::math::Clamp(row_index, 0, max_size - 1);
-    column_index = autonomy::common::math::Clamp(column_index, 0, max_size - 1);
+    row_index = autonomy::common::Clamp(row_index, 0, max_size - 1);
+    column_index = autonomy::common::Clamp(column_index, 0, max_size - 1);
 }
 
 bool ContourDetector::IsImageIndexValid(int row_index, int column_index,
