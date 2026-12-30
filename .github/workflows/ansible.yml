@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -61,7 +61,7 @@ jobs:
       matrix:
         os: ["22.04", "24.04"]
         role: [services, build]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     defaults:
       run:

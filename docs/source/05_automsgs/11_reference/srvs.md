@@ -442,16 +442,19 @@ Check whether a path is collision-free given cost thresholds.
 | 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 待检查路径 † |
 | 2 | `max_cost` | `uint32` | — | 允许的最大代价 † |
 | 3 | `consider_unknown_as_obstacle` | `bool` | — | 未知格是否按障碍处理 † |
+| 4 | `strict_validation` | `bool` | — | Require valid localization and include near-field costs. |
+| 5 | `check_from_start` | `bool` | — | Validate the entire unsent path instead of its forward remainder. |
 
 (msg-automsgs-srvs-ispathvalid-response)=
 ### Response
 
-完整名 `automsgs.srvs.IsPathValid.Response`；定义于 `srvs/is_path_valid.proto:29`。
+完整名 `automsgs.srvs.IsPathValid.Response`；定义于 `srvs/is_path_valid.proto:33`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `is_valid` | `bool` | — | 路径是否有效 † |
 | 2 | `invalid_pose_indices` | `int32` | repeated | 越界位姿的下标 † |
+| 3 | `strict_validation_performed` | `bool` | — | False on legacy servers or if a strict check could not be performed. |
 
 ## `srvs/load_map.proto`
 

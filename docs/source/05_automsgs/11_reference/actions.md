@@ -107,11 +107,14 @@
 | 2 | `controller_id` | `string` | — | 控制器插件 id † |
 | 3 | `goal_checker_id` | `string` | — | 到点检查器 id † |
 | 4 | `progress_checker_id` | `string` | — | 进度检查器 id † |
+| 5 | `max_linear_speed` | `double` | optional | Optional goal-local caps. Omitted fields preserve controller defaults. Planar speed magnitude, m/s. |
+| 6 | `max_angular_speed` | `double` | optional | Absolute yaw rate, rad/s. |
+| 7 | `max_lateral_accel` | `double` | optional | Planar speed times yaw rate, m/s². |
 
 (msg-automsgs-actions-followpathaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.FollowPathAction.Feedback`；定义于 `actions/nav_actions.proto:75`。
+完整名 `automsgs.actions.FollowPathAction.Feedback`；定义于 `actions/nav_actions.proto:79`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -121,7 +124,7 @@
 (msg-automsgs-actions-followpathaction-result)=
 ### Result
 
-完整名 `automsgs.actions.FollowPathAction.Result`；定义于 `actions/nav_actions.proto:80`。
+完整名 `automsgs.actions.FollowPathAction.Result`；定义于 `actions/nav_actions.proto:84`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -131,14 +134,14 @@
 (msg-automsgs-actions-computepathtoposeaction)=
 ### ComputePathToPoseAction
 
-完整名 `automsgs.actions.ComputePathToPoseAction`；定义于 `actions/nav_actions.proto:86`。
+完整名 `automsgs.actions.ComputePathToPoseAction`；定义于 `actions/nav_actions.proto:90`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-computepathtoposeaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.ComputePathToPoseAction.Goal`；定义于 `actions/nav_actions.proto:87`。
+完整名 `automsgs.actions.ComputePathToPoseAction.Goal`；定义于 `actions/nav_actions.proto:91`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -151,14 +154,14 @@
 (msg-automsgs-actions-computepathtoposeaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.ComputePathToPoseAction.Feedback`；定义于 `actions/nav_actions.proto:96`。
+完整名 `automsgs.actions.ComputePathToPoseAction.Feedback`；定义于 `actions/nav_actions.proto:100`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-computepathtoposeaction-result)=
 ### Result
 
-完整名 `automsgs.actions.ComputePathToPoseAction.Result`；定义于 `actions/nav_actions.proto:98`。
+完整名 `automsgs.actions.ComputePathToPoseAction.Result`；定义于 `actions/nav_actions.proto:102`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -171,14 +174,14 @@
 (msg-automsgs-actions-computepaththroughposesaction)=
 ### ComputePathThroughPosesAction
 
-完整名 `automsgs.actions.ComputePathThroughPosesAction`；定义于 `actions/nav_actions.proto:107`。
+完整名 `automsgs.actions.ComputePathThroughPosesAction`；定义于 `actions/nav_actions.proto:111`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-computepaththroughposesaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.ComputePathThroughPosesAction.Goal`；定义于 `actions/nav_actions.proto:108`。
+完整名 `automsgs.actions.ComputePathThroughPosesAction.Goal`；定义于 `actions/nav_actions.proto:112`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -191,14 +194,14 @@
 (msg-automsgs-actions-computepaththroughposesaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.ComputePathThroughPosesAction.Feedback`；定义于 `actions/nav_actions.proto:117`。
+完整名 `automsgs.actions.ComputePathThroughPosesAction.Feedback`；定义于 `actions/nav_actions.proto:121`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-computepaththroughposesaction-result)=
 ### Result
 
-完整名 `automsgs.actions.ComputePathThroughPosesAction.Result`；定义于 `actions/nav_actions.proto:119`。
+完整名 `automsgs.actions.ComputePathThroughPosesAction.Result`；定义于 `actions/nav_actions.proto:123`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -211,14 +214,14 @@
 (msg-automsgs-actions-smoothpathaction)=
 ### SmoothPathAction
 
-完整名 `automsgs.actions.SmoothPathAction`；定义于 `actions/nav_actions.proto:128`。
+完整名 `automsgs.actions.SmoothPathAction`；定义于 `actions/nav_actions.proto:132`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-smoothpathaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.SmoothPathAction.Goal`；定义于 `actions/nav_actions.proto:129`。
+完整名 `automsgs.actions.SmoothPathAction.Goal`；定义于 `actions/nav_actions.proto:133`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -231,14 +234,14 @@
 (msg-automsgs-actions-smoothpathaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.SmoothPathAction.Feedback`；定义于 `actions/nav_actions.proto:138`。
+完整名 `automsgs.actions.SmoothPathAction.Feedback`；定义于 `actions/nav_actions.proto:142`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-smoothpathaction-result)=
 ### Result
 
-完整名 `automsgs.actions.SmoothPathAction.Result`；定义于 `actions/nav_actions.proto:140`。
+完整名 `automsgs.actions.SmoothPathAction.Result`；定义于 `actions/nav_actions.proto:144`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -252,7 +255,7 @@
 (msg-automsgs-actions-waypointstatus)=
 ### WaypointStatus
 
-完整名 `automsgs.actions.WaypointStatus`；定义于 `actions/nav_actions.proto:151`。
+完整名 `automsgs.actions.WaypointStatus`；定义于 `actions/nav_actions.proto:155`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -265,14 +268,14 @@
 (msg-automsgs-actions-followwaypointsaction)=
 ### FollowWaypointsAction
 
-完整名 `automsgs.actions.FollowWaypointsAction`；定义于 `actions/nav_actions.proto:159`。
+完整名 `automsgs.actions.FollowWaypointsAction`；定义于 `actions/nav_actions.proto:163`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-followwaypointsaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.FollowWaypointsAction.Goal`；定义于 `actions/nav_actions.proto:160`。
+完整名 `automsgs.actions.FollowWaypointsAction.Goal`；定义于 `actions/nav_actions.proto:164`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -283,7 +286,7 @@
 (msg-automsgs-actions-followwaypointsaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.FollowWaypointsAction.Feedback`；定义于 `actions/nav_actions.proto:166`。
+完整名 `automsgs.actions.FollowWaypointsAction.Feedback`；定义于 `actions/nav_actions.proto:170`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -292,7 +295,7 @@
 (msg-automsgs-actions-followwaypointsaction-result)=
 ### Result
 
-完整名 `automsgs.actions.FollowWaypointsAction.Result`；定义于 `actions/nav_actions.proto:170`。
+完整名 `automsgs.actions.FollowWaypointsAction.Result`；定义于 `actions/nav_actions.proto:174`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -303,14 +306,14 @@
 (msg-automsgs-actions-spinaction)=
 ### SpinAction
 
-完整名 `automsgs.actions.SpinAction`；定义于 `actions/nav_actions.proto:177`。
+完整名 `automsgs.actions.SpinAction`；定义于 `actions/nav_actions.proto:181`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-spinaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.SpinAction.Goal`；定义于 `actions/nav_actions.proto:178`。
+完整名 `automsgs.actions.SpinAction.Goal`；定义于 `actions/nav_actions.proto:182`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -321,7 +324,7 @@
 (msg-automsgs-actions-spinaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.SpinAction.Feedback`；定义于 `actions/nav_actions.proto:184`。
+完整名 `automsgs.actions.SpinAction.Feedback`；定义于 `actions/nav_actions.proto:188`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -330,7 +333,7 @@
 (msg-automsgs-actions-spinaction-result)=
 ### Result
 
-完整名 `automsgs.actions.SpinAction.Result`；定义于 `actions/nav_actions.proto:188`。
+完整名 `automsgs.actions.SpinAction.Result`；定义于 `actions/nav_actions.proto:192`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -341,14 +344,14 @@
 (msg-automsgs-actions-backupaction)=
 ### BackUpAction
 
-完整名 `automsgs.actions.BackUpAction`；定义于 `actions/nav_actions.proto:195`。
+完整名 `automsgs.actions.BackUpAction`；定义于 `actions/nav_actions.proto:199`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-backupaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.BackUpAction.Goal`；定义于 `actions/nav_actions.proto:196`。
+完整名 `automsgs.actions.BackUpAction.Goal`；定义于 `actions/nav_actions.proto:200`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -360,7 +363,7 @@
 (msg-automsgs-actions-backupaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.BackUpAction.Feedback`；定义于 `actions/nav_actions.proto:203`。
+完整名 `automsgs.actions.BackUpAction.Feedback`；定义于 `actions/nav_actions.proto:207`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -369,7 +372,7 @@
 (msg-automsgs-actions-backupaction-result)=
 ### Result
 
-完整名 `automsgs.actions.BackUpAction.Result`；定义于 `actions/nav_actions.proto:207`。
+完整名 `automsgs.actions.BackUpAction.Result`；定义于 `actions/nav_actions.proto:211`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -380,14 +383,14 @@
 (msg-automsgs-actions-driveonheadingaction)=
 ### DriveOnHeadingAction
 
-完整名 `automsgs.actions.DriveOnHeadingAction`；定义于 `actions/nav_actions.proto:214`。
+完整名 `automsgs.actions.DriveOnHeadingAction`；定义于 `actions/nav_actions.proto:218`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-driveonheadingaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.DriveOnHeadingAction.Goal`；定义于 `actions/nav_actions.proto:215`。
+完整名 `automsgs.actions.DriveOnHeadingAction.Goal`；定义于 `actions/nav_actions.proto:219`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -399,7 +402,7 @@
 (msg-automsgs-actions-driveonheadingaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.DriveOnHeadingAction.Feedback`；定义于 `actions/nav_actions.proto:222`。
+完整名 `automsgs.actions.DriveOnHeadingAction.Feedback`；定义于 `actions/nav_actions.proto:226`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -408,7 +411,7 @@
 (msg-automsgs-actions-driveonheadingaction-result)=
 ### Result
 
-完整名 `automsgs.actions.DriveOnHeadingAction.Result`；定义于 `actions/nav_actions.proto:226`。
+完整名 `automsgs.actions.DriveOnHeadingAction.Result`；定义于 `actions/nav_actions.proto:230`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -419,14 +422,14 @@
 (msg-automsgs-actions-waitaction)=
 ### WaitAction
 
-完整名 `automsgs.actions.WaitAction`；定义于 `actions/nav_actions.proto:233`。
+完整名 `automsgs.actions.WaitAction`；定义于 `actions/nav_actions.proto:237`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-waitaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.WaitAction.Goal`；定义于 `actions/nav_actions.proto:234`。
+完整名 `automsgs.actions.WaitAction.Goal`；定义于 `actions/nav_actions.proto:238`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -435,7 +438,7 @@
 (msg-automsgs-actions-waitaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.WaitAction.Feedback`；定义于 `actions/nav_actions.proto:238`。
+完整名 `automsgs.actions.WaitAction.Feedback`；定义于 `actions/nav_actions.proto:242`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -444,7 +447,7 @@
 (msg-automsgs-actions-waitaction-result)=
 ### Result
 
-完整名 `automsgs.actions.WaitAction.Result`；定义于 `actions/nav_actions.proto:242`。
+完整名 `automsgs.actions.WaitAction.Result`；定义于 `actions/nav_actions.proto:246`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -455,14 +458,14 @@
 (msg-automsgs-actions-assistedteleopaction)=
 ### AssistedTeleopAction
 
-完整名 `automsgs.actions.AssistedTeleopAction`；定义于 `actions/nav_actions.proto:249`。
+完整名 `automsgs.actions.AssistedTeleopAction`；定义于 `actions/nav_actions.proto:253`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-assistedteleopaction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.AssistedTeleopAction.Goal`；定义于 `actions/nav_actions.proto:250`。
+完整名 `automsgs.actions.AssistedTeleopAction.Goal`；定义于 `actions/nav_actions.proto:254`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -471,7 +474,7 @@
 (msg-automsgs-actions-assistedteleopaction-feedback)=
 ### Feedback
 
-完整名 `automsgs.actions.AssistedTeleopAction.Feedback`；定义于 `actions/nav_actions.proto:254`。
+完整名 `automsgs.actions.AssistedTeleopAction.Feedback`；定义于 `actions/nav_actions.proto:258`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -480,7 +483,7 @@
 (msg-automsgs-actions-assistedteleopaction-result)=
 ### Result
 
-完整名 `automsgs.actions.AssistedTeleopAction.Result`；定义于 `actions/nav_actions.proto:258`。
+完整名 `automsgs.actions.AssistedTeleopAction.Result`；定义于 `actions/nav_actions.proto:262`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -491,14 +494,14 @@
 (msg-automsgs-actions-dummybehavioraction)=
 ### DummyBehaviorAction
 
-完整名 `automsgs.actions.DummyBehaviorAction`；定义于 `actions/nav_actions.proto:265`。
+完整名 `automsgs.actions.DummyBehaviorAction`；定义于 `actions/nav_actions.proto:269`。
 
 该消息没有字段。
 
 (msg-automsgs-actions-dummybehavioraction-goal)=
 ### Goal
 
-完整名 `automsgs.actions.DummyBehaviorAction.Goal`；定义于 `actions/nav_actions.proto:266`。
+完整名 `automsgs.actions.DummyBehaviorAction.Goal`；定义于 `actions/nav_actions.proto:270`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -507,7 +510,7 @@
 (msg-automsgs-actions-dummybehavioraction-result)=
 ### Result
 
-完整名 `automsgs.actions.DummyBehaviorAction.Result`；定义于 `actions/nav_actions.proto:270`。
+完整名 `automsgs.actions.DummyBehaviorAction.Result`；定义于 `actions/nav_actions.proto:274`。
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
@@ -518,7 +521,7 @@
 (msg-automsgs-actions-correlatedplan)=
 ### CorrelatedPlan
 
-完整名 `automsgs.actions.CorrelatedPlan`；定义于 `actions/nav_actions.proto:279`。
+完整名 `automsgs.actions.CorrelatedPlan`；定义于 `actions/nav_actions.proto:283`。
 
 /plan remains a visualization topic. Execution consumes only a token-matched envelope or its action result; wall-clock proximity does not associate goals.
 
