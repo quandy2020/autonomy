@@ -363,7 +363,8 @@ bool CloudOperations::IsPointNearNewPoints(const Point3D& point, bool is_creatio
 std::size_t CloudOperations::CountTreeNeighbors(const Point3D& point,
                                              float radius,
                                              const pcl::KdTreeFLANN<pcl::PointXYZI>::Ptr& tree) {
-    if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !std::isfinite(point.z())) {
+    if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !std::isfinite(point.z()) ||
+        !tree || !tree->getInputCloud() || tree->getInputCloud()->empty()) {
         return 0;
     }
     thread_local std::vector<int> indices;

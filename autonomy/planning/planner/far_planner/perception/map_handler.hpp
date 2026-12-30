@@ -189,6 +189,10 @@ public:
         pcl_point.intensity = 0.0f;
         min_height = max_height = Point3D::CoordinateZ(point);
         is_matched = false;
+        if (!kdtree_terrain_clould_ || !kdtree_terrain_clould_->getInputCloud() ||
+            kdtree_terrain_clould_->getInputCloud()->empty()) {
+            return min_height;
+        }
         if (kdtree_terrain_clould_->radiusSearch(pcl_point, radius, indices, distances) > 0) {
             const auto& terrain_points = kdtree_terrain_clould_->getInputCloud()->points;
             float average_height = terrain_points[indices[0]].intensity;
@@ -319,6 +323,10 @@ private:
         pcl_point.y = Point3D::CoordinateY(point);
         pcl_point.z = 0.0f;
         pcl_point.intensity = 0.0f;
+        if (!kdtree_terrain_clould_ || !kdtree_terrain_clould_->getInputCloud() ||
+            kdtree_terrain_clould_->getInputCloud()->empty()) {
+            return Point3D::CoordinateZ(point);
+        }
         if (kdtree_terrain_clould_->nearestKSearch(pcl_point, 1, indices, distances) > 0) {
             pcl_point = kdtree_terrain_clould_->getInputCloud()->points[indices[0]];
             distance_squared = distances[0];

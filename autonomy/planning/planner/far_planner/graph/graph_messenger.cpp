@@ -286,7 +286,8 @@ void GraphMessenger::ImportGraph(const automsgs::msgs::geometry_msgs::Graph& gra
 
 NavigationNode::SharedPtr GraphMessenger::NearestNodeOnGraph(const Point3D& position,
                                                          float radius) {
-    if (!has_search_graph_ || !graph_kd_tree_ || !graph_nodes_cloud_) {
+    if (!has_search_graph_ || !graph_kd_tree_ || !graph_nodes_cloud_ ||
+        !graph_kd_tree_->getInputCloud() || graph_kd_tree_->getInputCloud()->empty()) {
         return nullptr;
     }
     const pcl::PointXYZI pcl_point = CloudOperations::ToPclPoint(position);

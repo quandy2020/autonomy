@@ -196,6 +196,7 @@ void Scheduler::UpdateGraph() {
     navigation_graph_ = dynamic_graph_.navigation_graph();
     contour_graph_.ExtractGlobalContours();
     graph_planner_.UpdateVisibilityGraph(navigation_graph_);
+    graph_planner_.UpdateGraphTraversability(odometry_node_, nullptr);
     graph_messenger_.UpdateGlobalGraph(navigation_graph_);
 
     HandleLocalBoundary(ContourGraph::local_boundary);
