@@ -38,6 +38,7 @@ unity = "benchmark.simulators.unity:UnitySimulator"
 [project.entry-points."benchmark.tasks"]
 navigate = "benchmark.tasks.navigate:NavigateTask"
 dock = "benchmark.tasks.missions:DockTask"
+follow = "benchmark.tasks.missions:FollowTask"
 explore_mapping = "benchmark.tasks.missions:ExploreMappingTask"
 patrol = "benchmark.tasks.missions:PatrolTask"
 teleop = "benchmark.tasks.missions:TeleopTask"

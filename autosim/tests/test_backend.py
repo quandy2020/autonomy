@@ -55,7 +55,12 @@ def test_create_fake_backend():
 
 
 def test_isaac_create_raises_without_omni():
-    settings = Config.load(ROOT / "config" / "isaac.yaml")
+    try:
+        settings = Config.load(ROOT / "config" / "isaac.yaml")
+    except ValueError as exc:
+        if "Isaac USD world not found" in str(exc):
+            pytest.skip(str(exc))
+        raise
     try:
         import omni.usd  # noqa: F401
 

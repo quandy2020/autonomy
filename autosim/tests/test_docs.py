@@ -36,6 +36,8 @@ def _docs_module():
 
 def test_shipped_docs_are_clean():
     """The committed tree lints clean, images and USD assets included."""
+    if not (ROOT / "docs" / "README.md").is_file():
+        pytest.skip("autosim/docs migrated into docs/source/07_autosim")
     if not (ROOT / "images").is_dir() or not (ROOT / "usd").is_dir():
         pytest.skip("asset folders are not part of this checkout")
     problems = _docs_module().lint(ROOT)

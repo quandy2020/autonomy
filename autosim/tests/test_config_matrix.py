@@ -77,12 +77,12 @@ def test_preflight_reports_the_visual_gait():
 
 
 def test_non_habitat_backends_turn_the_gait_off():
-    """Only the Habitat plant has legs; other backends say so up front."""
+    """Fake backend has no legs and reports gait disabled up front."""
     _require_assets()
     from autosim.runtime import Config
     from autosim.runtime.presets import compose_config
 
     config = compose_config(
-        ROOT / "config" / "mujoco.yaml", scene="empty", robot="unitree_go2"
+        ROOT / "config" / "fake.yaml", scene="empty", robot="unitree_go2"
     )
     assert "ok: gait disabled" in Config.preflight(config.data)

@@ -301,6 +301,7 @@ def test_simulator_has_no_mock_backend():
 
 
 def test_switch_robot_clears_old_grounding_height(monkeypatch):
+    pytest.importorskip("habitat_sim")
     simulator = Simulator(
         backend="minimal",
         width=64,
@@ -325,6 +326,7 @@ def test_switch_robot_clears_old_grounding_height(monkeypatch):
 
 
 def test_switch_robot_restores_grounding_height_on_failure(monkeypatch):
+    pytest.importorskip("habitat_sim")
     simulator = Simulator(
         backend="minimal",
         width=64,
@@ -349,7 +351,7 @@ def test_switch_robot_restores_grounding_height_on_failure(monkeypatch):
 
 
 def test_sync_articulated_uses_the_grounding_override():
-    import magnum as mn
+    mn = pytest.importorskip("magnum")
 
     simulator = Simulator(
         backend="minimal",

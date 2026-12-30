@@ -625,7 +625,6 @@ class Messages:
         message.range = measured
         return message
 
-    @classmethod
     @staticmethod
     def planar_odometry_finite(
         x: float,

@@ -57,7 +57,12 @@ def test_apply_profile_keeps_overrides():
 
 
 def test_isaac_yaml_loads():
-    settings = Config.load(ROOT / "config" / "isaac.yaml")
+    try:
+        settings = Config.load(ROOT / "config" / "isaac.yaml")
+    except ValueError as exc:
+        if "Isaac USD world not found" in str(exc):
+            pytest.skip(str(exc))
+        raise
     assert settings["habitat"]["backend"] == "isaac"
     assert settings["habitat"]["robot"]["profile"] == "turtlebot3_burger"
     assert settings.channel_map().get("robot_description") == "/robot_description"

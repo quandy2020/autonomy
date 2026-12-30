@@ -44,7 +44,13 @@ jobs:
       - name: Install Ansible tooling
         run: |
           python3 -m pip install -r requirements-ci.txt
-          ansible-galaxy collection install -r requirements.yml
+          if ! ansible-galaxy collection install -r requirements.yml; then
+            echo "Galaxy returned an error; falling back to pinned official GitHub tags"
+            ansible-galaxy collection install --no-deps \
+              git+https://github.com/ansible-collections/ansible.posix.git,2.1.0 \
+              git+https://github.com/ansible-collections/community.library_inventory_filtering_v1.git,1.1.5 \
+              git+https://github.com/ansible-collections/community.docker.git,4.8.9
+          fi
       - name: Lint, syntax and deployment behavior
         run: ./scripts/ci.sh
       - name: Exercise complete and delta artifact installation on Linux
@@ -78,7 +84,13 @@ jobs:
       - name: Install Molecule tooling
         run: |
           python3 -m pip install -r requirements-dev.txt
-          ansible-galaxy collection install -r requirements.yml
+          if ! ansible-galaxy collection install -r requirements.yml; then
+            echo "Galaxy returned an error; falling back to pinned official GitHub tags"
+            ansible-galaxy collection install --no-deps \
+              git+https://github.com/ansible-collections/ansible.posix.git,2.1.0 \
+              git+https://github.com/ansible-collections/community.library_inventory_filtering_v1.git,1.1.5 \
+              git+https://github.com/ansible-collections/community.docker.git,4.8.9
+          fi
       - name: Molecule deployment and idempotence
         env:
           MOLECULE_IMAGE: jrei/systemd-ubuntu:${{ matrix.os }}

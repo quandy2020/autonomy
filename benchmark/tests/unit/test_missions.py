@@ -12,7 +12,7 @@ from benchmark.tasks.missions import MISSION_CATALOG
 
 def test_mission_catalog_ids() -> None:
     ids = {m["id"] for m in MISSION_CATALOG}
-    assert ids == {"navigate", "dock", "explore_mapping", "patrol", "teleop"}
+    assert ids == {"navigate", "dock", "follow", "explore_mapping", "patrol", "teleop"}
 
 
 def test_missions_registered() -> None:

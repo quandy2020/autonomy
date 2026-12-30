@@ -14,6 +14,7 @@ from benchmark.tasks.missions import (
     MISSION_CATALOG,
     DockTask,
     ExploreMappingTask,
+    FollowTask,
     PatrolTask,
     TeleopTask,
 )
@@ -27,6 +28,7 @@ from benchmark.tasks.slam import SlamTask
 _hub = get_registry()
 _hub.tasks.register("navigate", NavigateTask)
 _hub.tasks.register("dock", DockTask)
+_hub.tasks.register("follow", FollowTask)
 _hub.tasks.register("explore_mapping", ExploreMappingTask)
 _hub.tasks.register("patrol", PatrolTask)
 _hub.tasks.register("teleop", TeleopTask)
@@ -41,6 +43,7 @@ __all__ = [
     "CollectTask",
     "DockTask",
     "ExploreMappingTask",
+    "FollowTask",
     "HilTask",
     "NavigateTask",
     "PatrolTask",

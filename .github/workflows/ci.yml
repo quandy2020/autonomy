@@ -32,13 +32,14 @@ jobs:
 
       - name: Verify large-asset manifest schema
         run: |
-          python3 -c '
+          python3 - <<'PY'
           import json
           data = json.load(open("scripts/large_assets_manifest.json"))
           assert data["schema_version"] == 1
-          assert isinstance(data["assets"], list)
-          print(f"Manifest valid ({len(data[\"assets\"])} legacy asset entries)")
-          '
+          assets = data["assets"]
+          assert isinstance(assets, list)
+          print(f"Manifest valid ({len(assets)} legacy asset entries)")
+          PY
 
   python-autosim:
     name: Python · autosim (${{ matrix.python-version }})
@@ -144,11 +145,14 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            libbz2-dev \
             libceres-dev \
             libeigen3-dev \
             libgflags-dev \
+            libgmock-dev \
             libgoogle-glog-dev \
             libgtest-dev \
+            liblz4-dev \
             libopencv-dev \
             libprotobuf-dev \
             libssl-dev \
@@ -199,6 +203,9 @@ jobs:
             libavcodec-dev \
             libavformat-dev \
             libavutil-dev \
+            libbz2-dev \
+            libcurl4-openssl-dev \
+            libeigen3-dev \
             libgflags-dev \
             libgoogle-glog-dev \
             libgtest-dev \
@@ -209,9 +216,23 @@ jobs:
             libswscale-dev \
             libzstd-dev \
             ninja-build \
+            nlohmann-json3-dev \
             pkg-config \
             protobuf-compiler \
             uuid-dev
+
+      - name: Build automsgs and autolink prerequisites for autoloop
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=OFF \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink"
+          cmake --build build -j"$(nproc)"
 
       - name: Configure and build autoloop
         run: |

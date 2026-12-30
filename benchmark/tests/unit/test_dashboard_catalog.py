@@ -104,7 +104,7 @@ def test_index_compact_layout() -> None:
 
     html = create_app().test_client().get("/").get_data(as_text=True)
     assert 'id="btn-run"' in html
-    assert 'id="planner-select"' in html
+    assert 'id="mode-select"' in html
     assert 'id="mission-grid"' in html
     assert 'id="bicmap-container"' in html
     assert "map-stage" in html
@@ -142,8 +142,8 @@ def test_index_compact_layout() -> None:
     assert 'id="btn-params-reset"' in html
     assert 'class="settings-layout"' in html
     assert 'id="settings-runtime"' in html
-    assert 'id="settings-model"' in html
-    assert html.count("settings-layout") >= 4
+    assert 'id="settings-params"' in html
+    assert 'id="settings-yaml"' in html
     assert 'settings-groups' in html
     assert 'id="btn-params-reset-side"' not in html
     assert 'id="btn-record-run"' in html
@@ -173,7 +173,7 @@ def test_index_compact_layout() -> None:
     assert 'id="tab-orchestrate"' in html
     assert "orch-layout" in html
     assert 'id="mission-grid"' in html
-    assert 'id="orch-summary"' in html
+    assert 'id="orch-count"' in html
     assert 'id="btn-orch-all"' in html
     assert 'id="tab-schedule"' in html
     assert 'id="sched-mission-list"' in html

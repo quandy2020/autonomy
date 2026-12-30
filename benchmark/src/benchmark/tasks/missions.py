@@ -489,10 +489,17 @@ def _teleop_command(
     return Twist2D(linear=v, angular=w)
 
 
+class FollowTask(NavigateMissionTask):
+    """Target-following mission."""
+
+    name = "follow"
+
+
 __all__ = [
     "MISSION_CATALOG",
     "DockTask",
     "ExploreMappingTask",
+    "FollowTask",
     "NavigateMissionTask",
     "PatrolTask",
     "TeleopTask",

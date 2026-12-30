@@ -3111,7 +3111,7 @@ class Simulator:
             import magnum as mn
 
             return bool(checker(mn.Vector3(hx, hy, hz), 0.5))
-        except TypeError:
+        except (ImportError, TypeError):
             try:
                 return bool(checker((hx, hy, hz)))
             except Exception:
