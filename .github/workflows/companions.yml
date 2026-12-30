@@ -549,20 +549,56 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-task-system-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/ExplorationTests.cmake', 'automsgs/proto/**/*.proto', 'autonomy/task/**/*.cpp', 'autonomy/system/**/*.cpp') }}
 
-      - name: Run Charging & Task Core CTest suites
+      - name: Run Charging & Common Task Core CTest suites
         if: steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
           ctest --test-dir build/autonomy-task \
-            -R "^(charging\\.|autonomy\\.task\\.|autonomy\\.control\\.native_controller_io|autonomy\\.common\\.bspline_cache)" \
+            -R "^(charging\\..*|autonomy\\.common\\.bspline_cache|autonomy\\.task\\.(bt_runner|typed_task|result_response_wait|path_reference|motion_dispatch_gate))$" \
             --output-on-failure
 
-      - name: Run Exploration & BehaviorTree CTest suites
+      - name: Run Task Navigation, Motion & Scheduler CTest suites
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
           ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.exploration\\." \
+            -R "^autonomy\\.task\\.(navigation|motion_dispatch|scheduler_motion)$" \
+            --output-on-failure
+
+      - name: Run Control Native IO CTest
+        if: always() && steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^autonomy\\.control\\.native_controller_io$" \
+            --output-on-failure
+
+      - name: Run Exploration TARE & Coverage CTest suites
+        if: always() && steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(measured_coverage_map|rolling_viewpoint_field|acquisition_keypose_ledger|momentum_tracker|route_lookahead_selector|route_line_of_sight_view_producer|frontier_extractor|frontier_queue|region_manager|surface_extractor)$" \
+            --output-on-failure
+
+      - name: Run Exploration Core & BT CTest suites
+        if: always() && steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(visit_order_optimizer|goal_pose_adapter|multisensor_exploration|exploration_session|exploration_phase|native_exploration_bt|navigation_dispatcher|exploration_owner|hierarchical_coverage_strategy|exploration_input_prefix|exploration_loss_recovery)$" \
+            --output-on-failure
+
+      - name: Run Exploration Observation & Session CTest suites
+        if: always() && steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(reader_retirement|native_atlas_localization|observation_ingress|native_sensor_messages|native_observation_source|exploration_observation_source|native_session_factory)$" \
             --output-on-failure
