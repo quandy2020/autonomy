@@ -56,15 +56,15 @@ void SensorCollator::AddSensorData(std::unique_ptr<Data> data)
     LOG_EVERY_N(WARNING, 100) << "Sensor collator has no dispatch callback";
     return;
   }
-  EnsureQueue(data->GetSensorId());
-  queue_.Add(QueueKey{data->GetSensorId()}, std::move(data));
+  const std::string sensor_id = data->GetSensorId();
+  EnsureQueue(sensor_id);
+  queue_.Add(QueueKey{sensor_id}, std::move(data));
 }
 
 void SensorCollator::Flush()
 {
-  for (const auto & key : queue_keys_) {
-    queue_.MarkQueueAsFinished(key);
-  }
+  queue_.Flush();
+  queue_keys_.clear();
 }
 
 }  // namespace sensor

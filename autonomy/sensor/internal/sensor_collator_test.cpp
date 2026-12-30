@@ -97,11 +97,16 @@ TEST(SensorCollatorTest, MergeSortsMultipleSensorsAndDispatchesToConsumer) {
     collator.Flush();
 
     ASSERT_EQ(order.size(), 4u);
+    EXPECT_EQ(order[0].first, "laser");
+    EXPECT_EQ(order[1].first, "sonar");
+    EXPECT_EQ(order[2].first, "laser");
+    EXPECT_EQ(order[3].first, "sonar");
     for (size_t i = 1; i < order.size(); ++i) {
         EXPECT_LE(order[i - 1].second, order[i].second);
     }
     EXPECT_EQ(laser_count, 2);
     EXPECT_EQ(range_count, 2);
+    collator.Flush();  // Second Flush must be a safe no-op.
 }
 
 TEST(SensorCollatorTest, IgnoresQueuedSensorWithoutCallback) {

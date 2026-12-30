@@ -206,14 +206,8 @@ jobs:
           cmake --build --preset autonomy-minimal -j"$(nproc)"
           ccache -s
 
-      - name: Run core minimal CTest suite (non-sensor)
-        run: ctest --preset autonomy-minimal -E "sensor\\." --output-on-failure
-
-      - name: Run sensor OrderedMultiQueue CTest
-        run: ctest --preset autonomy-minimal -R "sensor\\.ordered_multi_queue_test" --output-on-failure
-
-      - name: Run sensor Collator CTest
-        run: ctest --preset autonomy-minimal -R "sensor\\.collator_test" --output-on-failure
+      - name: Run core minimal CTest suite
+        run: ctest --preset autonomy-minimal --output-on-failure
 
       - name: Verify install tree and external find_package consumer
         run: |

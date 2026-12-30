@@ -86,32 +86,36 @@ inline std::string DefaultSensorId(const std::string & frame_id, const char * fa
 inline std::unique_ptr<Data> MakeOdometryData(
   OdometryData odom, std::string sensor_id = {})
 {
+  std::string resolved_id = DefaultSensorId(
+    sensor_id.empty() ? odom.header().frame_id() : sensor_id, "odom");
   return MakeDispatchable<SensorDataType::kOdometry, OdometryData>(
-    DefaultSensorId(sensor_id.empty() ? odom.header().frame_id() : sensor_id, "odom"),
-    std::move(odom));
+    std::move(resolved_id), std::move(odom));
 }
 
 inline std::unique_ptr<Data> MakeLaserScanData(
   LaserScanData scan, std::string sensor_id = {})
 {
+  std::string resolved_id = DefaultSensorId(
+    sensor_id.empty() ? scan.header().frame_id() : sensor_id, "laser");
   return MakeDispatchable<SensorDataType::kLaserScan, LaserScanData>(
-    DefaultSensorId(sensor_id.empty() ? scan.header().frame_id() : sensor_id, "laser"),
-    std::move(scan));
+    std::move(resolved_id), std::move(scan));
 }
 
 inline std::unique_ptr<Data> MakePointCloud2Data(
   PointCloud2Data cloud, std::string sensor_id = {})
 {
+  std::string resolved_id = DefaultSensorId(
+    sensor_id.empty() ? cloud.header().frame_id() : sensor_id, "point_cloud");
   return MakeDispatchable<SensorDataType::kPointCloud2, PointCloud2Data>(
-    DefaultSensorId(sensor_id.empty() ? cloud.header().frame_id() : sensor_id, "point_cloud"),
-    std::move(cloud));
+    std::move(resolved_id), std::move(cloud));
 }
 
 inline std::unique_ptr<Data> MakeRangeData(RangeData range, std::string sensor_id = {})
 {
+  std::string resolved_id = DefaultSensorId(
+    sensor_id.empty() ? range.header().frame_id() : sensor_id, "range");
   return MakeDispatchable<SensorDataType::kRange, RangeData>(
-    DefaultSensorId(sensor_id.empty() ? range.header().frame_id() : sensor_id, "range"),
-    std::move(range));
+    std::move(resolved_id), std::move(range));
 }
 
 }  // namespace sensor
