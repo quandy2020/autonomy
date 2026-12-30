@@ -141,6 +141,12 @@ macro(autocmake_install)
   else()
     list(REMOVE_DUPLICATES _autocmake_dependencies)
     string(REPLACE ";" "\n" AUTOCMAKE_FIND_DEPENDENCY_CALLS "${_autocmake_dependencies}")
+    # Prefer CONFIG-mode Protobuf when installed (Protobuf 22+ / Homebrew) so
+    # transitive absl::* targets are imported; guard avoids re-importing when
+    # multiple autocmake packages depend on Protobuf.
+    string(REPLACE "find_dependency(Protobuf)"
+      "if(NOT TARGET protobuf::libprotobuf)\n  find_package(Protobuf CONFIG QUIET)\n  if(NOT Protobuf_FOUND)\n    find_dependency(Protobuf)\n  endif()\nendif()"
+      AUTOCMAKE_FIND_DEPENDENCY_CALLS "${AUTOCMAKE_FIND_DEPENDENCY_CALLS}")
   endif()
 
   _autocmake_install_config_blocks()

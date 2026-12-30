@@ -79,7 +79,7 @@ function(_autocmake_install_target name)
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
       INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
   else()
-    set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}"
       APPEND PROPERTY AUTOCMAKE_EXPORTED_TARGETS "${name}")
     install(
       TARGETS ${name}

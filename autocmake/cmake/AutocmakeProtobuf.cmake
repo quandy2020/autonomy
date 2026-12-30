@@ -49,7 +49,7 @@ function(_autocmake_require_protobuf)
   if(NOT Protobuf_PROTOC_EXECUTABLE)
     message(FATAL_ERROR "autocmake_protobuf: protoc was not found")
   endif()
-  set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" APPEND PROPERTY AUTOCMAKE_PUBLIC_DEPENDENCIES
+  set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY AUTOCMAKE_PUBLIC_DEPENDENCIES
     "find_dependency(Protobuf)")
 endfunction()
 
@@ -196,12 +196,12 @@ function(_autocmake_proto_config layout_root)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-proto.cmake"
     "set(${PROJECT_NAME}_PROTO_PATH \"\${CMAKE_CURRENT_LIST_DIR}/${_prefix_from_config}/share/${PROJECT_NAME}\")\n"
     "set(${PROJECT_NAME}_PYTHON_PATH \"\${CMAKE_CURRENT_LIST_DIR}/${_prefix_from_config}/${CMAKE_INSTALL_LIBDIR}/python\")\n")
-  get_property(_proto_config_ready DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  get_property(_proto_config_ready DIRECTORY "${PROJECT_SOURCE_DIR}"
     PROPERTY AUTOCMAKE_PROTO_CONFIG_READY)
   if(NOT _proto_config_ready)
-    set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" APPEND PROPERTY AUTOCMAKE_CONFIG_EXTRAS
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY AUTOCMAKE_CONFIG_EXTRAS
       "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-proto.cmake")
-    set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}"
       PROPERTY AUTOCMAKE_PROTO_CONFIG_READY TRUE)
   endif()
   set(${PROJECT_NAME}_PROTO_PATH "${layout_root}" PARENT_SCOPE)

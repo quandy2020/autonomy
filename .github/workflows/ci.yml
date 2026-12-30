@@ -195,15 +195,114 @@ jobs:
       - name: Run core minimal CTest suite
         run: ctest --preset autonomy-minimal --output-on-failure
 
-      - name: Verify install tree and exported CMake packages
+      - name: Verify install tree and external find_package consumer
         run: |
           cmake --install build/autonomy-minimal --prefix build/install_stage
           test -f build/install_stage/lib/cmake/automsgs/automsgs-config.cmake
+          test -f build/install_stage/lib/cmake/automsgs/automsgsTargets.cmake
           test -f build/install_stage/lib/cmake/autolink/autolink-config.cmake
+          test -f build/install_stage/lib/cmake/autolink/autolinkTargets.cmake
           test -f build/install_stage/lib/cmake/autonomy/autonomy-config.cmake
           test -f build/install_stage/include/autonomy/common/config.hpp
           test -f build/install_stage/include/autonomy/transform/tf2/buffer_core.h
           test -f build/install_stage/include/autonomy/vehicle/vehicle.hpp
+          mkdir -p /tmp/autonomy_consumer
+          cat <<'EOF' > /tmp/autonomy_consumer/CMakeLists.txt
+          cmake_minimum_required(VERSION 3.20)
+          project(autonomy_consumer_smoke LANGUAGES CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          set(CMAKE_CXX_STANDARD_REQUIRED ON)
+          find_package(automsgs CONFIG REQUIRED)
+          find_package(Autolink CONFIG REQUIRED)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE automsgs::automsgs Autolink::Autolink)
+          EOF
+          cat <<'EOF' > /tmp/autonomy_consumer/main.cpp
+          #include <iostream>
+          #include "autolink/time/time.hpp"
+          #include "automsgs/msgs/geometry_msgs/pose.pb.h"
+          int main() {
+            automsgs::msgs::geometry_msgs::Pose pose;
+            pose.mutable_position()->set_x(1.5);
+            auto now = autolink::Time::Now();
+            if (pose.position().x() != 1.5 || now.ToNanosecond() == 0) return 1;
+            std::cout << "consumer_ok x=" << pose.position().x() << "\n";
+            return 0;
+          }
+          EOF
+          cmake -S /tmp/autonomy_consumer -B /tmp/autonomy_consumer/build -G Ninja \
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/build/install_stage"
+          cmake --build /tmp/autonomy_consumer/build
+          /tmp/autonomy_consumer/build/consumer
+
+  cpp-core-sanitizers:
+    name: C++20 · Core Sanitizers (ASan+UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Cache ccache for sanitizer build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-sanitizers-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'automsgs/proto/**/*.proto', 'autonomy/common/**/*.cpp', 'autonomy/transform/**/*.cpp', 'autonomy/vehicle/**/*.cpp') }}
+          restore-keys: |
+            ccache-core-sanitizers-${{ runner.os }}-
+
+      - name: Install C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure core minimal build with ASan + UBSan
+        run: |
+          cmake --preset autonomy-minimal \
+            -B build/autonomy-sanitizers \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DAUTOCMAKE_SANITIZER=ON \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+
+      - name: Build core minimal targets (ASan + UBSan)
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache -z
+          cmake --build build/autonomy-sanitizers -j"$(nproc)"
+          ccache -s
+
+      - name: Run core minimal CTest suite under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build/autonomy-sanitizers --output-on-failure
 
   cpp-autoloop:
     name: C++20 · Autoloop Standalone
