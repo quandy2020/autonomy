@@ -230,6 +230,7 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            fonts-dejavu-core \
             libassimp-dev \
             libbz2-dev \
             libeigen3-dev \
@@ -313,11 +314,20 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
 
-      - name: Run headless autoviz core and widget QtTest suites
+      - name: Run headless autoviz core tests
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: |
           mkdir -p /tmp/runtime-autoviz
           chmod 700 /tmp/runtime-autoviz
-          ctest --test-dir build/autoviz --output-on-failure -j"$(nproc)"
+          ctest --test-dir build/autoviz -E '^autoviz_widget_' --output-on-failure
+
+      - name: Run headless autoviz widget QtTest suites
+        env:
+          QT_QPA_PLATFORM: offscreen
+          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
+        run: |
+          mkdir -p /tmp/runtime-autoviz
+          chmod 700 /tmp/runtime-autoviz
+          ctest --test-dir build/autoviz -R '^autoviz_widget_' --output-on-failure
