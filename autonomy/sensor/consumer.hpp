@@ -6,7 +6,6 @@
 
 #include <functional>
 
-#include "autonomy/control/controller_server.hpp"
 #include "autonomy/sensor/laser_data.hpp"
 #include "autonomy/sensor/odometry_data.hpp"
 #include "autonomy/sensor/point_cloud.hpp"
@@ -15,20 +14,19 @@
 namespace autonomy {
 namespace sensor {
 
-/** @brief Sensor sinks; map/costmap wiring lives outside this module (e.g. Task). */
+/** @brief Sensor sinks; control/map/costmap wiring lives outside this module (e.g. Task). */
 class SensorConsumer
 {
 public:
-  control::ControllerServer * controller{nullptr};
-
+  std::function<void(const OdometryData &)> on_odometry;
   std::function<void(const LaserScanData &)> on_laser_scan;
   std::function<void(const PointCloud2Data &)> on_point_cloud;
   std::function<void(const RangeData &)> on_range;
 
   void OnOdometry(const OdometryData & odom) const
   {
-    if (controller) {
-      controller->UpdateOdometry(odom);
+    if (on_odometry) {
+      on_odometry(odom);
     }
   }
 

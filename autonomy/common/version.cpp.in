@@ -88,7 +88,6 @@ const char* AUTONOMY_COMMIT_DATE = "@GIT_COMMIT_DATE@";
 
 // 项目信息
 const std::string PROJECT_NAME = "@PROJECT_NAME@";
-const std::string PROJECT_VERSION = "@PROJECT_VERSION@";
 
 // Git提交信息
 const std::string GIT_COMMIT_AUTHOR = "@GIT_COMMIT_AUTHOR@";

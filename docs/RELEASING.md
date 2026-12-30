@@ -67,12 +67,17 @@ The 13 legacy ≥ 5 MiB binary files are cataloged with verified SHA-256 digests
 
 ### Step A — Bundle & Upload to GitHub Release `assets-v0.4.0`
 
+**Option 1 (Recommended — One Click in GitHub Actions):**
+In GitHub Actions, run **Publish Large Binary Assets** (`.github/workflows/publish-large-assets.yml`) with the default tag `assets-v0.4.0`. It verifies all 13 SHA-256 digests, bundles the assets + `SHA256SUMS.txt`, and publishes the release using `GITHUB_TOKEN`.
+
+**Option 2 (Local CLI):**
+
 ```bash
 # 1. Verify current working tree assets against manifest SHA-256 digests
 python3 scripts/manage_large_assets.py verify
 
 # 2. Package assets into dist/assets-v0.4.0/
-python3 scripts/manage_large_assets.py bundle --out dist/assets-v0.4.0
+python3 scripts/manage_large_assets.py export-bundle --out dist/assets-v0.4.0
 
 # 3. Create GitHub Release and upload all bundled files (requires gh auth login)
 gh release create assets-v0.4.0 dist/assets-v0.4.0/* \

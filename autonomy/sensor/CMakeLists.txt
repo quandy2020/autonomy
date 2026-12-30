@@ -38,8 +38,7 @@ autocmake_library(autonomy_sensor
     ${PROJECT_BINARY_DIR}
   DEPENDENCIES
     autonomy_common
-    autonomy_proto
-    autonomy_control)
+    autonomy_proto)
 add_library(autonomy::sensor ALIAS autonomy_sensor)
 
 # --- tests -------------------------------------------------------------------
@@ -47,5 +46,8 @@ if(BUILD_TEST AND NOT BUILD_TESTING)
   set(BUILD_TESTING ON)
 endif()
 autocmake_test(sensor.ordered_multi_queue_test
-  SOURCES internal/ordered_multi_queue_test.cpp internal/ordered_multi_queue.cpp
-  DEPENDENCIES autonomy_common)
+  SOURCES internal/ordered_multi_queue_test.cpp
+  DEPENDENCIES autonomy_sensor)
+autocmake_test(sensor.collator_test
+  SOURCES internal/sensor_collator_test.cpp
+  DEPENDENCIES autonomy_sensor)
