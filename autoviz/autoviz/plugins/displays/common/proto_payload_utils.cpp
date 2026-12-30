@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/common/proto_payload_utils.hpp"
 
+#include <cstdint>
 #include <cstring>
 
 namespace autoviz {

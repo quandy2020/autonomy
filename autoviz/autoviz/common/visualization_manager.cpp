@@ -7,6 +7,7 @@
 
 #include "autoviz/bridge/ws_bridge.hpp"
 #include "autolink/time/time.hpp"
+#include <cstdint>
 #include <automsgs/msgs/time_utils.hpp>
 #include "autoviz/common/display_catalog.hpp"
 #include "autoviz/common/display_factory.hpp"

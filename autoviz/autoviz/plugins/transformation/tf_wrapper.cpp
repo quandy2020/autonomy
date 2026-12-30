@@ -7,6 +7,7 @@
 
 #include "autoviz/plugins/transformation/tf_wrapper.hpp"
 
+#include <cstdint>
 #include <QQuaternion>
 #include <QVector3D>
 

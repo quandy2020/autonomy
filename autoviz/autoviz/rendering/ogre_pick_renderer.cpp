@@ -4,6 +4,7 @@
 
 #include "autoviz/rendering/ogre_pick_renderer.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <cstring>

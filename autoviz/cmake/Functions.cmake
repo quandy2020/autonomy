@@ -265,7 +265,10 @@ function(autoviz_apply_ogre_backend _target)
         URL https://github.com/OGRECave/ogre/archive/refs/tags/v1.12.10.tar.gz
         PATCH_COMMAND bash "${AUTOVIZ_ROOT}/cmake/apply_ogre_patches.sh" <SOURCE_DIR>)
     endif()
+    set(_prev_cxx_standard "${CMAKE_CXX_STANDARD}")
+    set(CMAKE_CXX_STANDARD 14)
     FetchContent_MakeAvailable(autoviz_ogre)
+    set(CMAKE_CXX_STANDARD "${_prev_cxx_standard}")
     # OgreMain mixes .cpp and .mm; CMake PCH built as C++ breaks ObjC++ compiles.
     if(APPLE AND TARGET OgreMain)
       set_target_properties(OgreMain PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)

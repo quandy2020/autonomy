@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/image/image_point_cloud_projection.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 

@@ -4,6 +4,7 @@
 
 #include "autoviz/bridge/ws_bridge.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cstdlib>
 #include <unistd.h>

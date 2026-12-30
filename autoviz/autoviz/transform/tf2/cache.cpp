@@ -29,6 +29,7 @@
 
 /** \author Tully Foote */
 
+#include <cstdint>
 #include <assert.h>
 #include <autoviz/transform/tf2/LinearMath/Quaternion.h>
 #include <autoviz/transform/tf2/LinearMath/Transform.h>

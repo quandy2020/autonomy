@@ -4,6 +4,7 @@
 
 #include "autoviz/common/frame_manager.hpp"
 
+#include <cstdint>
 #include <QQuaternion>
 #include <QRegularExpression>
 

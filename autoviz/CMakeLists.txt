@@ -8,6 +8,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(autoviz VERSION 0.1.0 LANGUAGES CXX C)
 
+# Ogre 1.12.x headers rely on pre-C++20 std::allocator / SharedPtr semantics.
+# Keep autoviz directory scope at C++17 even inside a C++20 umbrella super-build.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 option(AUTOVIZ_BUILD_WIDGET_TESTS "Build the Autoviz widget QtTest suite" OFF)
 option(AUTOVIZ_BUILD_CORE_TESTS "Build the Autoviz core + headless UI test suite" OFF)
 option(AUTOVIZ_BUILD_WIDGET_GALLERY

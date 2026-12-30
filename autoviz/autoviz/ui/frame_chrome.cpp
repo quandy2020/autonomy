@@ -3,6 +3,7 @@
  *****************************************************************************/
 
 #include "autoviz/ui/frame_chrome.hpp"
+#include <cstdint>
 #include <QActionGroup>
 #include <QMenuBar>
 #include "autoviz/ui/service/remote_parameters_dialog.hpp"

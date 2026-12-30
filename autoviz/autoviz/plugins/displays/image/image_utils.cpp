@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/image/image_utils.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <cctype>

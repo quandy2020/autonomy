@@ -1,5 +1,6 @@
 #include "autoviz/ui/service/remote_parameters_dialog.hpp"
 
+#include <cstdint>
 #include <QCheckBox>
 #include <QDialog>
 #include <QHBoxLayout>

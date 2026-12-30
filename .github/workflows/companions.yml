@@ -286,6 +286,12 @@ jobs:
           ccache -z
           cmake --build build/autoviz --target automsgs autolink -j"$(nproc)"
 
+      - name: Build Ogre 1.12.10 backend
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: cmake --build build/autoviz --target OgreMain OgreOverlay RenderSystem_GL RenderSystem_GL3Plus Codec_STBI -j"$(nproc)"
+
       - name: Build autoviz library and application
         env:
           CCACHE_DIR: /home/runner/.cache/ccache

@@ -2,6 +2,7 @@
 #include "autoviz/plugins/displays/submaps/submaps_display.hpp"
 
 #ifdef AUTOVIZ_HAS_CARTOGRAPHER
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <limits>

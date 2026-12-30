@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/radar/radar_tracks_display.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

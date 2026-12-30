@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/image/image_video_decoder.hpp"
 
+#include <cstdint>
 #include <QByteArray>
 
 namespace autoviz {

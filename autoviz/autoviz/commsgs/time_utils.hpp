@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <automsgs/msgs/builtin_interfaces/time.pb.h>
 
 namespace autoviz {

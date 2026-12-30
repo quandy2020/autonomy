@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/tools/interaction/interact_tool.hpp"
 
+#include <cstdint>
 #include <functional>
 
 #include <QMenu>

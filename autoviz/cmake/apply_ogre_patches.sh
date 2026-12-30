@@ -50,6 +50,35 @@ p.write_text(text[:start] + new + text[end:])
 print("patched Apple CMAKE_OSX_SYSROOT for Ninja/CLT")
 PY
 
+# GCC 13+: <cstdint> is no longer transitively included by STL headers.
+python3 - "${OGRE_SRC}" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for rel in (
+    "OgreMain/include/OgrePrerequisites.h",
+    "OgreMain/include/OgrePlatform.h",
+    "OgreMain/include/OgreMemorySTLAllocator.h",
+):
+    p = root / rel
+    if not p.is_file():
+        continue
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    if "#include <cstdint>" in text:
+        continue
+    if "#include <string>" in text:
+        text = text.replace("#include <string>", "#include <cstdint>\n#include <string>", 1)
+    elif "#include <cstddef>" in text:
+        text = text.replace("#include <cstddef>", "#include <cstddef>\n#include <cstdint>", 1)
+    elif "#pragma once" in text:
+        text = text.replace("#pragma once", "#pragma once\n#include <cstdint>", 1)
+    else:
+        text = "#include <cstdint>\n" + text
+    p.write_text(text, encoding="utf-8")
+    print(f"patched <cstdint> in {rel}")
+PY
+
 if [[ ! -d "${PATCH_DIR}" ]]; then
   echo "no optional patch directory; continuing"
   exit 0

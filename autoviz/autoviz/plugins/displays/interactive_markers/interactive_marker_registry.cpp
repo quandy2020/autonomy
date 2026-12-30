@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/interactive_markers/interactive_marker_registry.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 

@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/depth_cloud/depth_cloud_display.hpp"
 
+#include <cstdint>
 #include <algorithm>
 
 #include "autoviz/commsgs/time_utils.hpp"

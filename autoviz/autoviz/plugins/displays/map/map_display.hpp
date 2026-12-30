@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <QColor>
 #include <QImage>
 #include <QVector3D>

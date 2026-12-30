@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/common/obj_mesh.hpp"
 
+#include <cstdint>
 #include <QColor>
 #include <QDir>
 #include <QDomDocument>

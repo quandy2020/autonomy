@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/marker/marker_draw_utils.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 

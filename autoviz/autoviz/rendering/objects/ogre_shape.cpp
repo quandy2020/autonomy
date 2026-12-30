@@ -4,6 +4,7 @@
 
 #include "autoviz/rendering/objects/ogre_shape.hpp"
 
+#include <cstdint>
 #include <Ogre.h>
 
 #include "autoviz/rendering/ogre_material_manager.hpp"

@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/time/panel.hpp"
 
+#include <cstdint>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>

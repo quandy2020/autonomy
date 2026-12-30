@@ -5,6 +5,7 @@
 
 #include "autoviz/rendering/objects/ogre_point_cloud_renderable.hpp"
 
+#include <cstdint>
 #include <algorithm>
 
 #include <OgreCamera.h>

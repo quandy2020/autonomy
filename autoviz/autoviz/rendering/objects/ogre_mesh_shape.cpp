@@ -5,6 +5,7 @@
 
 #include "autoviz/rendering/objects/ogre_mesh_shape.hpp"
 
+#include <cstdint>
 #include <OgreEntity.h>
 #include <OgreMaterialManager.h>
 #include <OgreMesh.h>

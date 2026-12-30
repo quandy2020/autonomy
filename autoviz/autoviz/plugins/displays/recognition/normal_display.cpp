@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/recognition/normal_display.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <utility>
 
