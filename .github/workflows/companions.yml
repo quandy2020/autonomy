@@ -1,12 +1,13 @@
 name: Companions CI
 
-# Optional companion C++20 matrix covering:
-#   - autodriver (sensor & chassis HAL + unit tests)
-#   - automanip  (MoveIt-aligned planning stack + unit tests)
-#   - autoviz    (headless Qt6 + Ogre 1.12 core & widget QtTest suites)
+# Optional companion & heavy-stack C++20 matrix covering:
+#   - autodriver   (sensor & chassis HAL + unit tests)
+#   - automanip    (MoveIt-aligned planning stack + unit tests)
+#   - autoviz      (headless Qt6 + Ogre 1.12 core & widget QtTest suites)
+#   - localization (Apache-2.0 Cartographer/EKF/Argus SLAM stack, no GPL)
 #
-# Runs automatically when companion paths change, weekly on schedule, or on
-# manual workflow_dispatch with per-companion toggles.
+# Runs automatically when companion/localization paths change, weekly on
+# schedule, or on manual workflow_dispatch with per-component toggles.
 
 on:
   push:
@@ -15,12 +16,14 @@ on:
       - "autodriver/**"
       - "automanip/**"
       - "autoviz/**"
+      - "autonomy/localization/**"
       - ".github/workflows/companions.yml"
   pull_request:
     paths:
       - "autodriver/**"
       - "automanip/**"
       - "autoviz/**"
+      - "autonomy/localization/**"
       - ".github/workflows/companions.yml"
   schedule:
     - cron: "0 5 * * 0"
@@ -36,6 +39,10 @@ on:
         default: true
       run_autoviz:
         description: "Run headless autoviz core + widget QtTest suites"
+        type: boolean
+        default: true
+      run_localization:
+        description: "Run Apache-2.0 localization stack build & CTest"
         type: boolean
         default: true
 
@@ -323,74 +330,100 @@ jobs:
           chmod 700 /tmp/runtime-autoviz
           ctest --test-dir build/autoviz -E '^autoviz_widget_' --output-on-failure
 
-      - name: Widget QtTest · data
+      - name: Run headless autoviz widget QtTest suites
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_data_test$' --output-on-failure
+        run: ctest --test-dir build/autoviz -R '^autoviz_widget_' --output-on-failure
 
-      - name: Widget QtTest · capability_closure
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_capability_closure_test$' --output-on-failure
+  cpp-localization:
+    name: C++20 · Localization Stack (Apache-2.0, No GPL)
+    if: github.event_name != 'workflow_dispatch' || inputs.run_localization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
 
-      - name: Widget QtTest · composite
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_composite_test$' --output-on-failure
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
 
-      - name: Widget QtTest · extended_components
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_extended_components_test$' --output-on-failure
+      - name: Restore ccache for localization build
+        id: ccache-localization
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-localization-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autonomy/localization/**/*.cpp', 'autonomy/localization/**/*.hpp', 'autonomy/localization/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-localization-${{ runner.os }}-
 
-      - name: Widget QtTest · components
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_components_test$' --output-on-failure
+      - name: Install localization dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libcairo2-dev \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblua5.3-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libpcl-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            libtbb-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev \
+            zlib1g-dev
 
-      - name: Widget QtTest · foundation
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_foundation_test$' --output-on-failure
+      - name: Configure localization build (Apache-2.0, GPL SLAM disabled)
+        run: |
+          cmake -S . -B build/autonomy-localization -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DARGUS_USE_GTSAM=OFF \
+            -DARGUS_BUILD_APPLICATIONS=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/localization"
 
-      - name: Widget QtTest · input
+      - name: Build localization targets
         env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_input_test$' --output-on-failure
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: |
+          ccache -z
+          cmake --build build/autonomy-localization -j"$(nproc)"
+          ccache -s
 
-      - name: Widget QtTest · segmented_control
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_segmented_control_test$' --output-on-failure
+      - name: Save ccache for localization build
+        if: always() && steps.ccache-localization.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-localization-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autonomy/localization/**/*.cpp', 'autonomy/localization/**/*.hpp', 'autonomy/localization/**/CMakeLists.txt') }}
 
-      - name: Widget QtTest · lifecycle
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_lifecycle_test$' --output-on-failure
-
-      - name: Widget QtTest · navigation
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_navigation_test$' --output-on-failure
-
-      - name: Widget QtTest · rtl_navigation
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_rtl_navigation_test$' --output-on-failure
-
-      - name: Widget QtTest · table
-        env:
-          QT_QPA_PLATFORM: offscreen
-          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
-        run: ctest --test-dir build/autoviz -R '^autoviz_widget_table_test$' --output-on-failure
+      - name: Run localization CTest suites
+        run: |
+          ctest --test-dir build/autonomy-localization \
+            -R "^localization\\." \
+            --output-on-failure -j"$(nproc)"

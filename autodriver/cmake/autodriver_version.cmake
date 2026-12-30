@@ -230,17 +230,23 @@ function(autodriver_collect_git_version)
   set(_gen_json "${_gen_dir}/version.json")
   file(WRITE "${_gen_json}" "${_json_out}")
 
-  # Update source tree version.json only when content changes (avoid churn).
-  set(_need_write TRUE)
-  if(EXISTS "${_version_file}")
-    file(READ "${_version_file}" _old)
-    if(_old STREQUAL _json_out)
-      set(_need_write FALSE)
+  # Keep out-of-source builds clean by default; opt in to refresh the tracked
+  # source-tree version.json (e.g. during release preparation).
+  option(AUTODRIVER_UPDATE_SOURCE_VERSION_JSON
+    "Rewrite tracked autodriver/version.json in the source tree during configure"
+    OFF)
+  if(AUTODRIVER_UPDATE_SOURCE_VERSION_JSON)
+    set(_need_write TRUE)
+    if(EXISTS "${_version_file}")
+      file(READ "${_version_file}" _old)
+      if(_old STREQUAL _json_out)
+        set(_need_write FALSE)
+      endif()
     endif()
-  endif()
-  if(_need_write)
-    file(WRITE "${_version_file}" "${_json_out}")
-    message(STATUS "autodriver: updated ${_version_file}")
+    if(_need_write)
+      file(WRITE "${_version_file}" "${_json_out}")
+      message(STATUS "autodriver: updated ${_version_file}")
+    endif()
   endif()
 
   set(AUTODRIVER_VERSION "${_version}" PARENT_SCOPE)

@@ -78,6 +78,9 @@ autocmake_install_share(task
   CONF
   LAUNCH_PATTERN "*.launch")
 
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
 autocmake_test(charging.auto_recharge_test
   SOURCES charging/auto_recharge_test.cpp
   DEPENDENCIES autonomy_task)

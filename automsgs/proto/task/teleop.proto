@@ -16,11 +16,7 @@ syntax = "proto3";
 
 package autonomy.task.proto;
 
-import "automsgs/msgs/builtin_interfaces/time.proto";
 import "automsgs/msgs/builtin_interfaces/duration.proto";
-import "automsgs/msgs/geometry_msgs/pose_stamped.proto";
-import "automsgs/msgs/geometry_msgs/pose.proto";
-import "automsgs/msgs/geometry_msgs/point.proto";
 import "automsgs/msgs/geometry_msgs/twist_stamped.proto";
 import "automsgs/task/task_common.proto";
 

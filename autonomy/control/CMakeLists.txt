@@ -87,14 +87,16 @@ autocmake_test(control.policy_frame_align_test
 autocmake_test(control.policy_sand_planner_test
   SOURCES controller/policy_controller/sand_planner_test.cpp
   DEPENDENCIES autonomy_control)
-foreach(suite IN ITEMS robot_model nrmp planner obstacle_extractor)
-  add_executable(control.neupan_${suite}_test
-    controller/neupan_controller/${suite}_test.cpp)
-  target_link_libraries(control.neupan_${suite}_test PRIVATE
-    autonomy_control autonomy_common)
-  add_test(NAME control.neupan_${suite}_test COMMAND control.neupan_${suite}_test)
-  set_tests_properties(control.neupan_${suite}_test PROPERTIES TIMEOUT 60)
-endforeach()
+if(BUILD_TEST)
+  foreach(suite IN ITEMS robot_model nrmp planner obstacle_extractor)
+    add_executable(control.neupan_${suite}_test
+      controller/neupan_controller/${suite}_test.cpp)
+    target_link_libraries(control.neupan_${suite}_test PRIVATE
+      autonomy_control autonomy_common)
+    add_test(NAME control.neupan_${suite}_test COMMAND control.neupan_${suite}_test)
+    set_tests_properties(control.neupan_${suite}_test PROPERTIES TIMEOUT 60)
+  endforeach()
+endif()
 
 # These bounded scenario programs have their own main, rather than GTest cases.
 # Register them directly so autocmake's GTest XML verifier is not applied and
@@ -110,20 +112,25 @@ if(BUILD_TEST OR AUTONOMY_BUILD_EXPLORATION_TESTS)
   endforeach()
 endif()
 
-add_executable(control.policy_sand_planner_onnx_test
-  controller/policy_controller/sand_planner_onnx_test.cpp)
-target_link_libraries(control.policy_sand_planner_onnx_test PRIVATE
-  autonomy_control autonomy_common)
-target_compile_definitions(control.policy_sand_planner_onnx_test PRIVATE
-  AUTONOMY_CONTROL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME control.policy_sand_planner_onnx_test
-  COMMAND control.policy_sand_planner_onnx_test)
-set_tests_properties(control.policy_sand_planner_onnx_test PROPERTIES TIMEOUT 60)
+get_target_property(_control_network_features autonomy_common INTERFACE_COMPILE_DEFINITIONS)
+if(BUILD_TEST AND "AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _control_network_features)
+  add_executable(control.policy_sand_planner_onnx_test
+    controller/policy_controller/sand_planner_onnx_test.cpp)
+  target_link_libraries(control.policy_sand_planner_onnx_test PRIVATE
+    autonomy_control autonomy_common)
+  target_compile_definitions(control.policy_sand_planner_onnx_test PRIVATE
+    AUTONOMY_CONTROL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME control.policy_sand_planner_onnx_test
+    COMMAND control.policy_sand_planner_onnx_test)
+  set_tests_properties(control.policy_sand_planner_onnx_test PROPERTIES TIMEOUT 60)
+endif()
 
-add_executable(control.policy_sand_planner_autosim_probe
-  controller/policy_controller/sand_planner_autosim_probe.cpp)
-target_link_libraries(control.policy_sand_planner_autosim_probe PRIVATE
-  autonomy_control autonomy_common)
+if(BUILD_TOOLS)
+  add_executable(control.policy_sand_planner_autosim_probe
+    controller/policy_controller/sand_planner_autosim_probe.cpp)
+  target_link_libraries(control.policy_sand_planner_autosim_probe PRIVATE
+    autonomy_control autonomy_common)
+endif()
 
 # --- install -----------------------------------------------------------------
 autocmake_install_share(control

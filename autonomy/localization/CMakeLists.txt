@@ -244,6 +244,9 @@ autocmake_binary(autonomy.cartographer_benchmark
   DEPENDENCIES autonomy_localization glog::glog autonomy::cli11)
 
 # --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
 autocmake_test(localization.planar_ekf_test
   SOURCES fusion/planar_ekf_test.cpp
   DEPENDENCIES autonomy_localization)

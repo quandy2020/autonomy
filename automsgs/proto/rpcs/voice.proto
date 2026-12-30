@@ -17,7 +17,6 @@ syntax = "proto3";
 package automsgs.rpcs.voice;
 
 import "automsgs/msgs/std_msgs/header.proto";
-import "automsgs/msgs/geometry_msgs/pose_stamped.proto";
 import "automsgs/rpcs/common.proto";
 import "automsgs/rpcs/navigation.proto";
 import "automsgs/rpcs/follow.proto";

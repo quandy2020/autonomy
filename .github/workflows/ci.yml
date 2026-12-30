@@ -318,6 +318,93 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build/autonomy-sanitizers --output-on-failure
 
+  cpp-navigation-stack:
+    name: C++20 · Navigation Stack (Map / Planning / Control / Perception)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Restore ccache for navigation stack build
+        id: ccache-nav
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-nav-stack-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'automsgs/proto/**/*.proto', 'autonomy/map/**/*.cpp', 'autonomy/planning/**/*.cpp', 'autonomy/control/**/*.cpp', 'autonomy/perception/room_segmentation/**/*.cpp') }}
+          restore-keys: |
+            ccache-nav-stack-${{ runner.os }}-
+
+      - name: Install navigation stack dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libceres-dev \
+            libcurl4-openssl-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libpcl-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            libtbb-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure navigation stack build (Apache-2.0)
+        run: |
+          cmake -S . -B build/autonomy-nav -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/map;autonomy/planning;autonomy/control;autonomy/perception"
+
+      - name: Build navigation stack targets
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: |
+          ccache -z
+          cmake --build build/autonomy-nav -j"$(nproc)"
+          ccache -s
+
+      - name: Save ccache for navigation stack build
+        if: always() && steps.ccache-nav.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-nav-stack-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'automsgs/proto/**/*.proto', 'autonomy/map/**/*.cpp', 'autonomy/planning/**/*.cpp', 'autonomy/control/**/*.cpp', 'autonomy/perception/room_segmentation/**/*.cpp') }}
+
+      - name: Run navigation stack CTest suites
+        run: |
+          ctest --test-dir build/autonomy-nav \
+            -R "^(map\\.|planning\\.|control\\.|autonomy\\.perception\\.)" \
+            --output-on-failure -j"$(nproc)"
+
   cpp-autoloop:
     name: C++20 · Autoloop Standalone
     runs-on: ubuntu-24.04
