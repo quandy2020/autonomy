@@ -1,0 +1,289 @@
+name: Companions CI
+
+# Optional companion C++20 matrix covering:
+#   - autodriver (sensor & chassis HAL + unit tests)
+#   - automanip  (MoveIt-aligned planning stack + unit tests)
+#   - autoviz    (headless Qt6 + Ogre 1.12 core & widget QtTest suites)
+#
+# Runs automatically when companion paths change, weekly on schedule, or on
+# manual workflow_dispatch with per-companion toggles.
+
+on:
+  push:
+    branches: ["main", "feature/library"]
+    paths:
+      - "autodriver/**"
+      - "automanip/**"
+      - "autoviz/**"
+      - ".github/workflows/companions.yml"
+  pull_request:
+    paths:
+      - "autodriver/**"
+      - "automanip/**"
+      - "autoviz/**"
+      - ".github/workflows/companions.yml"
+  schedule:
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      run_autodriver:
+        description: "Run autodriver HAL build & CTest"
+        type: boolean
+        default: true
+      run_automanip:
+        description: "Run automanip planning stack build & CTest"
+        type: boolean
+        default: true
+      run_autoviz:
+        description: "Run headless autoviz core + widget QtTest suites"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companions-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpp-autodriver:
+    name: C++20 · Autodriver HAL & Tests
+    if: github.event_name != 'workflow_dispatch' || inputs.run_autodriver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Cache ccache for autodriver build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-autodriver-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autodriver/**/*.cpp', 'autodriver/**/*.hpp', 'autodriver/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-autodriver-${{ runner.os }}-
+
+      - name: Install autodriver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            libudev-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure autodriver build
+        run: |
+          cmake -S . -B build/autodriver -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTODRIVER_BUILD_TEST=ON \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autodriver"
+
+      - name: Build autodriver targets
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache -z
+          cmake --build build/autodriver -j"$(nproc)"
+          ccache -s
+
+      - name: Run autodriver CTest suite
+        run: ctest --test-dir build/autodriver --output-on-failure -j"$(nproc)"
+
+  cpp-automanip:
+    name: C++20 · Automanip Planning & Tests
+    if: github.event_name != 'workflow_dispatch' || inputs.run_automanip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Cache ccache for automanip build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-automanip-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'automanip/**/*.cpp', 'automanip/**/*.hpp', 'automanip/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-automanip-${{ runner.os }}-
+
+      - name: Install automanip dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure automanip build
+        run: |
+          cmake -S . -B build/automanip -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTOMANIP_BUILD_TEST=ON \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;automanip"
+
+      - name: Build automanip targets
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache -z
+          cmake --build build/automanip -j"$(nproc)"
+          ccache -s
+
+      - name: Run automanip CTest suite
+        run: ctest --test-dir build/automanip -R "^(test_automanip|automanip\\.)" --output-on-failure -j"$(nproc)"
+
+  cpp-autoviz-headless:
+    name: C++20 · Autoviz Headless (Core + Widget QtTest)
+    if: github.event_name != 'workflow_dispatch' || inputs.run_autoviz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Cache ccache for autoviz build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-autoviz-${{ runner.os }}-
+
+      - name: Install Qt6 and Ogre build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libassimp-dev \
+            libbz2-dev \
+            libeigen3-dev \
+            libfreetype-dev \
+            libgflags-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libgoogle-glog-dev \
+            liblz4-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libqt6svg6-dev \
+            libqt6websockets6-dev \
+            libssl-dev \
+            libx11-dev \
+            libxaw7-dev \
+            libxkbcommon-x11-0 \
+            libxrandr-dev \
+            libxt-dev \
+            libzzip-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            qt6-base-dev \
+            uuid-dev \
+            xvfb
+
+      - name: Configure headless autoviz build
+        run: |
+          cmake -S . -B build/autoviz -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TEST=OFF \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=ON \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTOVIZ_BUILD_CORE_TESTS=ON \
+            -DAUTOVIZ_BUILD_WIDGET_TESTS=ON \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autoviz"
+
+      - name: Build autoviz and headless test suites
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: |
+          ccache -z
+          cmake --build build/autoviz -j"$(nproc)"
+          ccache -s
+
+      - name: Run headless autoviz core and widget QtTest suites
+        env:
+          QT_QPA_PLATFORM: offscreen
+          XDG_RUNTIME_DIR: /tmp/runtime-autoviz
+        run: |
+          mkdir -p /tmp/runtime-autoviz
+          chmod 700 /tmp/runtime-autoviz
+          ctest --test-dir build/autoviz --output-on-failure -j"$(nproc)"

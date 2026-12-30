@@ -28,7 +28,7 @@ This document tracks the public engineering milestones for **Autonomy** (`automs
 ## v1.0.0 — Production Fleet Stability
 
 - [ ] **ABI & schema stability guarantees**: Versioned `automsgs` Protobuf compatibility checks and semantic versioning policy across all core libraries.
-- [ ] **Expanded companion CI**: Optional CI coverage for `autodriver`, `automanip`, and headless `autoviz` widget/core suites.
+- [x] **Expanded companion CI**: Optional CI matrix ([`.github/workflows/companions.yml`](.github/workflows/companions.yml)) for `autodriver`, `automanip`, and headless `autoviz` core + widget QtTest suites.
 - [ ] **Bilingual documentation**: English Quickstart, architecture, and API guides alongside the existing Chinese developer documentation.
 
 ---

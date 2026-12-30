@@ -111,6 +111,7 @@ jobs:
             libassimp-dev \
             libbz2-dev \
             libeigen3-dev \
+            libfreetype-dev \
             libgflags-dev \
             libgl1-mesa-dev \
             libglu1-mesa-dev \
@@ -124,6 +125,7 @@ jobs:
             libx11-dev \
             libxaw7-dev \
             libxrandr-dev \
+            libxt-dev \
             libzzip-dev \
             ninja-build \
             nlohmann-json3-dev \
