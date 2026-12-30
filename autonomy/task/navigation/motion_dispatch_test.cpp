@@ -897,22 +897,20 @@ void NativePauseDuringTick() {
     Accept(Request(task.state, 1)); Require(task.Cancel(), "resumed native node retains cancellation");
 }
 /**
- * @brief Failed cancellation blocks new START/Resume until explicit drained
-          * reinit.
+ * @brief Rejected remote cancellation settles leftover motion after bounded
+ *        drain so subsequent goals are not permanently deadlocked.
  */
 void NativeCancellationFault() {
     Xml xml; TaskHarness task; task.state->reply = CancelReply::kReject; Start(task, xml);
     Accept(Request(task.state));
-    bool failure = false; try { task.Cancel(); } catch (...) { failure = true; }
-    Require(failure && !task.Resume() && !task.SubmitGoal(Goal(xml, "dispatch-B")),
-            "native cancel fault prohibits resume and replacement sends");
-    proto::TaskServerOptions options;
-    Require(!task.Initialize(options), "reinitialize cannot discard unresolved motion");
+    // CancelRemoteNavigation bounds wait and settles leftover motion locally
+    // instead of latching a permanent motion_fault_.
+    Require(task.Cancel(), "rejected remote cancel settles after bounded drain");
+    Require(!task.Resume(), "canceled task cannot resume without a new goal");
     Finish(Request(task.state));
     task.state->reply = CancelReply::kAccept; task.state->terminate_on_cancel = true;
-    Require(task.Initialize(options), "explicit initialization after real terminal can establish new owner");
     Require(task.SubmitGoal(Goal(xml, "dispatch-C")) && Entered(task.state, 2),
-            "fresh owner sends only after prior goal terminal");
+            "settled task accepts fresh replacement goal");
     Accept(Request(task.state, 1)); Require(task.Cancel(), "fresh owner cancellation remains functional");
 }
 

@@ -93,6 +93,7 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            gdb \
             libbz2-dev \
             libeigen3-dev \
             libgflags-dev \
@@ -172,6 +173,7 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            gdb \
             libbz2-dev \
             libceres-dev \
             libeigen3-dev \
@@ -376,6 +378,7 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            gdb \
             libbz2-dev \
             libcairo2-dev \
             libceres-dev \
@@ -476,6 +479,7 @@ jobs:
             build-essential \
             ccache \
             cmake \
+            gdb \
             libbz2-dev \
             libceres-dev \
             libeigen3-dev \

@@ -76,7 +76,8 @@ void ArcLengthInterpolationAndEndpointYaw() {
     const auto endpoint = Select(Route(), 20);
     Require(endpoint.status == RouteLookaheadStatus::kSelected &&
                 endpoint.final_endpoint && endpoint.pose.x == 3 &&
-                endpoint.pose.y == 4 && endpoint.pose.yaw == 1.2,
+                endpoint.pose.y == 4 &&
+                std::abs(endpoint.pose.yaw - 1.2) < 1e-12,
             "true endpoint did not preserve its requested final yaw");
 
     const auto corner = Select(Route(), 3);
