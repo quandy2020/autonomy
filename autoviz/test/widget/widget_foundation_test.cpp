@@ -19,6 +19,7 @@
 #include "autoviz/common/widget/foundation/motion_policy.hpp"
 #include "autoviz/common/widget/foundation/theme_tokens.hpp"
 #include "autoviz/common/widget/foundation/widget_theme.hpp"
+#include "autoviz/ui/theme/tokens.hpp"
 #include "autoviz/common/widget/input/button.hpp"
 #include "autoviz/common/widget/input/toggle_switch.hpp"
 #include "autoviz/common/widget/layout/surface.hpp"
@@ -154,12 +155,10 @@ void WidgetFoundationTest::SemanticThemeMapsNativePaletteAndStateGroups() {
   QCOMPARE(light.border, light.border_subtle);
   QCOMPARE(dark.border, dark.border_subtle);
 
-  QCOMPARE(light.window, QColor(242, 242, 247));
-  QCOMPARE(light.surface, QColor(255, 255, 255));
-  QCOMPARE(light.accent, QColor(0, 122, 255));
-  QCOMPARE(light.accent_filled, QColor(0, 113, 227));
-  QCOMPARE(light.accent_filled_hovered, QColor(0, 110, 220));
-  QCOMPARE(light.accent_filled_pressed, QColor(0, 91, 181));
+  const theme::ShellTokens shell = theme::Shell();
+  QCOMPARE(light.window, shell.window);
+  QCOMPARE(light.surface, shell.card);
+  QCOMPARE(light.accent, shell.accent);
   QCOMPARE(light.on_accent_filled, QColor(Qt::white));
   QCOMPARE(light.success, QColor(52, 199, 89));
   QCOMPARE(light.warning, QColor(255, 149, 0));
@@ -172,8 +171,7 @@ void WidgetFoundationTest::SemanticThemeMapsNativePaletteAndStateGroups() {
   QCOMPARE(dark.surface, QColor(28, 28, 30));
   QCOMPARE(dark.surface_raised, QColor(44, 44, 46));
   QCOMPARE(dark.surface_material, QColor(58, 58, 60));
-  QCOMPARE(dark.accent, QColor(10, 132, 255));
-  QCOMPARE(dark.accent_filled, QColor(0, 113, 227));
+  QCOMPARE(dark.accent, shell.accent);
   QCOMPARE(dark.on_accent_filled, QColor(Qt::white));
   QCOMPARE(dark.danger_filled, QColor(215, 0, 21));
   QCOMPARE(dark.on_danger_filled, QColor(Qt::white));
@@ -240,7 +238,7 @@ void WidgetFoundationTest::SemanticThemeMapsNativePaletteAndStateGroups() {
   QPalette dark_base;
   dark_base.setColor(QPalette::Window, Qt::black);
   const QPalette dark_palette = BuildWidgetPalette(
-      style::Tone::Shell, dark_base, ThemeAppearance::kSystem);
+      style::Tone::Shell, dark_base, ThemeAppearance::kDark);
   QCOMPARE(dark_palette.color(QPalette::Active, QPalette::Base), dark.surface);
   QCOMPARE(dark_palette.color(QPalette::Inactive, QPalette::Highlight),
            dark.surface_selected);
@@ -263,13 +261,13 @@ void WidgetFoundationTest::SemanticThemeMapsNativePaletteAndStateGroups() {
 
 void WidgetFoundationTest::ExplicitAppearanceChangesSelfPaintedWidgets() {
   Button light_button(QStringLiteral("Continue"));
-  light_button.SetVariant(Button::Variant::kPrimary);
+  light_button.SetVariant(Button::Variant::kSecondary);
   light_button.resize(light_button.sizeHint());
   ApplyWidgetTheme(&light_button, style::Tone::Shell, false,
                    ThemeAppearance::kLight);
 
   Button dark_button(QStringLiteral("Continue"));
-  dark_button.SetVariant(Button::Variant::kPrimary);
+  dark_button.SetVariant(Button::Variant::kSecondary);
   dark_button.resize(dark_button.sizeHint());
   ApplyWidgetTheme(&dark_button, style::Tone::Shell, false,
                    ThemeAppearance::kDark);

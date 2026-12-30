@@ -175,9 +175,18 @@ void CollapsiblePanel::paintEvent(QPaintEvent* /*event*/) {
 
 void CollapsiblePanel::UpdateHeader() {
   const ThemeTokens& tokens = GetThemeTokens(this, tone());
-  const QColor ink = expanded_ ? tokens.accent_text : tokens.text_muted;
+  const bool has_custom_button_text =
+      (palette().resolveMask() & (1ULL << QPalette::ButtonText)) != 0;
+  const QColor ink = has_custom_button_text
+                         ? palette().color(QPalette::Active, QPalette::ButtonText)
+                         : (expanded_ ? tokens.accent_text : tokens.text_muted);
   QPalette pal = header_button_->palette();
-  pal.setColor(QPalette::ButtonText, ink);
+  pal.setColor(QPalette::Active, QPalette::ButtonText, ink);
+  pal.setColor(QPalette::Inactive, QPalette::ButtonText, ink);
+  if (has_custom_button_text) {
+    pal.setColor(QPalette::Disabled, QPalette::ButtonText,
+                 palette().color(QPalette::Disabled, QPalette::ButtonText));
+  }
   pal.setColor(QPalette::Button, Qt::transparent);
   header_button_->setPalette(pal);
   header_button_->setIcon(

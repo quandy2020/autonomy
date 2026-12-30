@@ -177,6 +177,12 @@ void ResolveSemanticRoles(ThemeTokens* tokens, ThemeAppearance appearance) {
   tokens->on_accent_pressed =
       BestForeground(tokens->on_accent, tokens->accent_pressed, 4.5);
 
+  tokens->accent_filled =
+      EnsureContrast(tokens->accent_filled, tokens->on_accent_filled, 4.5);
+  tokens->accent_filled_hovered = EnsureContrast(
+      tokens->accent_filled_hovered, tokens->on_accent_filled, 4.5);
+  tokens->accent_filled_pressed = EnsureContrast(
+      tokens->accent_filled_pressed, tokens->on_accent_filled, 4.5);
   tokens->on_accent_filled =
       BestForeground(tokens->on_accent_filled, tokens->accent_filled, 4.5);
 
