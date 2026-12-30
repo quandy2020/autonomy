@@ -118,6 +118,11 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e ".[dev,dashboard]"
 
+      - name: Install protoc for automsgs RPC descriptor tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler
+
       - name: Lint benchmark for fatal errors with ruff
         working-directory: benchmark
         run: ruff check --select E9,F63,F7,F82 src tests
@@ -135,8 +140,8 @@ jobs:
         with:
           submodules: false
 
-      - name: Checkout autolink submodule
-        run: git submodule update --init autolink
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
 
       - name: Install C++ build dependencies
         run: |
@@ -188,8 +193,8 @@ jobs:
         env:
           GIT_LFS_SKIP_SMUDGE: "1"
         run: |
+          git submodule update --init --recursive autolink
           git submodule update --init \
-            autolink \
             autoloop/thirdparty/civetweb \
             autoloop/thirdparty/mcap
 
@@ -229,6 +234,8 @@ jobs:
             -DBUILD_TEST=OFF \
             -DBUILD_DOCS=OFF \
             -DBUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
             -DAUTOLINK_BUILD_PYTHON=OFF \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
             -DAUTONOMY_BUILD_MODULES="automsgs;autolink"

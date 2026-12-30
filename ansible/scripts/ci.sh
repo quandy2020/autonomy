@@ -15,7 +15,13 @@ if ! command -v ansible-playbook >/dev/null 2>&1; then
   exit 1
 fi
 
-ansible-galaxy collection install -r "${ROOT}/requirements.yml"
+if ! ansible-galaxy collection install -r "${ROOT}/requirements.yml"; then
+  echo "[ansible-ci] Galaxy returned an error; falling back to pinned official GitHub tags" >&2
+  ansible-galaxy collection install --no-deps \
+    git+https://github.com/ansible-collections/ansible.posix.git,2.1.0 \
+    git+https://github.com/ansible-collections/community.library_inventory_filtering.git,1.1.5 \
+    git+https://github.com/ansible-collections/community.docker.git,4.8.9
+fi
 "${ROOT}/scripts/install_collection.sh"
 
 echo "[ansible-ci] shell syntax and deployment regressions"
