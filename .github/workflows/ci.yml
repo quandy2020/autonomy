@@ -384,6 +384,7 @@ jobs:
             -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/map;autonomy/planning;autonomy/control;autonomy/perception"
 
       - name: Build navigation stack targets
+        id: build-nav
         env:
           CCACHE_DIR: /home/runner/.cache/ccache
           CCACHE_MAXSIZE: 2G
@@ -399,11 +400,24 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-nav-stack-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'automsgs/proto/**/*.proto', 'autonomy/map/**/*.cpp', 'autonomy/planning/**/*.cpp', 'autonomy/control/**/*.cpp', 'autonomy/perception/room_segmentation/**/*.cpp') }}
 
-      - name: Run navigation stack CTest suites
-        run: |
-          ctest --test-dir build/autonomy-nav \
-            -R "^(map\\.|planning\\.|control\\.|autonomy\\.perception\\.)" \
-            --output-on-failure -j"$(nproc)"
+      - name: Run Map CTest suites
+        run: ctest --test-dir build/autonomy-nav -R "^map\\." --output-on-failure
+
+      - name: Run Planning CTest suites
+        if: always() && steps.build-nav.outcome == 'success'
+        run: ctest --test-dir build/autonomy-nav -R "^planning\\." --output-on-failure
+
+      - name: Run Control Policy CTest suites
+        if: always() && steps.build-nav.outcome == 'success'
+        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_" --output-on-failure
+
+      - name: Run Control NeuPAN CTest suites
+        if: always() && steps.build-nav.outcome == 'success'
+        run: ctest --test-dir build/autonomy-nav -R "^control\\.neupan_" --output-on-failure
+
+      - name: Run Perception CTest suites
+        if: always() && steps.build-nav.outcome == 'success'
+        run: ctest --test-dir build/autonomy-nav -R "^autonomy\\.perception\\." --output-on-failure
 
   cpp-autoloop:
     name: C++20 · Autoloop Standalone
