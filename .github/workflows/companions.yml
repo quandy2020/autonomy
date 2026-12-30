@@ -324,118 +324,73 @@ jobs:
           ctest --test-dir build/autoviz -E '^autoviz_widget_' --output-on-failure
 
       - name: Widget QtTest · data
-        id: wt-data
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_data_test$' --output-on-failure
 
       - name: Widget QtTest · capability_closure
-        id: wt-cap
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_capability_closure_test$' --output-on-failure
 
       - name: Widget QtTest · composite
-        id: wt-comp
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_composite_test$' --output-on-failure
 
       - name: Widget QtTest · extended_components
-        id: wt-ext
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_extended_components_test$' --output-on-failure
 
       - name: Widget QtTest · components
-        id: wt-components
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_components_test$' --output-on-failure
 
       - name: Widget QtTest · foundation
-        id: wt-foundation
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_foundation_test$' --output-on-failure
 
       - name: Widget QtTest · input
-        id: wt-input
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_input_test$' --output-on-failure
 
       - name: Widget QtTest · segmented_control
-        id: wt-seg
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_segmented_control_test$' --output-on-failure
 
       - name: Widget QtTest · lifecycle
-        id: wt-life
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_lifecycle_test$' --output-on-failure
 
       - name: Widget QtTest · navigation
-        id: wt-nav
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_navigation_test$' --output-on-failure
 
       - name: Widget QtTest · rtl_navigation
-        id: wt-rtl
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_rtl_navigation_test$' --output-on-failure
 
       - name: Widget QtTest · table
-        id: wt-table
-        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp/runtime-autoviz
         run: ctest --test-dir build/autoviz -R '^autoviz_widget_table_test$' --output-on-failure
-
-      - name: Enforce all widget QtTest suites passed
-        run: |
-          for outcome in \
-            "${{ steps.wt-data.outcome }}" \
-            "${{ steps.wt-cap.outcome }}" \
-            "${{ steps.wt-comp.outcome }}" \
-            "${{ steps.wt-ext.outcome }}" \
-            "${{ steps.wt-components.outcome }}" \
-            "${{ steps.wt-foundation.outcome }}" \
-            "${{ steps.wt-input.outcome }}" \
-            "${{ steps.wt-seg.outcome }}" \
-            "${{ steps.wt-life.outcome }}" \
-            "${{ steps.wt-nav.outcome }}" \
-            "${{ steps.wt-rtl.outcome }}" \
-            "${{ steps.wt-table.outcome }}"; do
-            if [ "${outcome}" != "success" ]; then
-              echo "One or more widget QtTest suites failed."
-              exit 1
-            fi
-          done
