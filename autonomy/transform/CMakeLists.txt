@@ -43,3 +43,11 @@ add_library(autonomy::transform ALIAS autonomy_transform)
 
 # --- install -----------------------------------------------------------------
 autocmake_install_share(transform CONF)
+
+# --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+autocmake_test(transform.transform_test
+  SOURCES transform_test.cpp
+  DEPENDENCIES autonomy_transform)

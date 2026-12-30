@@ -143,6 +143,14 @@ jobs:
       - name: Checkout autolink submodule (recursive)
         run: git submodule update --init --recursive autolink
 
+      - name: Cache ccache for core minimal build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-minimal-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'automsgs/proto/**/*.proto', 'autonomy/common/**/*.cpp', 'autonomy/transform/**/*.cpp', 'autonomy/vehicle/**/*.cpp') }}
+          restore-keys: |
+            ccache-core-minimal-${{ runner.os }}-
+
       - name: Install C++ build dependencies
         run: |
           sudo apt-get update
@@ -176,10 +184,26 @@ jobs:
             -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
 
       - name: Build core minimal targets
-        run: cmake --build --preset autonomy-minimal -j"$(nproc)"
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache -z
+          cmake --build --preset autonomy-minimal -j"$(nproc)"
+          ccache -s
 
       - name: Run core minimal CTest suite
         run: ctest --preset autonomy-minimal --output-on-failure
+
+      - name: Verify install tree and exported CMake packages
+        run: |
+          cmake --install build/autonomy-minimal --prefix build/install_stage
+          test -f build/install_stage/lib/cmake/automsgs/automsgs-config.cmake
+          test -f build/install_stage/lib/cmake/autolink/autolink-config.cmake
+          test -f build/install_stage/lib/cmake/autonomy/autonomy-config.cmake
+          test -f build/install_stage/include/autonomy/common/config.hpp
+          test -f build/install_stage/include/autonomy/transform/tf2/buffer_core.h
+          test -f build/install_stage/include/autonomy/vehicle/vehicle.hpp
 
   cpp-autoloop:
     name: C++20 · Autoloop Standalone
@@ -198,6 +222,14 @@ jobs:
           git submodule update --init \
             autoloop/thirdparty/civetweb \
             autoloop/thirdparty/mcap
+
+      - name: Cache ccache for autoloop build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-autoloop-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoloop/**/*.cpp', 'autoloop/**/*.hpp', 'autoloop/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-autoloop-${{ runner.os }}-
 
       - name: Install autoloop dependencies
         run: |
@@ -229,7 +261,11 @@ jobs:
             uuid-dev
 
       - name: Build automsgs and autolink prerequisites for autoloop
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
         run: |
+          ccache -z
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -244,12 +280,16 @@ jobs:
           cmake --build build -j"$(nproc)"
 
       - name: Configure and build autoloop
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
         run: |
           cmake -S autoloop -B build/autoloop -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_TESTING=ON
           cmake --build build/autoloop -j"$(nproc)"
+          ccache -s
 
       - name: Run autoloop CTest suite
         run: ctest --test-dir build/autoloop --output-on-failure -j"$(nproc)"
