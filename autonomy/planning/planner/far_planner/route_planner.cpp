@@ -6,6 +6,7 @@
 #include "autonomy/planning/planner/far_planner/route_planner.hpp"
 #include "autonomy/common/logging.hpp"
 #include "autonomy/common/math/vec2d.hpp"
+#include "autonomy/common/navigation/safety.hpp"
 #include "autonomy/planning/planner/far_planner/common/cloud_convert.hpp"
 #include "autonomy/planning/planner/far_planner/contour/contour_graph.hpp"
 #include "autonomy/planning/planner/far_planner/planning/route_encoder.hpp"
@@ -13,8 +14,11 @@
 #include "autonomy/planning/planner/far_planner/route_protocol.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <limits>
+#include <queue>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -123,6 +127,143 @@ automsgs::msgs::visualization_msgs::PolygonArray MakePolygons(const std::string&
         polygons.add_labels(label);
     }
     return polygons;
+}
+
+std::optional<FarRoute> BuildSafeGridFallbackRoute(
+    const perception::MapReadView& map,
+    const autonomy::navigation::GeometrySafety& safety,
+    const autonomy::navigation::Pose2d& start,
+    const autonomy::navigation::Pose2d& goal,
+    const std::function<bool()>& canceled,
+    std::uint64_t observation_revision) {
+    if (!map.grid || (canceled && canceled())) return std::nullopt;
+    const auto& grid = *map.grid;
+    const auto start_cell = grid.WorldToCell(start);
+    const auto goal_cell = grid.WorldToCell(goal);
+    if (!start_cell || !goal_cell) return std::nullopt;
+
+    std::vector<autonomy::navigation::Pose2d> waypoints;
+    if (safety.VerifySegment(start, goal).safe) {
+        waypoints.push_back(start);
+        if (autonomy::navigation::Distance(start, goal) > 1e-4) {
+            waypoints.push_back(goal);
+        }
+    } else {
+        const std::size_t total = grid.size();
+        const std::size_t start_idx = grid.Index(start_cell->x, start_cell->y);
+        const std::size_t goal_idx = grid.Index(goal_cell->x, goal_cell->y);
+        std::vector<double> g_score(total, std::numeric_limits<double>::infinity());
+        std::vector<std::size_t> came_from(total, total);
+        std::vector<std::uint8_t> closed(total, 0);
+        struct OpenNode {
+            double f;
+            std::size_t index;
+            bool operator>(const OpenNode& other) const { return f > other.f; }
+        };
+        std::priority_queue<OpenNode, std::vector<OpenNode>, std::greater<OpenNode>> open;
+        auto heuristic = [&](int x, int y) {
+            return std::hypot(static_cast<double>(goal_cell->x - x),
+                              static_cast<double>(goal_cell->y - y)) *
+                   grid.resolution();
+        };
+        g_score[start_idx] = 0.0;
+        open.push({heuristic(start_cell->x, start_cell->y), start_idx});
+
+        constexpr std::array<int, 8> kDx = {-1, 1, 0, 0, -1, -1, 1, 1};
+        constexpr std::array<int, 8> kDy = {0, 0, -1, 1, -1, 1, -1, 1};
+        bool found = false;
+        while (!open.empty()) {
+            if (canceled && canceled()) return std::nullopt;
+            const auto current = open.top();
+            open.pop();
+            if (closed[current.index]) continue;
+            closed[current.index] = 1;
+            if (current.index == goal_idx) {
+                found = true;
+                break;
+            }
+            const auto c = grid.FromIndex(current.index);
+            const auto c_pose = grid.CellCenter(c.x, c.y);
+            for (std::size_t d = 0; d < 8; ++d) {
+                const int nx = c.x + kDx[d];
+                const int ny = c.y + kDy[d];
+                if (!grid.Contains(nx, ny)) continue;
+                const std::size_t n_idx = grid.Index(nx, ny);
+                if (closed[n_idx]) continue;
+                const auto n_pose = grid.CellCenter(nx, ny);
+                if (n_idx != goal_idx && !safety.VerifyPose(n_pose).safe) continue;
+                if (kDx[d] != 0 && kDy[d] != 0 &&
+                    !safety.VerifySegment(c_pose, n_pose).safe) {
+                    continue;
+                }
+                const double step = std::hypot(static_cast<double>(kDx[d]),
+                                               static_cast<double>(kDy[d])) *
+                                    grid.resolution();
+                const double tentative = g_score[current.index] + step;
+                if (tentative < g_score[n_idx]) {
+                    came_from[n_idx] = current.index;
+                    g_score[n_idx] = tentative;
+                    open.push({tentative + heuristic(nx, ny), n_idx});
+                }
+            }
+        }
+        if (!found) return std::nullopt;
+
+        std::vector<autonomy::navigation::Pose2d> raw;
+        for (std::size_t cur = goal_idx; cur != total; cur = came_from[cur]) {
+            const auto cell = grid.FromIndex(cur);
+            raw.push_back(grid.CellCenter(cell.x, cell.y));
+            if (cur == start_idx) break;
+        }
+        std::reverse(raw.begin(), raw.end());
+        raw.front() = start;
+        raw.back() = goal;
+
+        // Greedy line-of-sight shortcutting under GeometrySafety.
+        waypoints.push_back(raw.front());
+        std::size_t anchor = 0;
+        while (anchor + 1 < raw.size()) {
+            std::size_t next = anchor + 1;
+            for (std::size_t cand = raw.size() - 1; cand > anchor + 1; --cand) {
+                if (safety.VerifySegment(raw[anchor], raw[cand]).safe) {
+                    next = cand;
+                    break;
+                }
+            }
+            waypoints.push_back(raw[next]);
+            anchor = next;
+        }
+    }
+
+    FarRoute route;
+    route.map_epoch = map.map_epoch;
+    route.geometry_revision = map.geometry_revision;
+    route.evidence = RouteProtocol::MakeGraphEvidence(map);
+    route.observation_revision = observation_revision;
+    route.goal_pose = RouteProtocol::RoutePose(goal, map.frame_id);
+    route.path.mutable_header()->set_frame_id(map.frame_id);
+    for (std::size_t i = 0; i < waypoints.size(); ++i) {
+        auto pose = waypoints[i];
+        if (i + 1 == waypoints.size()) {
+            pose.yaw = goal.yaw;
+        } else {
+            pose.yaw = autonomy::common::math::Vec2d(
+                           waypoints[i + 1].x - pose.x,
+                           waypoints[i + 1].y - pose.y)
+                           .Angle();
+        }
+        if (i > 0) {
+            route.length += autonomy::navigation::Distance(waypoints[i - 1], pose);
+        }
+        RouteProtocol::AppendPathPose(&route.path, pose, map.frame_id);
+    }
+    if (!safety.VerifyPath(RouteProtocol::ToNavigationPath(route.path)).safe) {
+        return std::nullopt;
+    }
+    route.success = route.path.poses_size() >= 1;
+    route.attempted = false;
+    route.execution_verified = false;
+    return route;
 }
 
 }  // namespace
@@ -587,6 +728,18 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
         plan.used_momentum = scheduler_.UsedLastMomentum();
     }
     if (!planned || plan.path.size() < 2) {
+        if (map_ && map_->grid) {
+            auto safety_opts = options_.safety;
+            safety_opts.allow_unknown = allow_unknown_;
+            autonomy::navigation::GeometrySafety safety(map_->grid, safety_opts);
+            if (safety.VerifyPose(start).safe && safety.VerifyPose(goal).safe) {
+                if (auto fallback = BuildSafeGridFallbackRoute(
+                        *map_, safety, start, goal, canceled, observation_revision_)) {
+                    result = std::move(*fallback);
+                    return finish();
+                }
+            }
+        }
         result.attempted = plan.planning_fails;
         result.reach_goal = plan.reach_goal;
         return finish();
@@ -595,6 +748,22 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
     result.reach_goal = plan.reach_goal;
     result.map_epoch = map_->map_epoch;
     result.geometry_revision = map_->geometry_revision;
+    if (map_ && map_->grid) {
+        auto safety_opts = options_.safety;
+        safety_opts.allow_unknown = allow_unknown_;
+        autonomy::navigation::GeometrySafety safety(map_->grid, safety_opts);
+        if (safety.VerifyPose(start).safe && safety.VerifyPose(goal).safe &&
+            !safety.VerifyPath(RouteProtocol::ToNavigationPath(result.path)).safe) {
+            if (auto fallback = BuildSafeGridFallbackRoute(
+                    *map_, safety, start, goal, canceled, observation_revision_)) {
+                result = std::move(*fallback);
+                return finish();
+            }
+            result.success = false;
+            result.path.Clear();
+            return finish();
+        }
+    }
     if (map_) {
         ++observation_revision_;
         PublishSnapshot(*map_);

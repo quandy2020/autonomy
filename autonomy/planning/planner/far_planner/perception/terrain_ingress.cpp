@@ -66,21 +66,21 @@ pcl::PointCloud<pcl::PointXYZI>::Ptr TerrainIngress::MergeClouds(
 pcl::PointCloud<pcl::PointXYZI>::Ptr TerrainIngress::GridToTerrainCloud(
     const autonomy::navigation::GridMap& grid, const TerrainIngressOptions& options) {
     pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
-    cloud->points.reserve(static_cast<std::size_t>(grid.width() * grid.height()));
-    for (int y = 0; y < grid.height(); ++y) {
-        for (int x = 0; x < grid.width(); ++x) {
+    const int width = grid.width();
+    const int height = grid.height();
+    cloud->points.reserve(static_cast<std::size_t>(width * height + 2 * (width + height + 2)));
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
             const auto& cell = grid.At(x, y);
-            const bool border = options.occupy_border &&
-                (x == 0 || y == 0 || x == grid.width() - 1 || y == grid.height() - 1);
             if (cell.state == autonomy::navigation::CellState::kUnknown &&
-                !options.allow_unknown && !border) {
+                !options.allow_unknown) {
                 continue;
             }
             const auto center = grid.CellCenter(x, y);
             pcl::PointXYZI point;
             point.x = static_cast<float>(center.x);
             point.y = static_cast<float>(center.y);
-            if (cell.state == autonomy::navigation::CellState::kOccupied || border) {
+            if (cell.state == autonomy::navigation::CellState::kOccupied) {
                 point.z = options.vehicle_height;
                 point.intensity = 1.0f;
             } else {
@@ -88,6 +88,25 @@ pcl::PointCloud<pcl::PointXYZI>::Ptr TerrainIngress::GridToTerrainCloud(
                 point.intensity = 0.0f;
             }
             cloud->points.push_back(point);
+        }
+    }
+    if (options.occupy_border && width > 0 && height > 0) {
+        const double res = grid.resolution();
+        auto add_border = [&](int gx, int gy) {
+            pcl::PointXYZI point;
+            point.x = static_cast<float>(grid.origin_x() + (gx + 0.5) * res);
+            point.y = static_cast<float>(grid.origin_y() + (gy + 0.5) * res);
+            point.z = options.vehicle_height;
+            point.intensity = 1.0f;
+            cloud->points.push_back(point);
+        };
+        for (int x = -1; x <= width; ++x) {
+            add_border(x, -1);
+            add_border(x, height);
+        }
+        for (int y = 0; y < height; ++y) {
+            add_border(-1, y);
+            add_border(width, y);
         }
     }
     FinishCloud(cloud);

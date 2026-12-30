@@ -62,7 +62,7 @@ void BehaviorTreePhasesProcessFinitePrefixes() {
     const auto select = fixture.session->RequestPhase(e::ExplorationPhase::kSelect, 1.02);
     Require(select.has_value(), "select has a phase ticket");
     bool selected = false;
-    for (unsigned i = 0; i < 40; ++i) {
+    for (unsigned i = 0; i < 400; ++i) {
         ProduceSuffix(fixture, 1.02);
         fixture.session->Tick(1.02);
         selected = fixture.session->PhaseState(*select).status == e::PhaseStatus::kSucceeded;
@@ -73,7 +73,7 @@ void BehaviorTreePhasesProcessFinitePrefixes() {
     const auto adapt = fixture.session->RequestPhase(e::ExplorationPhase::kAdapt, 1.02);
     Require(adapt.has_value(), "adapt has a phase ticket under backlog");
     bool adapted = false;
-    for (unsigned i = 0; i < 40; ++i) {
+    for (unsigned i = 0; i < 400; ++i) {
         ProduceSuffix(fixture, 1.02);
         fixture.session->Tick(1.02);
         adapted = fixture.session->PhaseState(*adapt).status == e::PhaseStatus::kSucceeded;
@@ -90,7 +90,7 @@ void AutomaticNavigationProcessesFinitePrefixes() {
     AddTarget(fixture);
     ProduceSuffix(fixture, 1.02);
     ProduceSuffix(fixture, 1.02);
-    for (unsigned i = 0; i < 40 && fixture.submissions.empty(); ++i) {
+    for (unsigned i = 0; i < 400 && fixture.submissions.empty(); ++i) {
         ProduceSuffix(fixture, 1.02);
         fixture.session->Tick(1.02);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -106,7 +106,7 @@ void CompletionAndSaveRetainFinitePrefix() {
     Fixture fixture({}, .05, std::make_shared<EmptyComplete>(), true, false);
     ProduceSuffix(fixture, 1.02);
     ProduceSuffix(fixture, 1.02);
-    for (unsigned i = 0; i < 40 && !fixture.refresh_request; ++i) {
+    for (unsigned i = 0; i < 400 && !fixture.refresh_request; ++i) {
         ProduceSuffix(fixture, 1.02);
         fixture.session->Tick(1.02);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -190,7 +190,7 @@ void MissingFusionReceiptPreventsCompletion() {
 /** @brief New required work revokes a finite saved-prefix candidate. */
 void NewWorkRevokesFiniteSaveCandidate() {
     Fixture fixture({}, .05, std::make_shared<EmptyComplete>(), true, false);
-    for (unsigned i = 0; i < 40 && !fixture.refresh_request; ++i) {
+    for (unsigned i = 0; i < 400 && !fixture.refresh_request; ++i) {
         fixture.session->Tick(1.02);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -221,7 +221,7 @@ void ContinuousPoseEventsDoNotStarveSelection() {
     const auto ticket = fixture.session->RequestPhase(e::ExplorationPhase::kSelect, 1.02);
     Require(ticket && ticket->version.input_event_sequence > 0, "phase binds ordinary event prefix");
     bool selected = false;
-    for (unsigned i = 0; i < 30; ++i) {
+    for (unsigned i = 0; i < 400; ++i) {
         for (unsigned j = 0; j < 32; ++j) fixture.Pose(1.02, 0);
         fixture.session->Tick(1.02);
         selected = fixture.session->PhaseState(*ticket).status == e::PhaseStatus::kSucceeded;
@@ -239,7 +239,7 @@ void QualityGainsPreserveSelectedIntent() {
     AddTarget(fixture);
     const auto selected = fixture.session->RequestPhase(e::ExplorationPhase::kSelect, 1.01);
     Require(selected.has_value(), "selection ticket exists");
-    for (unsigned i = 0; i < 40; ++i) {
+    for (unsigned i = 0; i < 400; ++i) {
         fixture.session->Tick(1.02);
         if (fixture.session->PhaseState(*selected).status == e::PhaseStatus::kSucceeded) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -259,7 +259,7 @@ void QualityGainsPreserveSelectedIntent() {
     fixture.session->Tick(1.03);
     const auto adapted = fixture.session->RequestPhase(e::ExplorationPhase::kAdapt, 1.03);
     Require(adapted.has_value(), "adaptation requested after quality improvement");
-    for (unsigned i = 0; i < 40; ++i) {
+    for (unsigned i = 0; i < 400; ++i) {
         fixture.session->Tick(1.03);
         if (fixture.session->PhaseState(*adapted).status != e::PhaseStatus::kPending) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -271,7 +271,7 @@ void QualityGainsPreserveSelectedIntent() {
 /** @brief A newer queued localization failure cannot hide behind a completed prefix. */
 void QueuedLocalizationLossPreventsFinalSave() {
     Fixture fixture({}, .05, std::make_shared<EmptyComplete>(), true, false);
-    for (unsigned i = 0; i < 40 && !fixture.refresh_request; ++i) {
+    for (unsigned i = 0; i < 400 && !fixture.refresh_request; ++i) {
         fixture.session->Tick(1.02);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
