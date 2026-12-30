@@ -85,8 +85,9 @@ FarRoute RouteEncoder::Encode(const autonomy::navigation::Pose2d& start,
     *result.path.mutable_poses(result.path.poses_size() - 1) =
         RouteProtocol::RoutePose({last.x, last.y, goal.yaw}, frame_id);
 
-    result.success = result.path.poses_size() >= 2;
-    result.attempted = !plan.free_nav;
+    result.success = result.path.poses_size() >= 2 ||
+                     (plan.reach_goal && result.path.poses_size() >= 1);
+    result.attempted = plan.planning_fails;
     result.attempted_distance = autonomy::navigation::Distance(last, goal);
     result.used_momentum = plan.used_momentum;
     result.reach_goal = plan.reach_goal;
