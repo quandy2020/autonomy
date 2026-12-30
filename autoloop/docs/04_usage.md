@@ -5,12 +5,12 @@
 在 `autoloop/` 目录下使用 CMake 预设构建：
 
 ```bash
-cmake --preset default
-cmake --build build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure
 
-# 按需单独构建目标
-cmake --build build --target autoloop.recorder
-cmake --build build --target autoloop.convert
+# 安装 SDK、动态库、CLI、conf、launch 与训练脚本至目标前缀
+cmake --install build --prefix /opt/autoloop
 ```
 
 常用 CMake 选项：
@@ -57,16 +57,21 @@ cmake --build build --target autoloop.convert
 
 ---
 
-## 3. 启动方式（Launch）
+## 3. 启动方式（`autolink` Launch 与 `systemd`）
 
-推荐使用 `autolink_launch` 启动，避免手拼参数：
+推荐使用 `autolink launch start/stop` 启动（详见 `launch/README.md`）：
 
 | Launch 文件 | 路径 | 用途 |
 |---|---|---|
-| `recorder.launch` | `autoloop/robot/bringup/launch/recorder.launch` | 仅启动旁路录制 |
-| `recorder_full.launch` | `autoloop/robot/bringup/launch/recorder_full.launch` | 测试会话全量录制 |
-| `recorder_safety.launch` | `autoloop/robot/bringup/launch/recorder_safety.launch` | 仅启动独立 L4 安全监控 |
-| `system.launch` | `autoloop/robot/bringup/launch/system.launch` | 驱动/定位/感知/导航/采集/模型同步/监控全栈启动 |
+| `autoloop.launch` | `launch/autoloop.launch` | 端侧完整双进程（L1 旁路录制 + 独立安全监控） |
+| `recorder.launch` | `launch/recorder.launch` | 仅启动旁路录制（`conf/recorder.pb.txt`） |
+| `recorder_full.launch` | `launch/recorder_full.launch` | 测试会话全量录制（`conf/recorder_full.pb.txt`） |
+| `safety.launch` | `launch/safety.launch` | 仅启动独立安全监控（`conf/recorder_safety.pb.txt`） |
+| `replay.launch` | `launch/replay.launch` | 离线 SIL 回放（`AUTOLOOP_REPLAY_MCAP`） |
+| `cloud_convert.launch` | `launch/cloud_convert.launch` | 离线 MCAP → LeRobot v2.1 二进制 Parquet/MP4 转换 |
+| `cloud_pipeline.launch` | `launch/cloud_pipeline.launch` | 云端 L2–L6 常驻闭环服务（HTTP/mTLS、`/review` 复核台、`/metrics`、`/models`） |
+
+生产单机/服务器亦可直接安装 `deploy/systemd/` 中的 `autoloop-recorder.service`、`autoloop-safety.service`、`autoloop-cloud.service`，并挂载 `deploy/prometheus_alerts.yml` 与 `deploy/k8s/train-lerobot-job.yaml`。
 
 ---
 

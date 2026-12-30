@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 option(ARGUS_BUILD_MESSAGE_ADAPTERS "Build optional AutoMsgs protocol conversions" OFF)
 option(ARGUS_BUILD_APPLICATIONS "Build ROS-free SLAM applications" ON)
-option(ARGUS_BUILD_VISUAL_SLAM "Build the ORB visual and visual-inertial SLAM pipeline" ON)
+option(ARGUS_BUILD_VISUAL_SLAM "Build the ORB visual and visual-inertial SLAM pipeline (GPLv3)" OFF)
 option(ARGUS_USE_GTSAM "Use GTSAM ISAM2 for Voxel-SLAM pose-graph" ON)
 option(ARGUS_BUILD_VENDORED_GTSAM
   "Build thirdparty/gtsam when system GTSAM is missing" ON)

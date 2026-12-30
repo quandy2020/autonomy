@@ -16,7 +16,7 @@
 
 /**
  * @file kinematic_simulator.cpp
- * @brief L5 deterministic closed-loop 2D unicycle simulator.
+ * @brief L5 deterministic closed-loop 2D unicycle simulator (automsgs native).
  */
 
 #include "cloud/simulation/replay/kinematic_simulator.hpp"
@@ -25,6 +25,9 @@
 #include <cmath>
 #include <deque>
 #include <limits>
+#include <utility>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace cloud {
@@ -56,7 +59,15 @@ common::Status KinematicSimulator::Run(const SimScenario& scenario,
     result->trajectory.reserve(static_cast<size_t>(scenario.max_steps) + 1U);
     result->min_obstacle_clearance_m = std::numeric_limits<double>::infinity();
 
-    SimState st = scenario.start;
+    automsgs::msgs::nav_msgs::Odometry st = scenario.start;
+    if (st.pose().pose().pose().orientation().w() == 0.0 &&
+        st.pose().pose().pose().orientation().z() == 0.0) {
+        common::SetYawQuaternion(st.mutable_pose()
+                                     ->mutable_pose()
+                                     ->mutable_pose()
+                                     ->mutable_orientation(),
+                                 0.0);
+    }
     result->trajectory.push_back(st);
 
     std::deque<std::pair<double, double>> delay_pipe;
@@ -64,10 +75,15 @@ common::Status KinematicSimulator::Run(const SimScenario& scenario,
         delay_pipe.emplace_back(0.0, 0.0);
     }
 
+    const double gx = scenario.goal.x();
+    const double gy = scenario.goal.y();
+
     for (int step = 0; step < scenario.max_steps; ++step) {
-        const auto raw_cmd = policy(st, scenario.goal_x, scenario.goal_y);
-        double req_vx = std::isfinite(raw_cmd.first) ? raw_cmd.first : 0.0;
-        double req_wz = std::isfinite(raw_cmd.second) ? raw_cmd.second : 0.0;
+        const auto raw_cmd = policy(st, scenario.goal);
+        double req_vx =
+            std::isfinite(raw_cmd.linear().x()) ? raw_cmd.linear().x() : 0.0;
+        double req_wz =
+            std::isfinite(raw_cmd.angular().z()) ? raw_cmd.angular().z() : 0.0;
         req_vx = std::clamp(req_vx, -scenario.max_vx, scenario.max_vx);
         req_wz = std::clamp(req_wz, -scenario.max_wz, scenario.max_wz);
 
@@ -78,32 +94,47 @@ common::Status KinematicSimulator::Run(const SimScenario& scenario,
             delay_pipe.pop_front();
         }
 
-        // RK2 midpoint unicycle kinematic step.
-        const double mid_yaw = st.yaw + 0.5 * applied.second * scenario.dt_sec;
-        st.x += applied.first * std::cos(mid_yaw) * scenario.dt_sec;
-        st.y += applied.first * std::sin(mid_yaw) * scenario.dt_sec;
-        st.yaw = WrapAngle(st.yaw + applied.second * scenario.dt_sec);
-        st.vx = applied.first;
-        st.wz = applied.second;
+        auto* pose = st.mutable_pose()->mutable_pose()->mutable_pose();
+        double x = pose->position().x();
+        double y = pose->position().y();
+        double yaw = common::YawFromQuaternion(pose->orientation());
+
+        const double mid_yaw = yaw + 0.5 * applied.second * scenario.dt_sec;
+        x += applied.first * std::cos(mid_yaw) * scenario.dt_sec;
+        y += applied.first * std::sin(mid_yaw) * scenario.dt_sec;
+        yaw = WrapAngle(yaw + applied.second * scenario.dt_sec);
+
+        pose->mutable_position()->set_x(x);
+        pose->mutable_position()->set_y(y);
+        common::SetYawQuaternion(pose->mutable_orientation(), yaw);
+        st.mutable_twist()->mutable_twist()->mutable_linear()->set_x(
+            applied.first);
+        st.mutable_twist()->mutable_twist()->mutable_angular()->set_z(
+            applied.second);
+        common::SetHeaderStampNs(
+            st.mutable_header(),
+            static_cast<int64_t>((step + 1) * scenario.dt_sec * 1e9), "odom");
         result->trajectory.push_back(st);
         result->steps_taken = step + 1;
 
-        for (const auto& obs : scenario.obstacles) {
-            const double clearance = std::hypot(st.x - obs.x, st.y - obs.y) -
-                                     (obs.radius_m + scenario.robot_radius_m);
+        for (int i = 0; i < scenario.obstacles.detections_size(); ++i) {
+            const auto& bb = scenario.obstacles.detections(i).bbox();
+            const double ox = bb.center().position().x();
+            const double oy = bb.center().position().y();
+            const double radius = 0.5 * std::max(bb.size_x(), bb.size_y());
+            const double clearance =
+                std::hypot(x - ox, y - oy) - (radius + scenario.robot_radius_m);
             if (clearance < result->min_obstacle_clearance_m) {
                 result->min_obstacle_clearance_m = clearance;
             }
             if (clearance <= 0.0) {
                 result->collided = true;
-                result->final_goal_dist_m =
-                    std::hypot(scenario.goal_x - st.x, scenario.goal_y - st.y);
+                result->final_goal_dist_m = std::hypot(gx - x, gy - y);
                 return common::Status::OK();
             }
         }
 
-        const double gdist =
-            std::hypot(scenario.goal_x - st.x, scenario.goal_y - st.y);
+        const double gdist = std::hypot(gx - x, gy - y);
         if (gdist <= scenario.goal_tolerance_m) {
             result->reached_goal = true;
             result->final_goal_dist_m = gdist;
@@ -111,8 +142,8 @@ common::Status KinematicSimulator::Run(const SimScenario& scenario,
         }
     }
 
-    result->final_goal_dist_m =
-        std::hypot(scenario.goal_x - st.x, scenario.goal_y - st.y);
+    const auto& fp = st.pose().pose().pose().position();
+    result->final_goal_dist_m = std::hypot(gx - fp.x(), gy - fp.y());
     return common::Status::OK();
 }
 

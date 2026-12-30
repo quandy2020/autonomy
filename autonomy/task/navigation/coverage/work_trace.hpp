@@ -36,6 +36,16 @@ namespace autonomy::task::coverage {
  */
 class WorkTrace {
  public:
+  /**
+   * @brief Reject transforms acquired before confirmed work began.
+   * @param[in] start_ns Earliest admissible timestamp in the transform clock.
+   */
+  void BeginInterval(int64_t start_ns) {
+    previous_.reset();
+    interval_start_ns_ = start_ns;
+    missing_ = false;
+  }
+
   /** @brief End a work interval without inventing a final pose. */
   void EndInterval() { previous_.reset(); }
 
@@ -59,6 +69,7 @@ class WorkTrace {
 
  private:
   std::optional<F2CPoint> previous_;
+  int64_t interval_start_ns_{0};
   int64_t previous_ns_{0};
   F2CPath path_;
   double distance_{0.0};

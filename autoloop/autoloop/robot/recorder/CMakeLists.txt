@@ -52,6 +52,12 @@ if(PkgConfig_FOUND)
     target_compile_definitions(autoloop_robot_recorder PUBLIC AUTOLOOP_WITH_ZSTD=1)
     message(STATUS "Autoloop recorder: zstd chunk compression enabled")
   endif()
+  pkg_check_modules(CURL QUIET libcurl)
+  if(CURL_FOUND)
+    target_include_directories(autoloop_robot_recorder PRIVATE ${CURL_INCLUDE_DIRS})
+    target_link_libraries(autoloop_robot_recorder PUBLIC ${CURL_LIBRARIES})
+    target_compile_definitions(autoloop_robot_recorder PUBLIC AUTOLOOP_WITH_CURL=1)
+  endif()
 endif()
 
 autoloop_test(autoloop_robot_recorder_test

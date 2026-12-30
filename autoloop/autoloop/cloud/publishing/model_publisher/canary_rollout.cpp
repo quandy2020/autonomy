@@ -23,6 +23,8 @@
 
 #include <cmath>
 
+#include "common/base/hash_util.hpp"
+
 namespace autoloop {
 namespace cloud {
 
@@ -137,6 +139,44 @@ RolloutDecision CanaryRolloutController::Evaluate(const RolloutMetrics& m) {
     d.active_version = active_version();
     d.reason = stage_ == RolloutStage::kFull ? "full_rollout" : "advanced";
     return d;
+}
+
+CohortAssignment CanaryRolloutController::AssignRobot(
+    const std::string& robot_id) const {
+    CohortAssignment a;
+    a.robot_id = robot_id;
+    const std::string hex =
+        common::Sha256Hex(candidate_version_ + ":" + robot_id);
+    uint32_t hash_val = 0;
+    for (int i = 0; i < 8 && i < static_cast<int>(hex.size()); ++i) {
+        const char c = hex[i];
+        uint32_t nib = 0;
+        if (c >= '0' && c <= '9') nib = static_cast<uint32_t>(c - '0');
+        else if (c >= 'a' && c <= 'f') nib = static_cast<uint32_t>(c - 'a' + 10);
+        hash_val = (hash_val << 4U) | nib;
+    }
+    a.bucket = static_cast<int>(hash_val % 100U);
+
+    if (stage_ == RolloutStage::kShadow) {
+        a.active_version = baseline_version_;
+        a.shadow_version = candidate_version_;
+        a.in_candidate_cohort = false;
+        return a;
+    }
+    if (stage_ == RolloutStage::kRolledBack) {
+        a.active_version = baseline_version_;
+        a.in_candidate_cohort = false;
+        return a;
+    }
+    const int pct = traffic_percent();
+    if (a.bucket < pct) {
+        a.active_version = candidate_version_;
+        a.in_candidate_cohort = true;
+    } else {
+        a.active_version = baseline_version_;
+        a.in_candidate_cohort = false;
+    }
+    return a;
 }
 
 }  // namespace cloud

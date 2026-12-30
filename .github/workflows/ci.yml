@@ -1,0 +1,202 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/library"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene-and-license:
+    name: Hygiene & GPLv3 License Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run repository hygiene and license boundary checks
+        run: python3 scripts/check_repo_hygiene.py
+
+      - name: Verify large-asset manifest schema
+        run: |
+          python3 -c '
+          import json
+          data = json.load(open("scripts/large_assets_manifest.json"))
+          assert data["schema_version"] == 1
+          assert isinstance(data["assets"], list)
+          print(f"Manifest valid ({len(data[\"assets\"])} legacy asset entries)")
+          '
+
+  python-autosim:
+    name: Python · autosim (${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: autosim/pyproject.toml
+
+      - name: Install autosim dev dependencies
+        working-directory: autosim
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e ".[dev]"
+
+      - name: Run autosim unit tests
+        working-directory: autosim
+        run: pytest -q
+
+  python-benchmark:
+    name: Python · benchmark (${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: benchmark/pyproject.toml
+
+      - name: Install benchmark dev dependencies
+        working-directory: benchmark
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e ".[dev,dashboard]"
+
+      - name: Lint benchmark with ruff
+        working-directory: benchmark
+        run: ruff check src tests
+
+      - name: Run benchmark unit tests
+        working-directory: benchmark
+        run: pytest -q
+
+  cpp-core-minimal:
+    name: C++20 · Core Minimal (Apache-2.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule
+        run: git submodule update --init --depth 1 autolink
+
+      - name: Install C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            libopencv-dev \
+            libprotobuf-dev \
+            libssl-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure core minimal build (GPL SLAM disabled)
+        run: |
+          cmake --preset autonomy-minimal \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+
+      - name: Build core minimal targets
+        run: cmake --build --preset autonomy-minimal -j"$(nproc)"
+
+      - name: Run core minimal CTest suite
+        run: ctest --preset autonomy-minimal --output-on-failure
+
+  cpp-autoloop:
+    name: C++20 · Autoloop Standalone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autoloop submodules (skip LFS blobs)
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          git submodule update --init --depth 1 \
+            autolink \
+            autoloop/thirdparty/civetweb \
+            autoloop/thirdparty/mcap
+
+      - name: Install autoloop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libgflags-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libprotobuf-dev \
+            libsqlite3-dev \
+            libssl-dev \
+            libswscale-dev \
+            libzstd-dev \
+            ninja-build \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Configure and build autoloop
+        run: |
+          cmake -S autoloop -B build/autoloop -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_TESTING=ON
+          cmake --build build/autoloop -j"$(nproc)"
+
+      - name: Run autoloop CTest suite
+        run: ctest --test-dir build/autoloop --output-on-failure -j"$(nproc)"

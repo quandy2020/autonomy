@@ -16,7 +16,7 @@
 
 /**
  * @file behavior_tree.cpp
- * @brief L0 deterministic Behavior Tree tick engine.
+ * @brief L0 deterministic Behavior Tree tick engine emitting automsgs BehaviorTreeLog.
  */
 
 #include "robot/navigation/planner/behavior_tree.hpp"
@@ -25,6 +25,23 @@
 
 namespace autoloop {
 namespace robot {
+namespace {
+
+const char* StatusName(BtStatus s) {
+    switch (s) {
+        case BtStatus::kIdle:
+            return "IDLE";
+        case BtStatus::kRunning:
+            return "RUNNING";
+        case BtStatus::kSuccess:
+            return "SUCCESS";
+        case BtStatus::kFailure:
+            return "FAILURE";
+    }
+    return "IDLE";
+}
+
+}  // namespace
 
 common::Status BehaviorTree::Init() {
     ok_ = true;
@@ -35,18 +52,19 @@ void BehaviorTree::SetRoot(std::shared_ptr<BtNode> root) {
     root_ = std::move(root);
 }
 
-BtStatus BehaviorTree::Tick(std::vector<BtTransitionEvent>* transitions) {
+BtStatus BehaviorTree::Tick(automsgs::msgs::nav_msgs::BehaviorTreeLog* log) {
     if (!ok_ || !root_) {
         return BtStatus::kFailure;
     }
-    if (transitions != nullptr) {
-        transitions->clear();
+    if (log != nullptr) {
+        log->Clear();
     }
-    return TickNode(root_, transitions);
+    return TickNode(root_, log);
 }
 
-BtStatus BehaviorTree::TickNode(const std::shared_ptr<BtNode>& node,
-                                std::vector<BtTransitionEvent>* transitions) {
+BtStatus BehaviorTree::TickNode(
+    const std::shared_ptr<BtNode>& node,
+    automsgs::msgs::nav_msgs::BehaviorTreeLog* log) {
     if (!node) {
         return BtStatus::kFailure;
     }
@@ -56,7 +74,7 @@ BtStatus BehaviorTree::TickNode(const std::shared_ptr<BtNode>& node,
     } else if (node->kind == BtNode::Kind::kSequence) {
         result = BtStatus::kSuccess;
         for (const auto& child : node->children) {
-            const BtStatus cs = TickNode(child, transitions);
+            const BtStatus cs = TickNode(child, log);
             if (cs != BtStatus::kSuccess) {
                 result = cs;
                 break;
@@ -65,15 +83,18 @@ BtStatus BehaviorTree::TickNode(const std::shared_ptr<BtNode>& node,
     } else if (node->kind == BtNode::Kind::kFallback) {
         result = BtStatus::kFailure;
         for (const auto& child : node->children) {
-            const BtStatus cs = TickNode(child, transitions);
+            const BtStatus cs = TickNode(child, log);
             if (cs != BtStatus::kFailure) {
                 result = cs;
                 break;
             }
         }
     }
-    if (transitions != nullptr && result != node->last_status) {
-        transitions->push_back({node->name, node->last_status, result});
+    if (log != nullptr && result != node->last_status) {
+        auto* ev = log->add_event_log();
+        ev->set_node_name(node->name);
+        ev->set_previous_status(StatusName(node->last_status));
+        ev->set_current_status(StatusName(result));
     }
     node->last_status = result;
     return result;

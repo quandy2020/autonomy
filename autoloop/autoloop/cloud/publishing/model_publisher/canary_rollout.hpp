@@ -62,6 +62,14 @@ struct RolloutDecision {
     std::string reason;
 };
 
+struct CohortAssignment {
+    std::string robot_id;
+    int bucket{0};                  ///< Deterministic SHA-256 bucket in [0, 99].
+    std::string active_version;     ///< Version actuating this robot.
+    std::string shadow_version;     ///< Non-empty during kShadow for silent comparison.
+    bool in_candidate_cohort{false};
+};
+
 class CanaryRolloutController {
 public:
     common::Status Start(const std::string& candidate_version,
@@ -72,6 +80,12 @@ public:
      * @brief Evaluate online fleet metrics: advance stage, hold, or trip circuit breaker.
      */
     RolloutDecision Evaluate(const RolloutMetrics& metrics);
+
+    /**
+     * @brief Deterministically route a robot_id to baseline or candidate cohort
+     *        using SHA-256(candidate_version:robot_id) % 100 (monotonic across stages).
+     */
+    CohortAssignment AssignRobot(const std::string& robot_id) const;
 
     RolloutStage stage() const { return stage_; }
     int traffic_percent() const;

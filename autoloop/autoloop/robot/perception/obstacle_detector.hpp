@@ -18,24 +18,19 @@
 
 /**
  * @file obstacle_detector.hpp
- * @brief L0 2D Euclidean clustering obstacle detector from LiDAR Cartesian points.
+ * @brief L0 2D Euclidean clustering obstacle detector operating natively on
+ *        automsgs geometry_msgs::Point and vision_msgs::Detection2DArray.
  */
 
-#include <utility>
+#include <cstddef>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/vision_msgs/detection2d_array.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
-
-struct DetectedObstacle {
-    double cx{0.0};
-    double cy{0.0};
-    double radius_m{0.0};
-    double min_dist_m{0.0};
-    size_t point_count{0};
-};
 
 class ObstacleDetector {
 public:
@@ -43,11 +38,12 @@ public:
     common::Status Init(double cluster_tol_m, size_t min_cluster_pts = 3);
 
     /**
-     * @brief Cluster 2D points into obstacles sorted by ascending distance from robot.
+     * @brief Cluster automsgs 2D points into automsgs Detection2DArray sorted by
+     *        ascending distance from robot origin.
      */
     common::Status Detect(
-        const std::vector<std::pair<double, double>>& points_xy,
-        std::vector<DetectedObstacle>* obstacles) const;
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& points,
+        automsgs::msgs::vision_msgs::Detection2DArray* detections) const;
 
     bool ok() const { return ok_; }
 

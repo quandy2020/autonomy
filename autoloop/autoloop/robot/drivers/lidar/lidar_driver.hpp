@@ -18,31 +18,20 @@
 
 /**
  * @file lidar_driver.hpp
- * @brief L0 LiDAR scan driver with range/intensity validation, polar->2D conversion, and watchdog.
+ * @brief L0 LiDAR driver operating natively on automsgs::msgs::sensor_msgs::LaserScan
+ *        and geometry_msgs::Point.
  */
 
 #include <cstdint>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/sensor_msgs/laser_scan.pb.h"
 #include "common/base/status.hpp"
 #include "robot/drivers/lidar/lidar_config.hpp"
 
 namespace autoloop {
 namespace robot {
-
-struct LaserScan {
-    int64_t mono_ns{0};
-    double angle_min_rad{0.0};
-    double angle_increment_rad{0.0};
-    std::vector<double> ranges;
-    std::vector<double> intensities;
-};
-
-struct Point2D {
-    double x{0.0};
-    double y{0.0};
-    double intensity{0.0};
-};
 
 class LidarDriver {
 public:
@@ -50,10 +39,12 @@ public:
     common::Status Init(const LidarConfig& cfg);
 
     /**
-     * @brief Validate monotonic stamp, filter NaN/Inf/out-of-range beams, and project to 2D.
+     * @brief Validate monotonic stamp, filter NaN/Inf/out-of-range beams, and project
+     *        automsgs LaserScan to 2D automsgs geometry_msgs::Point (z stores intensity).
      */
-    common::Status ProcessScan(const LaserScan& scan,
-                               std::vector<Point2D>* out_points);
+    common::Status ProcessScan(
+        const automsgs::msgs::sensor_msgs::LaserScan& scan,
+        std::vector<automsgs::msgs::geometry_msgs::Point>* out_points);
 
     /// True if last valid scan arrived within watchdog_timeout_ns.
     bool IsHealthy(int64_t now_mono_ns) const;

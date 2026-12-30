@@ -137,5 +137,39 @@ void Costmap::Inflate(double inflation_radius_m, double inscribed_radius_m) {
     }
 }
 
+automsgs::msgs::nav_msgs::Costmap Costmap::ToAutomsgsCostmap() const {
+    automsgs::msgs::nav_msgs::Costmap msg;
+    msg.mutable_header()->set_frame_id("map");
+    auto* meta = msg.mutable_metadata();
+    meta->set_resolution(static_cast<float>(resolution_m_));
+    meta->set_size_x(static_cast<uint32_t>(width_));
+    meta->set_size_y(static_cast<uint32_t>(height_));
+    meta->mutable_origin()->mutable_position()->set_x(origin_x_);
+    meta->mutable_origin()->mutable_position()->set_y(origin_y_);
+    msg.mutable_data()->assign(reinterpret_cast<const char*>(data_.data()),
+                               data_.size());
+    return msg;
+}
+
+common::Status Costmap::FromAutomsgsCostmap(
+    const automsgs::msgs::nav_msgs::Costmap& msg) {
+    const auto& meta = msg.metadata();
+    const size_t expected =
+        static_cast<size_t>(meta.size_x()) * static_cast<size_t>(meta.size_y());
+    if (meta.size_x() == 0 || meta.size_y() == 0 || meta.resolution() <= 0.0f ||
+        msg.data().size() != expected) {
+        return common::Status::Error("invalid automsgs Costmap");
+    }
+    auto st = Init(static_cast<int>(meta.size_x()),
+                   static_cast<int>(meta.size_y()),
+                   static_cast<double>(meta.resolution()),
+                   meta.origin().position().x(), meta.origin().position().y());
+    if (!st.ok()) return st;
+    for (size_t i = 0; i < expected; ++i) {
+        data_[i] = static_cast<uint8_t>(msg.data()[i]);
+    }
+    return common::Status::OK();
+}
+
 }  // namespace robot
 }  // namespace autoloop

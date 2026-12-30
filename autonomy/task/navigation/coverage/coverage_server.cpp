@@ -1361,14 +1361,8 @@ RoomCoverage PlanRoomRecovery(const RoomCoverage& primary,
   return suffix;
 }
 
-/**
- * @brief Plan every room of an occupancy map and concatenate one global path.
- *
- * Each room is planned independently so that turn connections never have to
- * cross a wall, then the room paths are joined in nearest-neighbour/2-opt
- * order. The result carries per-room polygons, paths and coverage plus the
- * stitched global path consumed by the visualizer.
- */
+}  // namespace
+
 /**
  * @brief Stamps the request obstacle rings into an occupancy grid copy.
  *
@@ -1387,6 +1381,12 @@ proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
   }
   proto::OccupancyMap out = map;
   const double resolution = out.resolution();
+  if (out.data_size() / out.width() < out.height() ||
+      !std::isfinite(out.origin_yaw())) {
+    throw RequestException("Invalid obstacle raster dimensions or rotation");
+  }
+  const double cosine = std::cos(out.origin_yaw());
+  const double sine = std::sin(out.origin_yaw());
   const double ox = out.origin_x();
   const double oy = out.origin_y();
   std::vector<std::vector<std::pair<double, double>>> rings;
@@ -1407,8 +1407,10 @@ proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
   }
   for (int row = 0; row < out.height(); ++row) {
     for (int column = 0; column < out.width(); ++column) {
-      const double x = ox + (column + 0.5) * resolution;
-      const double y = oy + (row + 0.5) * resolution;
+      const double local_x = (column + 0.5) * resolution;
+      const double local_y = (row + 0.5) * resolution;
+      const double x = ox + cosine * local_x - sine * local_y;
+      const double y = oy + sine * local_x + cosine * local_y;
       bool inside = false;
       for (const auto& ring : rings) {
         bool odd = false;
@@ -1430,6 +1432,16 @@ proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
   return out;
 }
 
+namespace {
+
+/**
+ * @brief Plan every room of an occupancy map and concatenate one global path.
+ *
+ * Each room is planned independently so that turn connections never have to
+ * cross a wall, then the room paths are joined in nearest-neighbour/2-opt
+ * order. The result carries per-room polygons, paths and coverage plus the
+ * stitched global path consumed by the visualizer.
+ */
 ComputeAction::Result PlanMapRegions(
     const Configuration& config, double tool_width,
     const proto::CoverageRequest& goal,
@@ -1874,7 +1886,7 @@ void ExportPath(const F2CPath& path, const F2CField& field,
     msg->set_direction(static_cast<int>(state.dir));
     msg->set_type(static_cast<int>(state.type));
     msg->set_velocity(state.velocity);
-    if (state.type != f2c::types::PathSectionType::SWATH) {
+    if (!f2c::types::IsWorkSection(state.type)) {
       if (!current_turn) {
         current_turn = components->add_turns();
         current_turn->mutable_header()->set_frame_id(frame);

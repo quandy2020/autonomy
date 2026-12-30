@@ -1,5 +1,7 @@
 # tools/
 
+> **Note:** Bazel build files (`*.bzl`, `BUILD.bazel`, `MODULE.bazel`, `autonomy.sh`) are **legacy / deprecated** and not covered by CI. Use **CMake / `autocmake`** (`CMakePresets.json` or `scripts/build_autonomy_autocmake.sh`) as the primary build system.
+
 仓库根目录工具（对齐 Apollo `tools/`）：
 
 | 路径 | 内容 |

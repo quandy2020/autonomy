@@ -18,13 +18,14 @@
 
 /**
  * @file converter.hpp
- * @brief End-to-end MCAP episode to LeRobot v2.1 dataset converter.
+ * @brief End-to-end MCAP episode to LeRobot v2.1 multi-modal converter (tensors + MP4 + PrivacyGate).
  */
 
 #include <cstdint>
 #include <string>
 
 #include "cloud/conversion/mcap_to_lerobot/field_mapping.hpp"
+#include "cloud/ingestion/record_receiver/privacy_gate.hpp"
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -35,6 +36,11 @@ struct ConvertOptions {
     int64_t max_skew_ns{100'000'000};
     std::string reference_channel{"/cmd_vel"};
     bool causal_only{true};  ///< Enforce aux_t <= ref_t to prevent look-ahead leakage.
+    bool encode_mp4{true};   ///< Encode decoded sensor_msgs::Image frames to MP4 via FFmpeg.
+    bool require_privacy_attestation{false};  ///< Block unattested camera episodes via PrivacyGate.
+    bool require_plate_blur{false};
+    bool has_privacy_meta{false};
+    PrivacyMetadata privacy_meta{};
 };
 
 class Converter {
@@ -42,7 +48,8 @@ public:
     common::Status Init();
 
     /**
-     * @brief Validate, parse, align, and write an admitted episode to LeRobot v2.1.
+     * @brief Validate (SnapshotWriter or recorder layout), enforce PrivacyGate, parse,
+     *        causally align, decode numeric/video streams, and write LeRobot v2.1 atomically.
      */
     common::Status ConvertEpisode(const std::string& episode_dir,
                                   const std::string& out_dir,

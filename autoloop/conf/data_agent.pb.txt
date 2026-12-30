@@ -14,3 +14,8 @@ upload_dest: ""
 require_wifi: true
 require_charging: false
 upload_budget_bytes: 1073741824
+resumable_chunk_bytes: 262144
+max_bytes_per_sec: 4194304
+ca_cert_pem: ""
+client_cert_pem: ""
+client_key_pem: ""

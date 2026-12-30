@@ -18,32 +18,31 @@
 
 /**
  * @file astar_planner.hpp
- * @brief L0 8-connected octile-heuristic A* global path planner on Costmap.
+ * @brief L0 8-connected octile-heuristic A* global planner operating natively on
+ *        automsgs::msgs::geometry_msgs::Point and automsgs::msgs::nav_msgs::Path.
  */
 
-#include <utility>
-#include <vector>
+#include <cstddef>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/nav_msgs/path.pb.h"
 #include "common/base/status.hpp"
 #include "robot/navigation/costmap/costmap.hpp"
 
 namespace autoloop {
 namespace robot {
 
-struct Waypoint2D {
-    double x{0.0};
-    double y{0.0};
-};
-
 class AstarPlanner {
 public:
     common::Status Init();
 
     /**
-     * @brief Plan a collision-free path in world coordinates with bounded node expansions.
+     * @brief Plan a collision-free automsgs Path in world coordinates with bounded node expansions.
      */
-    common::Status Plan(const Costmap& costmap, Waypoint2D start,
-                        Waypoint2D goal, std::vector<Waypoint2D>* out_path,
+    common::Status Plan(const Costmap& costmap,
+                        const automsgs::msgs::geometry_msgs::Point& start,
+                        const automsgs::msgs::geometry_msgs::Point& goal,
+                        automsgs::msgs::nav_msgs::Path* out_path,
                         size_t max_expansions = 50000) const;
 
     bool ok() const { return ok_; }

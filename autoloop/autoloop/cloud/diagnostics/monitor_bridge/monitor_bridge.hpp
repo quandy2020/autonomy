@@ -18,47 +18,36 @@
 
 /**
  * @file monitor_bridge.hpp
- * @brief Diagnostic alert bridge with bounded history and critical-alert tracking.
+ * @brief Diagnostic alert bridge operating natively on automsgs::msgs::diagnostic_msgs::DiagnosticStatus
+ *        and DiagnosticArray.
  */
 
 #include <cstddef>
 #include <deque>
 #include <mutex>
 #include <string>
-#include <vector>
 
+#include "automsgs/msgs/diagnostic_msgs/diagnostic_array.pb.h"
+#include "automsgs/msgs/diagnostic_msgs/diagnostic_status.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
-enum class AlertSeverity {
-    kInfo = 0,
-    kWarn = 1,
-    kCritical = 2,
-};
-
-struct DiagnosticAlert {
-    AlertSeverity severity{AlertSeverity::kInfo};
-    std::string source;
-    std::string episode_id;
-    std::string message;
-};
-
 class MonitorBridge {
 public:
     common::Status Init();
 
-    void Emit(const DiagnosticAlert& alert);
+    void Emit(const automsgs::msgs::diagnostic_msgs::DiagnosticStatus& status);
     bool HasCriticalAlert() const;
-    std::vector<DiagnosticAlert> Alerts() const;
+    automsgs::msgs::diagnostic_msgs::DiagnosticArray Snapshot() const;
     void Clear();
     bool ok() const { return ok_; }
 
 private:
     bool ok_{false};
     mutable std::mutex mu_;
-    std::deque<DiagnosticAlert> alerts_;
+    std::deque<automsgs::msgs::diagnostic_msgs::DiagnosticStatus> alerts_;
 };
 
 }  // namespace cloud

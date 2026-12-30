@@ -1,6 +1,10 @@
 .vscode
 *.DS_Store
 .gitee
+.superpowers/
+*.pid
+.last-token
+.last-port
 __pycache__/
 *.py[cod]
 *.pyc
@@ -154,3 +158,10 @@ autonomy/perception/**/models/**/*.bin
 
 # VNT-PA Habitat corpora and run dumps (multi-GB)
 autonomy/navigation/python/dataset/
+
+# Large binary media / dataset dumps (host in GitHub Releases via scripts/manage_large_assets.py)
+*.bag
+*.record
+*.mp4
+*.ply
+autonomy/localization/argus/config/orb_slam3/ORBvoc.txt.tar.gz

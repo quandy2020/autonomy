@@ -60,6 +60,11 @@ message PathState {
   double x = 1; double y = 2; double z = 3; double angle = 4; double len = 5;
   int32 direction = 6; int32 type = 7; double velocity = 8;
 }
+// Observed geometry is never dispatched to the motion controller.
+message WorkObservationChunk {
+  uint64 completed_segments = 1;
+  repeated PathState states = 2;
+}
 message PathComponents {
   string frame_id = 1; repeated Swath swaths = 2; repeated automsgs.msgs.nav_msgs.Path turns = 3;
   bool contains_turns = 4; bool swaths_ordered = 5;
@@ -111,6 +116,12 @@ message NavigateCompleteCoverageAction {
     bool resume_from_checkpoint = 10;
     // Requires acknowledged tool commands and fresh map-frame localization.
     bool track_work = 11;
+    // Check current costmap before dispatch and reroute blocked map transfers.
+    bool dynamic_replanning = 12;
+    // Move blocked work to a single final retry pass on map-region missions.
+    bool defer_blocked_work = 13;
+    // Opt in to one measured recovery pass after the original route.
+    bool recover_observed_gaps = 14;
   }
   message Feedback {
     automsgs.msgs.geometry_msgs.PoseStamped current_pose = 1;
@@ -122,6 +133,11 @@ message NavigateCompleteCoverageAction {
     double completed_work_distance = 9;
     double observed_work_distance = 10;
     uint32 work_trace_breaks = 11;
+    uint32 pending_deferred_segments = 12;
+    // Centre-sampled unique area (m²) for this invocation only.
+    optional double estimated_covered_area = 13;
+    // Effective cell side (m), reported with the estimate.
+    optional double coverage_grid_resolution = 14;
   }
   message Result { ErrorCode error_code = 1; string error_msg = 2; double navigation_time = 3; uint32 completed_segments = 4;
     double completed_work_distance = 5;
@@ -130,6 +146,14 @@ message NavigateCompleteCoverageAction {
     uint32 work_trace_breaks = 7;
     optional double observed_covered_area = 8;
     string observation_error = 9;
+    // Union of prior committed observations and this invocation, in m².
+    optional double cumulative_observed_area = 10;
+    // Unobserved target geometry in the planning frame after both passes.
+    string remaining_work_wkt = 11;
+    // Unordered map candidates only. No connectors or live collision checks.
+    PathComponents observed_gap_candidates = 12;
+    // Successful additional transport chunks, excluded from the saved cursor.
+    uint32 completed_recovery_segments = 13;
   }
 }
 message ToolCommand { string task_id = 1; uint64 sequence = 2; bool enabled = 3; double speed = 4; }

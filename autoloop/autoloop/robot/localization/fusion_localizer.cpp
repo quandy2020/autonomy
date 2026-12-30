@@ -16,13 +16,15 @@
 
 /**
  * @file fusion_localizer.cpp
- * @brief L0 odometry + map-match fusion localizer with innovation gating.
+ * @brief L0 odometry + map-match fusion localizer (automsgs Odometry + OccupancyGrid).
  */
 
 #include "robot/localization/fusion_localizer.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <utility>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -37,7 +39,8 @@ common::Status FusionLocalizer::Init() {
     return common::Status::OK();
 }
 
-common::Status FusionLocalizer::SetMap(OccupancyMap2D map) {
+common::Status FusionLocalizer::SetMap(
+    automsgs::msgs::map_msgs::OccupancyGrid map) {
     return matcher_.SetMap(std::move(map));
 }
 
@@ -51,32 +54,41 @@ common::Status FusionLocalizer::Predict(int64_t mono_ns, double wheel_vx,
 }
 
 common::Status FusionLocalizer::CorrectWithScan(
-    const std::vector<std::pair<double, double>>& scan_xy,
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts,
     double max_innovation_m) {
     if (!ok_) {
         return common::Status::Error("fusion localizer not initialized");
     }
     MatchResult res;
-    auto st = matcher_.Match(odom_.state(), scan_xy, &res);
+    auto st = matcher_.Match(odom_.state(), scan_pts, &res);
     if (!st.ok()) {
         quality_ = 0.0;
         return st;
     }
     quality_ = res.score;
     const auto cur = odom_.state();
-    const double dx = res.refined_pose.x - cur.x;
-    const double dy = res.refined_pose.y - cur.y;
+    const auto& cur_p = cur.pose().pose().pose();
+    const auto& ref_p = res.refined_pose.pose().pose().pose();
+    const double dx = ref_p.position().x() - cur_p.position().x();
+    const double dy = ref_p.position().y() - cur_p.position().y();
     const double innov = std::hypot(dx, dy);
     if (!res.converged || innov > max_innovation_m) {
         return common::Status::Error("scan match rejected by innovation gate");
     }
-    // Kalman-like blend weighted by match quality.
     const double alpha = std::min(0.8, std::max(0.2, res.score));
-    Pose2DState fused = cur;
-    fused.x = cur.x + alpha * dx;
-    fused.y = cur.y + alpha * dy;
-    fused.yaw = cur.yaw + alpha * (res.refined_pose.yaw - cur.yaw);
-    fused.pos_variance *= (1.0 - alpha);
+    automsgs::msgs::nav_msgs::Odometry fused = cur;
+    auto* fp = fused.mutable_pose()->mutable_pose()->mutable_pose();
+    fp->mutable_position()->set_x(cur_p.position().x() + alpha * dx);
+    fp->mutable_position()->set_y(cur_p.position().y() + alpha * dy);
+    const double cur_yaw = common::YawFromQuaternion(cur_p.orientation());
+    const double ref_yaw = common::YawFromQuaternion(ref_p.orientation());
+    common::SetYawQuaternion(fp->mutable_orientation(),
+                             cur_yaw + alpha * (ref_yaw - cur_yaw));
+    if (fused.pose().covariance_size() >= 8) {
+        const double v = fused.pose().covariance(0) * (1.0 - alpha);
+        fused.mutable_pose()->set_covariance(0, v);
+        fused.mutable_pose()->set_covariance(7, v);
+    }
     odom_.Reset(fused);
     return common::Status::OK();
 }

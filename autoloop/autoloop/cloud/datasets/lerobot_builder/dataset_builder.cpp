@@ -22,6 +22,7 @@
 #include "cloud/datasets/lerobot_builder/dataset_builder.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <sstream>
@@ -131,6 +132,71 @@ common::Status DatasetBuilder::Build(
                   << common::JsonString(ep.content_sha256)
                   << ",\"length\":" << ep.frames
                   << ",\"tasks\":[" << common::JsonString(task) << "]}\n";
+
+        // Materialize per-episode data/ & videos/ into assembled dataset when source_lerobot_dir is set.
+        if (!ep.source_lerobot_dir.empty()) {
+            char ep_name[32];
+            std::snprintf(ep_name, sizeof(ep_name), "episode_%06zu", i);
+            auto CopyChunkFile = [&](const std::string& ext) -> common::Status {
+                const std::string src_f = common::JoinPath(
+                    ep.source_lerobot_dir,
+                    "data/chunk-000/episode_000000" + ext);
+                if (!common::PathExists(src_f)) {
+                    return common::Status::OK();
+                }
+                const std::string dst_chunk =
+                    common::JoinPath(out_dir, "data/chunk-000");
+                if (!common::EnsureDirectory(dst_chunk)) {
+                    return common::Status::Error("mkdir dataset data chunk");
+                }
+                const std::string dst_f =
+                    common::JoinPath(dst_chunk, std::string(ep_name) + ext);
+                const std::string tmp_f = dst_f + ".tmp";
+                if (!common::CopyFile(src_f, tmp_f)) {
+                    return common::Status::Error("copy episode " + ext);
+                }
+                std::error_code ec;
+                std::filesystem::rename(tmp_f, dst_f, ec);
+                if (ec) {
+                    std::filesystem::remove(tmp_f, ec);
+                    return common::Status::Error("rename episode " + ext);
+                }
+                return common::Status::OK();
+            };
+            if (auto st = CopyChunkFile(".jsonl"); !st.ok()) return st;
+            if (auto st = CopyChunkFile(".parquet"); !st.ok()) return st;
+            const std::string src_vid_root =
+                common::JoinPath(ep.source_lerobot_dir, "videos/chunk-000");
+            std::error_code vec;
+            if (std::filesystem::is_directory(src_vid_root, vec)) {
+                for (const auto& feat_dir :
+                     std::filesystem::directory_iterator(src_vid_root, vec)) {
+                    if (!feat_dir.is_directory()) continue;
+                    const auto src_mp4 =
+                        feat_dir.path() / "episode_000000.mp4";
+                    if (!std::filesystem::is_regular_file(src_mp4, vec)) {
+                        continue;
+                    }
+                    const std::string dst_feat_dir = common::JoinPath(
+                        common::JoinPath(out_dir, "videos/chunk-000"),
+                        feat_dir.path().filename().string());
+                    if (!common::EnsureDirectory(dst_feat_dir)) {
+                        return common::Status::Error("mkdir dataset video dir");
+                    }
+                    const std::string dst_mp4 = common::JoinPath(
+                        dst_feat_dir, std::string(ep_name) + ".mp4");
+                    const std::string tmp_mp4 = dst_mp4 + ".tmp";
+                    if (!common::CopyFile(src_mp4.string(), tmp_mp4)) {
+                        return common::Status::Error("copy episode mp4");
+                    }
+                    std::filesystem::rename(tmp_mp4, dst_mp4, vec);
+                    if (vec) {
+                        std::filesystem::remove(tmp_mp4, vec);
+                        return common::Status::Error("rename episode mp4");
+                    }
+                }
+            }
+        }
     }
     const std::string ds_sha = common::Sha256Hex(hash_input.str());
 

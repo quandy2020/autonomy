@@ -21,6 +21,7 @@
 
 #include "autonomy/task/navigation/coverage/coverage_navigator.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -32,6 +33,7 @@
 #include "autonomy/transform/buffer.hpp"
 
 #include <filesystem>
+#include <optional>
 #include <thread>
 
 namespace autonomy::task::coverage {
@@ -192,8 +194,8 @@ void CoverageNavigator::Execute(
   const double timeout =
       goal.has_timeout_sec() ? goal.timeout_sec() : config_.navigation_timeout;
   BT::NodeStatus status = BT::NodeStatus::FAILURE;
-  WorkTrace trace;
-  uint32_t observed_segment = 0;
+  auto& trace = execution->Trace();
+  std::optional<uint32_t> observed_segment;
   try {
     if (!std::isfinite(timeout) || timeout <= 0)
       throw RequestException("Navigation timeout must be positive and finite");
@@ -226,28 +228,37 @@ void CoverageNavigator::Execute(
       status = tree.tickOnce();
       auto feedback = std::make_shared<NavigateAction::Feedback>();
       if (goal.track_work()) {
-        if (observed_segment != execution->CompletedSegments()) {
-          trace.EndInterval();
-          observed_segment = execution->CompletedSegments();
-        }
         if (execution->IsWorking()) {
+          if (observed_segment != execution->CompletedSegments()) {
+            const auto now = automsgs::msgs::builtin_interfaces::Now();
+            trace.BeginInterval(static_cast<int64_t>(now.sec()) * 1000000000LL +
+                                now.nanosec());
+            observed_segment = execution->CompletedSegments();
+          }
           SampleWorkPose(execution->Plan().nav_path().header().frame_id(),
                          config_.cruise_speed, &trace, feedback.get());
         } else {
           trace.EndInterval();
+          observed_segment.reset();
+        }
+        if (const auto* grid = execution->UpdateCoverageGrid()) {
+          feedback->set_estimated_covered_area(grid->CoveredArea());
+          feedback->set_coverage_grid_resolution(grid->Resolution());
         }
         feedback->set_observed_work_distance(trace.Distance());
         feedback->set_work_trace_breaks(trace.Breaks());
       }
       feedback->set_navigation_time(elapsed);
       feedback->set_completed_segments(execution->CompletedSegments());
+      feedback->set_pending_deferred_segments(execution->PendingDeferredSegments());
       feedback->set_completed_work_distance(execution->CompletedWorkDistance());
       feedback->set_distance_remaining(execution->DistanceRemaining());
       feedback->set_progress(execution->ProgressValue());
       feedback->set_estimated_time_remaining(feedback->distance_remaining() /
                                              config_.cruise_speed);
-      feedback->set_stage(status == BT::NodeStatus::RUNNING ? "coverage"
-                                                            : "terminal");
+      feedback->set_stage(status != BT::NodeStatus::RUNNING ? "terminal" :
+                          execution->WaitingForClearance() ? "blocked" :
+                          execution->Recovering() ? "recovery" : "coverage");
       handle->PublishFeedback(feedback);
       {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -280,26 +291,52 @@ void CoverageNavigator::Execute(
   if (goal.track_work()) {
     result->set_observed_work_distance(trace.Distance());
     result->set_work_trace_breaks(trace.Breaks());
-    if (trace.Path().size() == 0) {
-      result->set_observation_error("No continuous acknowledged work samples");
-    } else {
-      try {
-        F2CCells target;
-        target.ImportFromWkt(execution->Plan().field_wkt());
-        if (target.IsEmpty()) {
-          throw RequestException("Missing observed coverage target");
-        }
-        const double width = goal.request().has_robot_radius()
-                                 ? 2.0 * goal.request().robot_radius()
-                                 : config_.operation_width;
-        const auto report = f2c::EvaluateCoverage(target, trace.Path(), width);
-        result->set_observed_covered_area(report.covered_area);
-      } catch (const std::exception& error) {
-        result->set_observation_error(error.what());
+    try {
+      F2CCells target;
+      target.ImportFromWkt(execution->Plan().field_wkt());
+      if (target.IsEmpty()) {
+        throw RequestException("Missing observed coverage target");
       }
+      const double width = goal.request().has_robot_radius()
+                               ? 2.0 * goal.request().robot_radius()
+                               : config_.operation_width;
+      auto report = f2c::EvaluateCoverage(target, trace.Path(), width);
+      if (trace.Path().size() > 0) {
+        result->set_observed_covered_area(report.covered_area);
+      }
+      const auto prior = execution->PriorWork();
+      if (prior.size() == 0 && trace.Path().size() == 0) {
+        throw RequestException("No continuous acknowledged work samples");
+      }
+      // Subtract historical footprints only from the current residual.
+      if (prior.size() > 0 && !report.uncovered.IsEmpty()) {
+        auto history = f2c::EvaluateCoverage(report.uncovered, prior, width);
+        report.covered_area += history.covered_area;
+        report.uncovered = std::move(history.uncovered);
+      }
+      result->set_cumulative_observed_area(report.covered_area);
+      result->set_remaining_work_wkt(report.uncovered.ExportToWkt());
+
+      // Observations already use world coordinates. Keep the original work
+      // boundary as the centre constraint so narrow gaps remain reachable.
+      const auto& request = goal.request();
+      if (request.generate_regions() && request.has_map() &&
+          request.enable_supplemental_pass() && !report.uncovered.IsEmpty() &&
+          result->error_code() == proto::NONE) {
+        const auto candidates = execution->GapCandidates(target, report.uncovered);
+        F2CField field(target);
+        field.SetRefPoint(F2CPoint(0.0, 0.0));
+        proto::PathComponents components;
+        ExportSwaths(candidates, field, execution->Plan().coverage_path().frame_id(),
+                     true, false, components);
+        result->mutable_observed_gap_candidates()->Swap(&components);
+      }
+    } catch (const std::exception& error) {
+      result->set_observation_error(error.what());
     }
   }
   result->set_completed_segments(execution->CompletedSegments());
+  result->set_completed_recovery_segments(execution->CompletedRecoverySegments());
   result->set_completed_work_distance(execution->CompletedWorkDistance());
   {
     std::lock_guard<std::mutex> lock(mutex_);

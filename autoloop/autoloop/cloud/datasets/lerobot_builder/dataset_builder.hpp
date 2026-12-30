@@ -37,6 +37,7 @@ struct DatasetEpisodeSpec {
     uint64_t frames{0};
     std::string task{"navigate"};
     bool admitted{false};
+    std::string source_lerobot_dir;  ///< Optional per-episode LeRobot dir to materialize data/ & videos/.
 };
 
 struct DatasetBalancePolicy {

@@ -27,7 +27,9 @@
 #include "autolink/autolink.hpp"
 #include "autolink/common/log.hpp"
 #include "autonomy/common/cli_options.hpp"
+#if defined(AUTONOMY_HAS_ATLAS) && AUTONOMY_HAS_ATLAS
 #include "autonomy/localization/atlas/atlas/instance_lock.hpp"
+#endif
 #include "autonomy/localization/cartographer/node/node_utils.hpp"
 #include "autonomy/localization/localization_server.hpp"
 
@@ -322,6 +324,7 @@ int main(int argc, char** argv) {
     }
     autonomy::localization::RegisterAutolinkShutdownHandlers();
 
+#if defined(AUTONOMY_HAS_ATLAS) && AUTONOMY_HAS_ATLAS
     autonomy::localization::atlas::InstanceLock atlas_instance_lock;
     if (options.backend ==
         autonomy::localization::LocalizationBackend::kAtlas) {
@@ -336,6 +339,7 @@ int main(int argc, char** argv) {
             return 75;
         }
     }
+#endif
 
     AINFO << "localization_main: backend="
           << autonomy::localization::LocalizationBackendName(options.backend);

@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a build failure, runtime crash, or unexpected behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Affected Package
+      options:
+        - autonomy (core domains)
+        - autolink
+        - automsgs
+        - autodriver
+        - autoviz
+        - automanip / bolza
+        - autoloop
+        - autosim
+        - benchmark
+        - ansible / docker
+        - docs / build
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of what went wrong and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Configure command (`cmake ...`)
+        2. Run command (`...`)
+        3. Observed output / stack trace
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, compiler, commit SHA, Docker image (if used).
+      placeholder: |
+        - OS: Ubuntu 24.04 x86_64 / ARM64 / macOS
+        - Commit SHA:
+        - CMake flags (e.g., AUTONOMY_ENABLE_GPL_SLAM=OFF):
+    validations:
+      required: true

@@ -1,5 +1,9 @@
 """Bazel module for the autonomy workspace (Bzlmod / BCR).
 
+DEPRECATED / LEGACY: CMake (`CMakeLists.txt`, `CMakePresets.json`, and
+`scripts/build_autonomy_autocmake.sh`) is the primary maintained build system.
+Bazel configuration here is kept for historical reference only.
+
 C++ library set follows ``scripts/install_deps``:
   data/thirdparty.json  — source builds (docker/install/install_*.sh)
   data/apt_packages.json — apt ``cmake_libs``

@@ -32,10 +32,12 @@
 #include <vector>
 
 #include "common/base/status.hpp"
+#include "common/proto/autoloop_conf.pb.h"
 #include "robot/data_agent/ring_buffer/ring_buffer.hpp"
 #include "robot/data_agent/safety_guard/safety_guard.hpp"
 #include "robot/data_agent/snapshot_writer/snapshot_writer.hpp"
 #include "robot/data_agent/telemetry/telemetry_collector.hpp"
+#include "robot/data_agent/trigger_manager/trigger_campaign.hpp"
 #include "robot/data_agent/trigger_manager/trigger_manager.hpp"
 #include "robot/data_agent/uploader/uploader.hpp"
 #include "robot/data_agent/version_stamp/version_stamp.hpp"
@@ -46,6 +48,7 @@ namespace robot {
 class DataAgentComponent {
 public:
     DataAgentComponent(std::string record_root, std::string robot_id);
+    explicit DataAgentComponent(const common::DataAgentOptions& opts);
     ~DataAgentComponent();
 
     /// Start background flush worker so OnSample never blocks on disk I/O.
@@ -62,6 +65,7 @@ public:
     common::Status PumpUpload();
 
     SafetyGuard& safety() { return safety_; }
+    TriggerCampaignManager& campaigns() { return campaigns_; }
     const TelemetryCollector& telemetry() const { return tel_; }
     uint64_t async_dropped_flushes() const {
         return async_dropped_.load(std::memory_order_relaxed);
@@ -81,12 +85,14 @@ private:
     std::string robot_id_;
     RingBuffer ring_;
     TriggerManager triggers_;
+    TriggerCampaignManager campaigns_;
     SnapshotWriter writer_;
     Uploader uploader_;
     VersionStamp version_;
     SafetyGuard safety_;
     TelemetryCollector tel_;
     uint64_t last_ring_dropped_{0};
+    int32_t worker_cpu_core_{-1};
 
     std::mutex io_mu_;
     std::mutex async_mu_;

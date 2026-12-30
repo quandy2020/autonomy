@@ -45,6 +45,15 @@ struct Segment {
 
   // Segment arclength in metres.
   double length{0};
+
+  /// Only explicit non-working transfer legs may be replaced by a detour.
+  bool transit{false};
+
+  /// Observed metres trimmed in this run, credited only on segment success.
+  double observed_prefix{0.0};
+
+  /// Require a tool-off approach before starting an independent recovery strip.
+  bool requires_approach{false};
 };
 }  // namespace autonomy::task::coverage
 

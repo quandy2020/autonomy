@@ -18,12 +18,15 @@
 
 /**
  * @file fusion_localizer.hpp
- * @brief L0 fusion localizer combining odometry prediction with map-match correction & quality floor.
+ * @brief L0 fusion localizer operating natively on automsgs OccupancyGrid, Odometry, and Point.
  */
 
-#include <utility>
+#include <cstdint>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/map_msgs/occupancy_grid.pb.h"
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
 #include "common/base/status.hpp"
 #include "robot/localization/map_matcher.hpp"
 #include "robot/localization/odometry_fusion.hpp"
@@ -34,19 +37,21 @@ namespace robot {
 class FusionLocalizer {
 public:
     common::Status Init();
-    common::Status SetMap(OccupancyMap2D map);
+    common::Status SetMap(automsgs::msgs::map_msgs::OccupancyGrid map);
 
     common::Status Predict(int64_t mono_ns, double wheel_vx, double wheel_wz,
                            double imu_gz, bool has_imu = true);
 
     /**
-     * @brief Correct pose with scan match using innovation gating and update quality [0, 1].
+     * @brief Correct automsgs Odometry pose with scan match using innovation gating.
      */
     common::Status CorrectWithScan(
-        const std::vector<std::pair<double, double>>& scan_xy,
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts,
         double max_innovation_m = 1.0);
 
-    const Pose2DState& pose() const { return odom_.state(); }
+    const automsgs::msgs::nav_msgs::Odometry& pose() const {
+        return odom_.state();
+    }
     double quality() const { return quality_; }
     bool degraded(double floor = 0.3) const { return quality_ < floor; }
     bool ok() const { return ok_; }

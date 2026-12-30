@@ -16,14 +16,14 @@
 
 /**
  * @file tracker.cpp
- * @brief L0 multi-object constant-velocity tracker.
+ * @brief L0 multi-object constant-velocity tracker (automsgs Detection2DArray).
  */
 
 #include "robot/perception/tracker.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
+#include <string>
 
 namespace autoloop {
 namespace robot {
@@ -45,7 +45,8 @@ common::Status Tracker::Init(double gate_dist_m, uint32_t min_hits,
 }
 
 common::Status Tracker::Update(
-    double dt_sec, const std::vector<DetectedObstacle>& detections) {
+    double dt_sec,
+    const automsgs::msgs::vision_msgs::Detection2DArray& detections) {
     if (!ok_) {
         return common::Status::Error("tracker not initialized");
     }
@@ -53,38 +54,38 @@ common::Status Tracker::Update(
         return common::Status::Error("invalid dt_sec");
     }
 
-    // 1. Constant-velocity prediction.
     for (auto& t : tracks_) {
         t.x += t.vx * dt_sec;
         t.y += t.vy * dt_sec;
         ++t.missed;
     }
 
-    // 2. Greedy nearest-neighbor association within gate.
-    std::vector<uint8_t> det_used(detections.size(), 0);
+    const int n_det = detections.detections_size();
+    std::vector<uint8_t> det_used(static_cast<size_t>(n_det), 0);
     for (auto& t : tracks_) {
         double best_d = gate_dist_m_;
         int best_j = -1;
-        for (size_t j = 0; j < detections.size(); ++j) {
-            if (det_used[j]) continue;
-            const double d =
-                std::hypot(detections[j].cx - t.x, detections[j].cy - t.y);
+        for (int j = 0; j < n_det; ++j) {
+            if (det_used[static_cast<size_t>(j)]) continue;
+            const auto& pos = detections.detections(j).bbox().center().position();
+            const double d = std::hypot(pos.x() - t.x, pos.y() - t.y);
             if (d <= best_d) {
                 best_d = d;
-                best_j = static_cast<int>(j);
+                best_j = j;
             }
         }
         if (best_j >= 0) {
             det_used[static_cast<size_t>(best_j)] = 1;
-            const auto& det = detections[static_cast<size_t>(best_j)];
-            const double meas_vx = (det.cx - t.x) / dt_sec;
-            const double meas_vy = (det.cy - t.y) / dt_sec;
-            // Alpha-beta filter update.
-            t.x = t.x + 0.7 * (det.cx - t.x);
-            t.y = t.y + 0.7 * (det.cy - t.y);
+            const auto& bb = detections.detections(best_j).bbox();
+            const double cx = bb.center().position().x();
+            const double cy = bb.center().position().y();
+            const double meas_vx = (cx - t.x) / dt_sec;
+            const double meas_vy = (cy - t.y) / dt_sec;
+            t.x = t.x + 0.7 * (cx - t.x);
+            t.y = t.y + 0.7 * (cy - t.y);
             t.vx = 0.6 * t.vx + 0.4 * meas_vx;
             t.vy = 0.6 * t.vy + 0.4 * meas_vy;
-            t.radius_m = det.radius_m;
+            t.radius_m = 0.5 * std::max(bb.size_x(), bb.size_y());
             t.missed = 0;
             ++t.hits;
             if (t.hits >= min_hits_) {
@@ -93,7 +94,6 @@ common::Status Tracker::Update(
         }
     }
 
-    // 3. Prune stale tracks.
     tracks_.erase(
         std::remove_if(tracks_.begin(), tracks_.end(),
                        [this](const TrackedObject& t) {
@@ -101,19 +101,40 @@ common::Status Tracker::Update(
                        }),
         tracks_.end());
 
-    // 4. Spawn new tentative tracks for unmatched detections.
-    for (size_t j = 0; j < detections.size(); ++j) {
-        if (det_used[j]) continue;
+    for (int j = 0; j < n_det; ++j) {
+        if (det_used[static_cast<size_t>(j)]) continue;
+        const auto& bb = detections.detections(j).bbox();
         TrackedObject nt;
         nt.id = next_id_++;
-        nt.x = detections[j].cx;
-        nt.y = detections[j].cy;
-        nt.radius_m = detections[j].radius_m;
+        nt.x = bb.center().position().x();
+        nt.y = bb.center().position().y();
+        nt.radius_m = 0.5 * std::max(bb.size_x(), bb.size_y());
         nt.hits = 1;
         nt.confirmed = (min_hits_ <= 1);
         tracks_.push_back(nt);
     }
     return common::Status::OK();
+}
+
+automsgs::msgs::vision_msgs::Detection2DArray Tracker::ConfirmedDetections()
+    const {
+    automsgs::msgs::vision_msgs::Detection2DArray out;
+    out.mutable_header()->set_frame_id("base_link");
+    for (const auto& t : tracks_) {
+        if (!t.confirmed) continue;
+        auto* det = out.add_detections();
+        det->mutable_header()->set_frame_id("base_link");
+        det->set_id("track_" + std::to_string(t.id));
+        auto* bb = det->mutable_bbox();
+        bb->mutable_center()->mutable_position()->set_x(t.x);
+        bb->mutable_center()->mutable_position()->set_y(t.y);
+        bb->set_size_x(2.0 * t.radius_m);
+        bb->set_size_y(2.0 * t.radius_m);
+        auto* res = det->add_results();
+        res->mutable_hypothesis()->set_class_id("tracked_obstacle");
+        res->mutable_hypothesis()->set_score(1.0);
+    }
+    return out;
 }
 
 }  // namespace robot

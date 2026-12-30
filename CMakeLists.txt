@@ -72,6 +72,14 @@ option(BUILD_DOCS        "Build Sphinx documentation"               OFF)
 option(BUILD_TEST        "Build unit tests"                         OFF)
 option(BUILD_TOOLS       "Build tools"                              ON)
 option(BUILD_AUTOVIZ     "Build autoviz"                            ON)
+option(AUTONOMY_ENABLE_GPL_SLAM
+  "Enable GPLv3 visual SLAM backends (Atlas & Argus ORB-SLAM3)"     OFF)
+if(AUTONOMY_ENABLE_GPL_SLAM)
+  message(WARNING
+    "AUTONOMY_ENABLE_GPL_SLAM=ON: Atlas and/or Argus ORB-SLAM3 visual SLAM "
+    "(GPLv3) are enabled. Resulting localization binaries are subject to "
+    "GPLv3 terms; see THIRD_PARTY.md.")
+endif()
 set(AUTONOMY_BUILD_MODULES "" CACHE STRING "Semicolon-separated projects or autonomy/<domain> to build")
 option(AUTOVIZ_BUILD_WIDGET_TESTS
   "Build only the Autoviz widget QtTest suite"                      OFF)

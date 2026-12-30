@@ -33,6 +33,11 @@ message DataAgentOptions {
   bool require_wifi = 11;
   bool require_charging = 12;
   uint64 upload_budget_bytes = 13;
+  uint64 resumable_chunk_bytes = 14;  // >0 enables HEAD+PATCH resumable HTTP upload
+  uint64 max_bytes_per_sec = 15;      // bandwidth cap in B/s (0 = unlimited)
+  string ca_cert_pem = 16;            // CA bundle for HTTPS/mTLS server verification
+  string client_cert_pem = 17;        // client X.509 certificate for mTLS
+  string client_key_pem = 18;         // client private key for mTLS
 }
 
 // L2 Cloud MCAP -> LeRobot v2.1 conversion configuration.
@@ -63,4 +68,13 @@ message CloudPipelineOptions {
   double max_single_robot_share = 11;
   double max_single_task_share = 12;
   double max_regression_rate = 13;
+  string tls_cert_pem = 14;       // Server TLS certificate PEM (enables HTTPS)
+  string tls_key_pem = 15;        // Server TLS private key PEM
+  string client_ca_pem = 16;      // Client CA bundle PEM (enables mTLS)
+  uint32 conversion_workers = 17; // Parallel L2 conversion worker threads
+  string review_queue_path = 18;  // Persisted L3 Human Review Queue JSONL
+  string regression_set_path = 19;// Persisted L5 promoted regression scenes JSONL
+  string s3_endpoint = 20;        // Optional S3/MinIO/OSS endpoint URL
+  string s3_bucket = 21;          // Optional S3 bucket name
+  string s3_region = 22;          // Optional S3 region (default "us-east-1")
 }

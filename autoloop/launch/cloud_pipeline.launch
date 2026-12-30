@@ -1,0 +1,26 @@
+<!--
+  Cloud L2-L5 persistent pipeline daemon:
+    - HTTP PUT /episodes/<id>/<file> (X-Content-SHA256 verified) -> auto ingest/dedup/convert/SQLite WAL
+    - HTTP GET /models/<ver>/{model.bin,manifest.json} (Range 206 OTA serving)
+
+  Usage:
+    export PATH=$PWD/autoloop/build/bin:$PWD/build/bin:$PATH
+    export AUTOLINK_PATH=$PWD/autoloop
+    export AUTOLINK_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLOOP_CONF_PATH=$PWD/autoloop/conf
+    export AUTOLINK_LAUNCH_PATH=$PWD/autoloop/launch
+    autolink launch start cloud_pipeline.launch
+-->
+<autolink>
+  <environment>
+    <GLOG_logtostderr>1</GLOG_logtostderr>
+  </environment>
+
+  <module>
+    <name>autoloop_cloud_pipeline</name>
+    <type>binary</type>
+    <process_name>autoloop.convert serve --conf=cloud_pipeline.pb.txt</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

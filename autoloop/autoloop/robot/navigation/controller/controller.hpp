@@ -18,12 +18,15 @@
 
 /**
  * @file controller.hpp
- * @brief L0 unified local controller switching between Pure Pursuit and obstacle-aware MPC.
+ * @brief L0 unified local controller operating natively on automsgs Pose2D, Path, Point, Twist.
  */
 
-#include <utility>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/geometry_msgs/pose2d.pb.h"
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
+#include "automsgs/msgs/nav_msgs/path.pb.h"
 #include "common/base/status.hpp"
 #include "robot/navigation/controller/mpc_controller.hpp"
 #include "robot/navigation/controller/pure_pursuit_controller.hpp"
@@ -36,13 +39,13 @@ public:
     common::Status Init();
 
     /**
-     * @brief Compute velocity command: uses MPC when obstacles are present, else Pure Pursuit.
+     * @brief Compute automsgs Twist: uses MPC when obstacles are present, else Pure Pursuit.
      */
     common::Status Compute(
-        const ControlPose2D& pose,
-        const std::vector<std::pair<double, double>>& path_xy,
-        const std::vector<std::pair<double, double>>& obstacles_xy,
-        ControlCmd* cmd) const;
+        const automsgs::msgs::geometry_msgs::Pose2D& pose,
+        const automsgs::msgs::nav_msgs::Path& path,
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& obstacles,
+        automsgs::msgs::geometry_msgs::Twist* cmd) const;
 
     bool ok() const { return ok_; }
 

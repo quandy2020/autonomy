@@ -16,7 +16,7 @@
 
 /**
  * @file monitor_bridge.cpp
- * @brief Diagnostic alert bridge with bounded history and critical-alert tracking.
+ * @brief Diagnostic alert bridge operating natively on automsgs DiagnosticStatus/DiagnosticArray.
  */
 
 #include "cloud/diagnostics/monitor_bridge/monitor_bridge.hpp"
@@ -30,9 +30,10 @@ common::Status MonitorBridge::Init() {
     return common::Status::OK();
 }
 
-void MonitorBridge::Emit(const DiagnosticAlert& alert) {
+void MonitorBridge::Emit(
+    const automsgs::msgs::diagnostic_msgs::DiagnosticStatus& status) {
     std::lock_guard<std::mutex> lock(mu_);
-    alerts_.push_back(alert);
+    alerts_.push_back(status);
     constexpr size_t kMaxAlerts = 1024;
     while (alerts_.size() > kMaxAlerts) {
         alerts_.pop_front();
@@ -43,16 +44,22 @@ void MonitorBridge::Emit(const DiagnosticAlert& alert) {
 bool MonitorBridge::HasCriticalAlert() const {
     std::lock_guard<std::mutex> lock(mu_);
     for (const auto& a : alerts_) {
-        if (a.severity == AlertSeverity::kCritical) {
+        if (a.level() ==
+            automsgs::msgs::diagnostic_msgs::DiagnosticStatus::ERROR) {
             return true;
         }
     }
     return false;
 }
 
-std::vector<DiagnosticAlert> MonitorBridge::Alerts() const {
+automsgs::msgs::diagnostic_msgs::DiagnosticArray MonitorBridge::Snapshot()
+    const {
     std::lock_guard<std::mutex> lock(mu_);
-    return {alerts_.begin(), alerts_.end()};
+    automsgs::msgs::diagnostic_msgs::DiagnosticArray arr;
+    for (const auto& a : alerts_) {
+        *arr.add_status() = a;
+    }
+    return arr;
 }
 
 void MonitorBridge::Clear() {

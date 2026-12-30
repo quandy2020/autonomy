@@ -38,7 +38,10 @@ size_t WriteCallback(void* ptr, size_t size, size_t nmemb, void* stream) {
     return std::fwrite(ptr, size, nmemb, static_cast<FILE*>(stream));
 }
 
-common::Status FetchHttp(const std::string& url, const std::string& tmp_path) {
+common::Status FetchHttp(const std::string& url, const std::string& tmp_path,
+                         const std::string& ca_cert_pem,
+                         const std::string& client_cert_pem,
+                         const std::string& client_key_pem) {
     CURL* curl = curl_easy_init();
     if (curl == nullptr) {
         return common::Status::Error("curl_easy_init failed");
@@ -55,6 +58,15 @@ common::Status FetchHttp(const std::string& url, const std::string& tmp_path) {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+    if (!ca_cert_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, ca_cert_pem.c_str());
+    }
+    if (!client_cert_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_SSLCERT, client_cert_pem.c_str());
+    }
+    if (!client_key_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_SSLKEY, client_key_pem.c_str());
+    }
     const CURLcode rc = curl_easy_perform(curl);
     long http_code = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
@@ -72,7 +84,10 @@ common::Status FetchHttp(const std::string& url, const std::string& tmp_path) {
 
 }  // namespace
 
-common::Status FetchModel(const std::string& src, const std::string& dst) {
+common::Status FetchModel(const std::string& src, const std::string& dst,
+                          const std::string& ca_cert_pem,
+                          const std::string& client_cert_pem,
+                          const std::string& client_key_pem) {
     if (src.empty() || dst.empty()) {
         return common::Status::Error("empty path");
     }
@@ -82,11 +97,15 @@ common::Status FetchModel(const std::string& src, const std::string& dst) {
     const std::string tmp = dst + ".tmp";
     if (IsHttpUrl(src)) {
 #ifdef AUTOLOOP_WITH_CURL
-        auto st = FetchHttp(src, tmp);
+        auto st = FetchHttp(src, tmp, ca_cert_pem, client_cert_pem,
+                            client_key_pem);
         if (!st.ok()) {
             return st;
         }
 #else
+        (void)ca_cert_pem;
+        (void)client_cert_pem;
+        (void)client_key_pem;
         return common::Status::Error("built without libcurl");
 #endif
     } else if (!common::CopyFile(src, tmp)) {

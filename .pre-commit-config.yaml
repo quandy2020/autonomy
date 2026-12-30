@@ -1,6 +1,16 @@
 repos:
   - repo: local
     hooks:
+      - id: autonomy-repo-hygiene
+        name: Autonomy repo hygiene & GPLv3 boundary gate
+        language: system
+        entry: python3 scripts/check_repo_hygiene.py --staged
+        pass_filenames: false
+      - id: autonomy-commit-msg
+        name: Autonomy Conventional Commits check
+        language: system
+        entry: python3 scripts/check_commit_msg.py
+        stages: [commit-msg]
       - id: autonomy-ansible
         name: Autonomy deployment quality gate
         language: system

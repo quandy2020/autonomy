@@ -16,12 +16,16 @@
 
 /**
  * @file converter.cpp
- * @brief End-to-end MCAP episode to LeRobot v2.1 converter with numeric Protobuf tensor decoding.
+ * @brief End-to-end MCAP -> LeRobot v2.1 converter: dual layout, PrivacyGate,
+ *        strict causal alignment, Protobuf numeric decoding (Odom/Twist/IMU/Scan),
+ *        and FFmpeg MP4 camera encoding.
  */
 
 #include "cloud/conversion/mcap_to_lerobot/converter.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -29,6 +33,9 @@
 #include "automsgs/msgs/geometry_msgs/twist.pb.h"
 #include "automsgs/msgs/geometry_msgs/twist_stamped.pb.h"
 #include "automsgs/msgs/nav_msgs/odometry.pb.h"
+#include "automsgs/msgs/sensor_msgs/image.pb.h"
+#include "automsgs/msgs/sensor_msgs/imu.pb.h"
+#include "automsgs/msgs/sensor_msgs/laser_scan.pb.h"
 #endif
 
 #include "cloud/conversion/mcap_to_lerobot/clock_alignment.hpp"
@@ -36,8 +43,10 @@
 #include "cloud/conversion/mcap_to_lerobot/video_encoder.hpp"
 #include "cloud/ingestion/record_parser/channel_extractor.hpp"
 #include "cloud/ingestion/record_parser/record_parser.hpp"
+#include "cloud/ingestion/record_receiver/privacy_gate.hpp"
 #include "cloud/ingestion/record_receiver/record_receiver.hpp"
 #include "common/base/hash_util.hpp"
+#include "common/base/path_util.hpp"
 
 namespace autoloop {
 namespace cloud {
@@ -108,6 +117,141 @@ bool TryDecodeAction(const robot::Sample& sample, std::vector<double>* out) {
     return false;
 }
 
+bool TryDecodeImu(const robot::Sample& sample, std::vector<double>* out) {
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+    automsgs::msgs::sensor_msgs::Imu imu;
+    if (imu.ParseFromArray(sample.payload.data(),
+                           static_cast<int>(sample.payload.size())) &&
+        imu.ByteSizeLong() > 0) {
+        const auto& a = imu.linear_acceleration();
+        const auto& g = imu.angular_velocity();
+        std::vector<double> vec = {a.x(), a.y(), a.z(), g.x(), g.y(), g.z()};
+        if (AllFinite(vec)) {
+            *out = std::move(vec);
+            return true;
+        }
+    }
+#else
+    (void)sample;
+    (void)out;
+#endif
+    return false;
+}
+
+bool TryDecodeLaserSummary(const robot::Sample& sample,
+                           std::vector<double>* out) {
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+    automsgs::msgs::sensor_msgs::LaserScan scan;
+    if (!scan.ParseFromArray(sample.payload.data(),
+                             static_cast<int>(sample.payload.size())) ||
+        scan.ranges_size() == 0) {
+        return false;
+    }
+    const double rmin = scan.range_min() > 0.0f ? scan.range_min() : 0.05;
+    const double rmax = scan.range_max() > rmin ? scan.range_max() : 30.0;
+    double min_r = rmax;
+    double front_min = rmax;
+    double left_min = rmax;
+    double right_min = rmax;
+    double sum_r = 0.0;
+    size_t valid = 0;
+
+    const int n = scan.ranges_size();
+    for (int i = 0; i < n; ++i) {
+        const double r = static_cast<double>(scan.ranges(i));
+        if (!std::isfinite(r) || r < rmin || r > rmax) {
+            continue;
+        }
+        ++valid;
+        sum_r += r;
+        if (r < min_r) min_r = r;
+        const double ang = static_cast<double>(scan.angle_min()) +
+                           static_cast<double>(i) *
+                               static_cast<double>(scan.angle_increment());
+        if (std::abs(ang) <= 0.52) {  // +-30 deg front sector.
+            if (r < front_min) front_min = r;
+        } else if (ang > 0.52) {
+            if (r < left_min) left_min = r;
+        } else {
+            if (r < right_min) right_min = r;
+        }
+    }
+    if (valid == 0) {
+        return false;
+    }
+    const double mean_r = sum_r / static_cast<double>(valid);
+    const double valid_ratio =
+        static_cast<double>(valid) / static_cast<double>(n);
+    std::vector<double> summary = {min_r,    mean_r,    front_min,
+                                   left_min, right_min, valid_ratio};
+    if (!AllFinite(summary)) {
+        return false;
+    }
+    *out = std::move(summary);
+    return true;
+#else
+    (void)sample;
+    (void)out;
+    return false;
+#endif
+}
+
+bool TryDecodeImageToRgb24(const robot::Sample& sample, int* width_out,
+                           int* height_out, std::vector<uint8_t>* rgb24) {
+#ifdef AUTOLOOP_WITH_AUTOMSGS
+    automsgs::msgs::sensor_msgs::Image img;
+    if (!img.ParseFromArray(sample.payload.data(),
+                            static_cast<int>(sample.payload.size())) ||
+        img.width() == 0 || img.height() == 0 || img.data().empty()) {
+        return false;
+    }
+    const int w = static_cast<int>(img.width());
+    const int h = static_cast<int>(img.height());
+    const size_t pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
+    const std::string& enc = img.encoding();
+    const auto* src = reinterpret_cast<const uint8_t*>(img.data().data());
+    const size_t sz = img.data().size();
+
+    rgb24->resize(pixels * 3U);
+    if (enc == "rgb8" || enc.empty()) {
+        if (sz < pixels * 3U) return false;
+        std::copy(src, src + pixels * 3U, rgb24->begin());
+    } else if (enc == "bgr8") {
+        if (sz < pixels * 3U) return false;
+        for (size_t i = 0; i < pixels; ++i) {
+            (*rgb24)[i * 3U + 0U] = src[i * 3U + 2U];
+            (*rgb24)[i * 3U + 1U] = src[i * 3U + 1U];
+            (*rgb24)[i * 3U + 2U] = src[i * 3U + 0U];
+        }
+    } else if (enc == "rgba8") {
+        if (sz < pixels * 4U) return false;
+        for (size_t i = 0; i < pixels; ++i) {
+            (*rgb24)[i * 3U + 0U] = src[i * 4U + 0U];
+            (*rgb24)[i * 3U + 1U] = src[i * 4U + 1U];
+            (*rgb24)[i * 3U + 2U] = src[i * 4U + 2U];
+        }
+    } else if (enc == "mono8") {
+        if (sz < pixels) return false;
+        for (size_t i = 0; i < pixels; ++i) {
+            (*rgb24)[i * 3U + 0U] = src[i];
+            (*rgb24)[i * 3U + 1U] = src[i];
+            (*rgb24)[i * 3U + 2U] = src[i];
+        }
+    } else {
+        return false;
+    }
+    *width_out = w;
+    *height_out = h;
+    return true;
+#else
+    (void)sample;
+    (void)width_out;
+    (void)height_out;
+    (void)rgb24;
+    return false;
+#endif
+}
+
 }  // namespace
 
 common::Status Converter::Init() {
@@ -129,13 +273,15 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
         }
     }
     common::EpisodeSidecar sidecar;
-    auto valid = RecordReceiver::Validate(episode_dir, &sidecar);
+    std::string mcap_path;
+    auto valid = RecordReceiver::Validate(episode_dir, &sidecar, &mcap_path);
     if (!valid.ok()) {
         return valid;
     }
     std::vector<robot::Sample> samples;
     RecordParser parser;
-    auto parsed = parser.Parse(episode_dir, &samples);
+    auto parsed = parser.Parse(mcap_path.empty() ? episode_dir : mcap_path,
+                               &samples);
     if (!parsed.ok()) {
         return parsed;
     }
@@ -144,6 +290,40 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
     }
 
     const auto grouped = GroupByChannel(samples);
+
+    // Fail-closed PrivacyGate enforcement whenever camera streams exist.
+    bool has_camera = false;
+    for (const auto& [ch, list] : grouped) {
+        const std::string feat = mapping_.Resolve(ch);
+        if (!list.empty() &&
+            (feat.find("images") != std::string::npos ||
+             ch.find("camera") != std::string::npos)) {
+            has_camera = true;
+            break;
+        }
+    }
+    if (has_camera && options.require_privacy_attestation) {
+        PrivacyMetadata pmeta;
+        bool loaded = false;
+        if (options.has_privacy_meta) {
+            pmeta = options.privacy_meta;
+            loaded = true;
+        } else {
+            loaded = RecordReceiver::LoadPrivacyMetadata(episode_dir, &pmeta);
+        }
+        if (!loaded) {
+            return common::Status::Error(
+                "privacy gate rejected: missing privacy metadata for camera episode");
+        }
+        // Cannot spoof contains_camera_frames=false when camera data exists.
+        pmeta.contains_camera_frames = true;
+        PrivacyGate gate;
+        const auto res = gate.Evaluate(pmeta, options.require_plate_blur);
+        if (!res.compliant) {
+            return common::Status::Error("privacy gate rejected: " + res.reason);
+        }
+    }
+
     std::string ref_ch = options.reference_channel;
     if (grouped.find(ref_ch) == grouped.end()) {
         ref_ch = grouped.begin()->first;
@@ -183,6 +363,43 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
             if (!vst.ok()) {
                 return vst;
             }
+            if (options.encode_mp4 && VideoEncoder::FfmpegAvailable()) {
+                int vid_w = 0;
+                int vid_h = 0;
+                std::vector<std::vector<uint8_t>> rgb_frames;
+                for (const auto& s : list) {
+                    int w = 0, h = 0;
+                    std::vector<uint8_t> rgb;
+                    if (!TryDecodeImageToRgb24(s, &w, &h, &rgb)) {
+                        continue;
+                    }
+                    if ((w % 2) != 0 || (h % 2) != 0) {
+                        continue;
+                    }
+                    if (vid_w == 0) {
+                        vid_w = w;
+                        vid_h = h;
+                    }
+                    if (w == vid_w && h == vid_h) {
+                        rgb_frames.push_back(std::move(rgb));
+                    }
+                }
+                if (!rgb_frames.empty()) {
+                    const std::string mp4_path = common::JoinPath(
+                        common::JoinPath(
+                            common::JoinPath(out_dir, "videos/chunk-000"),
+                            feat),
+                        "episode_000000.mp4");
+                    const int fps_i =
+                        std::max(1, static_cast<int>(std::round(
+                                        options.fps > 0.0 ? options.fps : 10.0)));
+                    auto est = video.EncodeRgbToMp4(mp4_path, vid_w, vid_h,
+                                                    fps_i, rgb_frames);
+                    if (!est.ok()) {
+                        return est;
+                    }
+                }
+            }
         }
     }
 
@@ -208,7 +425,7 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
             f.features[key + ".sha256"] = common::Sha256Hex(sample.payload);
             f.features[key + ".bytes"] = std::to_string(sample.payload.size());
 
-            // Decode numeric tensors directly for LeRobot v2.1 policy training.
+            // Decode multi-modal numeric tensors for LeRobot v2.1 training.
             if (key == "observation.state" ||
                 ch.find("odom") != std::string::npos) {
                 std::vector<double> state;
@@ -220,6 +437,19 @@ common::Status Converter::ConvertEpisode(const std::string& episode_dir,
                 std::vector<double> action;
                 if (TryDecodeAction(sample, &action)) {
                     f.numeric_features["action"] = std::move(action);
+                }
+            } else if (key == "observation.imu" ||
+                       ch.find("imu") != std::string::npos) {
+                std::vector<double> imu;
+                if (TryDecodeImu(sample, &imu)) {
+                    f.numeric_features["observation.imu"] = std::move(imu);
+                }
+            } else if (key == "observation.lidar" ||
+                       ch.find("scan") != std::string::npos) {
+                std::vector<double> lidar_sum;
+                if (TryDecodeLaserSummary(sample, &lidar_sum)) {
+                    f.numeric_features["observation.lidar_summary"] =
+                        std::move(lidar_sum);
                 }
             }
         }

@@ -16,7 +16,7 @@
 
 /**
  * @file astar_planner.cpp
- * @brief L0 8-connected A* global planner with costmap inflation penalty.
+ * @brief L0 8-connected A* global planner emitting automsgs::msgs::nav_msgs::Path.
  */
 
 #include "robot/navigation/planner/astar_planner.hpp"
@@ -25,6 +25,8 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <utility>
+#include <vector>
 
 namespace autoloop {
 namespace robot {
@@ -50,16 +52,16 @@ common::Status AstarPlanner::Init() {
     return common::Status::OK();
 }
 
-common::Status AstarPlanner::Plan(const Costmap& costmap, Waypoint2D start,
-                                  Waypoint2D goal,
-                                  std::vector<Waypoint2D>* out_path,
-                                  size_t max_expansions) const {
+common::Status AstarPlanner::Plan(
+    const Costmap& costmap, const automsgs::msgs::geometry_msgs::Point& start,
+    const automsgs::msgs::geometry_msgs::Point& goal,
+    automsgs::msgs::nav_msgs::Path* out_path, size_t max_expansions) const {
     if (!ok_ || !costmap.ok() || out_path == nullptr) {
         return common::Status::Error("planner or costmap not initialized");
     }
     int sx = 0, sy = 0, gx = 0, gy = 0;
-    if (!costmap.WorldToGrid(start.x, start.y, &sx, &sy) ||
-        !costmap.WorldToGrid(goal.x, goal.y, &gx, &gy)) {
+    if (!costmap.WorldToGrid(start.x(), start.y(), &sx, &sy) ||
+        !costmap.WorldToGrid(goal.x(), goal.y(), &gx, &gy)) {
         return common::Status::Error("start or goal out of costmap bounds");
     }
     if (costmap.IsLethal(sx, sy) || costmap.IsLethal(gx, gy)) {
@@ -96,17 +98,26 @@ common::Status AstarPlanner::Plan(const Costmap& costmap, Waypoint2D start,
         ++expansions;
 
         if (cur == goal_idx) {
-            out_path->clear();
+            std::vector<std::pair<double, double>> pts;
             int node = goal_idx;
             while (node != -1) {
                 const int nx = node % w;
                 const int ny = node / w;
-                Waypoint2D wp;
-                costmap.GridToWorld(nx, ny, &wp.x, &wp.y);
-                out_path->push_back(wp);
+                double wx = 0.0, wy = 0.0;
+                costmap.GridToWorld(nx, ny, &wx, &wy);
+                pts.emplace_back(wx, wy);
                 node = came_from[node];
             }
-            std::reverse(out_path->begin(), out_path->end());
+            std::reverse(pts.begin(), pts.end());
+            out_path->Clear();
+            out_path->mutable_header()->set_frame_id("map");
+            for (const auto& [wx, wy] : pts) {
+                auto* ps = out_path->add_poses();
+                ps->mutable_header()->set_frame_id("map");
+                ps->mutable_pose()->mutable_position()->set_x(wx);
+                ps->mutable_pose()->mutable_position()->set_y(wy);
+                ps->mutable_pose()->mutable_orientation()->set_w(1.0);
+            }
             return common::Status::OK();
         }
 

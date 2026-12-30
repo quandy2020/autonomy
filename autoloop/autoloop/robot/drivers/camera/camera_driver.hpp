@@ -18,39 +18,85 @@
 
 /**
  * @file camera_driver.hpp
- * @brief L0 camera driver with frame integrity checks, drop tracking, and ROI privacy blur.
+ * @brief L0 camera driver operating natively on automsgs::msgs::sensor_msgs::Image
+ *        and RegionOfInterest with pluggable privacy detection and pixelation blur.
  */
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "automsgs/msgs/sensor_msgs/image.pb.h"
+#include "automsgs/msgs/sensor_msgs/region_of_interest.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
 
-struct ImageRoi {
-    uint32_t x{0};
-    uint32_t y{0};
-    uint32_t width{0};
-    uint32_t height{0};
+enum class SensitiveKind {
+    kFace = 0,
+    kLicensePlate = 1,
 };
 
-struct CameraFrame {
-    int64_t mono_ns{0};
-    uint64_t sequence{0};
-    uint32_t width{0};
-    uint32_t height{0};
-    uint32_t channels{3};  ///< 1 (Gray), 3 (RGB/BGR), or 4 (RGBA).
-    std::vector<uint8_t> pixels;
+struct DetectedSensitiveRoi {
+    automsgs::msgs::sensor_msgs::RegionOfInterest roi;
+    SensitiveKind kind{SensitiveKind::kFace};
+    double confidence{1.0};
 };
 
 struct DesensitizedFrameAttestation {
     bool applied{false};
     size_t rois_blurred{0};
+    size_t faces_blurred{0};
+    size_t plates_blurred{0};
+    std::string detector_version;
     std::string raw_sha256;
     std::string blurred_sha256;
+};
+
+/**
+ * @brief Pluggable L0 privacy ROI detector interface operating on automsgs Image.
+ */
+class IPrivacyDetector {
+public:
+    virtual ~IPrivacyDetector() = default;
+    virtual std::string Version() const = 0;
+    virtual std::vector<DetectedSensitiveRoi> Detect(
+        const automsgs::msgs::sensor_msgs::Image& frame) const = 0;
+};
+
+/**
+ * @brief Zero-dependency C++20 edge fallback detector (YCbCr skin-tone face clusters
+ *        + high-contrast character-stroke license-plate bands).
+ */
+class HeuristicPrivacyDetector final : public IPrivacyDetector {
+public:
+    std::string Version() const override { return "heuristic-ycbcr-plate-v1"; }
+    std::vector<DetectedSensitiveRoi> Detect(
+        const automsgs::msgs::sensor_msgs::Image& frame) const override;
+};
+
+/**
+ * @brief Adapter wrapping any external model inference callback (ONNX/TensorRT/NPU).
+ */
+class CallbackPrivacyDetector final : public IPrivacyDetector {
+public:
+    using DetectFn = std::function<std::vector<DetectedSensitiveRoi>(
+        const automsgs::msgs::sensor_msgs::Image&)>;
+
+    CallbackPrivacyDetector(std::string version, DetectFn fn)
+        : version_(std::move(version)), fn_(std::move(fn)) {}
+    std::string Version() const override { return version_; }
+    std::vector<DetectedSensitiveRoi> Detect(
+        const automsgs::msgs::sensor_msgs::Image& frame) const override {
+        return fn_ ? fn_(frame) : std::vector<DetectedSensitiveRoi>{};
+    }
+
+private:
+    std::string version_;
+    DetectFn fn_;
 };
 
 class CameraDriver {
@@ -60,17 +106,29 @@ public:
                         uint32_t channels = 3,
                         int64_t watchdog_timeout_ns = 200'000'000);
 
-    /**
-     * @brief Validate frame geometry, byte buffer length, monotonic timestamp, and sequence gaps.
-     */
-    common::Status ValidateFrame(const CameraFrame& frame);
+    /// Attach a privacy detector (defaults to HeuristicPrivacyDetector if unset).
+    void SetPrivacyDetector(std::shared_ptr<IPrivacyDetector> detector);
 
     /**
-     * @brief Apply deterministic in-place pixelation blur over privacy ROIs (faces/plates)
-     *        and emit cryptographic SHA-256 attestation binding blurred bytes.
+     * @brief Validate automsgs Image geometry, byte buffer length, and monotonic header stamp.
+     */
+    common::Status ValidateFrame(
+        const automsgs::msgs::sensor_msgs::Image& frame, uint64_t sequence = 0);
+
+    /**
+     * @brief Run configured IPrivacyDetector on automsgs Image, blur all detected ROIs,
+     *        and populate cryptographic SHA-256 + face/plate attestation for L2 PrivacyGate.
+     */
+    common::Status AutoDesensitize(
+        automsgs::msgs::sensor_msgs::Image* frame, uint32_t block_size = 8,
+        DesensitizedFrameAttestation* attestation = nullptr) const;
+
+    /**
+     * @brief Apply deterministic in-place pixelation blur over automsgs RegionOfInterest list.
      */
     static common::Status DesensitizeRois(
-        CameraFrame* frame, const std::vector<ImageRoi>& rois,
+        automsgs::msgs::sensor_msgs::Image* frame,
+        const std::vector<automsgs::msgs::sensor_msgs::RegionOfInterest>& rois,
         uint32_t block_size = 8,
         DesensitizedFrameAttestation* attestation = nullptr);
 
@@ -89,6 +147,7 @@ private:
     uint64_t frames_accepted_{0};
     uint64_t frames_dropped_{0};
     bool ok_{false};
+    std::shared_ptr<IPrivacyDetector> privacy_detector_;
 };
 
 }  // namespace robot

@@ -22,7 +22,9 @@
   <maintainer email="quandy2020@126.com">Du YongQuan</maintainer>
   <license>Apache-2.0</license>
 
-  <url>https://github.com/AibotBeginer/autonomy</url>
+  <url type="website">https://github.com/quandy2020/autonomy</url>
+  <url type="repository">https://github.com/quandy2020/autonomy.git</url>
+  <url type="bugtracker">https://github.com/quandy2020/autonomy/issues</url>
   <author email="quandy2020@126.com">Du YongQuan</author>
 
   <buildtool_depend>autocmake</buildtool_depend>

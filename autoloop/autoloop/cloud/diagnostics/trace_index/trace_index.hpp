@@ -18,7 +18,7 @@
 
 /**
  * @file trace_index.hpp
- * @brief Multi-key episode trace index (episode_id, robot_id, git_sha).
+ * @brief Persistent multi-key episode trace index (episode_id, robot_id, git_sha).
  */
 
 #include <cstddef>
@@ -44,8 +44,11 @@ struct TraceEntry {
 class TraceIndex {
 public:
     common::Status Init();
+    common::Status Init(const std::string& index_path);
 
     common::Status Index(const TraceEntry& entry);
+    common::Status Save() const;
+
     std::optional<TraceEntry> FindByEpisode(const std::string& episode_id) const;
     std::vector<TraceEntry> FindByRobot(const std::string& robot_id) const;
     std::vector<TraceEntry> FindByGitSha(const std::string& git_sha) const;
@@ -54,6 +57,7 @@ public:
 
 private:
     bool ok_{false};
+    std::string index_path_;
     mutable std::mutex mu_;
     std::unordered_map<std::string, TraceEntry> by_episode_;
 };

@@ -62,6 +62,7 @@ public:
                           const std::string& reviewer,
                           const std::string& note = "");
     std::optional<ReviewItem> Get(const std::string& episode_id) const;
+    std::vector<ReviewItem> ListAll() const;
     std::vector<std::string> ApprovedIds() const;
     size_t PendingCount() const;
     common::Status Save() const;

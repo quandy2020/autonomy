@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "max_new_file_bytes": 5242880,
+    "release_base_url_env": "AUTONOMY_ASSETS_BASE_URL",
+    "default_release_base_url": "https://github.com/quandy2020/autonomy/releases/download/assets-v0.4.0",
+    "notes": "Baseline of legacy tracked files >= 5 MiB. CI blocks any new >= 5 MiB binary not listed here. Use scripts/manage_large_assets.py to bundle for GitHub Releases, verify checksums, and fetch externally."
+  },
+  "assets": [
+    {
+      "path": "autonomy/localization/atlas/config/orb_vocab.fbow",
+      "size_bytes": 44985800,
+      "sha256": "310cdf3581b5dd5becfabd75823606e315b1f049f70e51fa23be05021dc4b107",
+      "category": "gpl-slam-vocab",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autonomy/localization/argus/config/orb_slam3/ORBvoc.txt.tar.gz",
+      "size_bytes": 42527984,
+      "sha256": "ff2d0e82a69a8f4c5c002e3a0dff82a00e5872e1659fac1b996f41166b92693b",
+      "category": "gpl-slam-vocab",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autosim/images/isaac.gif",
+      "size_bytes": 29823555,
+      "sha256": "84dbd96770d3ad3f7916d08919d09a65de6eea649ababe50ab6f2bc3d48231ba",
+      "category": "doc-media",
+      "status": "compress-or-externalize"
+    },
+    {
+      "path": "autonomy/control/testdata/sru/vae_encoder.onnx",
+      "size_bytes": 20971407,
+      "sha256": "de70c217c91ef916b877d81c7a134e00d861d6b282f7de2489984b1818596cd0",
+      "category": "model-weights",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "docs/source/03_autonomy/localization/07_cartographer/images/map.pgm",
+      "size_bytes": 13750600,
+      "sha256": "d136f9cd44dda020d5fce00074397c1d5ebcac78ce61d703b848be1d69501887",
+      "category": "doc-media",
+      "status": "compress-or-externalize"
+    },
+    {
+      "path": "autonomy/perception/center_point_detector/testdata/fixture.bin",
+      "size_bytes": 11060992,
+      "sha256": "b05f787501c961d20b706cb8e480cc4f84e5baec48f4b740d79649ad9d894e60",
+      "category": "test-fixture",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autonomy/perception/minicpm_tracker/testdata/fixture.bin",
+      "size_bytes": 9154887,
+      "sha256": "0079f47060c54eec47f7cc317e6d183cbaca535cece0b7ed232476c16ffeea54",
+      "category": "test-fixture",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "docs/assets/perception/perception-all-models-autoviz.png",
+      "size_bytes": 8270929,
+      "sha256": "7a89c2094b98c9672a5a2dd0d175f4ab1fd1ec9a858897bcad67ce68449cfa68",
+      "category": "doc-media",
+      "status": "compress-or-externalize"
+    },
+    {
+      "path": "automanip/bolza/examples/assets/ballbot/meshes/base.obj",
+      "size_bytes": 7645141,
+      "sha256": "48153be1581464d68a0067e71c0dcc5aba47751cd63a6ff9a48b5e3030d4c873",
+      "category": "mesh-asset",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autonomy/perception/depth_estimation/testdata/fixture.bin",
+      "size_bytes": 7372840,
+      "sha256": "3b38efec0360d566f025519fa8f860b74a81dd2069a9a0e2e8e3cb0ed045eca7",
+      "category": "test-fixture",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autonomy/control/testdata/sru/nav_policy.onnx",
+      "size_bytes": 7054074,
+      "sha256": "f1410cb77ee7897874d69ee7ba4c4814c2388810367b1ae4627bb3c12b523f1b",
+      "category": "model-weights",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "autonomy/perception/minicpm_tracker/models/tokenizer.json",
+      "size_bytes": 6701371,
+      "sha256": "adf7208af154a5ca065d2eda4e5419e02aac58c2c00627874748b75ec6769094",
+      "category": "model-weights",
+      "status": "migrate-to-release"
+    },
+    {
+      "path": "docs/assets/autosim.gif",
+      "size_bytes": 5584581,
+      "sha256": "a2f7e136428d2c6ade4554b0e938f466ef4c206ef8a7d8d6a7173b0fc60082b2",
+      "category": "doc-media",
+      "status": "compress-or-externalize"
+    }
+  ]
+}

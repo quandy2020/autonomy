@@ -19,11 +19,36 @@
  * @file model_sync.hpp
  * @brief Pull published policy with integrity & HMAC authenticity verification, then switch atomically.
  */
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+
 #include "common/base/status.hpp"
 #include "robot/model_sync/local_registry.hpp"
 
 namespace autoloop {
 namespace robot {
+
+/**
+ * @brief Robot-side immutable/rotatable Ed25519 public key ring with revocation list.
+ *
+ * Enables zero-downtime fleet key rotation (multiple active key_ids) and instant
+ * fail-closed rejection of revoked or unknown key_ids.
+ */
+class Ed25519KeyRing {
+public:
+    common::Status AddTrustedKey(const std::string& key_id,
+                                 const std::string& public_key_hex);
+    void RevokeKey(const std::string& key_id);
+    bool IsRevoked(const std::string& key_id) const;
+    bool Verify(const std::string& key_id, const std::string& canonical_payload,
+                const std::string& signature_hex) const;
+    size_t ActiveKeyCount() const;
+
+private:
+    std::unordered_map<std::string, std::string> keys_;
+    std::unordered_set<std::string> revoked_;
+};
 
 class ModelSync {
 public:
@@ -59,6 +84,21 @@ public:
                                const std::string& dataset_id,
                                const std::string& signature_hex,
                                const std::string& public_key_hex);
+
+    /**
+     * @brief Fail-closed OTA sync verifying Ed25519 signature against a versioned KeyRing
+     *        supporting multi-key rotation and key revocation.
+     */
+    common::Status SyncWithKeyRing(const std::string& src_artifact,
+                                   const std::string& version,
+                                   const std::string& expected_sha256,
+                                   const std::string& dataset_id,
+                                   const std::string& key_id,
+                                   const std::string& signature_hex,
+                                   const Ed25519KeyRing& key_ring,
+                                   const std::string& ca_cert_pem = "",
+                                   const std::string& client_cert_pem = "",
+                                   const std::string& client_key_pem = "");
 
     common::Status Rollback() { return registry_.Rollback(); }
     std::string Current() const { return registry_.Current(); }

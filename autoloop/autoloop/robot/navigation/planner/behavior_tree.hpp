@@ -18,7 +18,7 @@
 
 /**
  * @file behavior_tree.hpp
- * @brief L0 deterministic Behavior Tree engine emitting node transition logs for L1/L6 attribution.
+ * @brief L0 deterministic Behavior Tree engine emitting canonical automsgs::msgs::nav_msgs::BehaviorTreeLog.
  */
 
 #include <functional>
@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include "automsgs/msgs/nav_msgs/behavior_tree.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -36,12 +37,6 @@ enum class BtStatus : int {
     kRunning = 1,
     kSuccess = 2,
     kFailure = 3,
-};
-
-struct BtTransitionEvent {
-    std::string node_name;
-    BtStatus previous{BtStatus::kIdle};
-    BtStatus current{BtStatus::kIdle};
 };
 
 struct BtNode {
@@ -59,15 +54,15 @@ public:
     void SetRoot(std::shared_ptr<BtNode> root);
 
     /**
-     * @brief Tick tree once and record every node status transition for L1 evidence logging.
+     * @brief Tick tree once and record every status change into automsgs BehaviorTreeLog.
      */
-    BtStatus Tick(std::vector<BtTransitionEvent>* transitions = nullptr);
+    BtStatus Tick(automsgs::msgs::nav_msgs::BehaviorTreeLog* log = nullptr);
 
     bool ok() const { return ok_; }
 
 private:
     BtStatus TickNode(const std::shared_ptr<BtNode>& node,
-                      std::vector<BtTransitionEvent>* transitions);
+                      automsgs::msgs::nav_msgs::BehaviorTreeLog* log);
 
     std::shared_ptr<BtNode> root_;
     bool ok_{false};

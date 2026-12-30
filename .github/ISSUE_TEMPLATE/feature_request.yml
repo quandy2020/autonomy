@@ -1,0 +1,44 @@
+name: Feature Request
+description: Propose a new capability, module enhancement, or standalone integration
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Target Package
+      options:
+        - autonomy (core domains)
+        - autolink
+        - automsgs
+        - autodriver
+        - autoviz
+        - automanip / bolza
+        - autoloop
+        - autosim
+        - benchmark
+        - ansible / docker
+        - docs / build
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What use case or limitation does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Outline the API, CMake options, message schemas, or workflow.
+    validations:
+      required: true
+  - type: checkboxes
+    id: license
+    attributes:
+      label: License Compatibility
+      options:
+        - label: This feature introduces no GPL/LGPL/AGPL dependencies into default Apache-2.0 targets.
+          required: false

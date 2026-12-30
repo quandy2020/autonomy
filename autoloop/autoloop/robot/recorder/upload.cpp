@@ -16,16 +16,21 @@
 
 /**
  * @file upload.cpp
- * @brief Policy-gated atomic episode upload (P0-first, Wi-Fi/charging/budget, two-phase metadata).
+ * @brief Policy-gated atomic episode uploader supporting both local dir and streaming HTTP(S) PUT.
  */
 
 #include "robot/recorder/upload.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <vector>
+
+#ifdef AUTOLOOP_WITH_CURL
+#include <curl/curl.h>
+#endif
 
 #include "nlohmann/json.hpp"
 
@@ -37,6 +42,10 @@ namespace autoloop {
 namespace robot {
 namespace recorder {
 namespace {
+
+bool IsHttpUrl(const std::string& s) {
+    return s.rfind("http://", 0) == 0 || s.rfind("https://", 0) == 0;
+}
 
 bool IsSafeStem(const std::string& stem) {
     return !stem.empty() && stem.find('/') == std::string::npos &&
@@ -57,10 +66,269 @@ uint64_t FileSizeOrZero(const std::string& path) {
     return ec ? 0ULL : static_cast<uint64_t>(sz);
 }
 
-void CopyIfExists(const std::string& src, const std::string& dest, int* copied,
-                  int* failed, uint64_t* bytes_copied) {
+std::string HexSha256File(const std::string& path) {
+    std::string out;
+    if (!common::Sha256File(path, &out)) {
+        return {};
+    }
+    return out;
+}
+
+#ifdef AUTOLOOP_WITH_CURL
+size_t DiscardWrite(void*, size_t size, size_t nmemb, void*) {
+    return size * nmemb;
+}
+
+size_t ReadFileCb(char* buffer, size_t size, size_t nitems, void* userdata) {
+    return std::fread(buffer, size, nitems, static_cast<FILE*>(userdata));
+}
+
+struct HeaderProbeState {
+    uint64_t offset{0};
+    bool complete{false};
+    std::string sha256;
+};
+
+size_t CaptureProbeHeaders(char* buffer, size_t size, size_t nitems,
+                           void* userdata) {
+    const size_t total = size * nitems;
+    auto* st = static_cast<HeaderProbeState*>(userdata);
+    std::string line(buffer, total);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+        line.pop_back();
+    }
+    const auto colon = line.find(':');
+    if (colon != std::string::npos) {
+        std::string key = line.substr(0, colon);
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        std::string val = line.substr(colon + 1);
+        size_t s = 0;
+        while (s < val.size() && (val[s] == ' ' || val[s] == '\t')) ++s;
+        val = val.substr(s);
+        if (key == "x-upload-offset") {
+            try {
+                st->offset = std::stoull(val);
+            } catch (...) {
+            }
+        } else if (key == "x-upload-complete") {
+            st->complete = (val == "1" || val == "true");
+        } else if (key == "x-content-sha256") {
+            st->sha256 = val;
+        }
+    }
+    return total;
+}
+
+void ApplyTlsAndThrottle(CURL* curl, const UploadPolicy& policy) {
+    if (policy.max_bytes_per_sec > 0) {
+        curl_easy_setopt(curl, CURLOPT_MAX_SEND_SPEED_LARGE,
+                         static_cast<curl_off_t>(policy.max_bytes_per_sec));
+    }
+    if (!policy.ca_cert_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, policy.ca_cert_pem.c_str());
+    }
+    if (!policy.client_cert_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_SSLCERT, policy.client_cert_pem.c_str());
+    }
+    if (!policy.client_key_pem.empty()) {
+        curl_easy_setopt(curl, CURLOPT_SSLKEY, policy.client_key_pem.c_str());
+    }
+    if (!policy.verify_tls_peer) {
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    }
+}
+
+bool ProbeRemoteUpload(const std::string& url, const UploadPolicy& policy,
+                       HeaderProbeState* state) {
+    CURL* curl = curl_easy_init();
+    if (curl == nullptr) return false;
+    *state = HeaderProbeState{};
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, CaptureProbeHeaders);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, state);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    ApplyTlsAndThrottle(curl, policy);
+    const CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    curl_easy_cleanup(curl);
+    return rc == CURLE_OK && (code == 200 || code == 404);
+}
+
+bool PatchFileResumableHttp(const std::string& src, const std::string& url,
+                            const UploadPolicy& policy, uint64_t* bytes_copied,
+                            int* resumed) {
+    const std::string sha = HexSha256File(src);
+    if (sha.empty()) return false;
+    const uint64_t fsize = FileSizeOrZero(src);
+
+    HeaderProbeState probe;
+    if (!ProbeRemoteUpload(url, policy, &probe)) {
+        return false;
+    }
+    if (probe.complete && !probe.sha256.empty() &&
+        common::ConstantTimeEquals(probe.sha256, sha)) {
+        if (resumed != nullptr) ++*resumed;
+        return true;  // Already completely uploaded with matching SHA-256.
+    }
+    uint64_t offset = probe.complete ? 0ULL : std::min(probe.offset, fsize);
+    std::ifstream in(src, std::ios::binary);
+    if (!in) return false;
+    if (offset > 0) {
+        in.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    }
+
+    const uint64_t chunk_cap =
+        std::max<uint64_t>(4096ULL, policy.resumable_chunk_bytes);
+    std::vector<char> buf(static_cast<size_t>(std::min<uint64_t>(
+        chunk_cap, std::max<uint64_t>(1ULL, fsize - offset))));
+
+    do {
+        const uint64_t remaining = fsize - offset;
+        const size_t to_read =
+            static_cast<size_t>(std::min<uint64_t>(remaining, chunk_cap));
+        if (to_read > buf.size()) {
+            buf.resize(to_read);
+        }
+        if (to_read > 0) {
+            in.read(buf.data(), static_cast<std::streamsize>(to_read));
+            if (static_cast<size_t>(in.gcount()) != to_read) {
+                return false;
+            }
+        }
+        const bool is_final = (offset + to_read >= fsize);
+
+        CURL* curl = curl_easy_init();
+        if (curl == nullptr) return false;
+        struct curl_slist* hdrs = nullptr;
+        const std::string off_hdr =
+            "X-Upload-Offset: " + std::to_string(offset);
+        const std::string tot_hdr =
+            "X-Upload-Total-Length: " + std::to_string(fsize);
+        const std::string cl_hdr =
+            "Content-Length: " + std::to_string(to_read);
+        hdrs = curl_slist_append(hdrs, off_hdr.c_str());
+        hdrs = curl_slist_append(hdrs, tot_hdr.c_str());
+        hdrs = curl_slist_append(hdrs, cl_hdr.c_str());
+        hdrs = curl_slist_append(hdrs, "Expect:");
+        std::string sha_hdr;
+        if (is_final) {
+            hdrs = curl_slist_append(hdrs, "X-Upload-Final: 1");
+            sha_hdr = "X-Content-SHA256: " + sha;
+            hdrs = curl_slist_append(hdrs, sha_hdr.c_str());
+        }
+
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PATCH");
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS,
+                         to_read > 0 ? buf.data() : "");
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE,
+                         static_cast<curl_off_t>(to_read));
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrs);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, DiscardWrite);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+        ApplyTlsAndThrottle(curl, policy);
+
+        const CURLcode rc = curl_easy_perform(curl);
+        long code = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+        curl_slist_free_all(hdrs);
+        curl_easy_cleanup(curl);
+
+        if (rc != CURLE_OK || code < 200 || code >= 300) {
+            return false;
+        }
+        offset += to_read;
+        if (bytes_copied != nullptr) {
+            *bytes_copied += to_read;
+        }
+    } while (offset < fsize);
+
+    if (resumed != nullptr) ++*resumed;
+    return true;
+}
+
+bool PutFileHttp(const std::string& src, const std::string& url,
+                 const UploadPolicy& policy, uint64_t* bytes_copied,
+                 int* resumed) {
+    if (policy.resumable_chunk_bytes > 0) {
+        return PatchFileResumableHttp(src, url, policy, bytes_copied, resumed);
+    }
+    const std::string sha = HexSha256File(src);
+    if (sha.empty()) {
+        return false;
+    }
+    const uint64_t fsize = FileSizeOrZero(src);
+    FILE* fp = std::fopen(src.c_str(), "rb");
+    if (fp == nullptr) {
+        return false;
+    }
+    CURL* curl = curl_easy_init();
+    if (curl == nullptr) {
+        std::fclose(fp);
+        return false;
+    }
+    struct curl_slist* hdrs = nullptr;
+    const std::string sha_hdr = "X-Content-SHA256: " + sha;
+    hdrs = curl_slist_append(hdrs, sha_hdr.c_str());
+    hdrs = curl_slist_append(hdrs, "Expect:");
+
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
+    curl_easy_setopt(curl, CURLOPT_READFUNCTION, ReadFileCb);
+    curl_easy_setopt(curl, CURLOPT_READDATA, fp);
+    curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE,
+                     static_cast<curl_off_t>(fsize));
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrs);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, DiscardWrite);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+    ApplyTlsAndThrottle(curl, policy);
+
+    const CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    curl_slist_free_all(hdrs);
+    curl_easy_cleanup(curl);
+    std::fclose(fp);
+
+    if (rc != CURLE_OK || code < 200 || code >= 300) {
+        return false;
+    }
+    if (bytes_copied != nullptr) {
+        *bytes_copied += fsize;
+    }
+    return true;
+}
+#endif
+
+void TransferIfExists(const std::string& src, const std::string& dest,
+                      bool dest_is_http, const UploadPolicy& policy,
+                      int* copied, int* resumed, int* failed,
+                      uint64_t* bytes_copied) {
     if (!autolink::common::PathExists(src)) {
         return;
+    }
+    if (dest_is_http) {
+#ifdef AUTOLOOP_WITH_CURL
+        if (!PutFileHttp(src, dest, policy, bytes_copied, resumed)) {
+            ++*failed;
+            return;
+        }
+        ++*copied;
+        return;
+#else
+        (void)policy;
+        (void)resumed;
+        ++*failed;
+        return;
+#endif
     }
     const std::string tmp = dest + ".tmp";
     if (!autolink::common::CopyFile(src, tmp)) {
@@ -88,14 +356,6 @@ struct PendingEpisode {
     std::string expected_sha256;
 };
 
-std::string HexSha256File(const std::string& path) {
-    std::string out;
-    if (!common::Sha256File(path, &out)) {
-        return {};
-    }
-    return out;
-}
-
 }  // namespace
 
 bool UploadEpisodes(const std::string& src_dir, const std::string& dest_dir,
@@ -118,7 +378,13 @@ bool UploadEpisodesWithPolicy(const std::string& src_dir,
         out->reason = "source missing";
         return false;
     }
-    if (!autolink::common::EnsureDirectory(dest_dir)) {
+    const bool dest_is_http = IsHttpUrl(dest_dir);
+    std::string dest_base = dest_dir;
+    if (dest_is_http) {
+        while (!dest_base.empty() && dest_base.back() == '/') {
+            dest_base.pop_back();
+        }
+    } else if (!autolink::common::EnsureDirectory(dest_dir)) {
         out->reason = "dest create failed";
         return false;
     }
@@ -161,7 +427,6 @@ bool UploadEpisodesWithPolicy(const std::string& src_dir,
              j.value("content_sha256", std::string{})});
     }
 
-    // Drain highest-priority episodes (P0 -> P1 -> P2 -> P3) first.
     std::stable_sort(queue.begin(), queue.end(),
                      [](const PendingEpisode& a, const PendingEpisode& b) {
                          return a.priority_rank < b.priority_rank;
@@ -192,10 +457,15 @@ bool UploadEpisodesWithPolicy(const std::string& src_dir,
         }
 
         const int failed_before = out->failed;
-        auto Copy = [&](const std::string& suffix) {
-            CopyIfExists(src_dir + "/" + ep.stem + suffix,
-                         dest_dir + "/" + ep.stem + suffix, &out->copied,
-                         &out->failed, &out->bytes_copied);
+        auto Transfer = [&](const std::string& suffix) {
+            const std::string src_file = src_dir + "/" + ep.stem + suffix;
+            const std::string dst_target =
+                dest_is_http
+                    ? (dest_base + "/" + ep.stem + "/" + ep.stem + suffix)
+                    : (dest_dir + "/" + ep.stem + suffix);
+            TransferIfExists(src_file, dst_target, dest_is_http, policy,
+                             &out->copied, &out->resumed, &out->failed,
+                             &out->bytes_copied);
         };
         if (!policy.metadata_only || bypass) {
             const std::string src_mcap = src_dir + "/" + ep.stem + ".mcap";
@@ -205,15 +475,16 @@ bool UploadEpisodesWithPolicy(const std::string& src_dir,
                 ++out->failed;
                 continue;  // Refuse to upload corrupted MCAP.
             }
-            Copy(".mcap");
+            Transfer(".mcap");
         }
-        Copy(".sidecar.pb");
-        Copy(".sidecar.json");
-        Copy(".overlay.json");
-        Copy(".observations.jsonl");
+        Transfer(".sidecar.pb");
+        Transfer(".sidecar.json");
+        Transfer(".overlay.json");
+        Transfer(".observations.jsonl");
+        Transfer(".privacy.json");
         // Commit manifest last so downstream watchers observe complete episodes.
         if (out->failed == failed_before) {
-            Copy(".manifest.json");
+            Transfer(".manifest.json");
         }
     }
     out->reason = out->failed == 0 ? "ok" : "copy_failed";

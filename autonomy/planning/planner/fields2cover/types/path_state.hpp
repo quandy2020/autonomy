@@ -38,6 +38,12 @@ enum class PathSectionType {
   DOCK = 7,
 };
 
+/// True for sections that require the tool and contribute to swept area.
+constexpr bool IsWorkSection(PathSectionType type) noexcept {
+  return type == PathSectionType::SWATH || type == PathSectionType::HL_SWATH ||
+         type == PathSectionType::EDGE;
+}
+
 enum class PathDirection {
   FORWARD = 1,
   BACKWARD = -1,

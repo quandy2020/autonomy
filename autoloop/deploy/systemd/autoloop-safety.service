@@ -1,0 +1,19 @@
+[Unit]
+Description=Autoloop Independent Safety Monitor (Latch-Only, Never Publishes /cmd_vel)
+After=local-fs.target
+
+[Service]
+Type=simple
+Environment=AUTOLOOP_CONF_PATH=/opt/autoloop/conf
+Environment=AUTOLINK_CONF_PATH=/opt/autoloop/conf
+ExecStart=/opt/autoloop/bin/autoloop.recorder safety --conf=recorder_safety.pb.txt
+Restart=always
+RestartSec=1
+KillSignal=SIGINT
+TimeoutStopSec=10
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

@@ -127,10 +127,10 @@ Cartographer 后端还有一处实现细节：autolink 没有 latched 的 `/tf_s
   --configuration_basename backpack_2d_localization.lua \\
   --load_state_filename maps/site.pbstream --load_frozen_state true
 
-# 视觉 SLAM
+# 视觉 SLAM（需构建时启用 -DAUTONOMY_ENABLE_GPL_SLAM=ON）
 ./localization --localization_mode atlas \\
-  --atlas_config conf/atlas/orb_settings.yaml \\
-  --atlas_vocabulary conf/atlas/orb_vocab.fbow \\
+  --atlas_config autonomy/localization/atlas/config/euroc_stereo_inertial.yaml \\
+  --atlas_vocabulary autonomy/localization/atlas/config/orb_vocab.fbow \\
   --atlas_sensor stereo
 
 # 3D 激光惯性

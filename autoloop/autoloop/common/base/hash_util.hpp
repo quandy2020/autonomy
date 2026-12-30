@@ -86,6 +86,12 @@ std::string Sha256Hex(std::string_view bytes);
 bool Sha256File(const std::string& path, std::string* digest);
 
 /**
+ * @brief RFC 2104 HMAC-SHA256 raw 32-byte digest (used for SigV4 key derivation).
+ */
+std::array<uint8_t, 32> HmacSha256Raw(std::string_view key,
+                                      std::string_view message);
+
+/**
  * @brief RFC 2104 HMAC-SHA256 hex digest for cryptographic authenticity.
  * @param [in] key: Shared secret key.
  * @param [in] message: Payload to authenticate.

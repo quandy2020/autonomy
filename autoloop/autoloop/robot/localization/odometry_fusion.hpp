@@ -18,33 +18,24 @@
 
 /**
  * @file odometry_fusion.hpp
- * @brief L0 wheel + IMU 2D odometry fusion with midpoint integration and yaw complementary filter.
+ * @brief L0 wheel + IMU 2D odometry fusion operating natively on automsgs::msgs::nav_msgs::Odometry.
  */
 
 #include <cstdint>
 
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
-
-struct Pose2DState {
-    double x{0.0};
-    double y{0.0};
-    double yaw{0.0};
-    double vx{0.0};
-    double wz{0.0};
-    double pos_variance{0.0};
-    int64_t mono_ns{0};
-};
 
 class OdometryFusion {
 public:
     common::Status Init();
     common::Status Init(double imu_yaw_weight, double drift_var_per_meter = 0.01);
 
-    /// Reset pose estimate cleanly (e.g., on relocalization).
-    void Reset(const Pose2DState& pose);
+    /// Reset odometry estimate cleanly (e.g., on relocalization).
+    void Reset(const automsgs::msgs::nav_msgs::Odometry& odom);
 
     /**
      * @brief Fuse wheel linear/angular velocity with IMU gyro_z over monotonic step.
@@ -52,15 +43,21 @@ public:
     common::Status Update(int64_t mono_ns, double wheel_vx, double wheel_wz,
                           double imu_gz, bool has_imu = true);
 
-    const Pose2DState& state() const { return state_; }
+    const automsgs::msgs::nav_msgs::Odometry& state() const { return state_; }
+    double pos_variance() const {
+        return state_.pose().covariance_size() > 0 ? state_.pose().covariance(0)
+                                                   : 0.0;
+    }
     bool ok() const { return ok_; }
 
 private:
     static double WrapAngle(double a);
+    void SetPosVariance(double v);
 
     double imu_yaw_weight_{0.8};
     double drift_var_per_meter_{0.01};
-    Pose2DState state_{};
+    automsgs::msgs::nav_msgs::Odometry state_{};
+    int64_t last_mono_ns_{0};
     bool has_stamp_{false};
     bool ok_{false};
 };

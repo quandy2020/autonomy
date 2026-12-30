@@ -16,7 +16,7 @@
 
 /**
  * @file obstacle_detector.cpp
- * @brief L0 BFS Euclidean clustering obstacle detector.
+ * @brief L0 BFS Euclidean clustering obstacle detector (automsgs Detection2DArray).
  */
 
 #include "robot/perception/obstacle_detector.hpp"
@@ -25,6 +25,7 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <string>
 
 namespace autoloop {
 namespace robot {
@@ -44,24 +45,34 @@ common::Status ObstacleDetector::Init(double cluster_tol_m,
 }
 
 common::Status ObstacleDetector::Detect(
-    const std::vector<std::pair<double, double>>& points_xy,
-    std::vector<DetectedObstacle>* obstacles) const {
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& points,
+    automsgs::msgs::vision_msgs::Detection2DArray* detections) const {
     if (!ok_) {
         return common::Status::Error("obstacle detector not initialized");
     }
-    if (obstacles == nullptr) {
-        return common::Status::Error("null obstacles output");
+    if (detections == nullptr) {
+        return common::Status::Error("null detections output");
     }
-    obstacles->clear();
-    const size_t n = points_xy.size();
+    detections->Clear();
+    detections->mutable_header()->set_frame_id("base_link");
+
+    struct ClusterSummary {
+        double cx{0.0};
+        double cy{0.0};
+        double radius{0.0};
+        double min_dist{0.0};
+        size_t pts{0};
+    };
+    std::vector<ClusterSummary> clusters;
+
+    const size_t n = points.size();
     const double tol_sq = cluster_tol_m_ * cluster_tol_m_;
     std::vector<uint8_t> visited(n, 0);
     std::queue<size_t> q;
 
     for (size_t i = 0; i < n; ++i) {
         if (visited[i]) continue;
-        if (!std::isfinite(points_xy[i].first) ||
-            !std::isfinite(points_xy[i].second)) {
+        if (!std::isfinite(points[i].x()) || !std::isfinite(points[i].y())) {
             visited[i] = 1;
             continue;
         }
@@ -74,8 +85,8 @@ common::Status ObstacleDetector::Detect(
             cluster.push_back(cur);
             for (size_t j = 0; j < n; ++j) {
                 if (visited[j]) continue;
-                const double dx = points_xy[cur].first - points_xy[j].first;
-                const double dy = points_xy[cur].second - points_xy[j].second;
+                const double dx = points[cur].x() - points[j].x();
+                const double dy = points[cur].y() - points[j].y();
                 if (dx * dx + dy * dy <= tol_sq) {
                     visited[j] = 1;
                     q.push(j);
@@ -88,10 +99,9 @@ common::Status ObstacleDetector::Detect(
         double sx = 0.0, sy = 0.0;
         double min_dist = std::numeric_limits<double>::infinity();
         for (size_t idx : cluster) {
-            sx += points_xy[idx].first;
-            sy += points_xy[idx].second;
-            const double d =
-                std::hypot(points_xy[idx].first, points_xy[idx].second);
+            sx += points[idx].x();
+            sy += points[idx].y();
+            const double d = std::hypot(points[idx].x(), points[idx].y());
             if (d < min_dist) min_dist = d;
         }
         const double cx = sx / static_cast<double>(cluster.size());
@@ -99,15 +109,33 @@ common::Status ObstacleDetector::Detect(
         double max_r = 0.0;
         for (size_t idx : cluster) {
             const double r =
-                std::hypot(points_xy[idx].first - cx, points_xy[idx].second - cy);
+                std::hypot(points[idx].x() - cx, points[idx].y() - cy);
             if (r > max_r) max_r = r;
         }
-        obstacles->push_back({cx, cy, max_r, min_dist, cluster.size()});
+        clusters.push_back({cx, cy, max_r, min_dist, cluster.size()});
     }
-    std::sort(obstacles->begin(), obstacles->end(),
-              [](const DetectedObstacle& a, const DetectedObstacle& b) {
-                  return a.min_dist_m < b.min_dist_m;
+
+    std::sort(clusters.begin(), clusters.end(),
+              [](const ClusterSummary& a, const ClusterSummary& b) {
+                  return a.min_dist < b.min_dist;
               });
+
+    for (size_t idx = 0; idx < clusters.size(); ++idx) {
+        const auto& c = clusters[idx];
+        auto* det = detections->add_detections();
+        det->mutable_header()->set_frame_id("base_link");
+        det->set_id("obs_" + std::to_string(idx));
+        auto* bb = det->mutable_bbox();
+        bb->mutable_center()->mutable_position()->set_x(c.cx);
+        bb->mutable_center()->mutable_position()->set_y(c.cy);
+        bb->set_size_x(2.0 * c.radius);
+        bb->set_size_y(2.0 * c.radius);
+        auto* res = det->add_results();
+        res->mutable_hypothesis()->set_class_id("obstacle");
+        res->mutable_hypothesis()->set_score(1.0);
+        res->mutable_pose()->mutable_pose()->mutable_pose()->mutable_position()->set_x(c.cx);
+        res->mutable_pose()->mutable_pose()->mutable_pose()->mutable_position()->set_y(c.cy);
+    }
     return common::Status::OK();
 }
 

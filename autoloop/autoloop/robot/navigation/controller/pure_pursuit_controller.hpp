@@ -18,27 +18,17 @@
 
 /**
  * @file pure_pursuit_controller.hpp
- * @brief L0 geometric Pure Pursuit path-tracking controller with curvature speed regulation.
+ * @brief L0 geometric Pure Pursuit path-tracking controller operating natively on
+ *        automsgs Pose2D, nav_msgs::Path, and geometry_msgs::Twist.
  */
 
-#include <utility>
-#include <vector>
-
+#include "automsgs/msgs/geometry_msgs/pose2d.pb.h"
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
+#include "automsgs/msgs/nav_msgs/path.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
-
-struct ControlPose2D {
-    double x{0.0};
-    double y{0.0};
-    double yaw{0.0};
-};
-
-struct ControlCmd {
-    double vx{0.0};
-    double wz{0.0};
-};
 
 struct PurePursuitConfig {
     double lookahead_m{0.6};
@@ -53,12 +43,12 @@ public:
     common::Status Init(const PurePursuitConfig& cfg);
 
     /**
-     * @brief Compute (vx, wz) to track path from pose; outputs zero twist inside goal_tolerance.
+     * @brief Compute automsgs Twist to track automsgs Path from Pose2D.
      */
     common::Status ComputeCommand(
-        const ControlPose2D& pose,
-        const std::vector<std::pair<double, double>>& path_xy,
-        ControlCmd* cmd) const;
+        const automsgs::msgs::geometry_msgs::Pose2D& pose,
+        const automsgs::msgs::nav_msgs::Path& path,
+        automsgs::msgs::geometry_msgs::Twist* cmd) const;
 
     bool ok() const { return ok_; }
 

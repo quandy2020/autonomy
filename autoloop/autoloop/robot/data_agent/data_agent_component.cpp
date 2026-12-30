@@ -22,6 +22,7 @@
 #include "robot/data_agent/data_agent_component.hpp"
 
 #include "common/base/path_util.hpp"
+#include "common/base/rt_thread.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -38,6 +39,35 @@ DataAgentComponent::DataAgentComponent(std::string record_root,
     triggers_.AddRule(
         TriggerRule(TriggerKind::kTaskFail, Priority::kP0, kSampleFeedback));
     triggers_.AddRule(TriggerRule(TriggerKind::kEstop, Priority::kP0, 0));
+}
+
+DataAgentComponent::DataAgentComponent(const common::DataAgentOptions& opts)
+    : robot_id_(opts.robot_id().empty() ? "robot_01" : opts.robot_id()),
+      ring_(opts.ring_window_sec() > 0.0
+                ? static_cast<int64_t>(opts.ring_window_sec() * 1e9)
+                : 2'000'000'000LL,
+            opts.ring_max_bytes() > 0 ? static_cast<size_t>(opts.ring_max_bytes())
+                                      : 64ULL * 1024ULL * 1024ULL),
+      writer_({opts.record_root().empty() ? "/tmp/autoloop/records"
+                                          : opts.record_root(),
+               robot_id_}),
+      uploader_(opts.upload_dest().empty()
+                    ? common::JoinPath(opts.record_root().empty()
+                                           ? "/tmp/autoloop/records"
+                                           : opts.record_root(),
+                                       "staging")
+                    : opts.upload_dest()),
+      worker_cpu_core_(opts.worker_cpu_core()) {
+    tel_.SetRobotId(robot_id_);
+    triggers_.AddRule(
+        TriggerRule(TriggerKind::kTakeover, Priority::kP0, kSampleTeleop));
+    triggers_.AddRule(
+        TriggerRule(TriggerKind::kTaskFail, Priority::kP0, kSampleFeedback));
+    triggers_.AddRule(TriggerRule(TriggerKind::kEstop, Priority::kP0, 0));
+    if (opts.async_flush()) {
+        StartAsync(opts.max_pending_flushes() > 0 ? opts.max_pending_flushes()
+                                                  : 16U);
+    }
 }
 
 DataAgentComponent::~DataAgentComponent() { StopAsync(); }
@@ -74,6 +104,9 @@ void DataAgentComponent::StopAsync() {
 }
 
 void DataAgentComponent::AsyncWorkerLoop() {
+    if (worker_cpu_core_ >= 0) {
+        (void)common::PinCurrentThreadToCore(worker_cpu_core_);
+    }
     while (true) {
         FlushJob job;
         {
@@ -101,7 +134,12 @@ void DataAgentComponent::AsyncWorkerLoop() {
 }
 
 common::Status DataAgentComponent::OnSample(Sample sample) {
-    const auto events = triggers_.Observe(sample);
+    auto events = triggers_.Observe(sample);
+    const auto camp_matches =
+        campaigns_.Evaluate(sample, sample.clock.utc_ns());
+    for (const auto& m : camp_matches) {
+        events.push_back(m.event);
+    }
     ring_.Push(std::move(sample));
     tel_.SetRingSamples(ring_.size());
     const uint64_t dropped = ring_.dropped_count();

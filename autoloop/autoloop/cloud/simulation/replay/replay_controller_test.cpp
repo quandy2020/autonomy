@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "cloud/simulation/replay/kinematic_simulator.hpp"
+#include "common/base/automsgs_util.hpp"
 
 TEST(ReplayController, RunsDeterministicBatchAndSummarizes) {
     autoloop::cloud::ReplayController rc;
@@ -28,24 +29,35 @@ TEST(ReplayController, RunsDeterministicBatchAndSummarizes) {
 }
 
 TEST(KinematicSimulator, ClosedLoopGoalConvergenceCollisionAndActuatorDelay) {
-    auto proportional_policy = [](const autoloop::cloud::SimState& st,
-                                  double gx, double gy) {
-        const double dx = gx - st.x;
-        const double dy = gy - st.y;
+    auto proportional_policy = [](const automsgs::msgs::nav_msgs::Odometry& st,
+                                  const automsgs::msgs::geometry_msgs::Point& goal) {
+        const auto& pose = st.pose().pose().pose();
+        const double dx = goal.x() - pose.position().x();
+        const double dy = goal.y() - pose.position().y();
         const double dist = std::hypot(dx, dy);
-        double err = std::atan2(dy, dx) - st.yaw;
+        double err = std::atan2(dy, dx) -
+                     autoloop::common::YawFromQuaternion(pose.orientation());
         while (err > 3.14159265358979323846) err -= 6.28318530717958647692;
         while (err < -3.14159265358979323846) err += 6.28318530717958647692;
-        return std::make_pair(std::min(0.8, dist), 1.5 * err);
+        return autoloop::common::MakeTwist(std::min(0.8, dist), 1.5 * err);
+    };
+
+    auto AddObstacle = [](automsgs::msgs::vision_msgs::Detection2DArray* arr,
+                          double x, double y, double radius) {
+        auto* det = arr->add_detections();
+        auto* bb = det->mutable_bbox();
+        bb->mutable_center()->mutable_position()->set_x(x);
+        bb->mutable_center()->mutable_position()->set_y(y);
+        bb->set_size_x(2.0 * radius);
+        bb->set_size_y(2.0 * radius);
     };
 
     // 1. Clean corridor with 2-step actuator delay reaches goal without collision.
     autoloop::cloud::SimScenario ok_scene;
     ok_scene.scene_id = "corridor_delay";
-    ok_scene.goal_x = 3.0;
-    ok_scene.goal_y = 0.5;
+    ok_scene.goal = autoloop::common::MakePoint(3.0, 0.5);
     ok_scene.actuator_delay_steps = 2;
-    ok_scene.obstacles = {{1.5, -1.5, 0.3}};
+    AddObstacle(&ok_scene.obstacles, 1.5, -1.5, 0.3);
 
     autoloop::cloud::SimResult ok_res;
     ASSERT_TRUE(
@@ -59,9 +71,8 @@ TEST(KinematicSimulator, ClosedLoopGoalConvergenceCollisionAndActuatorDelay) {
     // 2. Obstacle directly on straight path triggers collision detection.
     autoloop::cloud::SimScenario hit_scene;
     hit_scene.scene_id = "blocked_corridor";
-    hit_scene.goal_x = 3.0;
-    hit_scene.goal_y = 0.0;
-    hit_scene.obstacles = {{1.2, 0.0, 0.4}};
+    hit_scene.goal = autoloop::common::MakePoint(3.0, 0.0);
+    AddObstacle(&hit_scene.obstacles, 1.2, 0.0, 0.4);
 
     autoloop::cloud::SimResult hit_res;
     ASSERT_TRUE(

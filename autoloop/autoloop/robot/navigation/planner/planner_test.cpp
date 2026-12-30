@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include "common/base/automsgs_util.hpp"
 #include "robot/navigation/planner/behavior_tree.hpp"
 
 TEST(Planner, AstarNavigatesAroundWallAndBehaviorTreeEmitsTransitions) {
@@ -20,14 +21,25 @@ TEST(Planner, AstarNavigatesAroundWallAndBehaviorTreeEmitsTransitions) {
         ASSERT_TRUE(cm.SetCost(10, gy, autoloop::robot::Costmap::kLethal));
     }
 
+    // Verify automsgs::msgs::nav_msgs::Costmap roundtrip.
+    const auto cm_msg = cm.ToAutomsgsCostmap();
+    autoloop::robot::Costmap cm_roundtrip;
+    ASSERT_TRUE(cm_roundtrip.FromAutomsgsCostmap(cm_msg).ok());
+    EXPECT_EQ(cm_roundtrip.GetCost(10, 5), autoloop::robot::Costmap::kLethal);
+
     autoloop::robot::Planner planner;
     ASSERT_TRUE(planner.Init().ok());
-    std::vector<autoloop::robot::Waypoint2D> path;
-    ASSERT_TRUE(planner.ComputePath(cm, {0.2, 0.5}, {1.7, 0.5}, &path).ok());
-    ASSERT_GT(path.size(), 10U);
-    for (const auto& wp : path) {
+    automsgs::msgs::nav_msgs::Path path;
+    ASSERT_TRUE(planner
+                    .ComputePath(cm_roundtrip,
+                                 autoloop::common::MakePoint(0.2, 0.5),
+                                 autoloop::common::MakePoint(1.7, 0.5), &path)
+                    .ok());
+    ASSERT_GT(path.poses_size(), 10);
+    for (int i = 0; i < path.poses_size(); ++i) {
+        const auto& wp = path.poses(i).pose().position();
         int gx = 0, gy = 0;
-        ASSERT_TRUE(cm.WorldToGrid(wp.x, wp.y, &gx, &gy));
+        ASSERT_TRUE(cm.WorldToGrid(wp.x(), wp.y(), &gx, &gy));
         EXPECT_FALSE(cm.IsLethal(gx, gy));
     }
 
@@ -49,11 +61,11 @@ TEST(Planner, AstarNavigatesAroundWallAndBehaviorTreeEmitsTransitions) {
     root->children = {primary, recovery};
     bt.SetRoot(root);
 
-    std::vector<autoloop::robot::BtTransitionEvent> events;
-    EXPECT_EQ(bt.Tick(&events), autoloop::robot::BtStatus::kSuccess);
-    ASSERT_EQ(events.size(), 3U);
-    EXPECT_EQ(events[0].node_name, "ComputePathToPose");
-    EXPECT_EQ(events[0].current, autoloop::robot::BtStatus::kFailure);
-    EXPECT_EQ(events[1].node_name, "ClearCostmapRecovery");
-    EXPECT_EQ(events[1].current, autoloop::robot::BtStatus::kSuccess);
+    automsgs::msgs::nav_msgs::BehaviorTreeLog log;
+    EXPECT_EQ(bt.Tick(&log), autoloop::robot::BtStatus::kSuccess);
+    ASSERT_EQ(log.event_log_size(), 3);
+    EXPECT_EQ(log.event_log(0).node_name(), "ComputePathToPose");
+    EXPECT_EQ(log.event_log(0).current_status(), "FAILURE");
+    EXPECT_EQ(log.event_log(1).node_name(), "ClearCostmapRecovery");
+    EXPECT_EQ(log.event_log(1).current_status(), "SUCCESS");
 }

@@ -18,7 +18,7 @@
 
 /**
  * @file metadata_store.hpp
- * @brief Persistent episode metadata index with atomic JSONL persistence.
+ * @brief Persistent episode metadata index: PostgreSQL (libpq), SQLite3 WAL, or atomic JSONL.
  */
 
 #include <cstddef>
@@ -62,7 +62,10 @@ public:
         const std::string& policy_version) const;
     common::Status Save() const;
     size_t size() const;
+
     bool using_sqlite() const { return db_ != nullptr; }
+    bool using_postgres() const { return pg_ != nullptr; }
+    static bool PostgresAvailable();
     bool ok() const { return ok_; }
 
 private:
@@ -70,7 +73,8 @@ private:
 
     bool ok_{false};
     std::string store_path_;
-    void* db_{nullptr};  ///< Optional sqlite3* handle when path ends with .db/.sqlite.
+    void* db_{nullptr};  ///< sqlite3* when store_path ends with .db/.sqlite.
+    void* pg_{nullptr};  ///< PGconn* when store_path starts with postgres(ql)://.
     mutable std::mutex mu_;
     std::unordered_map<std::string, EpisodeMetaRecord> records_;
 };

@@ -6,23 +6,25 @@
 ## 构建与启动
 
 ```bash
-cmake --preset default
-cmake --build build
-cmake --build build --target autoloop.recorder
-cmake --build build --target autoloop.convert
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix /opt/autoloop
 ```
 
-从仓库根联编时，`automsgs` 与 `autolink` 走 `cmake/WorkspaceDeps.cmake`。只要采集、不要其它组件，
-配 `-DAUTOLOOP_BUILD_RECORDER=OFF`。
+从仓库根联编时，`automsgs` 与 `autolink` 走 `cmake/WorkspaceDeps.cmake`，产物统一合并为两库两程序（`libautoloop_robot.so`、`libautoloop_cloud.so`、`autoloop.recorder`、`autoloop.convert`）。
 
-启动用 launch，不用手拼参数：
+启动用 `autolink launch start/stop`，不用手拼参数：
 
 | 目标 | 作用 |
 |---|---|
-| `recorder.launch` | 仅旁路采集 |
-| `recorder_full.launch` | 测试全量 |
-| `recorder_safety.launch` | 仅安全层 |
-| `system.launch` | 驱动、定位、感知、导航、采集、回灌、监控一起起 |
+| `autoloop.launch` | 端侧双进程（L1 旁路采集 + 独立安全监控） |
+| `recorder.launch` | 仅旁路采集（`conf/recorder.pb.txt`） |
+| `recorder_full.launch` | 测试全量录包（`conf/recorder_full.pb.txt`） |
+| `safety.launch` | 仅独立安全层（`conf/recorder_safety.pb.txt`） |
+| `replay.launch` | 离线 SIL 回放（`AUTOLOOP_REPLAY_MCAP`） |
+| `cloud_convert.launch` | 云端 MCAP → LeRobot v2.1 二进制 Parquet/MP4 转换 |
+| `cloud_pipeline.launch` | 云端 L2–L6 常驻闭环服务（HTTP/mTLS、`/review` 复核台、`/metrics`、`/models` OTA） |
 
 ## 环境变量
 
@@ -56,8 +58,11 @@ recorder 回退 `/tmp/autoloop/records`；闩锁默认 `~/.autonomy/runtime/safe
 autoloop.recorder replay -i ep.mcap --profile mid_stack
 autoloop.recorder verdict -a rec.mcap -b replay.mcap -o overlay.json
 autoloop.recorder gate -d ~/.autonomy/records
-autoloop.recorder convert -i ep.mcap -o /tmp/lerobot --fps 10
+autoloop.recorder upload -s ~/.autonomy/records/episodes -d https://cloud:8088/episodes \
+  --chunk-bytes=262144 --max-rate=4194304 --ca=ca.crt --cert=robot.crt --key=robot.key
 autoloop.convert check <episode_dir>
+autoloop.convert convert <episode_dir> /tmp/lerobot
+autoloop.convert serve --conf=cloud_pipeline.pb.txt
 ```
 
 `verdict`、`pipeline`、`gate` 在 `valid=false` 或 `publish_allowed=false` 时返回非零，可以直接进 CI。

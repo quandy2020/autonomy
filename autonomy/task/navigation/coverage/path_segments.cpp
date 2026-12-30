@@ -23,6 +23,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <utility>
+
 namespace autonomy::task::coverage {
 namespace {
 /**
@@ -62,14 +65,20 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
         !std::isfinite(state.angle()) || !std::isfinite(state.len()) ||
         state.len() < 0 || (state.direction() != 1 && state.direction() != -1))
       throw RequestException("Invalid state in execution path");
-    const bool backwards = state.direction() < 0, work = state.type() == 1;
+    const bool backwards = state.direction() < 0;
+    const bool work = f2c::types::IsWorkSection(
+        static_cast<f2c::types::PathSectionType>(state.type()));
+    const bool transit = state.type() ==
+                         static_cast<int>(f2c::types::PathSectionType::TRANSIT);
     if (backwards && !reverse_supported)
       throw CoverageException(
           "Configured controller has no reverse execution contract");
     if (current.path.poses_size() > 0 &&
-        (current.work != work || current.backward != backwards ||
+        (current.work != work || current.transit != transit ||
+         current.backward != backwards ||
          std::fabs(current.velocity - state.velocity()) > 1e-6))
       flush();
+    current.transit = transit;
     current.work = work;
     current.backward = backwards;
     current.velocity = state.velocity();
@@ -89,6 +98,10 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
         // stays continuous.
         const auto carry = current.path.poses(current.path.poses_size() - 1);
         flush();
+        current.transit = transit;
+        current.work = work;
+        current.backward = backwards;
+        current.velocity = state.velocity();
         *current.path.add_poses() = carry;
       }
       const double travelled =
@@ -103,6 +116,95 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
   if (segments.empty())
     throw RequestException("No executable coverage segments");
   return segments;
+}
+
+double TrimObservedPrefix(Segment* segment, const F2CPath& trace,
+                          size_t first_state, double tolerance) {
+  if (!segment || !segment->work || segment->backward || segment->transit ||
+      segment->path.poses_size() < 2 || first_state >= trace.size() ||
+      !std::isfinite(tolerance) || tolerance <= 0.0) {
+    return 0.0;
+  }
+  auto& path = segment->path;
+  const auto& origin = path.poses(0).pose().position();
+  const auto& end = path.poses(path.poses_size() - 1).pose().position();
+  const double length = std::hypot(end.x() - origin.x(), end.y() - origin.y());
+  if (!std::isfinite(length) || length <= 2.0 * tolerance ||
+      std::abs(length - segment->length) > 1e-6) {
+    return 0.0;
+  }
+  const double dx = (end.x() - origin.x()) / length;
+  const double dy = (end.y() - origin.y()) / length;
+  F2CPoint previous(origin.x(), origin.y());
+  double progress = 0.0;
+  for (size_t i = first_state; i < trace.size(); ++i) {
+    const auto& observation = trace[i];
+    if (!f2c::types::IsWorkSection(observation.type) ||
+        observation.point.Distance(previous) > (i == first_state ? tolerance : 1e-6)) {
+      return 0.0;
+    }
+    previous = observation.AtEnd();
+    const double x = previous.GetX() - origin.x();
+    const double y = previous.GetY() - origin.y();
+    const double along = x * dx + y * dy;
+    if (!std::isfinite(along) || std::abs(x * dy - y * dx) > tolerance ||
+        along < progress - 1e-6 || along > length + tolerance) {
+      return 0.0;
+    }
+    progress = along;
+  }
+  const double cut = std::min(progress, length) - tolerance;
+  if (cut <= tolerance) return 0.0;
+  int first = 0;
+  while (first + 1 < path.poses_size()) {
+    const auto& next = path.poses(first + 1).pose().position();
+    if ((next.x() - origin.x()) * dx + (next.y() - origin.y()) * dy > cut) break;
+    ++first;
+  }
+  const double x = origin.x() + cut * dx;
+  const double y = origin.y() + cut * dy;
+  if (first > 0) path.mutable_poses()->DeleteSubrange(0, first);
+  auto* start = path.mutable_poses(0)->mutable_pose()->mutable_position();
+  start->set_x(x);
+  start->set_y(y);
+  segment->length -= cut;
+  return cut;
+}
+
+std::vector<Segment> BuildRecoverySegments(F2CSwaths strips, F2CPoint cursor,
+                                           const std::string& frame,
+                                           const Configuration& config) {
+  constexpr size_t kMaxRecoveryStrips = 64;
+  std::vector<Segment> result;
+  F2CField field;
+  field.SetRefPoint(F2CPoint(0.0, 0.0));
+  const size_t count = std::min<size_t>(strips.size(), kMaxRecoveryStrips);
+  for (size_t i = 0; i < count; ++i) {
+    size_t nearest = i;
+    double best = std::numeric_limits<double>::infinity();
+    bool reverse = false;
+    for (size_t j = i; j < strips.size(); ++j) {
+      const double start = cursor.Distance(strips[j].StartPoint());
+      const double end = cursor.Distance(strips[j].EndPoint());
+      if (std::min(start, end) < best) {
+        best = std::min(start, end);
+        nearest = j;
+        reverse = end < start;
+      }
+    }
+    if (nearest != i) std::iter_swap(strips.begin() + i, strips.begin() + nearest);
+    auto& strip = strips[i];
+    if (reverse) strip.Reverse();
+    F2CPath path;
+    path.AppendSwath(strip, config.cruise_speed);
+    ComputeAction::Result plan;
+    ExportPath(path, field, frame, true, config.turn_point_distance, plan);
+    auto chunks = BuildSegments(plan, config.max_transport_poses, false);
+    chunks.front().requires_approach = true;
+    for (auto& chunk : chunks) result.push_back(std::move(chunk));
+    cursor = strip.EndPoint();
+  }
+  return result;
 }
 
 }  // namespace autonomy::task::coverage

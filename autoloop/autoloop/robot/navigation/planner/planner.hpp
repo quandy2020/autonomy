@@ -18,11 +18,11 @@
 
 /**
  * @file planner.hpp
- * @brief L0 high-level planner orchestrating A* search and path smoothing.
+ * @brief L0 high-level planner operating natively on automsgs Point and nav_msgs::Path.
  */
 
-#include <vector>
-
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/nav_msgs/path.pb.h"
 #include "common/base/status.hpp"
 #include "robot/navigation/costmap/costmap.hpp"
 #include "robot/navigation/planner/astar_planner.hpp"
@@ -35,11 +35,13 @@ public:
     common::Status Init();
 
     /**
-     * @brief Plan and smooth a path from start to goal on costmap.
+     * @brief Plan and smooth an automsgs nav_msgs::Path from start to goal on costmap.
      */
-    common::Status ComputePath(const Costmap& costmap, Waypoint2D start,
-                               Waypoint2D goal,
-                               std::vector<Waypoint2D>* out_path) const;
+    common::Status ComputePath(
+        const Costmap& costmap,
+        const automsgs::msgs::geometry_msgs::Point& start,
+        const automsgs::msgs::geometry_msgs::Point& goal,
+        automsgs::msgs::nav_msgs::Path* out_path) const;
 
     bool ok() const { return ok_; }
 

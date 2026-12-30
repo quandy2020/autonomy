@@ -16,13 +16,16 @@
 
 /**
  * @file mpc_controller.cpp
- * @brief L0 receding-horizon kinematic MPC rollout controller.
+ * @brief L0 receding-horizon kinematic MPC rollout controller (automsgs native).
  */
 
 #include "robot/navigation/controller/mpc_controller.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -40,9 +43,10 @@ common::Status MpcController::Init(const MpcConfig& cfg) {
 }
 
 common::Status MpcController::ComputeCommand(
-    const ControlPose2D& pose, std::pair<double, double> goal_xy,
-    const std::vector<std::pair<double, double>>& obstacles_xy,
-    ControlCmd* cmd) const {
+    const automsgs::msgs::geometry_msgs::Pose2D& pose,
+    const automsgs::msgs::geometry_msgs::Point& goal,
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& obstacles,
+    automsgs::msgs::geometry_msgs::Twist* cmd) const {
     if (!ok_) {
         return common::Status::Error("mpc controller not initialized");
     }
@@ -50,14 +54,15 @@ common::Status MpcController::ComputeCommand(
         return common::Status::Error("null cmd");
     }
     const double init_dist =
-        std::hypot(goal_xy.first - pose.x, goal_xy.second - pose.y);
+        std::hypot(goal.x() - pose.x(), goal.y() - pose.y());
     if (init_dist <= 0.15) {
-        *cmd = ControlCmd{0.0, 0.0};
+        *cmd = common::MakeTwist(0.0, 0.0);
         return common::Status::OK();
     }
 
     double best_cost = std::numeric_limits<double>::infinity();
-    ControlCmd best_cmd{0.0, 0.0};
+    double best_vx = 0.0;
+    double best_wz = 0.0;
     constexpr int kVxSamples = 5;
     constexpr int kWzSamples = 9;
 
@@ -69,9 +74,9 @@ common::Status MpcController::ComputeCommand(
                 -cfg_.max_wz +
                 2.0 * cfg_.max_wz * static_cast<double>(iw) / (kWzSamples - 1);
 
-            double x = pose.x;
-            double y = pose.y;
-            double yaw = pose.yaw;
+            double x = pose.x();
+            double y = pose.y();
+            double yaw = pose.theta();
             bool collided = false;
             double min_obs_d = std::numeric_limits<double>::infinity();
 
@@ -79,8 +84,8 @@ common::Status MpcController::ComputeCommand(
                 x += vx * std::cos(yaw) * cfg_.dt_sec;
                 y += vx * std::sin(yaw) * cfg_.dt_sec;
                 yaw += wz * cfg_.dt_sec;
-                for (const auto& obs : obstacles_xy) {
-                    const double d = std::hypot(x - obs.first, y - obs.second);
+                for (const auto& obs : obstacles) {
+                    const double d = std::hypot(x - obs.x(), y - obs.y());
                     if (d < min_obs_d) min_obs_d = d;
                     if (d < cfg_.obstacle_clearance_m) {
                         collided = true;
@@ -91,8 +96,8 @@ common::Status MpcController::ComputeCommand(
             }
             if (collided) continue;
 
-            const double goal_d = std::hypot(goal_xy.first - x, goal_xy.second - y);
-            const double goal_ang = std::atan2(goal_xy.second - y, goal_xy.first - x);
+            const double goal_d = std::hypot(goal.x() - x, goal.y() - y);
+            const double goal_ang = std::atan2(goal.y() - y, goal.x() - x);
             double heading_err = goal_ang - yaw;
             while (heading_err > 3.14159265358979323846)
                 heading_err -= 6.28318530717958647692;
@@ -105,11 +110,12 @@ common::Status MpcController::ComputeCommand(
                                 obs_cost + 0.05 * std::abs(wz);
             if (cost < best_cost) {
                 best_cost = cost;
-                best_cmd = ControlCmd{vx, wz};
+                best_vx = vx;
+                best_wz = wz;
             }
         }
     }
-    *cmd = best_cmd;
+    *cmd = common::MakeTwist(best_vx, best_wz);
     return common::Status::OK();
 }
 

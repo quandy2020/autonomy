@@ -42,18 +42,33 @@ struct LeRobotFrame {
     std::map<std::string, std::vector<double>> numeric_features;
 };
 
+struct ParquetFileSummary {
+    int32_t version{0};
+    int64_t num_rows{0};
+    std::string created_by;
+    std::vector<std::string> column_names;
+};
+
 class ParquetWriter {
 public:
     common::Status Init();
 
     /**
-     * @brief Write LeRobot v2.1 meta/ and data/chunk-000/ atomically.
+     * @brief Write LeRobot v2.1 meta/ and data/chunk-000/ atomically, emitting both
+     *        native binary Apache Parquet v1 (episode_000000.parquet) and JSONL.
      */
     common::Status WriteEpisode(const std::string& out_dir,
                                 const std::string& episode_id,
                                 const std::string& robot_id,
                                 const std::string& content_sha256, double fps,
                                 const std::vector<LeRobotFrame>& frames);
+
+    /**
+     * @brief Validate a binary Apache Parquet file (PAR1 magic, Thrift Compact footer,
+     *        schema columns, and row count).
+     */
+    static common::Status InspectParquetFile(const std::string& parquet_path,
+                                             ParquetFileSummary* summary);
 
     bool ok() const { return ok_; }
 

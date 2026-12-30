@@ -16,12 +16,14 @@
 
 /**
  * @file imu_driver.cpp
- * @brief L0 IMU driver with finite/range fault detection and gyro bias removal.
+ * @brief L0 IMU driver operating natively on automsgs::msgs::sensor_msgs::Imu.
  */
 
 #include "robot/drivers/imu/imu_driver.hpp"
 
 #include <cmath>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -41,18 +43,23 @@ common::Status ImuDriver::Init(const ImuConfig& cfg) {
     return common::Status::OK();
 }
 
-common::Status ImuDriver::Process(const ImuSample& raw, ImuSample* calibrated) {
+common::Status ImuDriver::Process(
+    const automsgs::msgs::sensor_msgs::Imu& raw,
+    automsgs::msgs::sensor_msgs::Imu* calibrated) {
     if (!ok_) {
         return common::Status::Error("imu driver not initialized");
     }
     if (calibrated == nullptr) {
         return common::Status::Error("null output");
     }
-    if (raw.mono_ns <= 0 || (last_ns_ > 0 && raw.mono_ns < last_ns_)) {
+    const int64_t stamp_ns = common::HeaderStampNs(raw.header());
+    if (stamp_ns <= 0 || (last_ns_ > 0 && stamp_ns < last_ns_)) {
         ++faults_;
         return common::Status::Error("non-monotonic imu timestamp");
     }
-    const double vals[6] = {raw.ax, raw.ay, raw.az, raw.gx, raw.gy, raw.gz};
+    const auto& a = raw.linear_acceleration();
+    const auto& g = raw.angular_velocity();
+    const double vals[6] = {a.x(), a.y(), a.z(), g.x(), g.y(), g.z()};
     for (double v : vals) {
         if (!std::isfinite(v)) {
             ++faults_;
@@ -60,16 +67,16 @@ common::Status ImuDriver::Process(const ImuSample& raw, ImuSample* calibrated) {
         }
     }
     const double accel_norm =
-        std::sqrt(raw.ax * raw.ax + raw.ay * raw.ay + raw.az * raw.az);
+        std::sqrt(a.x() * a.x() + a.y() * a.y() + a.z() * a.z());
     const double gyro_norm =
-        std::sqrt(raw.gx * raw.gx + raw.gy * raw.gy + raw.gz * raw.gz);
+        std::sqrt(g.x() * g.x() + g.y() * g.y() + g.z() * g.z());
     if (accel_norm > cfg_.max_accel_mps2 || gyro_norm > cfg_.max_gyro_rps) {
         ++faults_;
         return common::Status::Error("imu saturation exceeded");
     }
     *calibrated = raw;
-    calibrated->gz = raw.gz - cfg_.gyro_bias_z;
-    last_ns_ = raw.mono_ns;
+    calibrated->mutable_angular_velocity()->set_z(g.z() - cfg_.gyro_bias_z);
+    last_ns_ = stamp_ns;
     ++samples_;
     return common::Status::OK();
 }

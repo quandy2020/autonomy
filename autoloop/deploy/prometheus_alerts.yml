@@ -1,0 +1,41 @@
+# Autoloop Cloud Prometheus Scrape & Alert Rules
+# Scrape target: http(s)://<cloud-host>:8088/metrics
+
+groups:
+  - name: autoloop_cloud_alerts
+    interval: 30s
+    rules:
+      - alert: AutoloopMtlsHandshakeRejections
+        expr: increase(autoloop_http_mtls_rejected_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Repeated mTLS client certificate rejections on Autoloop cloud"
+          description: "More than 5 mTLS handshakes failed in 5m; check fleet cert expiry or unauthorized clients."
+
+      - alert: AutoloopCloudEpisodeRejectSpike
+        expr: increase(autoloop_cloud_rejected_total[10m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated episode rejection rate in L2 ingest/PrivacyGate"
+          description: "Check edge SHA-256 integrity, version tuple admission, or camera privacy attestation."
+
+      - alert: AutoloopHumanReviewBacklog
+        expr: autoloop_cloud_review_pending > 200
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "L3 Human Review queue backlog exceeds 200 episodes"
+          description: "Open http(s)://<cloud-host>:8088/review to triage P0/P1 active-learning episodes."
+
+      - alert: AutoloopHttpErrorRateHigh
+        expr: rate(autoloop_http_errors_total[5m]) / clamp_min(rate(autoloop_http_requests_total[5m]), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Autoloop cloud HTTP error ratio > 5%"

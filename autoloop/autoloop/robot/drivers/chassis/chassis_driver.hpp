@@ -18,11 +18,12 @@
 
 /**
  * @file chassis_driver.hpp
- * @brief L0 differential-drive chassis driver: E-stop hard zero, kinematic clamping, wheel odom.
+ * @brief L0 differential-drive chassis driver operating natively on automsgs::msgs::geometry_msgs::Twist.
  */
 
 #include <cstdint>
 
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -42,11 +43,6 @@ struct WheelVelocities {
     double right_mps{0.0};
 };
 
-struct Twist2D {
-    double vx{0.0};
-    double wz{0.0};
-};
-
 class ChassisDriver {
 public:
     common::Status Init();
@@ -57,21 +53,25 @@ public:
     bool estop_active() const { return estop_; }
 
     /**
-     * @brief Enforce E-stop, finite checks, speed & acceleration limits, and map to wheel targets.
+     * @brief Enforce E-stop, finite checks, speed & acceleration limits on automsgs Twist.
      */
-    common::Status ApplyCommand(const Twist2D& desired, double dt_sec,
-                                Twist2D* safe_cmd,
-                                WheelVelocities* wheel_cmd = nullptr);
+    common::Status ApplyCommand(
+        const automsgs::msgs::geometry_msgs::Twist& desired, double dt_sec,
+        automsgs::msgs::geometry_msgs::Twist* safe_cmd,
+        WheelVelocities* wheel_cmd = nullptr);
 
-    /// Forward kinematics from measured wheel velocities to body twist.
-    Twist2D ForwardKinematics(const WheelVelocities& measured) const;
+    /// Forward kinematics from measured wheel velocities to automsgs body Twist.
+    automsgs::msgs::geometry_msgs::Twist ForwardKinematics(
+        const WheelVelocities& measured) const;
 
     bool ok() const { return ok_; }
-    Twist2D last_cmd() const { return last_cmd_; }
+    const automsgs::msgs::geometry_msgs::Twist& last_cmd() const {
+        return last_cmd_;
+    }
 
 private:
     ChassisConfig cfg_{};
-    Twist2D last_cmd_{};
+    automsgs::msgs::geometry_msgs::Twist last_cmd_{};
     bool estop_{false};
     bool ok_{false};
 };

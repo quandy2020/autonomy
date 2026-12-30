@@ -4,9 +4,12 @@
 
 Modern C++ · Autolink RT · Behavior trees · No ROS runtime required
 
-[![Version](https://img.shields.io/badge/version-0.4.0-2563EB)![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](version.json)![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-0891B2)![Docs](https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white)](LICENSE)
+[![CI](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml)
+[![Docs](https://github.com/quandy2020/autonomy/actions/workflows/docs.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/docs.yml)
+[![Ansible](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml)
+[![Version](https://img.shields.io/badge/version-0.4.0-2563EB)![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](version.json)![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-0891B2)](LICENSE)[![Docs](https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white)](https://autonomy.readthedocs.io/en/latest/index.html)
 
-[Documentation](https://autonomy.readthedocs.io/en/latest/index.html) · [Demo](#demo) · [Quick start](#quick-start) · [Guides](#guides)
+[Documentation](https://autonomy.readthedocs.io/en/latest/index.html) · [Demo](#demo) · [Quick start](#quick-start) · [Standalone components](#standalone-components) · [Guides](#guides) · [Contributing](CONTRIBUTING.md)
 
 ![Autonomy](images/autonomy-cover-header.png)
 
@@ -20,32 +23,35 @@ This tree is one robot product, split into packages that share **one message set
 
 Hardware (or a simulator) never talks to planners directly. Drivers publish sensor streams; the core turns those into a map, a path, and `cmd_vel`; the chassis executes. Everything in between uses the same Protobuf types and the same Autolink channels.
 
-| Package | Role |
-|---------|------|
-| **autodriver** | Hardware I/O: sensors in, `cmd_vel` out. |
-| **autolink** | IPC: Node, Channel, Service, Action, Parameter (SHM / RTPS). |
-| **automsgs** | Shared Protobuf types for every process. |
-| **autonomy** | On-robot core (table below). |
-| **automanip** | Arm planning and control. |
-| **autosim** | Sim (Habitat / Fake / Isaac); same topics as hardware. |
-| **autoviz** | 3D view, teleop, operator UI. |
-| **autoloop** | Record, replay, datasets, training. |
-| **ansible** | Deploy and ship (with Docker). |
+| Package | Role | Maturity | License |
+|---------|------|----------|---------|
+| **autodriver** | Hardware I/O: sensors in, `cmd_vel` out. | Beta | Apache-2.0 |
+| **autolink** | IPC: Node, Channel, Service, Action, Parameter (SHM / RTPS). | Stable | Apache-2.0 |
+| **automsgs** | Shared Protobuf types for every process. | Stable | Apache-2.0 |
+| **autonomy** | On-robot core (table below). | Beta | Apache-2.0\* |
+| **automanip** | Arm planning and control (MoveIt-style + Bolza OCP). | Beta | Apache-2.0 / BSD |
+| **autosim** | Sim (Habitat / Fake / MuJoCo / Gazebo / Isaac); same topics as hardware. | Beta | Apache-2.0 |
+| **autoviz** | Native Qt6 + Ogre 3D view, teleop, operator UI (Linux / macOS / Windows). | Beta | Apache-2.0 |
+| **autoloop** | Record, replay, LeRobot datasets, safety latch, signed OTA. | Beta | Apache-2.0 |
+| **benchmark** | Arena-Rosnav-inspired evaluation suite & dashboard. | Beta | Apache-2.0 |
+| **ansible** | Deploy and ship (with Docker + Molecule CI). | Stable | Apache-2.0 |
 
 `autonomy/` **is the on-robot brain.** Servers and plugins live here; Autolink only moves bytes.
 
-| Domain | Role |
-|--------|------|
-| **task** | BT jobs: navigate, recover, dock, follow, voice, teleop. |
-| **perception** | Detect, track, occupancy. |
-| **prediction** | Agent motion. |
-| **localization** | SLAM / odom; TF `map → odom → base_link`. |
-| **map** | Occupancy and costmaps. |
-| **planning** | Global path. |
-| **control** | Path → `cmd_vel`. |
-| **bridge** | App / cloud (gRPC). |
-| **system** | Monitor, safety, OTA, launch. |
-| **audio / voice** | Speech → task. |
+| Domain | Role | Maturity |
+|--------|------|----------|
+| **task** | BT jobs: navigate, recover, dock, follow, voice, teleop. | Beta |
+| **perception** | Detect, track, depth, occupancy, room segmentation. | Beta |
+| **localization** | SLAM / odom; TF `map → odom → base_link` (Cartographer, EKF, Argus Voxel-SLAM; opt-in GPLv3 Atlas / Argus ORB). | Beta |
+| **map** | Occupancy, ESDF, grid maps, and costmaps. | Beta |
+| **planning** | Global path (NavFn, Dijkstra, Theta\*, FAR, TARE, Fields2Cover). | Beta |
+| **control** | Path → `cmd_vel` (MPPI, NMPC, Pure Pursuit, Graceful, Policy). | Beta |
+| **bridge** | App / cloud (gRPC). | Beta |
+| **system** | Monitor, safety, OTA, launch. | Beta |
+| **transform / common** | TF buffer, math, YAML (`fkYAML`), CLI, logging. | Stable |
+| **audio / sensor / vehicle / prediction** | Lightweight speech, sensor primitives, vehicle facade, and prediction scaffolding. | Experimental (WIP) |
+
+\* Default builds (`-DAUTONOMY_ENABLE_GPL_SLAM=OFF`) are strictly permissive (Apache-2.0 / BSD / MIT). See [THIRD_PARTY.md](THIRD_PARTY.md) for opt-in GPLv3 visual SLAM isolation.
 
 Swap **autodriver** for **autosim** and the same core runs in simulation. **autoviz** and **autoloop** attach on Autolink without changing algorithms. Build only the domains you need (`AUTONOMY_BUILD_`* / `BUILD_*`). Linux x86_64 and ARM64 are the primary targets.
 
@@ -80,7 +86,7 @@ Guide · AutoViz
 
 |                                                                                                                                                                                                                                                     |                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [![Atlas-SLAM](docs/source/03_autonomy/localization/images/Atlas-SLAM-2azQ1b91cZZ.png)](https://www.bilibili.com/video/BV1qzxX62Ef2/)**[▶ Atlas-SLAM](https://www.bilibili.com/video/BV1qzxX62Ef2/)** · GuideCartographer · Atlas · Argus (ESIKF) | ![Isaac Sim + AutoViz](autosim/images/isaac.png)**▶ AutoSim** · AutoVizHabitat · Fake · Isaac Sim + PhysX |
+| [![Atlas-SLAM](docs/source/03_autonomy/localization/images/fig_atlas_flow.png)](https://www.bilibili.com/video/BV1qzxX62Ef2/)**[▶ Atlas-SLAM](https://www.bilibili.com/video/BV1qzxX62Ef2/)** · GuideCartographer · Atlas · Argus (ESIKF) | ![Isaac Sim + AutoViz](autosim/images/isaac.png)**▶ AutoSim** · AutoVizHabitat · Fake · Isaac Sim + PhysX |
 
 |                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,7 +96,18 @@ Guide · AutoViz
 
 ## Quick start
 
-Linux x86_64 / ARM64. Layout is a colcon workspace: `autonomy/src/autonomy`. Full install: [docs](https://autonomy.readthedocs.io/en/latest/index.html).
+Linux x86_64 / ARM64. **Primary build system:** CMake (`CMakePresets.json`) and `autocmake` (`scripts/build_autonomy_autocmake.sh`); `colcon` is also supported via `package.xml`. Legacy Bazel files (`BUILD.bazel` / `MODULE.bazel`) are deprecated and not maintained for new features. Full install: [docs](https://autonomy.readthedocs.io/en/latest/index.html).
+
+**0. Fast minimal C++ build & unit tests (no Docker required)**
+
+```bash
+cmake --preset autonomy-minimal \
+  -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+cmake --build --preset autonomy-minimal -j"$(nproc)"
+ctest --preset autonomy-minimal --output-on-failure
+```
+
+To opt in to the GPLv3 visual SLAM backends (Atlas & Argus ORB-SLAM3), add `-DAUTONOMY_ENABLE_GPL_SLAM=ON` (see [THIRD_PARTY.md](THIRD_PARTY.md)).
 
 **1. Clone**
 
@@ -146,6 +163,18 @@ SCENE=17DRP5sb8fy ROBOT=unitree_go2 SENSORS=basic \
 
 Registered scene ids: `17DRP5sb8fy`, `29hnd4uzFmX`, `2azQ1b91cZZ`, `S9hNv5qa7GM`, `jtcxE69GiFV`, `kEZ7cmS4wCh`, `mJXqzFtmKg4`, `q9vSo1VnCiC`, `vyrNrziPKCB`, `zsNo4HB9uLZ`. Empty studio (no GLB): `SCENE=empty`. Override the root with `AUTOSIM_SCENE_ROOT`.
 
+## Standalone components
+
+You do not need to adopt the full robot stack to use Autonomy's core infrastructure. Three packages are designed to be built and consumed independently:
+
+| Component | What you get standalone | Entry point |
+|-----------|-------------------------|-------------|
+| **[autolink](autolink/README.md)** | Zero-ROS local-first IPC (INTRA / SHM / optional FastDDS), Pub/Sub, Service, Action, Parameter, C++/Python API & CLI | `cmake -S autolink -B build/autolink` |
+| **[autoviz](autoviz/README.md)** | Cross-platform (Linux / macOS / Windows) Qt6 + Ogre 3D robot visualizer with remote WebSocket Bridge | `cmake -S autoviz -B build/autoviz` |
+| **[autoloop](autoloop/README.md)** | Edge-to-cloud data closed loop (MCAP recorder, Fail-Closed safety latch, LeRobot v2.1 converter, Ed25519 OTA) | `cmake -S autoloop -B build/autoloop` |
+
+See the [Standalone Components Guide](docs/STANDALONE_COMPONENTS.md) for minimal install and usage recipes.
+
 ## Guides
 
 | Package | Guide |
@@ -172,7 +201,7 @@ Registered scene ids: `17DRP5sb8fy`, `29hnd4uzFmX`, `2azQ1b91cZZ`, `S9hNv5qa7GM`
 
 [Install](docs/source/01_Build/00_guide.md) ·
 [Run](docs/source/02_Run/00_guide.md) ·
-[Architecture](docs/source/00_Start/03_system_architecture.md) ·
+[Architecture](docs/source/00_Start/02_architecture.md) ·
 [Datasets](docs/source/07_autosim/10_dataset.md) ·
 [FAQs](docs/source/12_FAQ/00_guide.md) ·
 [CMake](cmake/README.md) ·
@@ -180,10 +209,12 @@ Registered scene ids: `17DRP5sb8fy`, `29hnd4uzFmX`, `2azQ1b91cZZ`, `S9hNv5qa7GM`
 
 ---
 
-## License
+## License & Governance
 
-Autonomy is free software under [Apache-2.0](LICENSE).
+- **License:** Autonomy core is licensed under [Apache-2.0](LICENSE). Optional ORB-SLAM3-derived visual SLAM components (`autonomy/localization/atlas` and Argus's visual frontend) retain upstream **GPLv3** and are **disabled by default** (`-DAUTONOMY_ENABLE_GPL_SLAM=OFF`). Full provenance and dependency details are documented in [THIRD_PARTY.md](THIRD_PARTY.md).
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for build/test instructions, Conventional Commits rules, and the binary-asset policy (`scripts/manage_large_assets.py`).
+- **Security:** See [SECURITY.md](SECURITY.md) for responsible vulnerability disclosure.
 
-Inspired by Autoware · Cartographer · Navigation2 · ROS 2 · BehaviorTree.CPP.
+Inspired by Autoware · Cartographer · Navigation2 · ROS 2 · BehaviorTree.CPP · MoveIt · Apollo Cyber RT · Arena-Rosnav.
 
 *Autonomy — modular, observable, deployable robot intelligence*

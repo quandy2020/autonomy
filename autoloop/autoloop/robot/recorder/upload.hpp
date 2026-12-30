@@ -39,6 +39,12 @@ struct UploadPolicy {
     bool p0_bypass_gate{true};         ///< P0 safety/failure bypasses Wi-Fi/charging gates.
     bool metadata_only{false};         ///< Two-phase upload: ship sidecar/manifest first, defer MCAP.
     uint64_t max_bytes_budget{0};      ///< Per-run byte cap (0 = unlimited; P0 bypasses).
+    uint64_t max_bytes_per_sec{0};     ///< Bandwidth throttle in B/s (0 = unlimited).
+    uint64_t resumable_chunk_bytes{0}; ///< >0 enables HEAD+PATCH resumable chunked HTTP upload.
+    std::string ca_cert_pem;           ///< Optional CA PEM bundle for HTTPS/mTLS server verification.
+    std::string client_cert_pem;       ///< Optional client X.509 cert PEM for mTLS.
+    std::string client_key_pem;        ///< Optional client private key PEM for mTLS.
+    bool verify_tls_peer{true};        ///< Verify server cert when using HTTPS.
 };
 
 /**
@@ -46,6 +52,7 @@ struct UploadPolicy {
  */
 struct UploadReport {
     int copied{0};           ///< Successfully copied files.
+    int resumed{0};          ///< Files uploaded via resumable PATCH or skipped as already complete.
     int skipped{0};          ///< Manifest said do not upload.
     int deferred{0};         ///< Deferred by network/charging/byte-budget gate.
     int failed{0};           ///< I/O failures.

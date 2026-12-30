@@ -12,14 +12,24 @@ TEST(MonitorBridge, TracksCriticalAlertsAndClears) {
     ASSERT_TRUE(mb.Init().ok());
     EXPECT_FALSE(mb.HasCriticalAlert());
 
-    mb.Emit({autoloop::cloud::AlertSeverity::kWarn, "replay", "ep1", "drift"});
+    automsgs::msgs::diagnostic_msgs::DiagnosticStatus warn;
+    warn.set_level(automsgs::msgs::diagnostic_msgs::DiagnosticStatus::WARN);
+    warn.set_name("replay");
+    warn.set_hardware_id("ep1");
+    warn.set_message("drift");
+    mb.Emit(warn);
     EXPECT_FALSE(mb.HasCriticalAlert());
-    mb.Emit({autoloop::cloud::AlertSeverity::kCritical, "safety", "ep2",
-             "latch_set"});
+
+    automsgs::msgs::diagnostic_msgs::DiagnosticStatus err;
+    err.set_level(automsgs::msgs::diagnostic_msgs::DiagnosticStatus::ERROR);
+    err.set_name("safety");
+    err.set_hardware_id("ep2");
+    err.set_message("latch_set");
+    mb.Emit(err);
     EXPECT_TRUE(mb.HasCriticalAlert());
-    EXPECT_EQ(mb.Alerts().size(), 2U);
+    EXPECT_EQ(mb.Snapshot().status_size(), 2);
 
     mb.Clear();
     EXPECT_FALSE(mb.HasCriticalAlert());
-    EXPECT_TRUE(mb.Alerts().empty());
+    EXPECT_EQ(mb.Snapshot().status_size(), 0);
 }

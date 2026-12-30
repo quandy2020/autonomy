@@ -24,6 +24,7 @@ autoloop_library(autoloop_robot_data_agent
     autoloop_robot_safety_guard
     autoloop_robot_telemetry
     autoloop_robot_structured_log
+    autoloop_common_proto
     autoloop_common_base
     Threads::Threads)
 autoloop_test(autoloop_robot_data_agent_test

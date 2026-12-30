@@ -17,6 +17,8 @@
 
 #include "autonomy/task/navigation/coverage/coverage_checkpoint.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <string>
 
@@ -62,7 +64,13 @@ std::string PlanIdentity(const Configuration& config,
   if (!identity.SerializeToString(&request) || !route.SerializeToString(&states)) {
     throw RequestException("Cannot serialize coverage checkpoint");
   }
-  return "coverage-v1\n" + std::to_string(config.max_transport_poses) + "\n" +
+  // Segment roles and chunk boundaries changed in v2. Never reuse a v1
+  // cursor whose index can now identify a different work interval.
+  const double width = goal.request().has_robot_radius()
+                           ? 2.0 * goal.request().robot_radius()
+                           : config.operation_width;
+  return "coverage-v2\n" + std::to_string(width) + "\n" +
+         std::to_string(config.max_transport_poses) + "\n" +
          std::to_string(count) + "\n" + std::to_string(request.size()) + "\n" +
          request + states;
 }
@@ -78,9 +86,10 @@ size_t CoverageCheckpoint::Open(const Configuration& config,
       goal.save_progress() == goal.resume_from_checkpoint()) {
     throw RequestException("Invalid coverage checkpoint mode, root or task ID");
   }
+  track_work_ = goal.track_work();
+  allow_deferral_ = goal.defer_blocked_work();
   const fs::path root(config.checkpoint_directory);
   directory_ = root / goal.task_id();
-  segment_count_ = segment_count;
   const auto identity = PlanIdentity(config, goal, plan, segment_count);
   const auto manifest = directory_ / "plan.bin";
   if (goal.save_progress()) {
@@ -89,7 +98,8 @@ size_t CoverageCheckpoint::Open(const Configuration& config,
       throw RequestException("Coverage checkpoint already exists for task ID");
     }
     ReplaceFile(manifest, identity);
-    WriteCursor(0);
+    WriteCursor(0, segment_count, {});
+    segment_count_ = segment_count;
     return 0;
   }
   if (fs::is_symlink(directory_) || !fs::is_regular_file(manifest) ||
@@ -107,25 +117,108 @@ size_t CoverageCheckpoint::Open(const Configuration& config,
     offset += bytes;
   }
   std::ifstream cursor(directory_ / "progress");
+  size_t completed = 0;
   size_t remaining = 0;
-  if (!(cursor >> completed_ >> remaining) || completed_ > segment_count_ ||
-      remaining != segment_count_ - completed_ || cursor.get() != '\n' ||
-      cursor.peek() != std::char_traits<char>::eof()) {
+  if (!(cursor >> completed >> remaining) || completed > segment_count ||
+      remaining != segment_count - completed) {
     throw RequestException("Invalid coverage progress cursor");
   }
+  if (allow_deferral_) {
+    size_t count = 0;
+    if (!(cursor >> count) || count >= segment_count) {
+      throw RequestException("Invalid deferred segment count");
+    }
+    for (size_t i = 0; i < count; ++i) {
+      size_t id = 0;
+      if (!(cursor >> id) || id >= segment_count - 1 ||
+          (i > 0 && id <= deferred_.back()) || id >= completed + i) {
+        throw RequestException("Invalid deferred segment index");
+      }
+      deferred_.push_back(id);
+    }
+  }
+  if (cursor.get() != '\n' || cursor.peek() != std::char_traits<char>::eof()) {
+    throw RequestException("Unexpected data in coverage cursor");
+  }
+  segment_count_ = segment_count;
+  restored_count_ = completed;
+  completed_ = completed;
   return completed_;
 }
 
-void CoverageCheckpoint::WriteCursor(size_t count) const {
-  ReplaceFile(directory_ / "progress", std::to_string(count) + " " +
-              std::to_string(segment_count_ - count) + "\n");
+void CoverageCheckpoint::WriteCursor(
+    size_t count, size_t total, const std::vector<size_t>& deferred) const {
+  std::string payload = std::to_string(count) + " " + std::to_string(total - count);
+  if (allow_deferral_) {
+    payload += " " + std::to_string(deferred.size());
+    for (const auto id : deferred) payload += " " + std::to_string(id);
+  }
+  ReplaceFile(directory_ / "progress", payload + "\n");
 }
 
-void CoverageCheckpoint::Commit(size_t completed_count) {
+F2CPath CoverageCheckpoint::LoadPriorWork() const {
+  F2CPath path;
+  if (!track_work_) return path;
+  for (size_t i = 1; i <= restored_count_; ++i) {
+    std::ifstream file(directory_ / ("work-" + std::to_string(i) + ".pb"),
+                       std::ios::binary);
+    proto::WorkObservationChunk chunk;
+    if (!file || !chunk.ParseFromIstream(&file) ||
+        chunk.completed_segments() != i) {
+      throw RequestException("Missing or invalid saved work observations");
+    }
+    for (const auto& state : chunk.states()) {
+      if (!std::isfinite(state.x()) || !std::isfinite(state.y()) ||
+          !std::isfinite(state.angle()) || !std::isfinite(state.len()) ||
+          state.len() <= 0.0) {
+        throw RequestException("Invalid saved work geometry");
+      }
+      path.AddState({state.x(), state.y()}, state.angle(), state.len());
+    }
+  }
+  return path;
+}
+
+void CoverageCheckpoint::Commit(size_t completed_count, const F2CPath* trace,
+                                size_t first_state,
+                                const std::vector<size_t>& deferred) {
   if (completed_count != completed_ + 1 || completed_count > segment_count_) {
     throw RequestException("Nonsequential coverage checkpoint");
   }
-  WriteCursor(completed_count);
+  if ((!allow_deferral_ && !deferred.empty()) ||
+      deferred.size() < deferred_.size() ||
+      !std::equal(deferred_.begin(), deferred_.end(), deferred.begin())) {
+    throw RequestException("Inconsistent deferred work history");
+  }
+  for (size_t i = deferred_.size(); i < deferred.size(); ++i) {
+    if (deferred[i] != completed_ + i || deferred[i] >= segment_count_ - 1) {
+      throw RequestException("Only the next pending segment may be deferred");
+    }
+  }
+  if (track_work_) {
+    if (!trace || first_state > trace->size()) {
+      throw RequestException("Missing work trace for checkpoint");
+    }
+    proto::WorkObservationChunk chunk;
+    chunk.set_completed_segments(completed_count);
+    for (size_t i = first_state; i < trace->size(); ++i) {
+      const auto& state = (*trace)[i];
+      auto* saved = chunk.add_states();
+      saved->set_x(state.point.GetX());
+      saved->set_y(state.point.GetY());
+      saved->set_angle(state.angle);
+      saved->set_len(state.len);
+    }
+    std::string payload;
+    if (!chunk.SerializeToString(&payload)) {
+      throw RequestException("Cannot encode work observations");
+    }
+    // An interruption before cursor replacement leaves an uncommitted file.
+    ReplaceFile(directory_ / ("work-" + std::to_string(completed_count) + ".pb"),
+                payload);
+  }
+  WriteCursor(completed_count, segment_count_, deferred);
+  deferred_ = deferred;
   completed_ = completed_count;
 }
 

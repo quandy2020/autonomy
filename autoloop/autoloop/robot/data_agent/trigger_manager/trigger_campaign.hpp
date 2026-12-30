@@ -65,6 +65,17 @@ public:
     common::Status UpsertCampaign(const TriggerCampaignSpec& spec);
     bool RemoveCampaign(const std::string& campaign_id);
 
+    /// Parse {"campaigns":[{...}]} JSON payload and upsert all valid campaign specs.
+    common::Status LoadFromJson(const std::string& json_body,
+                                size_t* loaded_count = nullptr);
+
+    /// Dynamically pull latest trigger campaigns from cloud HTTP(S)/mTLS /campaigns/latest.
+    common::Status FetchFromUrl(const std::string& url,
+                                size_t* loaded_count = nullptr,
+                                const std::string& ca_cert_pem = "",
+                                const std::string& client_cert_pem = "",
+                                const std::string& client_key_pem = "");
+
     std::vector<CampaignMatch> Evaluate(const Sample& sample,
                                         int64_t now_utc_ns);
     uint32_t CapturedCount(const std::string& campaign_id) const;

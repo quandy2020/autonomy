@@ -10,26 +10,26 @@
 
 ```text
 [Edge / libautoloop_robot.so]
-  L0 Robot Stack ──(BEST_EFFORT 旁路)──► L1 autoloop.recorder (SPSC / 有界滚动窗 / Trigger / Shadow / Zstd MCAP)
-  Safety Plane   ──(独立进程隔离)───────► autoloop.recorder safety (Fail-Closed SafetyLatch / SHA-256 Chain / Watchdog)
-        │ HTTP PUT + SHA-256 + 策略门禁                        ▲ Ed25519 公钥验签 + Range OTA + 原子回滚
+  L0 Robot Stack (automsgs 原生) ──(BEST_EFFORT 旁路)──► L1 autoloop.recorder / DataAgent (SPSC / 有界滚动窗 / TriggerCampaign / Zstd MCAP)
+  Safety Plane   ──(独立进程隔离)──────────────────────► autoloop.recorder safety (Fail-Closed SafetyLatch / SHA-256 Chain / Watchdog)
+        │ mTLS + HEAD/PATCH 断点续传 + 带宽限速 + SHA-256       ▲ Ed25519KeyRing 轮换/吊销 + mTLS Range OTA + 原子回滚
         ▼                                                      │
 [Cloud / libautoloop_cloud.so]
-  L2 RecordReceiver ─► PrivacyGate(脱敏摘要) ─► Dedup ─► autoloop.convert(因果对齐 → LeRobot v2.1 + MP4)
-  L3 MetadataStore(SQLite WAL) ─► AutoLabel / HardExampleMiner ─► DatasetBuilder(分布均衡) + RegressionSet
-  L4 离线训练(固定种子 / 血缘绑定) ─► L5 KinematicSimulator 闭环门禁 ─► ModelPublisher(Ed25519) ─► CanaryRollout
-  L6 TraceIndex / RootCause / ReplayTools / MonitorBridge
+  L2 HttpModelServer(线程池/mTLS) ─► RecordReceiver ─► PrivacyGate ─► Dedup ─► 并发 L2 Worker(因果对齐 → 二进制 Parquet + MP4) ─► S3/POSIX
+  L3 MetadataStore(PostgreSQL/SQLite WAL) ─► AutoLabel / HardExampleMiner ─► /review Web 复核台 ─► DatasetBuilder + RegressionSet
+  L4 离线训练(直读 Parquet / PyTorch·NumPy / 固定种子) ─► L5 KinematicSimulator 闭环门禁 ─► ModelPublisher(KMS/Ed25519) ─► CanaryRollout(确定性分桶)
+  L6 TraceIndex / RootCause / ReplayTools / MonitorBridge(DiagnosticArray) / Prometheus(/metrics)
 ```
 
 | 层级 | 职责边界 | 核心机制 | 落地场景 |
 | :--- | :--- | :--- | :--- |
-| **L0 执行层** | 物理交互与原始观测生产 | 传感驱动、融合定位、感知跟踪、规划控制（Costmap / A* / BT / MPC） | 机器人在线导航与任务执行，向旁路提供状态、控制量与行为树事件 |
-| **L1 采集层** | 非侵入证据捕获与回传 | 旁路订阅、无锁有界缓冲、P0–P3 分级触发、影子分歧、磁盘熔断、Zstd MCAP 与策略上传 | 捕获故障、接管、定位退化等长尾片段，按 Wi-Fi / 充电 / 预算受控回传 |
-| **L2 入库转换层** | 合规校验与格式对齐 | SHA-256 核验、ROI 像素脱敏与摘要鉴权、场景去重、零阶保持因果对齐、Protobuf 数值解码与 FFmpeg MP4 编码 | 清洗多机原始录包、剔除冗余与未脱敏帧，生成可训练的 LeRobot v2.1 数据 |
-| **L3 数据治理层** | 资产编目与分布约束 | SQLite WAL 索引、自动分级（反例默认 `trainable=false`）、人工复核、难例晋升、均衡构集、锁定回归集 | 隔离错误示范、防止单机/单任务分布坍塌，将线上 P0 故障固化为回归基线 |
-| **L4 模型训练层** | 可复现策略产成 | 固定随机种子、版本四元组与数据集血缘绑定、PyTorch / 确定性基线离线训练 | 产出可复现、可审计的策略与感知权重检查点 |
-| **L5 评估发布层** | 门禁拦截与安全交付 | 2D 闭环运动学仿真（含碰撞与执行器延迟）、回归门禁、Ed25519 私钥签发、Range 断点续传 OTA、Canary 放量与自动熔断 | 发版前拦截能力退化，线上阶梯放量并在安全越界时原子回滚 |
-| **L6 诊断观测层** | 故障定界与复现裁决 | 因果事件图与 BT 根因排序、SIL/HIL 分档回放、动作一致率裁决（`verdict`）、全链路血缘检索 | 线上异常快速归因、离线确定性复现验证并驱动 CI 发布门禁 |
+| **L0 执行层** | 物理交互与原始观测生产 | 全量 `automsgs` 原生消息、传感驱动、融合定位、感知跟踪、规划控制（Costmap / A* / BT / MPC）、可插拔隐私检测与像素脱敏（`IPrivacyDetector`） | 机器人在线导航与任务执行，向旁路提供脱敏观测、状态、控制量与行为树事件 |
+| **L1 采集层** | 非侵入证据捕获与回传 | 旁路订阅、无锁 SPSC 有界缓冲、P0–P3 触发与云端动态 Campaign 拉取、影子分歧、磁盘熔断、Zstd MCAP、mTLS + `HEAD`/`PATCH` 断点续传与带宽限速 | 捕获故障、接管、定位退化等长尾片段，在弱网/蜂窝下受控断点续传 |
+| **L2 入库转换层** | 合规校验与多模态转换 | 并发 L2 Worker 池、SHA-256 核验、隐私脱敏摘要门禁、场景去重、零阶保持因果对齐、原生二进制 Apache Parquet v1 + FFmpeg H.264 MP4 与 S3 SigV4 对象归档 | 清洗多机原始录包、剔除冗余与未脱敏帧，直接产出可训练的二进制 LeRobot v2.1 资产 |
+| **L3 数据治理层** | 资产编目、人审与均衡构集 | PostgreSQL `libpq` / SQLite WAL 元数据存储、自动分级（反例默认 `trainable=false`）、内置 `/review` Web 人工复核台、主动学习排序、一键晋升锁定回归集 | 隔离错误示范、防止单机/单任务分布坍塌，高效人审并将线上 P0 故障固化为回归基线 |
+| **L4 模型训练层** | 可复现策略与感知产成 | 固定随机种子、直读二进制 `.parquet`、版本四元组与数据集血缘绑定、PyTorch / NumPy MLP 策略训练与感知风险分类器、逐 Epoch 实验追踪 | 产出可复现、可审计的策略与感知权重检查点 |
+| **L5 评估发布层** | 门禁拦截与安全交付 | 2D 闭环运动学仿真（`automsgs` 原生，含碰撞与执行器延迟）、回归门禁、KMS/HSM `IArtifactSigner` + `Ed25519KeyRing` 密钥轮换与吊销、确定性哈希灰度分桶与熔断回滚 | 发版前拦截能力退化，支持无停机密钥轮换与阶梯放量自动回滚 |
+| **L6 诊断观测层** | 故障定界与可观测性 | 因果事件图与 BT 根因排序、SIL/HIL 分档回放、动作一致率裁决（`verdict`）、全链路血缘检索、`DiagnosticArray` 告警桥与 Prometheus `/metrics` | 线上异常快速归因、离线确定性复现验证并接入车队监控告警 |
 | **安全防线（正交）** | 物理兜底与证据防篡改 | 独立进程 `SafetyMonitor`、原子 `SafetyLatch`、SHA-256 哈希链、`/dev/watchdog`、HIL 双重门禁 | 越速/加速度跳变/`NaN` 即刻闩锁并留存不可篡改事故证据 |
 
 ---
@@ -41,7 +41,7 @@
 | `libautoloop_robot.so` | `build/lib/` | 端侧合并库（`common/proto`、L0 模块、L1 采集/上传、安全监控、L5 `ModelSync`） |
 | `libautoloop_cloud.so` | `build/lib/` | 云端合并库（L2 入库/转换/FFmpeg、L3 治理/SQLite/数据集、L5 仿真/发布/HTTP、L6 诊断） |
 | `autoloop.recorder` | `build/bin/` | 端侧 CLI（旁路录包、`safety`、`replay`、`upload`、`convert`、`verdict`、`gate`、`verify-chain`） |
-| `autoloop.convert` | `build/bin/` | 云端 MCAP → LeRobot v2.1 转换与侧车完整性校验 CLI |
+| `autoloop.convert` | `build/bin/` | 云端常驻闭环服务（`serve`：HTTP/mTLS、`/review`、`/metrics`、`/models`）与离线转换/校验 CLI |
 
 ---
 
@@ -105,6 +105,7 @@ autolink launch start recorder.launch        # L1 旁路录包 (conf/recorder.pb
 autolink launch start recorder_full.launch   # 全量录包会话 (conf/recorder_full.pb.txt)
 autolink launch start safety.launch          # 独立安全监控 (conf/recorder_safety.pb.txt)
 AUTOLOOP_REPLAY_MCAP=/path/ep.mcap autolink launch start replay.launch
+autolink launch start cloud_pipeline.launch  # 云端 L2–L6 闭环常驻服务（/review 复核台 + /metrics + OTA）
 AUTOLOOP_CONVERT_IN=/in/ep AUTOLOOP_CONVERT_OUT=/out/ds autolink launch start cloud_convert.launch
 ```
 
@@ -112,7 +113,8 @@ AUTOLOOP_CONVERT_IN=/in/ep AUTOLOOP_CONVERT_OUT=/out/ds autolink launch start cl
 
 ```bash
 autoloop.recorder verify-chain -i /tmp/autoloop/records/safety/chain.bin
-autoloop.recorder upload -s /tmp/autoloop/records/episodes -d /data/inbox
+autoloop.recorder upload -s /tmp/autoloop/records/episodes -d https://cloud:8088/episodes \
+  --chunk-bytes=262144 --max-rate=4194304 --ca=ca.crt --cert=robot.crt --key=robot.key
 autoloop.recorder verdict -a recorded.mcap -b replayed.mcap -o overlay.json
 autoloop.recorder gate -d /tmp/autoloop/records
 
@@ -128,6 +130,7 @@ python3 autoloop/cloud/training/eval/eval_policy.py --checkpoint /data/ckpt/mode
 ## 目录与文档
 
 - `conf/` — `autolink.pb.conf`、`recorder{,_full,_safety}.pb.txt`、`data_agent.pb.txt`、`cloud_{convert,pipeline}.pb.txt`
-- `launch/` — `autoloop.launch`、`recorder{,_full}.launch`、`safety.launch`、`replay.launch`、`cloud_convert.launch`（[launch/README.md](launch/README.md)）
+- `launch/` — `autoloop.launch`、`cloud_pipeline.launch`、`cloud_convert.launch`、`recorder{,_full}.launch`、`safety.launch`、`replay.launch`（[launch/README.md](launch/README.md)）
+- `deploy/` — `prometheus_alerts.yml`、`systemd/autoloop-{recorder,safety,cloud}.service`、`k8s/train-lerobot-job.yaml`
 - `autoloop/{common,robot,cloud}/` — 源码根目录（`AUTOLOOP_SRC_ROOT`，统一 `#include "common|robot|cloud/..."`）
-- `docs/` — [总览](docs/README.md) · [架构](docs/01_architecture.md) · [流程](docs/02_workflows.md) · [模块](docs/03_modules.md) · [使用](docs/04_usage.md) · [闭环设计](docs/05_closed_loop_design.md) · [第一性原理](docs/06_first_principles.md) · [主文档](../docs/source/10_autoloop/00_guide.md)
+- `docs/` — [总览](docs/README.md) · [架构](docs/01_architecture.md) · [流程](docs/02_workflows.md) · [模块](docs/03_modules.md) · [使用](docs/04_usage.md) · [闭环增强](docs/05_ad_inspired_enhancements.md) · [第一性原理](docs/06_first_principles.md) · [主文档](../docs/source/10_autoloop/00_guide.md)

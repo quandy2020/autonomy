@@ -16,13 +16,15 @@
 
 /**
  * @file map_matcher.cpp
- * @brief L0 correlative 2D scan-to-grid map matching.
+ * @brief L0 correlative 2D scan-to-grid map matching (automsgs OccupancyGrid).
  */
 
 #include "robot/localization/map_matcher.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <utility>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -32,10 +34,12 @@ common::Status MapMatcher::Init() {
     return common::Status::OK();
 }
 
-common::Status MapMatcher::SetMap(OccupancyMap2D map) {
-    if (map.width <= 0 || map.height <= 0 || map.resolution_m <= 0.0 ||
-        map.cells.size() !=
-            static_cast<size_t>(map.width) * static_cast<size_t>(map.height)) {
+common::Status MapMatcher::SetMap(automsgs::msgs::map_msgs::OccupancyGrid map) {
+    const auto& info = map.info();
+    const size_t expected =
+        static_cast<size_t>(info.width()) * static_cast<size_t>(info.height());
+    if (info.width() == 0 || info.height() == 0 || info.resolution() <= 0.0f ||
+        static_cast<size_t>(map.data_size()) != expected) {
         return common::Status::Error("invalid occupancy map");
     }
     map_ = std::move(map);
@@ -45,70 +49,81 @@ common::Status MapMatcher::SetMap(OccupancyMap2D map) {
 
 double MapMatcher::ScorePose(
     double x, double y, double yaw,
-    const std::vector<std::pair<double, double>>& scan_xy) const {
-    if (scan_xy.empty() || map_.cells.empty()) {
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts) const {
+    if (scan_pts.empty() || map_.data_size() == 0) {
         return 0.0;
     }
+    const auto& info = map_.info();
+    const double res = static_cast<double>(info.resolution());
+    const double ox = info.origin().position().x();
+    const double oy = info.origin().position().y();
+    const int w = static_cast<int>(info.width());
+    const int h = static_cast<int>(info.height());
     const double c = std::cos(yaw);
     const double s = std::sin(yaw);
     size_t hits = 0;
-    for (const auto& [px, py] : scan_xy) {
-        const double wx = x + c * px - s * py;
-        const double wy = y + s * px + c * py;
-        const int gx =
-            static_cast<int>(std::floor((wx - map_.origin_x) / map_.resolution_m));
-        const int gy =
-            static_cast<int>(std::floor((wy - map_.origin_y) / map_.resolution_m));
-        if (gx < 0 || gy < 0 || gx >= map_.width || gy >= map_.height) {
+    for (const auto& pt : scan_pts) {
+        const double wx = x + c * pt.x() - s * pt.y();
+        const double wy = y + s * pt.x() + c * pt.y();
+        const int gx = static_cast<int>(std::floor((wx - ox) / res));
+        const int gy = static_cast<int>(std::floor((wy - oy) / res));
+        if (gx < 0 || gy < 0 || gx >= w || gy >= h) {
             continue;
         }
-        if (map_.cells[static_cast<size_t>(gy) * map_.width + gx] >= 100) {
+        if (map_.data(gy * w + gx) >= 50) {
             ++hits;
         }
     }
-    return static_cast<double>(hits) / static_cast<double>(scan_xy.size());
+    return static_cast<double>(hits) / static_cast<double>(scan_pts.size());
 }
 
 common::Status MapMatcher::Match(
-    const Pose2DState& initial_pose,
-    const std::vector<std::pair<double, double>>& scan_xy, MatchResult* result,
-    double search_xy_m, double search_yaw_rad) const {
+    const automsgs::msgs::nav_msgs::Odometry& initial_pose,
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts,
+    MatchResult* result, double search_xy_m, double search_yaw_rad) const {
     if (!ok_) {
         return common::Status::Error("map matcher not initialized");
     }
-    if (result == nullptr || scan_xy.empty() || map_.cells.empty()) {
+    if (result == nullptr || scan_pts.empty() || map_.data_size() == 0) {
         return common::Status::Error("missing map, scan, or result");
     }
-    const double step_xy = map_.resolution_m;
+    const double step_xy = static_cast<double>(map_.info().resolution());
     const double step_yaw = 0.05;
     const int n_xy =
         std::max(0, static_cast<int>(std::round(search_xy_m / step_xy)));
     const int n_yaw =
         std::max(0, static_cast<int>(std::round(search_yaw_rad / step_yaw)));
 
+    const auto& init_p = initial_pose.pose().pose().pose();
+    const double init_x = init_p.position().x();
+    const double init_y = init_p.position().y();
+    const double init_yaw = common::YawFromQuaternion(init_p.orientation());
+
     MatchResult best;
     best.refined_pose = initial_pose;
-    best.score = ScorePose(initial_pose.x, initial_pose.y, initial_pose.yaw,
-                           scan_xy);
+    best.score = ScorePose(init_x, init_y, init_yaw, scan_pts);
 
     for (int iy = -n_yaw; iy <= n_yaw; ++iy) {
-        const double cyaw = initial_pose.yaw + iy * step_yaw;
+        const double cyaw = init_yaw + iy * step_yaw;
         for (int dx = -n_xy; dx <= n_xy; ++dx) {
-            const double cx = initial_pose.x + dx * step_xy;
+            const double cx = init_x + dx * step_xy;
             for (int dy = -n_xy; dy <= n_xy; ++dy) {
-                const double cy = initial_pose.y + dy * step_xy;
-                const double sc = ScorePose(cx, cy, cyaw, scan_xy);
+                const double cy = init_y + dy * step_xy;
+                const double sc = ScorePose(cx, cy, cyaw, scan_pts);
                 if (sc > best.score) {
                     best.score = sc;
-                    best.refined_pose.x = cx;
-                    best.refined_pose.y = cy;
-                    best.refined_pose.yaw = cyaw;
+                    auto* bp = best.refined_pose.mutable_pose()
+                                   ->mutable_pose()
+                                   ->mutable_pose();
+                    bp->mutable_position()->set_x(cx);
+                    bp->mutable_position()->set_y(cy);
+                    common::SetYawQuaternion(bp->mutable_orientation(), cyaw);
                 }
             }
         }
     }
     best.converged = best.score >= 0.5;
-    *result = best;
+    *result = std::move(best);
     return common::Status::OK();
 }
 

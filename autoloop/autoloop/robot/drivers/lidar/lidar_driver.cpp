@@ -16,12 +16,14 @@
 
 /**
  * @file lidar_driver.cpp
- * @brief L0 LiDAR driver: monotonic stamp guard, finite/range filter, and 2D projection.
+ * @brief L0 LiDAR driver operating natively on automsgs::msgs::sensor_msgs::LaserScan.
  */
 
 #include "robot/drivers/lidar/lidar_driver.hpp"
 
 #include <cmath>
+
+#include "common/base/automsgs_util.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -41,40 +43,43 @@ common::Status LidarDriver::Init(const LidarConfig& cfg) {
     return common::Status::OK();
 }
 
-common::Status LidarDriver::ProcessScan(const LaserScan& scan,
-                                        std::vector<Point2D>* out_points) {
+common::Status LidarDriver::ProcessScan(
+    const automsgs::msgs::sensor_msgs::LaserScan& scan,
+    std::vector<automsgs::msgs::geometry_msgs::Point>* out_points) {
     if (!ok_) {
         return common::Status::Error("lidar driver not initialized");
     }
-    if (out_points == nullptr || scan.ranges.empty()) {
+    if (out_points == nullptr || scan.ranges_size() == 0) {
         return common::Status::Error("empty scan or null output");
     }
-    if (scan.mono_ns <= 0 ||
-        (last_scan_ns_ > 0 && scan.mono_ns < last_scan_ns_)) {
+    const int64_t stamp_ns = common::HeaderStampNs(scan.header());
+    if (stamp_ns <= 0 || (last_scan_ns_ > 0 && stamp_ns < last_scan_ns_)) {
         return common::Status::Error("non-monotonic lidar timestamp");
     }
-    if (!std::isfinite(scan.angle_min_rad) ||
-        !std::isfinite(scan.angle_increment_rad)) {
+    if (!std::isfinite(scan.angle_min()) ||
+        !std::isfinite(scan.angle_increment())) {
         return common::Status::Error("non-finite lidar angles");
     }
 
     out_points->clear();
-    out_points->reserve(scan.ranges.size());
-    const bool has_intensity = scan.intensities.size() == scan.ranges.size();
-    for (size_t i = 0; i < scan.ranges.size(); ++i) {
-        const double r = scan.ranges[i];
-        const double inten = has_intensity ? scan.intensities[i] : 1.0;
+    out_points->reserve(static_cast<size_t>(scan.ranges_size()));
+    const bool has_intensity = (scan.intensities_size() == scan.ranges_size());
+    for (int i = 0; i < scan.ranges_size(); ++i) {
+        const double r = static_cast<double>(scan.ranges(i));
+        const double inten =
+            has_intensity ? static_cast<double>(scan.intensities(i)) : 1.0;
         if (!std::isfinite(r) || r < cfg_.min_range_m || r > cfg_.max_range_m ||
             !std::isfinite(inten) || inten < cfg_.min_intensity) {
             ++rejected_beams_;
             continue;
         }
-        const double angle =
-            scan.angle_min_rad + static_cast<double>(i) * scan.angle_increment_rad;
+        const double angle = static_cast<double>(scan.angle_min()) +
+                             static_cast<double>(i) *
+                                 static_cast<double>(scan.angle_increment());
         out_points->push_back(
-            {r * std::cos(angle), r * std::sin(angle), inten});
+            common::MakePoint(r * std::cos(angle), r * std::sin(angle), inten));
     }
-    last_scan_ns_ = scan.mono_ns;
+    last_scan_ns_ = stamp_ns;
     ++valid_scans_;
     return common::Status::OK();
 }

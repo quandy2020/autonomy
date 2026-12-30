@@ -21,6 +21,7 @@
 
 #include "cloud/governance/human_review/review_queue.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <sstream>
 
@@ -183,6 +184,21 @@ std::optional<ReviewItem> ReviewQueue::Get(
         return std::nullopt;
     }
     return it->second;
+}
+
+std::vector<ReviewItem> ReviewQueue::ListAll() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    std::vector<ReviewItem> out;
+    out.reserve(items_.size());
+    for (const auto& [_, item] : items_) {
+        out.push_back(item);
+    }
+    std::sort(out.begin(), out.end(),
+              [](const ReviewItem& a, const ReviewItem& b) {
+                  if (a.priority != b.priority) return a.priority < b.priority;
+                  return a.episode_id < b.episode_id;
+              });
+    return out;
 }
 
 std::vector<std::string> ReviewQueue::ApprovedIds() const {

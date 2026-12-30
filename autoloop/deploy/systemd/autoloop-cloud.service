@@ -1,0 +1,18 @@
+[Unit]
+Description=Autoloop Cloud L2-L6 Closed-Loop Pipeline Service (mTLS / Review UI / Metrics / OTA)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=AUTOLOOP_CONF_PATH=/opt/autoloop/conf
+Environment=AUTOLINK_CONF_PATH=/opt/autoloop/conf
+ExecStart=/opt/autoloop/bin/autoloop.convert serve --conf=cloud_pipeline.pb.txt
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

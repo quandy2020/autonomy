@@ -32,7 +32,9 @@
 #if defined(AUTONOMY_HAS_ARGUS) && AUTONOMY_HAS_ARGUS
 #include "autonomy/localization/argus_node.hpp"
 #endif
+#if defined(AUTONOMY_HAS_ATLAS) && AUTONOMY_HAS_ATLAS
 #include "autonomy/localization/atlas/atlas/atlas_node.hpp"
+#endif
 #include "autonomy/transform/buffer.hpp"
 #include "autonomy/transform/static_transform_publisher.hpp"
 
@@ -217,9 +219,10 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Atlas (ORB visual and visual-inertial SLAM)
+// Atlas (ORB visual and visual-inertial SLAM; optional GPLv3 backend)
 // ---------------------------------------------------------------------------
 
+#if defined(AUTONOMY_HAS_ATLAS) && AUTONOMY_HAS_ATLAS
 class LocalizationServer::AtlasBackend : public LocalizationServer::Backend
 {
 public:
@@ -298,6 +301,7 @@ private:
     LocalizationOptions options_;
     std::unique_ptr<atlas::AtlasNode> node_;
 };
+#endif
 
 // ---------------------------------------------------------------------------
 // Argus (optional external backend)
@@ -366,7 +370,13 @@ std::unique_ptr<LocalizationServer::Backend> LocalizationServer::CreateBackend(
     const LocalizationOptions& options) {
     switch (options.backend) {
         case LocalizationBackend::kAtlas:
+#if defined(AUTONOMY_HAS_ATLAS) && AUTONOMY_HAS_ATLAS
             return std::make_unique<AtlasBackend>(options);
+#else
+            AERROR << "Atlas backend (GPLv3) is disabled in this build. "
+                      "Reconfigure with -DAUTONOMY_ENABLE_GPL_SLAM=ON to enable it.";
+            return nullptr;
+#endif
         case LocalizationBackend::kArgus:
 #if defined(AUTONOMY_HAS_ARGUS) && AUTONOMY_HAS_ARGUS
             return std::make_unique<ArgusBackend>(options);

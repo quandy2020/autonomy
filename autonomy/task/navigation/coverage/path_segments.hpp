@@ -43,6 +43,29 @@ namespace autonomy::task::coverage {
 std::vector<Segment> BuildSegments(const ComputeAction::Result& result,
                                    std::size_t max_poses, bool allow_reverse);
 
+/**
+ * @brief Remove only a continuously observed prefix of a straight work strip.
+ * @param[in,out] segment Forward work segment. Unchanged on insufficient evidence.
+ * @param[in] trace Tool-on measurements in the same Cartesian frame.
+ * @param[in] first_state First observation belonging to this dispatch.
+ * @param[in] tolerance Maximum lateral error and overlap retained in metres.
+ * @return Distance removed in metres. The final work pose is always retained.
+ */
+double TrimObservedPrefix(Segment* segment, const F2CPath& trace,
+                          size_t first_state, double tolerance);
+
+/**
+ * @brief Order up to 64 straight gap strips by nearest endpoint.
+ * @param[in] strips Map-checked strips in world coordinates, consumed locally.
+ * @param[in] cursor Last measured work position, used only for ordering.
+ * @param[in] frame Planning frame for all exported poses.
+ * @param[in] config Controller speed and transport limits.
+ * @return Bounded work chunks. Each strip starts with a mandatory approach.
+ */
+std::vector<Segment> BuildRecoverySegments(F2CSwaths strips, F2CPoint cursor,
+                                           const std::string& frame,
+                                           const Configuration& config);
+
 }  // namespace autonomy::task::coverage
 
 #endif  // AUTONOMY_TASK_NAVIGATION_COVERAGE_PATH_SEGMENTS_HPP_

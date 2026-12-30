@@ -15,6 +15,7 @@ from pathlib import Path
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     train_script = root / "policies" / "train_lerobot.py"
+    perc_script = root / "perception" / "train_perception.py"
     eval_script = root / "eval" / "eval_policy.py"
 
     with tempfile.TemporaryDirectory(prefix="autoloop_e2e_") as tmp:
@@ -123,6 +124,28 @@ def main() -> int:
         assert report["rollout_evaluated"] == 1
         assert report["collisions"] == 0
         assert report["model_sha256"] == metrics["model_sha256"]
+
+        perc_out = tmp_path / "perc_ckpt"
+        subprocess.run(
+            [
+                sys.executable,
+                str(perc_script),
+                "--dataset",
+                str(ds_dir),
+                "--out",
+                str(perc_out),
+                "--epochs",
+                "30",
+                "--seed",
+                "42",
+            ],
+            check=True,
+        )
+        pmetrics = json.loads((perc_out / "metrics.json").read_text(encoding="utf-8"))
+        assert len(pmetrics["model_sha256"]) == 64
+        assert pmetrics["training_samples"] == 6
+        assert pmetrics["accuracy"] >= 0.5
+
         print(
             "E2E_CHECK_OK",
             json.dumps(
@@ -130,6 +153,7 @@ def main() -> int:
                     "backend": metrics["backend"],
                     "loss": metrics["final_loss"],
                     "rollout_evaluated": report["rollout_evaluated"],
+                    "perception_acc": pmetrics["accuracy"],
                 }
             ),
         )

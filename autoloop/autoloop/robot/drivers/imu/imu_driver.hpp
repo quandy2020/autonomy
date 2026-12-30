@@ -18,21 +18,16 @@
 
 /**
  * @file imu_driver.hpp
- * @brief L0 IMU driver with bias compensation, saturation/NaN guards, and gravity sanity check.
+ * @brief L0 IMU driver operating natively on automsgs::msgs::sensor_msgs::Imu.
  */
 
 #include <cstdint>
 
+#include "automsgs/msgs/sensor_msgs/imu.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace robot {
-
-struct ImuSample {
-    int64_t mono_ns{0};
-    double ax{0.0}, ay{0.0}, az{9.80665};  ///< Linear acceleration (m/s^2).
-    double gx{0.0}, gy{0.0}, gz{0.0};      ///< Angular velocity (rad/s).
-};
 
 struct ImuConfig {
     double gyro_bias_z{0.0};
@@ -47,9 +42,10 @@ public:
     common::Status Init(const ImuConfig& cfg);
 
     /**
-     * @brief Validate finite bounds, remove gyro bias, and update yaw integration health.
+     * @brief Validate finite bounds on automsgs Imu, remove gyro bias, and update health.
      */
-    common::Status Process(const ImuSample& raw, ImuSample* calibrated);
+    common::Status Process(const automsgs::msgs::sensor_msgs::Imu& raw,
+                           automsgs::msgs::sensor_msgs::Imu* calibrated);
 
     bool IsHealthy(int64_t now_mono_ns) const;
     bool ok() const { return ok_; }

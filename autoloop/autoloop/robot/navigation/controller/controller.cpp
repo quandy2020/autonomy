@@ -16,7 +16,7 @@
 
 /**
  * @file controller.cpp
- * @brief L0 unified local controller dispatcher.
+ * @brief L0 unified local controller dispatcher (automsgs native).
  */
 
 #include "robot/navigation/controller/controller.hpp"
@@ -34,20 +34,21 @@ common::Status Controller::Init() {
 }
 
 common::Status Controller::Compute(
-    const ControlPose2D& pose,
-    const std::vector<std::pair<double, double>>& path_xy,
-    const std::vector<std::pair<double, double>>& obstacles_xy,
-    ControlCmd* cmd) const {
+    const automsgs::msgs::geometry_msgs::Pose2D& pose,
+    const automsgs::msgs::nav_msgs::Path& path,
+    const std::vector<automsgs::msgs::geometry_msgs::Point>& obstacles,
+    automsgs::msgs::geometry_msgs::Twist* cmd) const {
     if (!ok_) {
         return common::Status::Error("controller not initialized");
     }
-    if (cmd == nullptr || path_xy.empty()) {
+    if (cmd == nullptr || path.poses_size() == 0) {
         return common::Status::Error("empty path or null cmd");
     }
-    if (!obstacles_xy.empty()) {
-        return mpc_.ComputeCommand(pose, path_xy.back(), obstacles_xy, cmd);
+    if (!obstacles.empty()) {
+        const auto& goal = path.poses(path.poses_size() - 1).pose().position();
+        return mpc_.ComputeCommand(pose, goal, obstacles, cmd);
     }
-    return pp_.ComputeCommand(pose, path_xy, cmd);
+    return pp_.ComputeCommand(pose, path, cmd);
 }
 
 }  // namespace robot

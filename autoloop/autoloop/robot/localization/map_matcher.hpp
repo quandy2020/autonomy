@@ -18,30 +18,22 @@
 
 /**
  * @file map_matcher.hpp
- * @brief L0 correlative 2D scan-to-grid map matcher with quality score in [0, 1].
+ * @brief L0 correlative 2D scan-to-grid map matcher operating natively on
+ *        automsgs OccupancyGrid, Odometry, and geometry_msgs::Point.
  */
 
-#include <cstdint>
-#include <utility>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/map_msgs/occupancy_grid.pb.h"
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
 #include "common/base/status.hpp"
-#include "robot/localization/odometry_fusion.hpp"
 
 namespace autoloop {
 namespace robot {
 
-struct OccupancyMap2D {
-    int width{0};
-    int height{0};
-    double resolution_m{0.1};
-    double origin_x{0.0};
-    double origin_y{0.0};
-    std::vector<uint8_t> cells;  ///< 0 = free, >=100 = occupied.
-};
-
 struct MatchResult {
-    Pose2DState refined_pose{};
+    automsgs::msgs::nav_msgs::Odometry refined_pose{};
     double score{0.0};  ///< Fraction of scan endpoints matching occupied cells [0, 1].
     bool converged{false};
 };
@@ -49,25 +41,27 @@ struct MatchResult {
 class MapMatcher {
 public:
     common::Status Init();
-    common::Status SetMap(OccupancyMap2D map);
+    common::Status SetMap(automsgs::msgs::map_msgs::OccupancyGrid map);
 
     /**
-     * @brief Correlative local search around initial_pose against occupancy map.
-     * @param [in] scan_xy: Scan endpoints in robot base frame (meters).
+     * @brief Correlative local search around initial_pose against automsgs OccupancyGrid.
      */
-    common::Status Match(const Pose2DState& initial_pose,
-                         const std::vector<std::pair<double, double>>& scan_xy,
-                         MatchResult* result, double search_xy_m = 0.2,
-                         double search_yaw_rad = 0.1) const;
+    common::Status Match(
+        const automsgs::msgs::nav_msgs::Odometry& initial_pose,
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts,
+        MatchResult* result, double search_xy_m = 0.2,
+        double search_yaw_rad = 0.1) const;
 
     bool ok() const { return ok_; }
-    bool has_map() const { return !map_.cells.empty(); }
+    bool has_map() const { return map_.data_size() > 0; }
 
 private:
-    double ScorePose(double x, double y, double yaw,
-                     const std::vector<std::pair<double, double>>& scan_xy) const;
+    double ScorePose(
+        double x, double y, double yaw,
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& scan_pts)
+        const;
 
-    OccupancyMap2D map_{};
+    automsgs::msgs::map_msgs::OccupancyGrid map_{};
     bool ok_{false};
 };
 

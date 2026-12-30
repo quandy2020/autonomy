@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <vector>
 
 #include "autonomy/task/navigation/coverage/types.hpp"
 
@@ -32,8 +33,8 @@ namespace autonomy::task::coverage {
 /**
  * @brief Bind successful transport segments to an exact request and route.
  *
- * A fresh task owns a new directory. Only the small cursor is replaced after
- * each success. The scheduler must serialize executions of the same task.
+ * A fresh task owns a new directory. Observations are stored by segment
+ * before the cursor advances. The scheduler must serialize executions of the same task.
  */
 class CoverageCheckpoint {
  public:
@@ -53,15 +54,31 @@ class CoverageCheckpoint {
   /**
    * @brief Atomically commit the next successfully completed segment.
    * @param[in] completed_count Number of confirmed segments including this one.
+   * @param[in] trace Current invocation observations when tracking is active.
+   * @param[in] first_state First state not yet saved in a previous chunk.
+   * @param[in] deferred Original indices moved to the final pass, in order.
    * @throws std::exception If the cursor skips work or cannot be replaced.
    */
-  void Commit(size_t completed_count);
+  void Commit(size_t completed_count, const F2CPath* trace = nullptr,
+              size_t first_state = 0,
+              const std::vector<size_t>& deferred = {});
+
+  /// Original indices moved behind the primary pass at the last commit.
+  const std::vector<size_t>& Deferred() const { return deferred_; }
+
+  /// Read only observations covered by the cursor validated at Open().
+  F2CPath LoadPriorWork() const;
 
  private:
-  void WriteCursor(size_t count) const;
+  void WriteCursor(size_t count, size_t total,
+                   const std::vector<size_t>& deferred) const;
+  bool allow_deferral_{false};
+  std::vector<size_t> deferred_;
 
   std::filesystem::path directory_;
   size_t completed_{0};
+  size_t restored_count_{0};
+  bool track_work_{false};
   size_t segment_count_{0};
 };
 

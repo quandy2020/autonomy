@@ -25,7 +25,10 @@
 namespace autoloop {
 namespace robot {
 
-common::Status FetchModel(const std::string& src, const std::string& dst);
+common::Status FetchModel(const std::string& src, const std::string& dst,
+                          const std::string& ca_cert_pem = "",
+                          const std::string& client_cert_pem = "",
+                          const std::string& client_key_pem = "");
 
 }  // namespace robot
 }  // namespace autoloop

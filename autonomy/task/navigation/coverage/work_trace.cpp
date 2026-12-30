@@ -35,6 +35,10 @@ void WorkTrace::Observe(const F2CPoint& pose, int64_t time_ns,
     MissingPose();
     return;
   }
+  if (time_ns < interval_start_ns_) {
+    MissingPose();
+    return;
+  }
   if (previous_) {
     if (time_ns == previous_ns_) {
       return;

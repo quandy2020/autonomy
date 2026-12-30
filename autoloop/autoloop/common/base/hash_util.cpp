@@ -223,7 +223,8 @@ bool Sha256File(const std::string& path, std::string* digest) {
     return true;
 }
 
-std::string HmacSha256Hex(std::string_view key, std::string_view message) {
+std::array<uint8_t, 32> HmacSha256Raw(std::string_view key,
+                                      std::string_view message) {
     std::array<uint8_t, 64> key_block{};
     if (key.size() > 64U) {
         Sha256Hasher kh;
@@ -249,7 +250,12 @@ std::string HmacSha256Hex(std::string_view key, std::string_view message) {
     Sha256Hasher outer;
     outer.Update(o_key_pad.data(), o_key_pad.size());
     outer.Update(inner_raw.data(), inner_raw.size());
-    return outer.FinalizeHex();
+    return outer.FinalizeRaw();
+}
+
+std::string HmacSha256Hex(std::string_view key, std::string_view message) {
+    const auto raw = HmacSha256Raw(key, message);
+    return BytesToHex(raw.data(), raw.size());
 }
 
 bool ConstantTimeEquals(std::string_view a, std::string_view b) {

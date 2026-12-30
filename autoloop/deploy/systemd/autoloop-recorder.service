@@ -1,0 +1,20 @@
+[Unit]
+Description=Autoloop L1 Edge Bypass Evidence Recorder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=AUTOLOOP_CONF_PATH=/opt/autoloop/conf
+Environment=AUTOLINK_CONF_PATH=/opt/autoloop/conf
+ExecStart=/opt/autoloop/bin/autoloop.recorder --conf=recorder.pb.txt
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=15
+Nice=10
+MemoryMax=512M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -18,14 +18,15 @@
 
 /**
  * @file tracker.hpp
- * @brief L0 multi-object constant-velocity tracker with gating, confirmation, and coasting.
+ * @brief L0 multi-object constant-velocity tracker operating natively on
+ *        automsgs::msgs::vision_msgs::Detection2DArray.
  */
 
 #include <cstdint>
 #include <vector>
 
+#include "automsgs/msgs/vision_msgs/detection2d_array.pb.h"
 #include "common/base/status.hpp"
-#include "robot/perception/obstacle_detector.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -49,10 +50,15 @@ public:
                         uint32_t max_missed = 3);
 
     /**
-     * @brief Predict tracks forward by dt_sec, associate detections, and manage lifecycle.
+     * @brief Predict tracks forward by dt_sec, associate automsgs Detection2DArray,
+     *        and manage track lifecycle.
      */
-    common::Status Update(double dt_sec,
-                          const std::vector<DetectedObstacle>& detections);
+    common::Status Update(
+        double dt_sec,
+        const automsgs::msgs::vision_msgs::Detection2DArray& detections);
+
+    /// Export confirmed tracks as canonical automsgs Detection2DArray.
+    automsgs::msgs::vision_msgs::Detection2DArray ConfirmedDetections() const;
 
     const std::vector<TrackedObject>& tracks() const { return tracks_; }
     bool ok() const { return ok_; }

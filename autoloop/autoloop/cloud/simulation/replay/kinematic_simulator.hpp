@@ -18,40 +18,29 @@
 
 /**
  * @file kinematic_simulator.hpp
- * @brief L5 deterministic closed-loop 2D unicycle simulator with obstacle collision & actuator delay.
+ * @brief L5 deterministic closed-loop 2D unicycle simulator operating natively on
+ *        automsgs Odometry, Twist, Point, and Detection2DArray.
  */
 
 #include <cstdint>
 #include <functional>
 #include <string>
-#include <utility>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
+#include "automsgs/msgs/vision_msgs/detection2d_array.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
 namespace cloud {
 
-struct SimObstacle {
-    double x{0.0};
-    double y{0.0};
-    double radius_m{0.3};
-};
-
-struct SimState {
-    double x{0.0};
-    double y{0.0};
-    double yaw{0.0};
-    double vx{0.0};
-    double wz{0.0};
-};
-
 struct SimScenario {
     std::string scene_id;
     uint64_t seed{42};
-    SimState start{};
-    double goal_x{2.0};
-    double goal_y{0.0};
+    automsgs::msgs::nav_msgs::Odometry start{};
+    automsgs::msgs::geometry_msgs::Point goal{};
     double goal_tolerance_m{0.25};
     double robot_radius_m{0.25};
     double dt_sec{0.1};
@@ -59,7 +48,7 @@ struct SimScenario {
     int actuator_delay_steps{0};  ///< Models control-to-wheel pipeline latency.
     double max_vx{1.5};
     double max_wz{2.0};
-    std::vector<SimObstacle> obstacles;
+    automsgs::msgs::vision_msgs::Detection2DArray obstacles{};
 };
 
 struct SimResult {
@@ -68,16 +57,17 @@ struct SimResult {
     int steps_taken{0};
     double final_goal_dist_m{0.0};
     double min_obstacle_clearance_m{0.0};
-    std::vector<SimState> trajectory;
+    std::vector<automsgs::msgs::nav_msgs::Odometry> trajectory;
 };
 
-using SimPolicyFn = std::function<std::pair<double, double>(
-    const SimState& state, double goal_x, double goal_y)>;
+using SimPolicyFn = std::function<automsgs::msgs::geometry_msgs::Twist(
+    const automsgs::msgs::nav_msgs::Odometry& state,
+    const automsgs::msgs::geometry_msgs::Point& goal)>;
 
 class KinematicSimulator {
 public:
     /**
-     * @brief Execute deterministic closed-loop rollout for scenario using policy callback.
+     * @brief Execute deterministic closed-loop rollout using canonical automsgs types.
      */
     static common::Status Run(const SimScenario& scenario,
                               const SimPolicyFn& policy, SimResult* result);

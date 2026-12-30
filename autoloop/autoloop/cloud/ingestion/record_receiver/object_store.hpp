@@ -71,5 +71,66 @@ private:
     std::string root_dir_;
 };
 
+/**
+ * @brief Connection & authentication config for S3-compatible object stores
+ *        (AWS S3, MinIO, Ceph RGW, Cloudflare R2, Aliyun OSS S3 gateway).
+ */
+struct S3Config {
+    std::string endpoint_url;     ///< e.g. "http://127.0.0.1:9000" or "https://s3.us-east-1.amazonaws.com".
+    std::string bucket;           ///< Target bucket name.
+    std::string region{"us-east-1"};
+    std::string access_key;       ///< AWS Access Key ID.
+    std::string secret_key;       ///< AWS Secret Access Key.
+    std::string ca_cert_pem;      ///< Optional CA bundle for HTTPS/mTLS.
+    std::string client_cert_pem;  ///< Optional mTLS client cert.
+    std::string client_key_pem;   ///< Optional mTLS client key.
+    bool verify_tls_peer{true};
+    long timeout_sec{60};
+};
+
+/**
+ * @brief Signed AWS Signature Version 4 request headers.
+ */
+struct SigV4Headers {
+    std::string host;
+    std::string amz_date;
+    std::string payload_sha256;
+    std::string authorization;
+};
+
+/**
+ * @brief Native C++20 S3-compatible IObjectStore using libcurl + AWS SigV4 signing.
+ */
+class S3CompatibleObjectStore final : public IObjectStore {
+public:
+    explicit S3CompatibleObjectStore(S3Config config);
+
+    common::Status PutFile(const std::string& key,
+                           const std::string& local_src_path,
+                           const std::string& expected_sha256 = "") override;
+    common::Status GetFile(const std::string& key,
+                           const std::string& local_dst_path) const override;
+    bool Exists(const std::string& key) const override;
+    common::Status Delete(const std::string& key) override;
+    std::vector<std::string> List(const std::string& prefix) const override;
+
+    static bool Available();
+
+    /// Compute deterministic AWS Signature Version 4 headers (pure C++, RFC-compliant).
+    static SigV4Headers BuildSigV4Headers(
+        const std::string& method, const std::string& host,
+        const std::string& canonical_uri, const std::string& canonical_query,
+        const std::string& payload_sha256, const std::string& region,
+        const std::string& access_key, const std::string& secret_key,
+        const std::string& amz_date_utc);
+
+private:
+    bool BuildObjectUrl(const std::string& key, std::string* url_out,
+                        std::string* canonical_uri_out) const;
+    std::string ExtractHost() const;
+
+    S3Config cfg_;
+};
+
 }  // namespace cloud
 }  // namespace autoloop

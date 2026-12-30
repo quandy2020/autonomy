@@ -58,6 +58,24 @@ bool HexEqual(const std::string& a, const std::string& b) {
 
 }  // namespace
 
+LocalEd25519Signer::LocalEd25519Signer(std::string key_id,
+                                       std::string private_key_hex)
+    : key_id_(std::move(key_id)),
+      private_key_hex_(std::move(private_key_hex)) {}
+
+common::Status LocalEd25519Signer::Sign(const std::string& canonical_payload,
+                                        std::string* signature_hex) const {
+    if (key_id_.empty() || private_key_hex_.empty() ||
+        signature_hex == nullptr) {
+        return common::Status::Error("invalid local ed25519 signer args");
+    }
+    if (!common::Ed25519SignHex(private_key_hex_, canonical_payload,
+                                signature_hex)) {
+        return common::Status::Error("ed25519 signing failed");
+    }
+    return common::Status::OK();
+}
+
 common::Status ModelPublisher::Init() {
     ok_ = true;
     return common::Status::OK();
@@ -118,7 +136,22 @@ common::Status ModelPublisher::Publish(const PublishRequest& req,
         {"dataset_id", req.dataset_id},
         {"artifact", "model.bin"},
     };
-    if (!req.ed25519_private_key_hex.empty()) {
+    if (req.signer != nullptr) {
+        const std::string canonical =
+            req.version + "|" + req.dataset_id + "|" + actual_sha;
+        std::string sig;
+        auto sst = req.signer->Sign(canonical, &sig);
+        if (!sst.ok() || sig.empty()) {
+            return common::Status::Error("artifact signer failed: " +
+                                         sst.message());
+        }
+        fields["key_id"] = req.signer->key_id();
+        fields["signature_alg"] = req.signer->algorithm();
+        fields["signature"] = sig;
+        if (out_signature != nullptr) {
+            *out_signature = sig;
+        }
+    } else if (!req.ed25519_private_key_hex.empty()) {
         const std::string canonical =
             req.version + "|" + req.dataset_id + "|" + actual_sha;
         std::string sig;

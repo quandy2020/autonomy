@@ -45,3 +45,30 @@ add_subdirectory(thirdparty)
 add_subdirectory(autoloop/common)
 add_subdirectory(autoloop/robot)
 add_subdirectory(autoloop/cloud)
+
+# Production SDK & runtime installation rules (`cmake --install build --prefix /opt/autoloop`)
+include(GNUInstallDirs)
+install(TARGETS autoloop_robot autoloop_cloud
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(TARGET autoloop.recorder)
+  install(TARGETS autoloop.recorder RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+if(TARGET autoloop.convert)
+  install(TARGETS autoloop.convert RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+install(DIRECTORY "${AUTOLOOP_SRC_ROOT}/"
+  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/autoloop"
+  FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
+install(DIRECTORY "${AUTOLOOP_GEN_DIR}/"
+  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/autoloop"
+  FILES_MATCHING PATTERN "*.pb.h")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/conf/"
+  DESTINATION "conf"
+  FILES_MATCHING PATTERN "*.pb.conf" PATTERN "*.pb.txt")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/launch/"
+  DESTINATION "launch"
+  FILES_MATCHING PATTERN "*.launch" PATTERN "*.md")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/autoloop/cloud/training/"
+  DESTINATION "share/autoloop/training"
+  FILES_MATCHING PATTERN "*.py" PATTERN "*.yaml")

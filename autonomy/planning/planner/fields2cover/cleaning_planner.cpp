@@ -144,6 +144,69 @@ F2CPath ConnectRings(const F2CCells& rings, const F2CRobot& robot,
 
 }  // namespace
 
+CoverageGrid::CoverageGrid(const F2CCells& target, double tool_width)
+    : target_(target), half_width_(0.5 * tool_width) {
+  if (target.IsEmpty() || !std::isfinite(tool_width) || half_width_ <= 0.0) {
+    throw std::invalid_argument("Invalid coverage grid target or tool width");
+  }
+  origin_x_ = target.GetDimMinX();
+  origin_y_ = target.GetDimMinY();
+  const double width = target.GetDimMaxX() - origin_x_;
+  const double height = target.GetDimMaxY() - origin_y_;
+  if (!std::isfinite(width) || !std::isfinite(height) ||
+      width <= 0.0 || height <= 0.0) {
+    throw std::invalid_argument("Invalid coverage grid bounds");
+  }
+  // At most 4096 x 4096 bytes, even for sparse, large maps.
+  constexpr int kMaxSide = 4096;
+  resolution_ = std::max({0.05, width / kMaxSide, height / kMaxSide});
+  columns_ = static_cast<int>(std::ceil(width / resolution_));
+  rows_ = static_cast<int>(std::ceil(height / resolution_));
+  visited_.resize(columns_ * rows_);
+}
+
+void CoverageGrid::Observe(const F2CPathState& state) {
+  if (!types::IsWorkSection(state.type) || !std::isfinite(state.len) ||
+      state.len <= 0.0 || !std::isfinite(state.angle)) {
+    return;
+  }
+  const double x = state.point.GetX();
+  const double y = state.point.GetY();
+  const auto end = state.AtEnd();
+  if (!std::isfinite(x) || !std::isfinite(y) ||
+      !std::isfinite(end.GetX()) || !std::isfinite(end.GetY())) {
+    return;
+  }
+  const double dx = (end.GetX() - x) / state.len;
+  const double dy = (end.GetY() - y) / state.len;
+  const auto index = [this](double offset, int limit) {
+    return static_cast<int>(std::clamp(offset / resolution_, 0.0,
+                                       static_cast<double>(limit - 1)));
+  };
+  const double margin_x = half_width_ * std::abs(dy);
+  const double margin_y = half_width_ * std::abs(dx);
+  const int left = index(std::min(x, end.GetX()) - margin_x - origin_x_, columns_);
+  const int right = index(std::max(x, end.GetX()) + margin_x - origin_x_, columns_);
+  const int bottom = index(std::min(y, end.GetY()) - margin_y - origin_y_, rows_);
+  const int top = index(std::max(y, end.GetY()) + margin_y - origin_y_, rows_);
+  for (int row = bottom; row <= top; ++row) {
+    const double cy = origin_y_ + (row + 0.5) * resolution_;
+    for (int column = left; column <= right; ++column) {
+      auto& visited = visited_[row * columns_ + column];
+      if (visited) continue;
+      const double cx = origin_x_ + (column + 0.5) * resolution_;
+      const double along = (cx - x) * dx + (cy - y) * dy;
+      const double lateral = (cy - y) * dx - (cx - x) * dy;
+      if (along < 0.0 || along >= state.len ||
+          lateral < -half_width_ || lateral >= half_width_) {
+        continue;
+      }
+      if (target_.IsPointIn(F2CPoint(cx, cy))) ++covered_;
+      visited = 1;
+    }
+  }
+}
+
 CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
                                 double tool_width) {
   if (!std::isfinite(tool_width) || tool_width <= 0.0) {
@@ -157,9 +220,7 @@ CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
   }
   for (size_t i = 0; i < path.size() && !report.uncovered.IsEmpty(); ++i) {
     const auto& state = path[i];
-    if (state.len <= 0.0 || (state.type != PathSectionType::SWATH &&
-                            state.type != PathSectionType::HL_SWATH &&
-                            state.type != PathSectionType::EDGE)) {
+    if (state.len <= 0.0 || !types::IsWorkSection(state.type)) {
       continue;
     }
     // Collapse sampled straight runs before expensive polygon operations.

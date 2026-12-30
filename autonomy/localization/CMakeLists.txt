@@ -25,6 +25,26 @@
 #   AUTONOMY_BUILD_LOCALIZATION
 # -----------------------------------------------------------------------------
 
+# --- license / optional visual SLAM toggles ----------------------------------
+# Atlas and Argus's ORB-SLAM3 visual frontend retain upstream GPLv3 licenses.
+# Keep them opt-in (OFF by default) so default builds stay Apache-2.0 clean.
+option(AUTONOMY_BUILD_ATLAS
+  "Build Atlas visual SLAM backend (GPLv3, derived from ORB-SLAM3)"
+  ${AUTONOMY_ENABLE_GPL_SLAM})
+if(NOT DEFINED CACHE{ARGUS_BUILD_VISUAL_SLAM})
+  set(ARGUS_BUILD_VISUAL_SLAM ${AUTONOMY_ENABLE_GPL_SLAM} CACHE BOOL
+    "Build Argus ORB visual/visual-inertial SLAM pipeline (GPLv3)")
+endif()
+set(_autonomy_need_fbow OFF)
+if(AUTONOMY_BUILD_ATLAS OR ARGUS_BUILD_VISUAL_SLAM)
+  set(_autonomy_need_fbow ON)
+  message(WARNING
+    "autonomy/localization: GPLv3 visual SLAM enabled "
+    "(AUTONOMY_BUILD_ATLAS=${AUTONOMY_BUILD_ATLAS}, "
+    "ARGUS_BUILD_VISUAL_SLAM=${ARGUS_BUILD_VISUAL_SLAM}). "
+    "See THIRD_PARTY.md for license obligations.")
+endif()
+
 # --- dependencies ------------------------------------------------------------
 # OpenCV is resolved in autonomy/common (prefer OpenCV 5 when co-installed with
 # FBow). Re-find only if common has not run yet.
@@ -36,13 +56,21 @@ autocmake_find(PCL REQUIRED PRIVATE
 autocmake_find(TBB REQUIRED PRIVATE)
 autocmake_find(OpenMP PRIVATE QUIET)
 autocmake_find(LuaGoogle REQUIRED PRIVATE)
-autocmake_find(FBow REQUIRED PRIVATE)
+if(_autonomy_need_fbow)
+  autocmake_find(FBow REQUIRED PRIVATE)
+else()
+  autocmake_find(FBow PRIVATE QUIET)
+endif()
 autocmake_find(ZLIB REQUIRED PRIVATE)
 autocmake_find(PkgConfig REQUIRED PRIVATE)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
 autocmake_find(opentelemetry-cpp PRIVATE QUIET CONFIG)
 
-foreach(_pkg IN ITEMS OpenCV PCL TBB LuaGoogle FBow ZLIB PkgConfig)
+set(_localization_required_pkgs OpenCV PCL TBB LuaGoogle ZLIB PkgConfig)
+if(_autonomy_need_fbow)
+  list(APPEND _localization_required_pkgs FBow)
+endif()
+foreach(_pkg IN ITEMS ${_localization_required_pkgs})
   if(NOT ${_pkg}_FOUND)
     message(FATAL_ERROR "localization: ${_pkg} is required")
   endif()
@@ -83,9 +111,12 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/argus/CMakeLists.txt")
   add_subdirectory(argus)
 endif()
 
-# Atlas owns its ORB-SLAM3, AutoMsgs adapter, and Autolink node targets.
-# Keep the entire subdirectory out of the parent source glob below.
-add_subdirectory(atlas)
+# Atlas owns its ORB-SLAM3 (GPLv3), AutoMsgs adapter, and Autolink node targets.
+# Keep the entire subdirectory out of the parent source glob below, and build it
+# only when explicitly opted in via AUTONOMY_ENABLE_GPL_SLAM / AUTONOMY_BUILD_ATLAS.
+if(AUTONOMY_BUILD_ATLAS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/atlas/CMakeLists.txt")
+  add_subdirectory(atlas)
+endif()
 
 # --- sources (atlas / cartographer / localization_server; not argus/) --------
 file(GLOB_RECURSE AUTONOMY_LOCALIZATION_SRCS CONFIGURE_DEPENDS
@@ -130,7 +161,12 @@ autocmake_library(autonomy_localization
     $<TARGET_NAME_IF_EXISTS:gRPC::grpc++_reflection>)
 add_library(autonomy::localization ALIAS autonomy_localization)
 
-target_link_libraries(autonomy_localization PRIVATE autonomy::localization_atlas)
+if(TARGET autonomy::localization_atlas)
+  target_compile_definitions(autonomy_localization PUBLIC AUTONOMY_HAS_ATLAS=1)
+  target_link_libraries(autonomy_localization PRIVATE autonomy::localization_atlas)
+else()
+  target_compile_definitions(autonomy_localization PUBLIC AUTONOMY_HAS_ATLAS=0)
+endif()
 
 # Link Argus only when its separately managed checkout is available.
 if(TARGET Argus::argus)
@@ -184,14 +220,17 @@ if(BUILD_PROMETHEUS)
 endif()
 
 # --- binary ------------------------------------------------------------------
+set(_localization_main_deps
+  autonomy
+  glog::glog
+  autonomy::cli11)
+if(TARGET autonomy::localization_atlas)
+  list(APPEND _localization_main_deps autonomy::localization_atlas)
+endif()
 autocmake_binary(autonomy.localization
   NO_EXPORT
   SOURCES localization_main.cpp
-  DEPENDENCIES
-    autonomy
-    autonomy::localization_atlas
-    glog::glog
-    autonomy::cli11
+  DEPENDENCIES ${_localization_main_deps}
 )
 
 autocmake_binary(autonomy.ekf

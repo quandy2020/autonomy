@@ -53,6 +53,30 @@ def load_policy(ckpt: Path):
                 return (vx, wz)
 
             return infer_baseline
+        if isinstance(obj, dict) and obj.get("backend") == "numpy_mlp":
+            w1 = obj.get("w1", [])
+            b1 = obj.get("b1", [])
+            w2 = obj.get("w2", [])
+            b2 = obj.get("b2", [])
+
+            def infer_numpy_mlp(state: list[float]) -> tuple[float, float]:
+                if not w1 or not w2:
+                    return (0.0, 0.0)
+                s_dim = len(w1)
+                h_dim = len(b1)
+                a_dim = len(b2)
+                x = [state[k] if k < len(state) else 0.0 for k in range(s_dim)]
+                h = [
+                    math.tanh(b1[j] + sum(x[k] * w1[k][j] for k in range(s_dim)))
+                    for j in range(h_dim)
+                ]
+                out = [
+                    b2[o] + sum(h[j] * w2[j][o] for j in range(h_dim))
+                    for o in range(a_dim)
+                ]
+                return (out[0] if len(out) > 0 else 0.0, out[1] if len(out) > 1 else 0.0)
+
+            return infer_numpy_mlp
     except (UnicodeDecodeError, json.JSONDecodeError):
         pass
 

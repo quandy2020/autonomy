@@ -14,3 +14,12 @@ public_key_hex: ""
 max_single_robot_share: 0.5
 max_single_task_share: 0.7
 max_regression_rate: 0.0
+tls_cert_pem: ""
+tls_key_pem: ""
+client_ca_pem: ""
+conversion_workers: 4
+review_queue_path: "/tmp/autoloop/cloud/review_queue.jsonl"
+regression_set_path: "/tmp/autoloop/cloud/regression_set.jsonl"
+s3_endpoint: ""
+s3_bucket: ""
+s3_region: "us-east-1"

@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "automsgs/msgs/nav_msgs/costmap.pb.h"
 #include "common/base/status.hpp"
 
 namespace autoloop {
@@ -53,6 +54,11 @@ public:
      * @brief Inflate lethal obstacles with exponential decay up to inflation_radius_m.
      */
     void Inflate(double inflation_radius_m, double inscribed_radius_m = 0.25);
+
+    /// Export/import directly to canonical automsgs::msgs::nav_msgs::Costmap.
+    automsgs::msgs::nav_msgs::Costmap ToAutomsgsCostmap() const;
+    common::Status FromAutomsgsCostmap(
+        const automsgs::msgs::nav_msgs::Costmap& msg);
 
     int width() const { return width_; }
     int height() const { return height_; }

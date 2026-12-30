@@ -109,6 +109,10 @@ void ExportSwaths(const F2CSwaths& swaths, const F2CField& field,
                   const std::string& frame, bool cartesian, bool ordered,
                   proto::PathComponents& output);
 
+/// Rasterize operator exclusions before checking an execution-time detour.
+proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
+                                          const proto::CoverageRequest& goal);
+
 }  // namespace autonomy::task::coverage
 
 #endif  // AUTONOMY_TASK_NAVIGATION_COVERAGE_COVERAGE_SERVER_HPP_

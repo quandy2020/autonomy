@@ -127,5 +127,78 @@ common::Status ModelSync::SyncEd25519(const std::string& src_artifact,
     return SyncVerified(src_artifact, version, expected_sha256);
 }
 
+common::Status Ed25519KeyRing::AddTrustedKey(
+    const std::string& key_id, const std::string& public_key_hex) {
+    if (key_id.empty() || public_key_hex.size() != 64U) {
+        return common::Status::Error("invalid key_id or ed25519 public key");
+    }
+    if (revoked_.count(key_id) > 0) {
+        return common::Status::Error("cannot add revoked key_id: " + key_id);
+    }
+    keys_[key_id] = public_key_hex;
+    return common::Status::OK();
+}
+
+void Ed25519KeyRing::RevokeKey(const std::string& key_id) {
+    if (key_id.empty()) return;
+    keys_.erase(key_id);
+    revoked_.insert(key_id);
+}
+
+bool Ed25519KeyRing::IsRevoked(const std::string& key_id) const {
+    return revoked_.count(key_id) > 0;
+}
+
+bool Ed25519KeyRing::Verify(const std::string& key_id,
+                            const std::string& canonical_payload,
+                            const std::string& signature_hex) const {
+    if (key_id.empty() || IsRevoked(key_id)) {
+        return false;
+    }
+    auto it = keys_.find(key_id);
+    if (it == keys_.end()) {
+        return false;
+    }
+    return common::Ed25519VerifyHex(it->second, canonical_payload,
+                                    signature_hex);
+}
+
+size_t Ed25519KeyRing::ActiveKeyCount() const { return keys_.size(); }
+
+common::Status ModelSync::SyncWithKeyRing(
+    const std::string& src_artifact, const std::string& version,
+    const std::string& expected_sha256, const std::string& dataset_id,
+    const std::string& key_id, const std::string& signature_hex,
+    const Ed25519KeyRing& key_ring, const std::string& ca_cert_pem,
+    const std::string& client_cert_pem, const std::string& client_key_pem) {
+    if (!IsSafeVersion(version) || expected_sha256.empty() || key_id.empty() ||
+        signature_hex.empty()) {
+        return common::Status::Error("missing keyring auth parameters");
+    }
+    if (key_ring.IsRevoked(key_id)) {
+        return common::Status::Error("signing key_id revoked: " + key_id);
+    }
+    const std::string canonical =
+        version + "|" + dataset_id + "|" + ToLower(expected_sha256);
+    if (!key_ring.Verify(key_id, canonical, signature_hex)) {
+        return common::Status::Error("keyring ed25519 verification failed");
+    }
+    common::EnsureDirectory(cache_root_);
+    const auto dst = common::JoinPath(cache_root_, version);
+    auto st = FetchModel(src_artifact, dst, ca_cert_pem, client_cert_pem,
+                         client_key_pem);
+    if (!st.ok()) {
+        return st;
+    }
+    std::string actual_sha;
+    if (!common::Sha256File(dst, &actual_sha) ||
+        !HexEqual(actual_sha, expected_sha256)) {
+        std::error_code ec;
+        std::filesystem::remove(dst, ec);
+        return common::Status::Error("artifact sha256 mismatch");
+    }
+    return registry_.SwitchTo(version);
+}
+
 }  // namespace robot
 }  // namespace autoloop

@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: autoloop-l4-policy-train
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: trainer
+          image: ghcr.io/openrobotic/autoloop-trainer:latest
+          command: ["/bin/bash", "-lc"]
+          args:
+            - |
+              python3 /opt/autoloop/share/autoloop/training/policies/train_lerobot.py \
+                --dataset /data/lerobot/ds_latest \
+                --out /data/checkpoints/candidate \
+                --policy act \
+                --backend auto \
+                --epochs 100 \
+                --seed 42 && \
+              python3 /opt/autoloop/share/autoloop/training/eval/eval_policy.py \
+                --checkpoint /data/checkpoints/candidate/model.bin \
+                --scenes /data/cloud/regression_set.jsonl \
+                --out /data/checkpoints/candidate/eval_report.json \
+                --max-regression 0.0
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+              memory: 32Gi
+              cpu: "8"
+          volumeMounts:
+            - name: autoloop-data
+              mountPath: /data
+      volumes:
+        - name: autoloop-data
+          persistentVolumeClaim:
+            claimName: autoloop-dataset-pvc

@@ -21,6 +21,7 @@
 
 #include "cloud/observability/log_ingestion/log_ingestion.hpp"
 
+#include <fstream>
 #include <sstream>
 
 #include "common/base/json_util.hpp"
@@ -60,11 +61,10 @@ bool LogIngestion::IngestLine(const std::string& line) {
 }
 
 common::Status LogIngestion::IngestFile(const std::string& path) {
-    std::string content;
-    if (!common::ReadFile(path, &content)) {
+    std::ifstream in(path);
+    if (!in) {
         return common::Status::Error("read log file");
     }
-    std::istringstream in(content);
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty()) {

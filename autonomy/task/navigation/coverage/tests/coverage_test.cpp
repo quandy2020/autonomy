@@ -21,6 +21,7 @@
 
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
 #include "autonomy/task/navigation/coverage/coverage_checkpoint.hpp"
+#include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/task/navigation/coverage/work_trace.hpp"
 #include <chrono>
 #include "autonomy/task/navigation/coverage/map_connector.hpp"
@@ -146,6 +147,170 @@ int main(int argc,char** argv) {
     Require(costs[0] == 4.0 && costs[1] == 4.0,
             "Two room anchors sharing one raster cell need equal finite costs");
   });
+  add("recovery_approaches_each_strip_once_without_cleaning_the_gap", [] {
+    Configuration config;
+    config.max_transport_poses = 3;
+    F2CSwaths strips;
+    strips.emplace_back(F2CLineString({8, 0}, {9, 0}), 0.5);
+    strips.emplace_back(F2CLineString({2, 0}, {1, 0}), 0.5);
+    const auto chunks = BuildRecoverySegments(strips, {0, 0}, "map", config);
+    Require(chunks.size() == 4, "Two one-metre strips require four short chunks");
+    double length = 0.0;
+    for (size_t i = 0; i < chunks.size(); ++i) {
+      const auto& chunk = chunks[i];
+      Require(chunk.work && !chunk.backward && chunk.path.header().frame_id() == "map",
+              "Reorient the strip without commanding reverse travel");
+      Require(chunk.requires_approach == (i == 0 || i == 2),
+              "Only a new strip needs an independent tool-off approach");
+      length += chunk.length;
+    }
+    Require(std::abs(chunks[0].path.poses(0).pose().position().x() - 1.0) < 1e-8 &&
+                std::abs(chunks[2].path.poses(0).pose().position().x() - 8.0) < 1e-8 &&
+                std::abs(length - 2.0) < 1e-8,
+            "Nearest endpoint must come first and transfers must earn no work");
+  });
+  add("recovery_limits_fragmented_residuals", [] {
+    F2CSwaths strips;
+    for (int i = 0; i < 65; ++i) {
+      const double x = 2.0 * i;
+      strips.emplace_back(F2CLineString({x, 0}, {x + 1.0, 0}), 0.5);
+    }
+    const auto chunks = BuildRecoverySegments(strips, {0, 0}, "map", Configuration{});
+    Require(chunks.size() == 64,
+            "A fragmented residual must not create an unbounded recovery pass");
+  });
+  add("live_area_excludes_holes_transfers_and_repeated_work", [] {
+    F2CCells target;
+    target.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,4 0,4 2,0 2,0 0),(1 0.5,1 1.5,2 1.5,2 0.5,1 0.5)))");
+    f2c::CoverageGrid grid(target, 1.0);
+    using Section = f2c::types::PathSectionType;
+    F2CPath trace;
+    trace.AppendStraight({0, 1}, {4, 1}, 0.3, Section::TRANSIT);
+    trace.AppendStraight({0, 1}, {4, 1}, 0.3, Section::EDGE);
+    trace.AppendStraight({4, 1}, {0, 1}, 0.3, Section::HL_SWATH);
+    grid.Observe(trace[0]);
+    Require(grid.CoveredArea() == 0.0, "Tool-off transfer cannot earn area");
+    grid.Observe(trace[1]);
+    Require(std::abs(grid.CoveredArea() - 3.0) < 1e-8,
+            "The hole must be excluded from the four-square-metre sweep");
+    grid.Observe(trace[2]);
+    Require(std::abs(grid.CoveredArea() - 3.0) < 1e-8,
+            "Returning over the same ground cannot increase coverage");
+  });
+  add("tool_state_matches_edge_and_headland_coverage", [] {
+    using Section = f2c::types::PathSectionType;
+    for (const auto type : {Section::SWATH, Section::EDGE, Section::HL_SWATH,
+                            Section::TURN, Section::TRANSIT, Section::DOCK}) {
+      ComputeAction::Result plan;
+      auto* state = plan.mutable_coverage_path()->add_states();
+      state->set_len(1.0);
+      state->set_direction(1);
+      state->set_velocity(0.3);
+      state->set_type(static_cast<int>(type));
+      const auto segments = BuildSegments(plan, 40, false);
+      const bool expected = type == Section::SWATH || type == Section::EDGE ||
+                            type == Section::HL_SWATH;
+      Require(segments.front().work == expected,
+              "Tool activation must agree with the physical section role");
+    }
+  });
+  add("work_trace_rejects_cached_pre_activation_pose", [] {
+    WorkTrace trace;
+    trace.BeginInterval(1100000000);
+    trace.Observe({0, 0}, 1000000000, 1.0);
+    trace.Observe({0.1, 0}, 1100000000, 1.0);
+    trace.Observe({0.2, 0}, 1200000000, 1.0);
+    Require(trace.Path().size() == 1 && std::abs(trace.Distance() - 0.1) < 1e-8,
+            "A recent transform can still precede tool activation");
+  });
+  add("rotated_map_preserves_operator_exclusions", [] {
+    proto::CoverageRequest request;
+    request.add_polygons();
+    auto* obstacle = request.add_polygons();
+    for (const auto& point : {std::pair{-1, 0}, std::pair{0, 0},
+                              std::pair{0, 1}, std::pair{-1, 1}}) {
+      auto* vertex = obstacle->add_coordinates();
+      vertex->set_axis1(point.first);
+      vertex->set_axis2(point.second);
+    }
+    auto* map = request.mutable_map();
+    map->set_width(2);
+    map->set_height(1);
+    map->set_resolution(1.0);
+    map->set_origin_yaw(M_PI / 2.0);
+    map->add_data(0);
+    map->add_data(0);
+    MapConnector connector(ApplyObstaclePolygons(*map, request));
+    Require(!connector.Free(-0.5, 0.5) && connector.Free(-0.5, 1.5),
+            "A detour must respect the obstacle in the rotated map frame");
+  });
+  add("resume_only_contiguous_observed_work_with_overlap", [] {
+    ComputeAction::Result plan;
+    auto* state = plan.mutable_coverage_path()->add_states();
+    state->set_len(2.0);
+    state->set_direction(1);
+    state->set_velocity(0.35);
+    constexpr auto work = f2c::types::PathSectionType::SWATH;
+    state->set_type(static_cast<int>(work));
+    auto segment = BuildSegments(plan, 40, false).front();
+    F2CPath trace;
+    trace.AppendStraight({5, 0}, {6, 0}, 0.35, work);
+    trace.AppendStraight({0, 0}, {1, 0}, 0.35, work);
+    Require(TrimObservedPrefix(&segment, trace, 0, 0.05) == 0.0,
+            "Previous dispatch must not justify skipping work");
+    const double cut = TrimObservedPrefix(&segment, trace, 1, 0.05);
+    const auto& path = segment.path;
+    Require(std::abs(cut - 0.95) < 1e-6 &&
+                std::abs(path.poses(0).pose().position().x() - 0.95) < 1e-6 &&
+                std::abs(segment.length - 1.05) < 1e-6 &&
+                std::abs(path.poses(path.poses_size() - 1).pose().position().x() -
+                         2.0) < 1e-6,
+            "Resume must retain overlap and the planned endpoint");
+
+    const auto original = path.SerializeAsString();
+    for (const auto& end : {F2CPoint(1.4, 0.2), F2CPoint(1.1, 0.0)}) {
+      F2CPath unreliable;
+      unreliable.AppendStraight({0.95, 0}, {1.3, 0}, 0.35, work);
+      unreliable.AppendStraight({1.3, 0}, end, 0.35, work);
+      Require(TrimObservedPrefix(&segment, unreliable, 0, 0.05) == 0.0 &&
+                  path.SerializeAsString() == original,
+              "Lateral deviation or backtracking must preserve the route");
+    }
+  });
+  add("transport_chunks_retain_work_direction_and_transfer_role", [] {
+    ComputeAction::Result plan;
+    auto* states = plan.mutable_coverage_path();
+    auto* work = states->add_states();
+    work->set_len(2.0);
+    work->set_type(static_cast<int>(f2c::types::PathSectionType::SWATH));
+    work->set_direction(-1);
+    work->set_velocity(0.35);
+    auto* transfer = states->add_states();
+    transfer->set_x(-2.0);
+    transfer->set_len(2.0);
+    transfer->set_type(static_cast<int>(f2c::types::PathSectionType::TRANSIT));
+    transfer->set_direction(1);
+    transfer->set_velocity(0.6);
+    const auto segments = BuildSegments(plan, 3, true);
+    double work_length = 0.0;
+    double transfer_length = 0.0;
+    for (const auto& segment : segments) {
+      Require(segment.path.poses_size() <= 3, "Respect the pose budget");
+      if (segment.work) {
+        Require(!segment.transit && segment.backward && segment.velocity == 0.35,
+                "Splitting work must preserve reverse drive and tool speed");
+        work_length += segment.length;
+      } else {
+        Require(segment.transit && !segment.backward && segment.velocity == 0.6,
+                "Only the original transit may be rerouted");
+        transfer_length += segment.length;
+      }
+    }
+    Require(std::abs(work_length - 2.0) < 1e-8 &&
+                std::abs(transfer_length - 2.0) < 1e-8,
+            "Splitting cannot reclassify or lose distance");
+  });
   add("observations_do_not_bridge_tool_or_pose_gaps", [] {
     WorkTrace trace;
     trace.Observe({0, 0}, 1000000000, 1.0);
@@ -204,6 +369,19 @@ int main(int argc,char** argv) {
     };
     plan.mutable_coverage_path()->mutable_states(0)->set_len(4.0);
     Require(rejects(), "A changed route cannot reuse old progress");
+    CoverageCheckpoint mismatched;
+    try {
+      mismatched.Open(config, goal, plan, 3);
+    } catch (const RequestException&) {
+      // A failed open must not leave a writable cursor.
+    }
+    rejected = false;
+    try {
+      mismatched.Commit(1);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "A rejected plan must not overwrite the original cursor");
     plan.mutable_coverage_path()->mutable_states(0)->set_len(3.0);
     goal.mutable_request()->mutable_map()->set_data(0, 0);
     Require(rejects(), "A changed map must invalidate the saved cursor");
@@ -212,6 +390,71 @@ int main(int argc,char** argv) {
     Require(rejects(), "Reject inconsistent remaining and completed counts");
     goal.set_task_id("../escape");
     Require(rejects(), "External task IDs must stay under the configured root");
+    auto delayed = goal;
+    delayed.set_task_id("deferred-work");
+    delayed.set_save_progress(true);
+    delayed.set_resume_from_checkpoint(false);
+    delayed.set_dynamic_replanning(true);
+    delayed.set_defer_blocked_work(true);
+    CoverageCheckpoint queue;
+    queue.Open(config, delayed, plan, 5);
+    queue.Commit(1, nullptr, 0, {0});
+    queue.Commit(2, nullptr, 0, {0, 2});
+    delayed.set_save_progress(false);
+    delayed.set_resume_from_checkpoint(true);
+    CoverageCheckpoint retry;
+    Require(retry.Open(config, delayed, plan, 5) == 2 &&
+                retry.Deferred() == std::vector<size_t>({0, 2}),
+            "Two detours must leave both work segments pending across restart");
+    rejected = false;
+    try {
+      retry.Commit(3, nullptr, 0, {2});
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "A commit must not silently remove deferred work");
+    retry.Commit(3, nullptr, 0, {0, 2});
+    retry.Commit(4, nullptr, 0, {0, 2});
+    CoverageCheckpoint tail;
+    Require(tail.Open(config, delayed, plan, 5) == 4 && tail.Deferred().back() == 2,
+            "A restart during the final pass must retain the last retry");
+    std::ofstream(root / delayed.task_id() / "progress") << "2 3 2 0 0\n";
+    rejected = false;
+    try {
+      CoverageCheckpoint corrupt;
+      corrupt.Open(config, delayed, plan, 5);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "Duplicate deferred indices must not displace real work");
+    goal.set_task_id("tracked-task");
+    goal.set_track_work(true);
+    goal.set_tool_required(true);
+    goal.set_save_progress(true);
+    goal.set_resume_from_checkpoint(false);
+    CoverageCheckpoint tracked;
+    tracked.Open(config, goal, plan, 3);
+    F2CPath trace;
+    trace.AppendStraight({1, 1}, {2, 1}, 1.0, f2c::types::PathSectionType::SWATH);
+    tracked.Commit(1, &trace);
+    trace.AppendStraight({2, 1}, {3, 1}, 1.0, f2c::types::PathSectionType::SWATH);
+    tracked.Commit(2, &trace, 1);
+    std::ofstream(root / goal.task_id() / "work-3.pb") << "interrupted";
+    goal.set_save_progress(false);
+    goal.set_resume_from_checkpoint(true);
+    CoverageCheckpoint restored;
+    Require(restored.Open(config, goal, plan, 3) == 2,
+            "A partial write must not advance the cursor");
+    const auto prior = restored.LoadPriorWork();
+    Require(prior.size() == 2 && prior.AtEnd().Distance(F2CPoint(3, 1)) < 1e-8,
+            "Load each committed observation once and ignore later files");
+    F2CCells target;
+    target.ImportFromWkt("MULTIPOLYGON (((0 0,4 0,4 2,0 2,0 0)))");
+    const auto current = f2c::EvaluateCoverage(target, trace, 0.5);
+    const auto historic = f2c::EvaluateCoverage(current.uncovered, prior, 0.5);
+    Require(std::abs(current.covered_area - 1.0) < 1e-6 &&
+                historic.covered_area < 1e-6,
+            "A repeated pass cannot contribute the same area twice");
     fs::remove_all(root);
   });
   add("balanced_swath_objective", [&] {

@@ -197,13 +197,17 @@ int RunVerifyChain(const std::string& path) {
     return EXIT_SUCCESS;
 }
 
-int RunUpload(const std::string& src, const std::string& dest) {
+int RunUpload(const std::string& src, const std::string& dest,
+              const autoloop::robot::recorder::UploadPolicy& policy) {
     autoloop::robot::recorder::UploadReport report;
-    const bool ok =
-        autoloop::robot::recorder::UploadEpisodes(src, dest, &report);
+    const bool ok = autoloop::robot::recorder::UploadEpisodesWithPolicy(
+        src, dest, policy, &report);
     LOG(INFO) << "upload copied=" << report.copied
-              << " skipped=" << report.skipped << " failed=" << report.failed
-              << " " << report.reason;
+              << " resumed=" << report.resumed
+              << " skipped=" << report.skipped
+              << " deferred=" << report.deferred
+              << " failed=" << report.failed
+              << " bytes=" << report.bytes_copied << " " << report.reason;
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
@@ -334,12 +338,33 @@ int main(int argc, char** argv) {
     safety->add_option("--conf", FLAGS_conf, "RecorderOptions text proto");
 
     auto* upload = app.add_subcommand(
-        "upload", "Copy admitted P0–P3 episodes whose manifest.upload is true");
+        "upload",
+        "Upload admitted P0–P3 episodes (local dir or HTTP(S)/mTLS resumable)");
     std::string upload_src;
     std::string upload_dest;
+    autoloop::robot::recorder::UploadPolicy upload_policy;
     upload->add_option("-s,--src", upload_src, "episodes/ directory")->required();
-    upload->add_option("-d,--dest", upload_dest, "destination directory")
+    upload->add_option("-d,--dest", upload_dest,
+                       "destination dir or http(s)://host:port/episodes")
         ->required();
+    upload->add_option("--chunk-bytes", upload_policy.resumable_chunk_bytes,
+                       ">0 enables HEAD+PATCH resumable chunked HTTP upload");
+    upload->add_option("--max-rate", upload_policy.max_bytes_per_sec,
+                       "bandwidth throttle in bytes/sec (0 = unlimited)");
+    upload->add_option("--budget", upload_policy.max_bytes_budget,
+                       "per-run byte budget cap (0 = unlimited)");
+    upload->add_option("--ca", upload_policy.ca_cert_pem,
+                       "CA certificate PEM for HTTPS/mTLS");
+    upload->add_option("--cert", upload_policy.client_cert_pem,
+                       "client X.509 certificate PEM for mTLS");
+    upload->add_option("--key", upload_policy.client_key_pem,
+                       "client private key PEM for mTLS");
+    upload->add_flag("--require-wifi", upload_policy.require_wifi,
+                     "defer non-P0 uploads when off Wi-Fi");
+    upload->add_flag("--require-charging", upload_policy.require_charging,
+                     "defer non-P0 uploads until docked");
+    upload->add_flag("--metadata-only", upload_policy.metadata_only,
+                     "two-phase upload: ship sidecar/manifest first");
 
     auto* verify_chain =
         app.add_subcommand("verify-chain", "Verify L4 safety hash chain.bin");
@@ -432,7 +457,7 @@ int main(int argc, char** argv) {
         return RunSafety(conf);
     }
     if (upload->parsed()) {
-        return RunUpload(upload_src, upload_dest);
+        return RunUpload(upload_src, upload_dest, upload_policy);
     }
     if (verify_chain->parsed()) {
         return RunVerifyChain(chain_path);

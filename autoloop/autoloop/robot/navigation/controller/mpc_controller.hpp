@@ -18,14 +18,16 @@
 
 /**
  * @file mpc_controller.hpp
- * @brief L0 receding-horizon unicycle MPC/DWA rollout controller with obstacle clearance cost.
+ * @brief L0 receding-horizon unicycle MPC/DWA rollout controller operating natively on
+ *        automsgs Pose2D, Point, and Twist.
  */
 
-#include <utility>
 #include <vector>
 
+#include "automsgs/msgs/geometry_msgs/point.pb.h"
+#include "automsgs/msgs/geometry_msgs/pose2d.pb.h"
+#include "automsgs/msgs/geometry_msgs/twist.pb.h"
 #include "common/base/status.hpp"
-#include "robot/navigation/controller/pure_pursuit_controller.hpp"
 
 namespace autoloop {
 namespace robot {
@@ -44,12 +46,13 @@ public:
     common::Status Init(const MpcConfig& cfg);
 
     /**
-     * @brief Evaluate candidate (vx, wz) rollouts minimizing goal + obstacle + control cost.
+     * @brief Evaluate candidate rollouts minimizing goal + obstacle + control cost.
      */
     common::Status ComputeCommand(
-        const ControlPose2D& pose, std::pair<double, double> goal_xy,
-        const std::vector<std::pair<double, double>>& obstacles_xy,
-        ControlCmd* cmd) const;
+        const automsgs::msgs::geometry_msgs::Pose2D& pose,
+        const automsgs::msgs::geometry_msgs::Point& goal,
+        const std::vector<automsgs::msgs::geometry_msgs::Point>& obstacles,
+        automsgs::msgs::geometry_msgs::Twist* cmd) const;
 
     bool ok() const { return ok_; }
 

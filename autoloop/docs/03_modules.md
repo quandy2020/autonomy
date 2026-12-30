@@ -8,18 +8,32 @@
 
 | 子目录 | 文件 | 职责 |
 |---|---|---|
-| `common/base/` | `hash_util.{hpp,cpp}` | SHA-256 十六进制摘要与文件哈希（`Sha256Hex`、`Sha256File`） |
-| | `time_util.{hpp,cpp}` | `DualClock` 与 `SleepNs`（优先转发 `autolink::Time`，无 autolink 时回退 `std::chrono`） |
-| | `path_util.{hpp,cpp}` | 路径拼接、目录创建、文件读写/复制与环境变量读取 |
-| | `json_util.{hpp,cpp}` | JSON 读写辅助 |
-| | `status.hpp` | 轻量 `Status` 返回类型 |
-| `common/proto/` | `version_tuple.proto` | 通用 `DualClock`、`VersionTuple`、`EpisodeSidecar` 定义 |
-| | `data_agent_health.proto` | 机上代理健康与遥测心跳定义 |
-| | `trace_metadata.proto` | 端云追踪元数据定义 |
+| `common/base/` | `hash_util.{hpp,cpp}` | 流式 $O(1)$ 内存 SHA-256（`Sha256Hasher`/`Sha256File`）、RFC 2104 `HmacSha256Raw`/`HmacSha256Hex` 与恒定时间比较 |
+| | `ed25519_util.{hpp,cpp}` | OpenSSL EVP **Ed25519** 非对称密钥对生成、签名与 fail-closed 验签 |
+| | `automsgs_util.hpp` | `automsgs` 原生消息内联工具（`HeaderStampNs`、`YawFromQuaternion`、`ImageEncodingChannels`、`MakePoint`/`MakePose2D`/`MakeTwist`） |
+| | `conf_loader.hpp` | `autolink` 原生配置解析器（`GetFilePathWithEnv` + `GetProtoFromFile`） |
+| | `rt_thread.{hpp,cpp}` / `spsc_ring.hpp` | 线程 CPU 绑核（`PinCurrentThreadToCore`）、RSS 遥测与无锁单生产单消费环形队列 |
+| | `time_util.{hpp,cpp}` / `path_util.{hpp,cpp}` / `json_util.{hpp,cpp}` / `status.hpp` | `DualClock`、路径/原子文件工具、JSON 辅助与轻量 `Status` |
+| `common/proto/` | `autoloop_conf.proto` | 端云运行时配置 Schema（`DataAgentOptions`、`CloudConvertOptions`、`CloudPipelineOptions`，含 TLS/mTLS、断点续传、限速、S3 与并发 Worker） |
+| | `version_tuple.proto` / `data_agent_health.proto` / `trace_metadata.proto` | `DualClock`、`VersionTuple`、`EpisodeSidecar`、健康心跳与追踪元数据 |
 
 ---
 
 ## 2. 机器人端模块（`autoloop/robot/`）
+
+### 2.0 L0 端侧算法与驱动模块（100% 原生 `automsgs` 数据格式）
+
+| 子模块 | 核心类 | 采用的 `automsgs` 原生消息 |
+|---|---|---|
+| `robot/drivers/camera/` | `CameraDriver`、`IPrivacyDetector`、`HeuristicPrivacyDetector`、`CallbackPrivacyDetector` | `sensor_msgs::Image`、`sensor_msgs::RegionOfInterest` |
+| `robot/drivers/chassis/` | `ChassisDriver`（急停硬归零、加减速限幅、差速运动学） | `geometry_msgs::Twist` |
+| `robot/drivers/imu/` | `ImuDriver`（零偏补偿、饱和/`NaN` 拦截、看门狗） | `sensor_msgs::Imu` |
+| `robot/drivers/lidar/` | `LidarDriver`（量程/强度滤波、2D 投影、看门狗） | `sensor_msgs::LaserScan`、`geometry_msgs::Point` |
+| `robot/localization/` | `OdometryFusion`、`MapMatcher`、`FusionLocalizer`（创新门控） | `nav_msgs::Odometry`、`map_msgs::OccupancyGrid`、`geometry_msgs::Point` |
+| `robot/navigation/costmap/` | `Costmap`（指数膨胀层与 `automsgs` 双向转换） | `nav_msgs::Costmap` |
+| `robot/navigation/planner/` | `AstarPlanner`、`Planner`、`BehaviorTree` | `geometry_msgs::Point`、`nav_msgs::Path`、`nav_msgs::BehaviorTreeLog` |
+| `robot/navigation/controller/` | `PurePursuitController`、`MpcController`、`Controller` | `geometry_msgs::Pose2D`、`nav_msgs::Path`、`geometry_msgs::Twist` |
+| `robot/perception/` | `ObstacleDetector`、`Tracker`、`SemanticSegmenter` | `geometry_msgs::Point`、`vision_msgs::Detection2DArray` |
 
 ### 2.1 证据链主进程 `robot/recorder/`（L0–L6）
 
@@ -47,7 +61,7 @@
 | | `player.{hpp,cpp}` | `PlayMcap`、`CompareMcaps`、`ParseReplayProfile`、`SkipReplayTopic` | SIL/HIL 回放发布器与逐元素 `bit_exact` 裁决 |
 | | `pipeline.{hpp,cpp}` | `RunEvidencePipeline` | 单 episode 离线重跑完整 L2–L6 流水线 |
 | **边侧工具** | `convert.{hpp,cpp}` | `ConvertMcapToLeRobot` | MCAP 转 LeRobot v2.1 JSONL（含排序对齐与溯源字段） |
-| | `upload.{hpp,cpp}` | `UploadEpisodes` | 按 manifest 原子投递（`.manifest.json` 最后提交） |
+| | `upload.{hpp,cpp}` | `UploadEpisodesWithPolicy` | P0–P3 策略门禁（Wi-Fi/充电/预算/限速）+ HTTP(S)/mTLS `PUT` 与 `HEAD`/`PATCH` 断点续传 |
 | | `sidecar.{hpp,cpp}` | `WriteSidecarJson`、`WriteManifest`、`WriteReplayOverlay`、`WriteHazardPointer` | 侧车、清单、回放叠加层与 P0 危急指针写出 |
 | | `recorder_main.cpp` | `main()` | `autoloop.recorder` 统一 CLI 入口 |
 
@@ -55,27 +69,21 @@
 
 | 子模块 | 职责 |
 |---|---|
-| `data_agent_component.{hpp,cpp}` | 旁路主组件：零多余拷贝触发检测、未准入数据禁止入上传队列、遥测上报 |
+| `data_agent_component.{hpp,cpp}` | 旁路主组件：支持 `DataAgentOptions` 配置、异步落盘与 CPU 绑核、内联评估动态 `TriggerCampaignManager` |
 | `ring_buffer/` | 线程安全时间窗 + 字节预算环形缓冲 |
-| `trigger_manager/` | 规则扇入与手动快照触发 |
+| `trigger_manager/` | 规则扇入、手动快照触发与 `TriggerCampaignManager`（HTTP(S)/mTLS 拉取 `/campaigns/latest`） |
 | `snapshot_writer/` | 导出 `snapshot.mcap` + SHA-256 + `sidecar.pb`（未准入路由至 `diagnostics/`） |
-| `uploader/` | P0–P3 优先级队列与基于 offset + 原子重命名的 `ResumeCopy` 断点续传 |
-| `safety_guard/` | `std::atomic<bool>` 线程安全只闩锁守卫 |
+| `uploader/` | P0–P3 优先级队列与 HTTP PUT / 断点续传投递 |
+| `safety_guard/` | `std::atomic<bool>` 线程安全只闩锁守卫与 `/dev/watchdog` 硬件看门狗 |
 | `version_stamp/` | 环境变量版本四元组准入（与 `recorder` 规则对齐） |
 | `structured_log/` | 结构化事件日志、崩溃处理与 trace 上下文 |
 | `telemetry/` | 环形缓冲占用、快照数与上传队列积压指标发布 |
 
-### 2.3 模型同步与部署 `robot/model_sync/`、`bringup/`、`config/`、`scripts/`
+### 2.3 模型同步与部署 `robot/model_sync/`、`conf/`、`launch/`、`deploy/`
 
-- **`robot/model_sync/`**：`ModelSync`、`FetchModel`（`.tmp` 原子拷贝）、`LocalRegistry`（防路径穿越、原子切 `current`、记录 `previous` 与 `Rollback()`）。
-- **`robot/bringup/`**：
-  - Launch：`recorder.launch`（旁路采集）、`recorder_full.launch`（全量测试）、`recorder_safety.launch`（独立安全层）、`system.launch`（全栈）、`dev.launch`、`minimal.launch`。
-  - DAG：`data_agent.dag`、`model_sync.dag`、`drivers.dag`、`localization.dag`、`perception.dag`、`navigation.dag`、`monitor.dag`。
-- **`robot/config/`**：
-  - `data_agent/recorder.pb.txt`：录制器默认配置。
-  - `data_agent/{conservative,aggressive,minimal}.yaml`：三档采样/内存预设。
-  - `model_sync/sync_policy.yaml`、`robot/{robot_params,safety_params}.yaml`、`autolink/{scheduler,transport}.yaml`。
-- **`robot/scripts/`**：`build.sh`、`install_deps.sh`、`run_data_agent.sh`、`sync_model.sh`、`trigger_snapshot.sh`、`self_check.sh`、`log_rotate.sh`。
+- **`robot/model_sync/`**：`ModelSync`、`Ed25519KeyRing`（多 `key_id` 无停机轮换 + 即时吊销列表）、`FetchModel`（支持 HTTP(S)/mTLS Range 断点续传）、`LocalRegistry`（防路径穿越、原子切 `current`、记录 `previous` 与 `Rollback()`）。
+- **`conf/` 与 `launch/`**：`autolink` 原生配置与启动文件（`autoloop.launch`、`cloud_pipeline.launch`、`cloud_convert.launch`、`recorder{,_full}.launch`、`safety.launch`、`replay.launch`）。
+- **`deploy/`**：生产运维模板（`prometheus_alerts.yml`、端云 `systemd/*.service`、K8s L4 GPU 训练 `train-lerobot-job.yaml`）。
 
 ---
 
@@ -83,16 +91,17 @@
 
 | 子域 | 目录 | 职责与核心实现 |
 |---|---|---|
-| **入库** | `cloud/ingestion/record_receiver/` | `RecordReceiver::Validate`（只读校验）、`Ingest`、`HashVerifier`（禁空哈希、大小写不敏感）、`ArchiveStore`（防路径穿越、原子归档） |
-| | `cloud/ingestion/record_parser/` | `RecordParser`（时间稳定排序）、`mcap_chunk_reader`（魔数与防溢出校验）、`GroupByChannel` |
-| | `cloud/ingestion/dedup/` | `Dedup`（SHA-256/`episode_id` 持久化原子去重索引）、`SceneClusterer`（按环境/场景/优先级分层配额，P0 豁免配额） |
-| **转换** | `cloud/conversion/cli/` | `autoloop.convert` CLI：`check`（只读校验）与 `convert`（端到端转换） |
-| | `cloud/conversion/mcap_to_lerobot/` | `ClockAlignment`（单调校验+最近邻对齐）、`FieldMapping`、`ParquetWriter`（原子写 LeRobot v2.1 与溯源字段）、`VideoEncoder`（确定性帧索引）、`Converter::ConvertEpisode` |
-| **治理** | `cloud/governance/` | `MetadataStore`（原子 JSONL 索引）、`AutoLabeler`（准入+优先级自动分流）、`SuccessPool`（分层配额）、`FailurePool`（优先级 TopK）、`ReviewQueue`（Pending/Claimed/Approved/Rejected 持久化状态机） |
-| **数据集** | `cloud/datasets/` | `DatasetBuilder`（多 episode 聚合与确定性 `dataset_sha256` 血缘清单）、`RegressionSet`（固定种子锁定与回归率门禁） |
-| **训练/仿真** | `cloud/training/`、`cloud/simulation/` | `train_lerobot.py`/`train_perception.py`/`eval_policy.py`（溯源校验+确定性种子+原子产出）；`ScenarioLoader`、`ReplayController` 批量回放 |
-| **发布** | `cloud/publishing/` | `ModelRegistry`（版本注册/晋升/废弃原子持久化）、`ModelPublisher`（强制安全/回归/回放门禁 + SHA-256 校验后原子发布） |
-| **诊断/可观测** | `cloud/diagnostics/`、`cloud/observability/` | `ReplayTool`（多维轨迹容差比对）、`RegressionRunner`、`TraceIndex`（多键追踪）、`MonitorBridge`（有界告警桥接）、`LogIngestion`、`TelemetryGate`（机队健康门禁） |
+| **云端常驻服务** | `cloud/pipeline_service.{hpp,cpp}` | `CloudPipelineService`：多线程 HTTP/HTTPS/mTLS 服务、并发 L2 转换 Worker 池、S3/POSIX 归档、内置 `/review` Web 人工复核台与 `/metrics` |
+| **入库** | `cloud/ingestion/record_receiver/` | `RecordReceiver::Validate`（双格式只读校验）、`PrivacyGate`（脱敏摘要强门禁）、`IObjectStore`（`LocalPosixObjectStore` 与原生 AWS SigV4 `S3CompatibleObjectStore`） |
+| | `cloud/ingestion/record_parser/` | `RecordParser`（支持标准 Foxglove Zstd MCAP 与 `SnapshotWriter` 两种格式）、`GroupByChannel` |
+| | `cloud/ingestion/dedup/` | `Dedup`（SHA-256/`episode_id` 持久化原子去重索引）、`SceneClusterer`（分层配额，P0 豁免） |
+| **转换** | `cloud/conversion/cli/` | `autoloop.convert` CLI：`serve`（云端闭环常驻服务）、`ingest`、`check`、`convert` |
+| | `cloud/conversion/mcap_to_lerobot/` | `ClockAlignment`（严格零阶保持因果对齐 `AlignCausal`）、`FieldMapping`、`ParquetWriter`（零依赖 C++20 原生二进制 Apache Parquet v1 + JSONL）、`VideoEncoder`（FFmpeg H.264/MP4 编码）、`Converter::ConvertEpisode` |
+| **治理** | `cloud/governance/` | `MetadataStore`（PostgreSQL `libpq` / SQLite3 WAL / JSONL）、`AutoLabeler`、`HardExampleMiner`（主动学习排序与 P0 晋升）、`ReviewQueue`（持久化状态机，直连 `/review` Web 工作台） |
+| **数据集** | `cloud/datasets/` | `DatasetBuilder`（多 episode 聚合物化 `.parquet`/`.mp4` 与分布均衡校验）、`RegressionSet`（固定种子锁定与回归率门禁） |
+| **训练/仿真** | `cloud/training/`、`cloud/simulation/` | `train_lerobot.py`（直读二进制 `.parquet` + PyTorch/NumPy MLP + 实验追踪）、`train_perception.py`（障碍风险分类）、`eval_policy.py`（闭环 2D 评估）；`KinematicSimulator`（`automsgs` 原生，含碰撞与执行器延迟） |
+| **发布** | `cloud/publishing/` | `ModelRegistry`、`ModelPublisher`（门禁 + KMS/HSM `IArtifactSigner` / `LocalEd25519Signer`）、`HttpModelServer`（线程池/mTLS/Range 206/`HEAD`+`PATCH` 断点续传/`/campaigns/latest`/`/metrics`）、`CanaryRolloutController`（SHA-256 确定性单调分桶与熔断回滚） |
+| **诊断/可观测** | `cloud/diagnostics/`、`cloud/observability/` | `ReplayTool`、`RegressionRunner`、`TraceIndex`（持久化多键血缘）、`MonitorBridge`（`automsgs` `DiagnosticStatus`/`DiagnosticArray`）、`LogIngestion`、`TelemetryGate` |
 
 ---
 
