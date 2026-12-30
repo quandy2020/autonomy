@@ -4,6 +4,7 @@
 
 #include "autonomy/sensor/internal/ordered_multi_queue.hpp"
 
+#include <algorithm>
 #include <vector>
 
 #include "glog/logging.h"

@@ -36,6 +36,16 @@ void SetStamp(automsgs::msgs::std_msgs::Header* header, int32_t sec,
     header->set_frame_id(frame_id);
 }
 
+TEST(SensorCollatorTest, TimeFromHeaderConvertsUnixEpochWithoutOverflow) {
+    automsgs::msgs::std_msgs::Header header;
+    SetStamp(&header, 1700000000, 250000000, "base_link");
+    const int64_t expected_ticks =
+        (1700000000LL + common::kUtsEpochOffsetFromUnixEpochInSeconds) *
+            10000000LL +
+        2500000LL;
+    EXPECT_EQ(common::ToUniversal(TimeFromHeader(header)), expected_ticks);
+}
+
 TEST(SensorCollatorTest, OdometryBypassesQueueAndDispatchesImmediately) {
     int odom_count = 0;
     std::string last_frame;
