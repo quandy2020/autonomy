@@ -452,9 +452,9 @@ jobs:
       - name: Checkout autolink submodule (recursive)
         run: git submodule update --init --recursive autolink
 
-      - name: Cache BehaviorTree.CPP 4.7.2 installation
+      - name: Restore BehaviorTree.CPP 4.7.2 installation
         id: cache-btcpp
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/btcpp
           key: btcpp-4.7.2-${{ runner.os }}-x86_64
@@ -514,6 +514,13 @@ jobs:
           cmake --install /tmp/btcpp/build
           rm -rf /tmp/btcpp
 
+      - name: Save BehaviorTree.CPP 4.7.2 installation
+        if: always() && steps.cache-btcpp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/btcpp
+          key: btcpp-4.7.2-${{ runner.os }}-x86_64
+
       - name: Configure task & system build (with exploration & BT tests)
         run: |
           cmake -S . -B build/autonomy-task -G Ninja \
@@ -554,51 +561,45 @@ jobs:
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^(charging\\..*|autonomy\\.common\\.bspline_cache|autonomy\\.task\\.(bt_runner|typed_task|result_response_wait|path_reference|motion_dispatch_gate))$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^(charging\\..*|autonomy\\.common\\.bspline_cache|autonomy\\.task\\.(bt_runner|typed_task|result_response_wait|path_reference|motion_dispatch_gate))$"
 
       - name: Run Task Navigation, Motion & Scheduler CTest suites
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.task\\.(navigation|motion_dispatch|scheduler_motion)$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^autonomy\\.task\\.(navigation|motion_dispatch|scheduler_motion)$"
 
       - name: Run Control Native IO CTest
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.control\\.native_controller_io$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^autonomy\\.control\\.native_controller_io$"
 
       - name: Run Exploration TARE & Coverage CTest suites
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.exploration\\.(measured_coverage_map|rolling_viewpoint_field|acquisition_keypose_ledger|momentum_tracker|route_lookahead_selector|route_line_of_sight_view_producer|frontier_extractor|frontier_queue|region_manager|surface_extractor)$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(measured_coverage_map|rolling_viewpoint_field|acquisition_keypose_ledger|momentum_tracker|route_lookahead_selector|route_line_of_sight_view_producer|frontier_extractor|frontier_queue|region_manager|surface_extractor)$"
 
       - name: Run Exploration Core & BT CTest suites
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.exploration\\.(visit_order_optimizer|goal_pose_adapter|multisensor_exploration|exploration_session|exploration_phase|native_exploration_bt|navigation_dispatcher|exploration_owner|hierarchical_coverage_strategy|exploration_input_prefix|exploration_loss_recovery)$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(visit_order_optimizer|goal_pose_adapter|multisensor_exploration|exploration_session|exploration_phase|native_exploration_bt|navigation_dispatcher|exploration_owner|hierarchical_coverage_strategy|exploration_input_prefix|exploration_loss_recovery)$"
 
       - name: Run Exploration Observation & Session CTest suites
         if: always() && steps.build-task.outcome == 'success'
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          ctest --test-dir build/autonomy-task \
-            -R "^autonomy\\.exploration\\.(reader_retirement|native_atlas_localization|observation_ingress|native_sensor_messages|native_observation_source|exploration_observation_source|native_session_factory)$" \
-            --output-on-failure
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\.(reader_retirement|native_atlas_localization|observation_ingress|native_sensor_messages|native_observation_source|exploration_observation_source|native_session_factory)$"
