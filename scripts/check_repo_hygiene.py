@@ -141,14 +141,35 @@ def check_large_files(files: list[str], errors: list[str]) -> None:
             )
 
 
+def load_submodule_paths() -> list[str]:
+    gitmodules = REPO_ROOT / ".gitmodules"
+    if not gitmodules.is_file():
+        return []
+    paths: list[str] = []
+    for line in gitmodules.read_text(encoding="utf-8", errors="ignore").splitlines():
+        m = re.match(r"^\s*path\s*=\s*(.+?)\s*$", line)
+        if m:
+            paths.append(m.group(1).strip().strip("/"))
+    return paths
+
+
 def check_readme_links(errors: list[str]) -> None:
     readme = REPO_ROOT / "README.md"
     if not readme.is_file():
         return
+    submodules = load_submodule_paths()
     text = readme.read_text(encoding="utf-8")
     for m in re.finditer(r"\[[^\]]*\]\(([^)#\s]+)", text):
         target = m.group(1)
         if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        norm = target.lstrip("./")
+        in_uninit_submodule = any(
+            (norm == sub or norm.startswith(sub + "/"))
+            and not (REPO_ROOT / sub / ".git").exists()
+            for sub in submodules
+        )
+        if in_uninit_submodule:
             continue
         resolved = (REPO_ROOT / target).resolve()
         if not resolved.exists():

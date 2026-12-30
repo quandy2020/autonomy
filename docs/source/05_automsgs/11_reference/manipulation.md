@@ -33,7 +33,7 @@ Symmetric allowed-collision matrix plus per-name defaults.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `entry_names` | `string` | repeated | 参与判定的对象名 † |
-| 2 | `entry_values` | [`AllowedCollisionEntry`](manipulation.md#msg-automsgs-msgs-moveit-msgs-allowedcollisionentry) | repeated | 每行一份布尔数组 † |
+| 2 | `entry_values` | {ref}`AllowedCollisionEntry <msg-automsgs-msgs-moveit-msgs-allowedcollisionentry>` | repeated | 每行一份布尔数组 † |
 | 3 | `default_entry_names` | `string` | repeated | 未显式登记的对象名 † |
 | 4 | `default_entry_values` | `bool` | repeated | 对应默认是否允许碰撞 † |
 
@@ -51,9 +51,9 @@ Collision object attached to a robot link.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `link_name` | `string` | — | 附着到哪个连杆 † |
-| 2 | `object` | [`CollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-collisionobject) | — | 被附着的碰撞对象 † |
+| 2 | `object` | {ref}`CollisionObject <msg-automsgs-msgs-moveit-msgs-collisionobject>` | — | 被附着的碰撞对象 † |
 | 3 | `touch_links` | `string` | repeated | 允许接触的连杆 † |
-| 4 | `detach_posture` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | — | 脱离时的姿态 † |
+| 4 | `detach_posture` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | — | 脱离时的姿态 † |
 | 5 | `weight` | `float` | — | 重量，千克 † |
 
 ## `msgs/moveit_msgs/bounding_volume.proto`
@@ -69,10 +69,10 @@ Volume in 3D defined as a union of primitives and meshes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `primitives` | [`automsgs.msgs.shape_msgs.SolidPrimitive`](geometry.md#msg-automsgs-msgs-shape-msgs-solidprimitive) | repeated | 基本体列表 † |
-| 2 | `primitive_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 基本体位姿，与 primitives 对齐 † |
-| 3 | `meshes` | [`automsgs.msgs.shape_msgs.Mesh`](geometry.md#msg-automsgs-msgs-shape-msgs-mesh) | repeated | 网格列表 † |
-| 4 | `mesh_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 网格位姿，与 meshes 对齐 † |
+| 1 | `primitives` | {ref}`automsgs.msgs.shape_msgs.SolidPrimitive <msg-automsgs-msgs-shape-msgs-solidprimitive>` | repeated | 基本体列表 † |
+| 2 | `primitive_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 基本体位姿，与 primitives 对齐 † |
+| 3 | `meshes` | {ref}`automsgs.msgs.shape_msgs.Mesh <msg-automsgs-msgs-shape-msgs-mesh>` | repeated | 网格列表 † |
+| 4 | `mesh_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 网格位姿，与 meshes 对齐 † |
 
 ## `msgs/moveit_msgs/cartesian_point.proto`
 
@@ -85,9 +85,9 @@ Volume in 3D defined as a union of primitives and meshes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 笛卡尔位姿 † |
-| 2 | `velocity` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 速度 † |
-| 3 | `acceleration` | [`automsgs.msgs.geometry_msgs.Accel`](geometry.md#msg-automsgs-msgs-geometry-msgs-accel) | — | 加速度 † |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 笛卡尔位姿 † |
+| 2 | `velocity` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 速度 † |
+| 3 | `acceleration` | {ref}`automsgs.msgs.geometry_msgs.Accel <msg-automsgs-msgs-geometry-msgs-accel>` | — | 加速度 † |
 
 ## `msgs/moveit_msgs/cartesian_trajectory.proto`
 
@@ -100,9 +100,9 @@ Volume in 3D defined as a union of primitives and meshes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `tracked_frame` | `string` | — | 被跟踪的坐标系 † |
-| 3 | `points` | [`CartesianTrajectoryPoint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesiantrajectorypoint) | repeated | 笛卡尔轨迹点 † |
+| 3 | `points` | {ref}`CartesianTrajectoryPoint <msg-automsgs-msgs-moveit-msgs-cartesiantrajectorypoint>` | repeated | 笛卡尔轨迹点 † |
 
 ## `msgs/moveit_msgs/cartesian_trajectory_point.proto`
 
@@ -115,8 +115,8 @@ Volume in 3D defined as a union of primitives and meshes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `point` | [`CartesianPoint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesianpoint) | — | 轨迹点 † |
-| 2 | `time_from_start` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 相对起点的时刻 † |
+| 1 | `point` | {ref}`CartesianPoint <msg-automsgs-msgs-moveit-msgs-cartesianpoint>` | — | 轨迹点 † |
+| 2 | `time_from_start` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 相对起点的时刻 † |
 
 ## `msgs/moveit_msgs/collision_object.proto`
 
@@ -131,19 +131,19 @@ Collision object (MoveIt collision_object analogue). Reuses shape/geometry msgs.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 对象标识 † |
-| 3 | `operation` | [`Operation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-collisionobject-operation) | — | 操作枚举：添加、删除、追加、移动 † |
-| 4 | `primitives` | [`automsgs.msgs.shape_msgs.SolidPrimitive`](geometry.md#msg-automsgs-msgs-shape-msgs-solidprimitive) | repeated | 基本体 † |
-| 5 | `primitive_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 基本体位姿 † |
-| 6 | `meshes` | [`automsgs.msgs.shape_msgs.Mesh`](geometry.md#msg-automsgs-msgs-shape-msgs-mesh) | repeated | 网格 † |
-| 7 | `mesh_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 网格位姿 † |
-| 8 | `planes` | [`automsgs.msgs.shape_msgs.Plane`](geometry.md#msg-automsgs-msgs-shape-msgs-plane) | repeated | 平面 † |
-| 9 | `plane_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 平面位姿 † |
-| 10 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 整体位姿 † |
+| 3 | `operation` | {ref}`Operation <msg-automsgs-msgs-moveit-msgs-collisionobject-operation>` | — | 操作枚举：添加、删除、追加、移动 † |
+| 4 | `primitives` | {ref}`automsgs.msgs.shape_msgs.SolidPrimitive <msg-automsgs-msgs-shape-msgs-solidprimitive>` | repeated | 基本体 † |
+| 5 | `primitive_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 基本体位姿 † |
+| 6 | `meshes` | {ref}`automsgs.msgs.shape_msgs.Mesh <msg-automsgs-msgs-shape-msgs-mesh>` | repeated | 网格 † |
+| 7 | `mesh_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 网格位姿 † |
+| 8 | `planes` | {ref}`automsgs.msgs.shape_msgs.Plane <msg-automsgs-msgs-shape-msgs-plane>` | repeated | 平面 † |
+| 9 | `plane_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 平面位姿 † |
+| 10 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 整体位姿 † |
 | 11 | `subframe_names` | `string` | repeated | 子框架名 † |
-| 12 | `subframe_poses` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 子框架位姿 † |
-| 13 | `type` | [`automsgs.msgs.vision_msgs.ObjectType`](vision.md#msg-automsgs-msgs-vision-msgs-objecttype) | — | 物体类型 † |
+| 12 | `subframe_poses` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 子框架位姿 † |
+| 13 | `type` | {ref}`automsgs.msgs.vision_msgs.ObjectType <msg-automsgs-msgs-vision-msgs-objecttype>` | — | 物体类型 † |
 
 (msg-automsgs-msgs-moveit-msgs-collisionobject-operation)=
 ### 枚举 Operation
@@ -185,10 +185,10 @@ A list of motion planning constraints. All must be satisfied.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 约束集名 † |
-| 2 | `joint_constraints` | [`JointConstraint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-jointconstraint) | repeated | 关节约束 † |
-| 3 | `position_constraints` | [`PositionConstraint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-positionconstraint) | repeated | 位置约束 † |
-| 4 | `orientation_constraints` | [`OrientationConstraint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-orientationconstraint) | repeated | 朝向约束 † |
-| 5 | `visibility_constraints` | [`VisibilityConstraint`](manipulation.md#msg-automsgs-msgs-moveit-msgs-visibilityconstraint) | repeated | 可见性约束 † |
+| 2 | `joint_constraints` | {ref}`JointConstraint <msg-automsgs-msgs-moveit-msgs-jointconstraint>` | repeated | 关节约束 † |
+| 3 | `position_constraints` | {ref}`PositionConstraint <msg-automsgs-msgs-moveit-msgs-positionconstraint>` | repeated | 位置约束 † |
+| 4 | `orientation_constraints` | {ref}`OrientationConstraint <msg-automsgs-msgs-moveit-msgs-orientationconstraint>` | repeated | 朝向约束 † |
+| 5 | `visibility_constraints` | {ref}`VisibilityConstraint <msg-automsgs-msgs-moveit-msgs-visibilityconstraint>` | repeated | 可见性约束 † |
 
 ## `msgs/moveit_msgs/contact_information.proto`
 
@@ -201,9 +201,9 @@ A list of motion planning constraints. All must be satisfied.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `position` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 接触点 † |
-| 3 | `normal` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 接触法向 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `position` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 接触点 † |
+| 3 | `normal` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 接触法向 † |
 | 4 | `depth` | `double` | — | 穿透深度，米 † |
 | 5 | `contact_body_1` | `string` | — | 接触体一 † |
 | 6 | `body_type_1` | `uint32` | — | 接触体一类型码 † |
@@ -233,8 +233,8 @@ A list of motion planning constraints. All must be satisfied.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `cost_density` | `double` | — | 代价密度 † |
-| 2 | `aabb_min` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 代价区域最小角 † |
-| 3 | `aabb_max` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 代价区域最大角 † |
+| 2 | `aabb_min` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 代价区域最小角 † |
+| 3 | `aabb_max` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 代价区域最大角 † |
 
 ## `msgs/moveit_msgs/display_robot_state.proto`
 
@@ -247,8 +247,8 @@ A list of motion planning constraints. All must be satisfied.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `state` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 要显示的机器人状态 † |
-| 2 | `highlight_links` | [`ObjectColor`](manipulation.md#msg-automsgs-msgs-moveit-msgs-objectcolor) | repeated | 高亮连杆及颜色 † |
+| 1 | `state` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 要显示的机器人状态 † |
+| 2 | `highlight_links` | {ref}`ObjectColor <msg-automsgs-msgs-moveit-msgs-objectcolor>` | repeated | 高亮连杆及颜色 † |
 | 3 | `hide` | `bool` | — | 是否隐藏其余部分 † |
 
 ## `msgs/moveit_msgs/display_trajectory.proto`
@@ -263,8 +263,8 @@ A list of motion planning constraints. All must be satisfied.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `model_id` | `string` | — | 机器人模型标识 † |
-| 2 | `trajectory` | [`RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | repeated | 要显示的轨迹 † |
-| 3 | `trajectory_start` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 轨迹起点状态 † |
+| 2 | `trajectory` | {ref}`RobotTrajectory <msg-automsgs-msgs-moveit-msgs-robottrajectory>` | repeated | 要显示的轨迹 † |
+| 3 | `trajectory_start` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 轨迹起点状态 † |
 
 ## `msgs/moveit_msgs/generic_trajectory.proto`
 
@@ -277,9 +277,9 @@ A list of motion planning constraints. All must be satisfied.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `joint_trajectory` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | repeated | 关节空间轨迹 † |
-| 3 | `cartesian_trajectory` | [`CartesianTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesiantrajectory) | repeated | 笛卡尔空间轨迹 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `joint_trajectory` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | repeated | 关节空间轨迹 † |
+| 3 | `cartesian_trajectory` | {ref}`CartesianTrajectory <msg-automsgs-msgs-moveit-msgs-cartesiantrajectory>` | repeated | 笛卡尔空间轨迹 † |
 
 ## `msgs/moveit_msgs/grasp.proto`
 
@@ -293,13 +293,13 @@ A list of motion planning constraints. All must be satisfied.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 抓取标识 † |
-| 2 | `pre_grasp_posture` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | — | 抓取前手爪姿态 † |
-| 3 | `grasp_posture` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | — | 抓取时手爪姿态 † |
-| 4 | `grasp_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 抓取位姿 † |
+| 2 | `pre_grasp_posture` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | — | 抓取前手爪姿态 † |
+| 3 | `grasp_posture` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | — | 抓取时手爪姿态 † |
+| 4 | `grasp_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 抓取位姿 † |
 | 5 | `grasp_quality` | `double` | — | 抓取质量评分 † |
-| 6 | `pre_grasp_approach` | [`GripperTranslation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-grippertranslation) | — | 抓取前接近运动 † |
-| 7 | `post_grasp_retreat` | [`GripperTranslation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-grippertranslation) | — | 抓取后退避运动 † |
-| 8 | `post_place_retreat` | [`GripperTranslation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-grippertranslation) | — | 放置后退避运动 † |
+| 6 | `pre_grasp_approach` | {ref}`GripperTranslation <msg-automsgs-msgs-moveit-msgs-grippertranslation>` | — | 抓取前接近运动 † |
+| 7 | `post_grasp_retreat` | {ref}`GripperTranslation <msg-automsgs-msgs-moveit-msgs-grippertranslation>` | — | 抓取后退避运动 † |
+| 8 | `post_place_retreat` | {ref}`GripperTranslation <msg-automsgs-msgs-moveit-msgs-grippertranslation>` | — | 放置后退避运动 † |
 | 9 | `max_contact_force` | `float` | — | 最大接触力 † |
 | 10 | `allowed_touch_objects` | `string` | repeated | 允许接触的物体 † |
 
@@ -314,7 +314,7 @@ A list of motion planning constraints. All must be satisfied.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `direction` | [`automsgs.msgs.geometry_msgs.Vector3Stamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3stamped) | — | 接近方向 † |
+| 1 | `direction` | {ref}`automsgs.msgs.geometry_msgs.Vector3Stamped <msg-automsgs-msgs-geometry-msgs-vector3stamped>` | — | 接近方向 † |
 | 2 | `desired_distance` | `float` | — | 期望移动距离，米 † |
 | 3 | `min_distance` | `float` | — | 最小移动距离，米 † |
 
@@ -378,12 +378,12 @@ URDF-derived joint description including limits, axis, origin, and mimic.
 | 2 | `type` | `string` | — | revolute / continuous / prismatic / fixed |
 | 3 | `parent_link` | `string` | — | 父连杆 † |
 | 4 | `child_link` | `string` | — | 子连杆 † |
-| 5 | `limits` | [`JointLimits`](manipulation.md#msg-automsgs-msgs-moveit-msgs-jointlimits) | — | 关节限位 † |
+| 5 | `limits` | {ref}`JointLimits <msg-automsgs-msgs-moveit-msgs-jointlimits>` | — | 关节限位 † |
 | 6 | `mimic_joint` | `string` | — | 被模仿的关节 † |
 | 7 | `mimic_factor` | `double` | — | 模仿比例 † |
 | 8 | `mimic_offset` | `double` | — | 模仿偏移 † |
-| 9 | `axis` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 转轴方向 † |
-| 10 | `origin` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 关节原点位姿 † |
+| 9 | `axis` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 转轴方向 † |
+| 10 | `origin` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 关节原点位姿 † |
 
 ## `msgs/moveit_msgs/joint_model_group.proto`
 
@@ -417,7 +417,7 @@ Planning group: joints, links, and optional chain frames.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `joint_names` | `string` | repeated | 求解器支持的关节 † |
-| 2 | `limits` | [`JointLimits`](manipulation.md#msg-automsgs-msgs-moveit-msgs-jointlimits) | repeated | 对应限位 † |
+| 2 | `limits` | {ref}`JointLimits <msg-automsgs-msgs-moveit-msgs-jointlimits>` | repeated | 对应限位 † |
 | 3 | `link_names` | `string` | repeated | 求解器支持的连杆 † |
 
 ## `msgs/moveit_msgs/link_model.proto`
@@ -479,12 +479,12 @@ Link identity and its parent joint name.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `trajectory_start` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 规划起点状态 † |
+| 1 | `trajectory_start` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 规划起点状态 † |
 | 2 | `group_name` | `string` | — | 规划组 † |
-| 3 | `trajectory` | [`RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | repeated | 候选轨迹列表 † |
+| 3 | `trajectory` | {ref}`RobotTrajectory <msg-automsgs-msgs-moveit-msgs-robottrajectory>` | repeated | 候选轨迹列表 † |
 | 4 | `description` | `string` | repeated | 各候选说明 † |
 | 5 | `processing_time` | `double` | repeated | 各阶段耗时 † |
-| 6 | `error_code` | [`MoveItErrorCodes`](manipulation.md#msg-automsgs-msgs-moveit-msgs-moveiterrorcodes) | — | 错误码 † |
+| 6 | `error_code` | {ref}`MoveItErrorCodes <msg-automsgs-msgs-moveit-msgs-moveiterrorcodes>` | — | 错误码 † |
 
 ## `msgs/moveit_msgs/motion_plan_request.proto`
 
@@ -519,25 +519,25 @@ Motion plan request. Fields 1-12 keep the existing automsgs layout used by motio
 |---|---|---|---|---|
 | 1 | `group_name` | `string` | — | 规划组 † |
 | 2 | `planner_id` | `string` | — | 规划器 id † |
-| 3 | `start_state` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | 起点关节状态 † |
-| 4 | `goal_state` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | 目标关节状态 † |
-| 5 | `goal_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标末端位姿 † |
-| 7 | `cartesian_waypoints` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | 笛卡尔路径点 † |
+| 3 | `start_state` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | 起点关节状态 † |
+| 4 | `goal_state` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | 目标关节状态 † |
+| 5 | `goal_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标末端位姿 † |
+| 7 | `cartesian_waypoints` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | 笛卡尔路径点 † |
 | 8 | `allowed_planning_time` | `double` | — | 允许规划时间，秒 † |
 | 9 | `num_planning_attempts` | `int32` | — | 规划尝试次数 † |
 | 10 | `max_velocity_scaling_factor` | `double` | — | 速度缩放上限，0 到 1 † |
 | 11 | `max_acceleration_scaling_factor` | `double` | — | 加速度缩放上限，0 到 1 † |
-| 12 | `path_constraints` | [`Constraints`](manipulation.md#msg-automsgs-msgs-moveit-msgs-constraints) | — | 路径约束 † |
-| 13 | `workspace_parameters` | [`WorkspaceParameters`](manipulation.md#msg-automsgs-msgs-moveit-msgs-workspaceparameters) | — | 工作空间范围 † |
-| 14 | `start_robot_state` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 起点完整状态 † |
-| 15 | `goal_constraints` | [`Constraints`](manipulation.md#msg-automsgs-msgs-moveit-msgs-constraints) | repeated | 目标约束集 † |
-| 16 | `trajectory_constraints` | [`TrajectoryConstraints`](manipulation.md#msg-automsgs-msgs-moveit-msgs-trajectoryconstraints) | — | 轨迹约束 † |
-| 17 | `reference_trajectories` | [`GenericTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-generictrajectory) | repeated | 参考轨迹 † |
+| 12 | `path_constraints` | {ref}`Constraints <msg-automsgs-msgs-moveit-msgs-constraints>` | — | 路径约束 † |
+| 13 | `workspace_parameters` | {ref}`WorkspaceParameters <msg-automsgs-msgs-moveit-msgs-workspaceparameters>` | — | 工作空间范围 † |
+| 14 | `start_robot_state` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 起点完整状态 † |
+| 15 | `goal_constraints` | {ref}`Constraints <msg-automsgs-msgs-moveit-msgs-constraints>` | repeated | 目标约束集 † |
+| 16 | `trajectory_constraints` | {ref}`TrajectoryConstraints <msg-automsgs-msgs-moveit-msgs-trajectoryconstraints>` | — | 轨迹约束 † |
+| 17 | `reference_trajectories` | {ref}`GenericTrajectory <msg-automsgs-msgs-moveit-msgs-generictrajectory>` | repeated | 参考轨迹 † |
 | 18 | `pipeline_id` | `string` | — | 规划流水线 id † |
 | 19 | `cartesian_speed_limited_link` | `string` | — | 笛卡尔限速参考连杆 † |
 | 20 | `max_cartesian_speed` | `double` | — | 最大笛卡尔速度 † |
 | 21 | `smoothness_level` | `double` | — | 平滑等级 † |
-| 22 | `cartesian_options` | [`CartesianPathOptions`](manipulation.md#msg-automsgs-msgs-moveit-msgs-cartesianpathoptions) | — | 笛卡尔插值的步长、跳变与精度阈值；仅笛卡尔类规划器读取 † |
+| 22 | `cartesian_options` | {ref}`CartesianPathOptions <msg-automsgs-msgs-moveit-msgs-cartesianpathoptions>` | — | 笛卡尔插值的步长、跳变与精度阈值；仅笛卡尔类规划器读取 † |
 | 23 | `trajectory_optimizers` | `string` | repeated | Ordered joint-path refinement stages before retiming (chomp, stomp). |
 
 保留字段：`6`, `"has_goal_pose"`。
@@ -556,11 +556,11 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `success` | `bool` | — | 是否成功 † |
-| 2 | `error_code` | [`MoveItErrorCodes`](manipulation.md#msg-automsgs-msgs-moveit-msgs-moveiterrorcodes) | — | 错误码 † |
+| 2 | `error_code` | {ref}`MoveItErrorCodes <msg-automsgs-msgs-moveit-msgs-moveiterrorcodes>` | — | 错误码 † |
 | 3 | `error` | `string` | — | 错误说明 † |
-| 4 | `trajectory` | [`RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | — | 规划结果轨迹 † |
+| 4 | `trajectory` | {ref}`RobotTrajectory <msg-automsgs-msgs-moveit-msgs-robottrajectory>` | — | 规划结果轨迹 † |
 | 5 | `planning_time` | `double` | — | 规划耗时 † |
-| 6 | `trajectory_start` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 规划起点状态 † |
+| 6 | `trajectory_start` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 规划起点状态 † |
 | 7 | `group_name` | `string` | — | 规划组 † |
 | 8 | `cartesian_fraction` | `double` | — | completed waypoint segments / requested segments |
 
@@ -575,7 +575,7 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `req` | [`MotionPlanRequest`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionplanrequest) | — | 单段规划请求 † |
+| 1 | `req` | {ref}`MotionPlanRequest <msg-automsgs-msgs-moveit-msgs-motionplanrequest>` | — | 单段规划请求 † |
 | 2 | `blend_radius` | `double` | — | 与下一段的过渡半径，米 † |
 
 ## `msgs/moveit_msgs/motion_sequence_request.proto`
@@ -589,7 +589,7 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `items` | [`MotionSequenceItem`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionsequenceitem) | repeated | 按顺序执行的规划段 † |
+| 1 | `items` | {ref}`MotionSequenceItem <msg-automsgs-msgs-moveit-msgs-motionsequenceitem>` | repeated | 按顺序执行的规划段 † |
 
 ## `msgs/moveit_msgs/motion_sequence_response.proto`
 
@@ -602,9 +602,9 @@ Motion plan response. Fields 1-5 keep the existing automsgs layout; 6+ match ROS
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error_code` | [`MoveItErrorCodes`](manipulation.md#msg-automsgs-msgs-moveit-msgs-moveiterrorcodes) | — | 错误码 † |
-| 2 | `sequence_start` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 序列起点状态 † |
-| 3 | `planned_trajectories` | [`RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | repeated | 各段规划结果 † |
+| 1 | `error_code` | {ref}`MoveItErrorCodes <msg-automsgs-msgs-moveit-msgs-moveiterrorcodes>` | — | 错误码 † |
+| 2 | `sequence_start` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 序列起点状态 † |
+| 3 | `planned_trajectories` | {ref}`RobotTrajectory <msg-automsgs-msgs-moveit-msgs-robottrajectory>` | repeated | 各段规划结果 † |
 | 4 | `planning_time` | `double` | — | 总规划耗时 † |
 
 ## `msgs/moveit_msgs/move_it_error_codes.proto`
@@ -678,7 +678,7 @@ MoveIt-compatible error codes on the automsgs wire (MotionPlanResponse). Interna
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 对象标识 † |
-| 2 | `color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 颜色 † |
+| 2 | `color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 颜色 † |
 
 ## `msgs/moveit_msgs/orientation_constraint.proto`
 
@@ -694,15 +694,15 @@ Orientation constraint. Fields 1-4 keep the existing automsgs layout used by con
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `link_name` | `string` | — | 受约束连杆 † |
-| 2 | `target` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 参考位姿 † |
+| 2 | `target` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 参考位姿 † |
 | 3 | `tolerance` | `double` | — | 默认容差 † |
 | 4 | `weight` | `double` | — | 权重 † |
-| 5 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 6 | `orientation` | [`automsgs.msgs.geometry_msgs.Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 目标朝向 † |
+| 5 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 6 | `orientation` | {ref}`automsgs.msgs.geometry_msgs.Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 目标朝向 † |
 | 7 | `absolute_x_axis_tolerance` | `double` | — | x 轴角容差，弧度 † |
 | 8 | `absolute_y_axis_tolerance` | `double` | — | y 轴角容差，弧度 † |
 | 9 | `absolute_z_axis_tolerance` | `double` | — | z 轴角容差，弧度 † |
-| 10 | `parameterization` | [`Parameterization`](manipulation.md#msg-automsgs-msgs-moveit-msgs-orientationconstraint-parameterization) | — | 姿态参数化方式 † |
+| 10 | `parameterization` | {ref}`Parameterization <msg-automsgs-msgs-moveit-msgs-orientationconstraint-parameterization>` | — | 姿态参数化方式 † |
 
 (msg-automsgs-msgs-moveit-msgs-orientationconstraint-parameterization)=
 ### 枚举 Parameterization
@@ -725,8 +725,8 @@ Orientation constraint. Fields 1-4 keep the existing automsgs layout used by con
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 包围盒位姿 † |
-| 2 | `extents` | [`automsgs.msgs.geometry_msgs.Point32`](geometry.md#msg-automsgs-msgs-geometry-msgs-point32) | — | 三轴半径 † |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 包围盒位姿 † |
+| 2 | `extents` | {ref}`automsgs.msgs.geometry_msgs.Point32 <msg-automsgs-msgs-geometry-msgs-point32>` | — | 三轴半径 † |
 
 ## `msgs/moveit_msgs/pipeline_state.proto`
 
@@ -739,8 +739,8 @@ Orientation constraint. Fields 1-4 keep the existing automsgs layout used by con
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `request` | [`MotionPlanRequest`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionplanrequest) | — | 规划请求 † |
-| 2 | `response` | [`MotionPlanResponse`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionplanresponse) | — | 规划响应 † |
+| 1 | `request` | {ref}`MotionPlanRequest <msg-automsgs-msgs-moveit-msgs-motionplanrequest>` | — | 规划请求 † |
+| 2 | `response` | {ref}`MotionPlanResponse <msg-automsgs-msgs-moveit-msgs-motionplanresponse>` | — | 规划响应 † |
 | 3 | `pipeline_stage` | `string` | — | 所处流水线阶段 † |
 
 ## `msgs/moveit_msgs/place_location.proto`
@@ -755,11 +755,11 @@ Orientation constraint. Fields 1-4 keep the existing automsgs layout used by con
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 放置标识 † |
-| 2 | `post_place_posture` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | — | 放置后手爪姿态 † |
-| 3 | `place_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 放置位姿 † |
+| 2 | `post_place_posture` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | — | 放置后手爪姿态 † |
+| 3 | `place_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 放置位姿 † |
 | 4 | `quality` | `double` | — | 质量评分 † |
-| 5 | `pre_place_approach` | [`GripperTranslation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-grippertranslation) | — | 放置前接近运动 † |
-| 6 | `post_place_retreat` | [`GripperTranslation`](manipulation.md#msg-automsgs-msgs-moveit-msgs-grippertranslation) | — | 放置后退避运动 † |
+| 5 | `pre_place_approach` | {ref}`GripperTranslation <msg-automsgs-msgs-moveit-msgs-grippertranslation>` | — | 放置前接近运动 † |
+| 6 | `post_place_retreat` | {ref}`GripperTranslation <msg-automsgs-msgs-moveit-msgs-grippertranslation>` | — | 放置后退避运动 † |
 | 7 | `allowed_touch_objects` | `string` | repeated | 允许接触的物体 † |
 
 ## `msgs/moveit_msgs/planner_interface_description.proto`
@@ -803,7 +803,7 @@ Orientation constraint. Fields 1-4 keep the existing automsgs layout used by con
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `planning_scene_diff` | [`PlanningScene`](manipulation.md#msg-automsgs-msgs-moveit-msgs-planningscene) | — | 规划场景增量 † |
+| 1 | `planning_scene_diff` | {ref}`PlanningScene <msg-automsgs-msgs-moveit-msgs-planningscene>` | — | 规划场景增量 † |
 | 2 | `plan_only` | `bool` | — | 只规划不执行 † |
 | 3 | `look_around` | `bool` | — | 失败后是否环视 † |
 | 4 | `look_around_attempts` | `int32` | — | 环视次数 † |
@@ -826,17 +826,17 @@ Planning scene. Fields 1-7 keep the existing automsgs layout; 8+ match ROS extra
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 场景名 † |
-| 2 | `robot_state` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | 机器人关节状态 † |
+| 2 | `robot_state` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | 机器人关节状态 † |
 | 3 | `robot_model_name` | `string` | — | 机器人模型名 † |
-| 4 | `allowed_collision_matrix` | [`AllowedCollisionMatrix`](manipulation.md#msg-automsgs-msgs-moveit-msgs-allowedcollisionmatrix) | — | 允许碰撞矩阵 † |
-| 5 | `world` | [`PlanningSceneWorld`](manipulation.md#msg-automsgs-msgs-moveit-msgs-planningsceneworld) | — | 世界中的碰撞对象 † |
+| 4 | `allowed_collision_matrix` | {ref}`AllowedCollisionMatrix <msg-automsgs-msgs-moveit-msgs-allowedcollisionmatrix>` | — | 允许碰撞矩阵 † |
+| 5 | `world` | {ref}`PlanningSceneWorld <msg-automsgs-msgs-moveit-msgs-planningsceneworld>` | — | 世界中的碰撞对象 † |
 | 6 | `is_diff` | `bool` | — | 是否为增量 † |
-| 7 | `attached_collision_objects` | [`AttachedCollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-attachedcollisionobject) | repeated | 附着的碰撞对象 † |
-| 8 | `full_robot_state` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 完整机器人状态 † |
-| 9 | `fixed_frame_transforms` | [`automsgs.msgs.geometry_msgs.TransformStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-transformstamped) | repeated | 固定坐标系变换 † |
-| 10 | `link_padding` | [`LinkPadding`](manipulation.md#msg-automsgs-msgs-moveit-msgs-linkpadding) | repeated | 连杆外扩 † |
-| 11 | `link_scale` | [`LinkScale`](manipulation.md#msg-automsgs-msgs-moveit-msgs-linkscale) | repeated | 连杆缩放 † |
-| 12 | `object_colors` | [`ObjectColor`](manipulation.md#msg-automsgs-msgs-moveit-msgs-objectcolor) | repeated | 对象颜色 † |
+| 7 | `attached_collision_objects` | {ref}`AttachedCollisionObject <msg-automsgs-msgs-moveit-msgs-attachedcollisionobject>` | repeated | 附着的碰撞对象 † |
+| 8 | `full_robot_state` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 完整机器人状态 † |
+| 9 | `fixed_frame_transforms` | {ref}`automsgs.msgs.geometry_msgs.TransformStamped <msg-automsgs-msgs-geometry-msgs-transformstamped>` | repeated | 固定坐标系变换 † |
+| 10 | `link_padding` | {ref}`LinkPadding <msg-automsgs-msgs-moveit-msgs-linkpadding>` | repeated | 连杆外扩 † |
+| 11 | `link_scale` | {ref}`LinkScale <msg-automsgs-msgs-moveit-msgs-linkscale>` | repeated | 连杆缩放 † |
+| 12 | `object_colors` | {ref}`ObjectColor <msg-automsgs-msgs-moveit-msgs-objectcolor>` | repeated | 对象颜色 † |
 
 ## `msgs/moveit_msgs/planning_scene_components.proto`
 
@@ -881,8 +881,8 @@ Planning scene. Fields 1-7 keep the existing automsgs layout; 8+ match ROS extra
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `collision_objects` | [`CollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-collisionobject) | repeated | 碰撞对象列表 † |
-| 2 | `octomap` | [`automsgs.msgs.map_msgs.OctomapWithPose`](map.md#msg-automsgs-msgs-map-msgs-octomapwithpose) | — | 八叉树地图及其位姿 † |
+| 1 | `collision_objects` | {ref}`CollisionObject <msg-automsgs-msgs-moveit-msgs-collisionobject>` | repeated | 碰撞对象列表 † |
+| 2 | `octomap` | {ref}`automsgs.msgs.map_msgs.OctomapWithPose <msg-automsgs-msgs-map-msgs-octomapwithpose>` | — | 八叉树地图及其位姿 † |
 
 ## `msgs/moveit_msgs/position_constraint.proto`
 
@@ -898,12 +898,12 @@ Position constraint. Fields 1-4 keep the existing automsgs layout used by constr
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `link_name` | `string` | — | 受约束连杆 † |
-| 2 | `target` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 参考位姿 † |
+| 2 | `target` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 参考位姿 † |
 | 3 | `tolerance` | `double` | — | 默认容差 † |
 | 4 | `weight` | `double` | — | 权重 † |
-| 5 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 6 | `target_point_offset` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 目标点偏移 † |
-| 7 | `constraint_region` | [`BoundingVolume`](manipulation.md#msg-automsgs-msgs-moveit-msgs-boundingvolume) | — | 允许区域 † |
+| 5 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 6 | `target_point_offset` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 目标点偏移 † |
+| 7 | `constraint_region` | {ref}`BoundingVolume <msg-automsgs-msgs-moveit-msgs-boundingvolume>` | — | 允许区域 † |
 
 ## `msgs/moveit_msgs/position_ik_request.proto`
 
@@ -917,14 +917,14 @@ Position constraint. Fields 1-4 keep the existing automsgs layout used by constr
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `group_name` | `string` | — | 规划组 † |
-| 2 | `robot_state` | [`RobotState`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robotstate) | — | 机器人状态 † |
-| 3 | `constraints` | [`Constraints`](manipulation.md#msg-automsgs-msgs-moveit-msgs-constraints) | — | 约束集 † |
+| 2 | `robot_state` | {ref}`RobotState <msg-automsgs-msgs-moveit-msgs-robotstate>` | — | 机器人状态 † |
+| 3 | `constraints` | {ref}`Constraints <msg-automsgs-msgs-moveit-msgs-constraints>` | — | 约束集 † |
 | 4 | `avoid_collisions` | `bool` | — | 是否避碰 † |
 | 5 | `ik_link_name` | `string` | — | 求解逆解的连杆 † |
-| 6 | `pose_stamped` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标位姿 † |
+| 6 | `pose_stamped` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标位姿 † |
 | 7 | `ik_link_names` | `string` | repeated | 多末端连杆名 † |
-| 8 | `pose_stamped_vector` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | 多末端目标位姿 † |
-| 9 | `timeout` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 求解超时 † |
+| 8 | `pose_stamped_vector` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | 多末端目标位姿 † |
+| 9 | `timeout` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 求解超时 † |
 
 ## `msgs/moveit_msgs/robot_model.proto`
 
@@ -941,9 +941,9 @@ Position constraint. Fields 1-4 keep the existing automsgs layout used by constr
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `joint_state` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | 关节状态 † |
-| 2 | `multi_dof_joint_state` | [`automsgs.msgs.sensor_msgs.MultiDOFJointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-multidofjointstate) | — | 多自由度关节状态 † |
-| 3 | `attached_collision_objects` | [`AttachedCollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-attachedcollisionobject) | repeated | 附着的碰撞对象 † |
+| 1 | `joint_state` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | 关节状态 † |
+| 2 | `multi_dof_joint_state` | {ref}`automsgs.msgs.sensor_msgs.MultiDOFJointState <msg-automsgs-msgs-sensor-msgs-multidofjointstate>` | — | 多自由度关节状态 † |
+| 3 | `attached_collision_objects` | {ref}`AttachedCollisionObject <msg-automsgs-msgs-moveit-msgs-attachedcollisionobject>` | repeated | 附着的碰撞对象 † |
 | 4 | `is_diff` | `bool` | — | 是否为增量 † |
 
 ## `msgs/moveit_msgs/robot_trajectory.proto`
@@ -957,7 +957,7 @@ Position constraint. Fields 1-4 keep the existing automsgs layout used by constr
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `joint_trajectory` | [`automsgs.msgs.trajectory_msgs.JointTrajectory`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectory) | — | 关节空间轨迹 † |
+| 1 | `joint_trajectory` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectory <msg-automsgs-msgs-trajectory-msgs-jointtrajectory>` | — | 关节空间轨迹 † |
 
 ## `msgs/moveit_msgs/servo_status.proto`
 
@@ -1018,7 +1018,7 @@ SRDF <end_effector> entry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `constraints` | [`Constraints`](manipulation.md#msg-automsgs-msgs-moveit-msgs-constraints) | repeated | 约束集列表，逐点生效 † |
+| 1 | `constraints` | {ref}`Constraints <msg-automsgs-msgs-moveit-msgs-constraints>` | repeated | 约束集列表，逐点生效 † |
 
 ## `msgs/moveit_msgs/visibility_constraint.proto`
 
@@ -1032,12 +1032,12 @@ SRDF <end_effector> entry.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `target_radius` | `double` | — | 目标半径，米 † |
-| 2 | `target_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标位姿 † |
+| 2 | `target_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标位姿 † |
 | 3 | `cone_sides` | `int32` | — | 视锥边数 † |
-| 4 | `sensor_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 传感器位姿 † |
+| 4 | `sensor_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 传感器位姿 † |
 | 5 | `max_view_angle` | `double` | — | 最大视角，弧度 † |
 | 6 | `max_range_angle` | `double` | — | 最大视距角，弧度 † |
-| 7 | `sensor_view_direction` | [`SensorViewDirection`](manipulation.md#msg-automsgs-msgs-moveit-msgs-visibilityconstraint-sensorviewdirection) | — | 传感器朝向枚举 † |
+| 7 | `sensor_view_direction` | {ref}`SensorViewDirection <msg-automsgs-msgs-moveit-msgs-visibilityconstraint-sensorviewdirection>` | — | 传感器朝向枚举 † |
 | 8 | `weight` | `double` | — | 权重 † |
 
 (msg-automsgs-msgs-moveit-msgs-visibilityconstraint-sensorviewdirection)=
@@ -1062,6 +1062,6 @@ SRDF <end_effector> entry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `min_corner` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 工作空间最小角 † |
-| 3 | `max_corner` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 工作空间最大角 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `min_corner` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 工作空间最小角 † |
+| 3 | `max_corner` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 工作空间最大角 † |

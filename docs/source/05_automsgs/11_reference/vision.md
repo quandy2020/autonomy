@@ -17,8 +17,8 @@ This message is used to send diagnostic information about the state of the robot
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Header for timestamp. |
-| 2 | `status` | [`DiagnosticStatus`](vision.md#msg-automsgs-msgs-diagnostic-msgs-diagnosticstatus) | repeated | An array of components being reported on. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Header for timestamp. |
+| 2 | `status` | {ref}`DiagnosticStatus <msg-automsgs-msgs-diagnostic-msgs-diagnosticstatus>` | repeated | An array of components being reported on. |
 
 ## `msgs/diagnostic_msgs/diagnostic_status.proto`
 
@@ -33,11 +33,11 @@ This message holds the status of an individual component of the robot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `level` | [`Level`](vision.md#msg-automsgs-msgs-diagnostic-msgs-diagnosticstatus-level) | — | Level of operation enumerated above. |
+| 1 | `level` | {ref}`Level <msg-automsgs-msgs-diagnostic-msgs-diagnosticstatus-level>` | — | Level of operation enumerated above. |
 | 2 | `name` | `string` | — | A description of the test/component reporting. |
 | 3 | `message` | `string` | — | A description of the status. |
 | 4 | `hardware_id` | `string` | — | A hardware unique string. |
-| 5 | `values` | [`KeyValue`](vision.md#msg-automsgs-msgs-diagnostic-msgs-keyvalue) | repeated | An array of values associated with the status. |
+| 5 | `values` | {ref}`KeyValue <msg-automsgs-msgs-diagnostic-msgs-keyvalue>` | repeated | An array of values associated with the status. |
 
 (msg-automsgs-msgs-diagnostic-msgs-diagnosticstatus-level)=
 ### 枚举 Level
@@ -80,10 +80,10 @@ A labeled string value used in diagnostic status.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 测量时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 测量时间与坐标系 † |
 | 2 | `name` | `string` | — | 人名或标签 † |
 | 3 | `object_id` | `string` | — | 目标标识 † |
-| 4 | `pos` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 位置，米 † |
+| 4 | `pos` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 位置，米 † |
 | 5 | `reliability` | `double` | — | 可靠度，0 到 1 † |
 | 6 | `covariance` | `double` | repeated | 9 |
 | 7 | `initialization` | `int32` | — | 初始化标志，含义由生产者约定，仓库内没有读取方 † |
@@ -99,8 +99,8 @@ A labeled string value used in diagnostic status.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 测量时间与坐标系 † |
-| 2 | `people` | [`PositionMeasurement`](vision.md#msg-automsgs-msgs-people-msgs-positionmeasurement) | repeated | 人员位置列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 测量时间与坐标系 † |
+| 2 | `people` | {ref}`PositionMeasurement <msg-automsgs-msgs-people-msgs-positionmeasurement>` | repeated | 人员位置列表 † |
 | 3 | `cooccurrence` | `float` | repeated | 共现矩阵，按行展开 † |
 
 ## `msgs/status_msgs/status_msgs.proto`
@@ -116,7 +116,7 @@ Generic status wrapper (aligned with apollo.common.StatusPb). Shares StatusCode 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error_code` | [`StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `error_code` | {ref}`StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 2 | `msg` | `string` | — | 状态说明 † |
 
 (msg-automsgs-msgs-status-msgs-statuscode)=
@@ -358,7 +358,7 @@ Unified status / result codes for msgs (StatusPb) and RPCs (rpcs.common.Status).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `center` | [`Pose2D`](vision.md#msg-automsgs-msgs-vision-msgs-pose2d) | — | 2D position and orientation of the bounding box center (pixels, radians). |
+| 1 | `center` | {ref}`Pose2D <msg-automsgs-msgs-vision-msgs-pose2d>` | — | 2D position and orientation of the bounding box center (pixels, radians). |
 | 2 | `size_x` | `double` | — | Size of the bounding box (pixels) relative to the center pose. |
 | 3 | `size_y` | `double` | — | 框高度，像素 † |
 
@@ -375,8 +375,8 @@ Array of 2D bounding boxes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `boxes` | [`BoundingBox2D`](vision.md#msg-automsgs-msgs-vision-msgs-boundingbox2d) | repeated | 二维框列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `boxes` | {ref}`BoundingBox2D <msg-automsgs-msgs-vision-msgs-boundingbox2d>` | repeated | 二维框列表 † |
 
 ## `msgs/vision_msgs/bounding_box3d.proto`
 
@@ -391,8 +391,8 @@ Array of 2D bounding boxes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `center` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 框中心的位姿（含朝向） † |
-| 2 | `size` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 长宽高，米 † |
+| 1 | `center` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 框中心的位姿（含朝向） † |
+| 2 | `size` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 长宽高，米 † |
 
 ## `msgs/vision_msgs/bounding_box3d_array.proto`
 
@@ -407,8 +407,8 @@ Array of 3D bounding boxes.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `boxes` | [`BoundingBox3D`](vision.md#msg-automsgs-msgs-vision-msgs-boundingbox3d) | repeated | 三维框列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `boxes` | {ref}`BoundingBox3D <msg-automsgs-msgs-vision-msgs-boundingbox3d>` | repeated | 三维框列表 † |
 
 ## `msgs/vision_msgs/classification.proto`
 
@@ -423,8 +423,8 @@ Classification result without position information.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `results` | [`ObjectHypothesis`](vision.md#msg-automsgs-msgs-vision-msgs-objecthypothesis) | repeated | 分类假设列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `results` | {ref}`ObjectHypothesis <msg-automsgs-msgs-vision-msgs-objecthypothesis>` | repeated | 分类假设列表 † |
 
 ## `msgs/vision_msgs/detection2d.proto`
 
@@ -439,9 +439,9 @@ Classification result without position information.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与图像坐标系 † |
-| 2 | `results` | [`ObjectHypothesisWithPose`](vision.md#msg-automsgs-msgs-vision-msgs-objecthypothesiswithpose) | repeated | 类别假设及各自位姿 † |
-| 3 | `bbox` | [`BoundingBox2D`](vision.md#msg-automsgs-msgs-vision-msgs-boundingbox2d) | — | 二维包围框 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与图像坐标系 † |
+| 2 | `results` | {ref}`ObjectHypothesisWithPose <msg-automsgs-msgs-vision-msgs-objecthypothesiswithpose>` | repeated | 类别假设及各自位姿 † |
+| 3 | `bbox` | {ref}`BoundingBox2D <msg-automsgs-msgs-vision-msgs-boundingbox2d>` | — | 二维包围框 † |
 | 4 | `id` | `string` | — | 目标标识 † |
 
 ## `msgs/vision_msgs/detection2d_array.proto`
@@ -457,8 +457,8 @@ Array of 2D detections.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与图像坐标系 † |
-| 2 | `detections` | [`Detection2D`](vision.md#msg-automsgs-msgs-vision-msgs-detection2d) | repeated | 检测结果列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与图像坐标系 † |
+| 2 | `detections` | {ref}`Detection2D <msg-automsgs-msgs-vision-msgs-detection2d>` | repeated | 检测结果列表 † |
 
 ## `msgs/vision_msgs/detection3d.proto`
 
@@ -473,9 +473,9 @@ Array of 2D detections.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与坐标系 † |
-| 2 | `results` | [`ObjectHypothesisWithPose`](vision.md#msg-automsgs-msgs-vision-msgs-objecthypothesiswithpose) | repeated | 类别假设及各自位姿 † |
-| 3 | `bbox` | [`BoundingBox3D`](vision.md#msg-automsgs-msgs-vision-msgs-boundingbox3d) | — | 三维包围框 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与坐标系 † |
+| 2 | `results` | {ref}`ObjectHypothesisWithPose <msg-automsgs-msgs-vision-msgs-objecthypothesiswithpose>` | repeated | 类别假设及各自位姿 † |
+| 3 | `bbox` | {ref}`BoundingBox3D <msg-automsgs-msgs-vision-msgs-boundingbox3d>` | — | 三维包围框 † |
 | 4 | `id` | `string` | — | 目标标识 † |
 
 ## `msgs/vision_msgs/detection3d_array.proto`
@@ -491,8 +491,8 @@ Array of 3D detections.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与坐标系 † |
-| 2 | `detections` | [`Detection3D`](vision.md#msg-automsgs-msgs-vision-msgs-detection3d) | repeated | 检测结果列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与坐标系 † |
+| 2 | `detections` | {ref}`Detection3D <msg-automsgs-msgs-vision-msgs-detection3d>` | repeated | 检测结果列表 † |
 
 ## `msgs/vision_msgs/label_info.proto`
 
@@ -507,8 +507,8 @@ Meta-information about a visual pipeline's label set.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `class_map` | [`VisionClass`](vision.md#msg-automsgs-msgs-vision-msgs-visionclass) | repeated | 类别编号到名称的映射 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `class_map` | {ref}`VisionClass <msg-automsgs-msgs-vision-msgs-visionclass>` | repeated | 类别编号到名称的映射 † |
 | 3 | `threshold` | `float` | — | 低于该置信度的结果丢弃 † |
 
 ## `msgs/vision_msgs/object_hypothesis.proto`
@@ -540,8 +540,8 @@ Object hypothesis with pose information.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `hypothesis` | [`ObjectHypothesis`](vision.md#msg-automsgs-msgs-vision-msgs-objecthypothesis) | — | 类别假设 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariance) | — | 该假设对应的位姿及协方差 † |
+| 1 | `hypothesis` | {ref}`ObjectHypothesis <msg-automsgs-msgs-vision-msgs-objecthypothesis>` | — | 类别假设 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovariance <msg-automsgs-msgs-geometry-msgs-posewithcovariance>` | — | 该假设对应的位姿及协方差 † |
 
 ## `msgs/vision_msgs/object_information.proto`
 
@@ -557,8 +557,8 @@ Visualization info for a known object (ROS object_recognition_msgs/ObjectInforma
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 物体名 † |
-| 2 | `ground_truth_mesh` | [`automsgs.msgs.shape_msgs.Mesh`](geometry.md#msg-automsgs-msgs-shape-msgs-mesh) | — | 真值网格 † |
-| 3 | `ground_truth_point_cloud` | [`automsgs.msgs.sensor_msgs.PointCloud2`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointcloud2) | — | 真值点云 † |
+| 2 | `ground_truth_mesh` | {ref}`automsgs.msgs.shape_msgs.Mesh <msg-automsgs-msgs-shape-msgs-mesh>` | — | 真值网格 † |
+| 3 | `ground_truth_point_cloud` | {ref}`automsgs.msgs.sensor_msgs.PointCloud2 <msg-automsgs-msgs-sensor-msgs-pointcloud2>` | — | 真值点云 † |
 
 ## `msgs/vision_msgs/object_type.proto`
 
@@ -605,7 +605,7 @@ Represents a 2D pose (position + rotation in radians).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `position` | [`Point2D`](vision.md#msg-automsgs-msgs-vision-msgs-point2d) | — | 平面位置 † |
+| 1 | `position` | {ref}`Point2D <msg-automsgs-msgs-vision-msgs-point2d>` | — | 平面位置 † |
 | 2 | `theta` | `double` | — | 朝向，弧度 † |
 
 ## `msgs/vision_msgs/recognized_object.proto`
@@ -621,13 +621,13 @@ A recognized object with type, confidence, optional clusters, and pose (ROS obje
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `type` | [`ObjectType`](vision.md#msg-automsgs-msgs-vision-msgs-objecttype) | — | 物体类型枚举 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `type` | {ref}`ObjectType <msg-automsgs-msgs-vision-msgs-objecttype>` | — | 物体类型枚举 † |
 | 3 | `confidence` | `float` | — | 置信度，0 到 1 † |
-| 4 | `point_clouds` | [`automsgs.msgs.sensor_msgs.PointCloud2`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointcloud2) | repeated | 物体点云 † |
-| 5 | `bounding_mesh` | [`automsgs.msgs.shape_msgs.Mesh`](geometry.md#msg-automsgs-msgs-shape-msgs-mesh) | — | 包围网格 † |
-| 6 | `bounding_contours` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 包围轮廓点 † |
-| 7 | `pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped) | — | 位姿及协方差 † |
+| 4 | `point_clouds` | {ref}`automsgs.msgs.sensor_msgs.PointCloud2 <msg-automsgs-msgs-sensor-msgs-pointcloud2>` | repeated | 物体点云 † |
+| 5 | `bounding_mesh` | {ref}`automsgs.msgs.shape_msgs.Mesh <msg-automsgs-msgs-shape-msgs-mesh>` | — | 包围网格 † |
+| 6 | `bounding_contours` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 包围轮廓点 † |
+| 7 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped <msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped>` | — | 位姿及协方差 † |
 
 ## `msgs/vision_msgs/recognized_object_array.proto`
 
@@ -642,8 +642,8 @@ A set of recognized objects that can explain a scene (ROS object_recognition_msg
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `objects` | [`RecognizedObject`](vision.md#msg-automsgs-msgs-vision-msgs-recognizedobject) | repeated | 识别结果列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `objects` | {ref}`RecognizedObject <msg-automsgs-msgs-vision-msgs-recognizedobject>` | repeated | 识别结果列表 † |
 | 3 | `cooccurrence` | `float` | repeated | 共现矩阵，按行展开 † |
 
 ## `msgs/vision_msgs/table.proto`
@@ -659,9 +659,9 @@ A detected planar table (ROS object_recognition_msgs/Table).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 桌面位姿 † |
-| 3 | `convex_hull` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 桌面凸包顶点 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 桌面位姿 † |
+| 3 | `convex_hull` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 桌面凸包顶点 † |
 
 ## `msgs/vision_msgs/table_array.proto`
 
@@ -676,8 +676,8 @@ Array of detected tables (ROS object_recognition_msgs/TableArray).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `tables` | [`Table`](vision.md#msg-automsgs-msgs-vision-msgs-table) | repeated | 桌面列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `tables` | {ref}`Table <msg-automsgs-msgs-vision-msgs-table>` | repeated | 桌面列表 † |
 
 ## `msgs/vision_msgs/vision_class.proto`
 
@@ -708,7 +708,7 @@ Meta-information about a visual pipeline instance.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `method` | `string` | — | 检测方法名 † |
 | 3 | `database_location` | `string` | — | 模型库位置 † |
 | 4 | `database_version` | `int32` | — | 模型库版本号 † |

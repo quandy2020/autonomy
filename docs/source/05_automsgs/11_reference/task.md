@@ -17,12 +17,12 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`DockCommand`](task.md#msg-autonomy-task-proto-dockcommand) | — | 回充命令枚举 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`DockCommand <msg-autonomy-task-proto-dockcommand>` | — | 回充命令枚举 † |
 | 3 | `max_search_radius` | `float` | — | 找不到桩时的最大搜索半径，米 † |
 | 4 | `max_retry_count` | `int32` | — | 失败重试次数上限 † |
 | 5 | `dock_station_id` | `string` | oneof:dock_target | 目标充电桩标识 † |
-| 6 | `dock_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | oneof:dock_target | 已知桩位姿；没有标识时直接用 † |
+| 6 | `dock_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | oneof:dock_target | 已知桩位姿；没有标识时直接用 † |
 | 7 | `use_dock_id` | `bool` | — | OpenNav DockRobot fields (optional; inferred from dock_target when unset). |
 | 8 | `dock_type` | `string` | — | 桩类型，决定用哪个对接插件 † |
 | 9 | `max_staging_time` | `float` | — | 预备段最长耗时，秒 † |
@@ -37,14 +37,14 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`DockStatus`](task.md#msg-autonomy-task-proto-dockstatus) | — | 对接状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
+| 1 | `status` | {ref}`DockStatus <msg-autonomy-task-proto-dockstatus>` | — | 对接状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
 | 3 | `battery_percent` | `float` | — | 电量百分比 † |
 | 4 | `dock_station_id` | `string` | — | 当前桩标识 † |
-| 5 | `phase` | [`DockPhase`](task.md#msg-autonomy-task-proto-dockphase) | — | 对接阶段枚举 † |
+| 5 | `phase` | {ref}`DockPhase <msg-autonomy-task-proto-dockphase>` | — | 对接阶段枚举 † |
 | 6 | `num_retries` | `int32` | — | 已重试次数 † |
 | 7 | `docking_time_sec` | `float` | — | 本次对接已耗时，秒 † |
-| 8 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 8 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 9 | `auto_recharge_enabled` | `bool` | — | 自动回充是否开启 † |
 
 (msg-autonomy-task-proto-chargingresult)=
@@ -54,12 +54,12 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`DockStatus`](task.md#msg-autonomy-task-proto-dockstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`DockStatus <msg-autonomy-task-proto-dockstatus>` | — | 终态状态 † |
 | 3 | `battery_percent` | `float` | — | 结束时电量百分比 † |
 | 4 | `num_retries` | `int32` | — | 总重试次数 † |
 | 5 | `success` | `bool` | — | 是否成功 † |
-| 6 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 6 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 
 (msg-autonomy-task-proto-simplechargingdockoptions)=
 ### SimpleChargingDockOptions
@@ -98,7 +98,7 @@
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 插件实例名 † |
 | 2 | `type` | `string` | — | 插件类型 † |
-| 3 | `simple` | [`SimpleChargingDockOptions`](task.md#msg-autonomy-task-proto-simplechargingdockoptions) | — | 简单对接插件的参数 † |
+| 3 | `simple` | {ref}`SimpleChargingDockOptions <msg-autonomy-task-proto-simplechargingdockoptions>` | — | 简单对接插件的参数 † |
 
 (msg-autonomy-task-proto-dockinstance)=
 ### DockInstance
@@ -161,10 +161,10 @@
 | 11 | `dock_prestaging_tolerance` | `double` | — | 预备位到点容差，米；缺省 0.5 † |
 | 12 | `cmd_vel_topic` | `string` | — | 速度指令通道 † |
 | 13 | `dock_database` | `string` | — | 桩位数据库文件 † |
-| 14 | `controller` | [`DockControllerOptions`](task.md#msg-autonomy-task-proto-dockcontrolleroptions) | — | 对接控制参数 † |
-| 15 | `plugins` | [`DockPluginSpec`](task.md#msg-autonomy-task-proto-dockpluginspec) | repeated | 对接插件列表 † |
-| 16 | `docks` | [`DockInstance`](task.md#msg-autonomy-task-proto-dockinstance) | repeated | 桩位列表 † |
-| 17 | `auto_recharge` | [`AutoRechargeOptions`](task.md#msg-autonomy-task-proto-autorechargeoptions) | — | 自动回充参数 † |
+| 14 | `controller` | {ref}`DockControllerOptions <msg-autonomy-task-proto-dockcontrolleroptions>` | — | 对接控制参数 † |
+| 15 | `plugins` | {ref}`DockPluginSpec <msg-autonomy-task-proto-dockpluginspec>` | repeated | 对接插件列表 † |
+| 16 | `docks` | {ref}`DockInstance <msg-autonomy-task-proto-dockinstance>` | repeated | 桩位列表 † |
+| 17 | `auto_recharge` | {ref}`AutoRechargeOptions <msg-autonomy-task-proto-autorechargeoptions>` | — | 自动回充参数 † |
 
 (msg-autonomy-task-proto-autorechargeoptions)=
 ### AutoRechargeOptions
@@ -280,13 +280,13 @@ charging — OpenNav docking procedure (no ROS). Dock / undock goals ride Chargi
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`ExplorationCommand`](task.md#msg-autonomy-task-proto-explorationcommand) | — | 探索命令枚举 † |
-| 3 | `area` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | 探索区域多边形 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`ExplorationCommand <msg-autonomy-task-proto-explorationcommand>` | — | 探索命令枚举 † |
+| 3 | `area` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | 探索区域多边形 † |
 | 4 | `map_name` | `string` | — | 结果地图名 † |
 | 5 | `coverage_target` | `float` | — | 目标覆盖率，0 到 1 † |
 | 6 | `enable_mapping` | `bool` | — | 是否同时建图 † |
-| 7 | `no_go_areas` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | repeated | 禁行区列表 † |
+| 7 | `no_go_areas` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | repeated | 禁行区列表 † |
 
 (msg-autonomy-task-proto-explorationfeedback)=
 ### ExplorationFeedback
@@ -295,8 +295,8 @@ charging — OpenNav docking procedure (no ROS). Dock / undock goals ride Chargi
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`ExplorationStatus`](task.md#msg-autonomy-task-proto-explorationstatus) | — | 探索状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
+| 1 | `status` | {ref}`ExplorationStatus <msg-autonomy-task-proto-explorationstatus>` | — | 探索状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
 | 3 | `explored_area` | `float` | — | 已探索面积，平方米 † |
 | 4 | `exploration_progress` | `float` | — | 探索进度，0 到 1 † |
 | 5 | `map_name` | `string` | — | 地图名 † |
@@ -308,8 +308,8 @@ charging — OpenNav docking procedure (no ROS). Dock / undock goals ride Chargi
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`ExplorationStatus`](task.md#msg-autonomy-task-proto-explorationstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`ExplorationStatus <msg-autonomy-task-proto-explorationstatus>` | — | 终态状态 † |
 | 3 | `map_name` | `string` | — | 地图名 † |
 
 (msg-autonomy-task-proto-explorationcommand)=
@@ -359,9 +359,9 @@ exploration — aligned with bridge ExplorationCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`LocalizationCommand`](task.md#msg-autonomy-task-proto-localizationcommand) | — | 定位命令枚举 † |
-| 3 | `algorithm` | [`LocalizationAlgorithm`](task.md#msg-autonomy-task-proto-localizationalgorithm) | — | 定位算法枚举 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`LocalizationCommand <msg-autonomy-task-proto-localizationcommand>` | — | 定位命令枚举 † |
+| 3 | `algorithm` | {ref}`LocalizationAlgorithm <msg-autonomy-task-proto-localizationalgorithm>` | — | 定位算法枚举 † |
 | 4 | `configuration_directory` | `string` | — | Lua 配置目录 † |
 | 5 | `configuration_basename` | `string` | — | Lua 配置文件名 † |
 | 6 | `load_state_filename` | `string` | — | 要载入的状态文件，如 .pbstream † |
@@ -369,7 +369,7 @@ exploration — aligned with bridge ExplorationCommand.
 | 8 | `save_state_filename` | `string` | — | 结束时保存的状态文件 † |
 | 9 | `atlas_vocab_path` | `string` | — | Atlas 词袋路径 † |
 | 10 | `atlas_map_path` | `string` | — | Atlas 地图路径 † |
-| 11 | `initial_pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped) | — | 初始位姿及其协方差 † |
+| 11 | `initial_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped <msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped>` | — | 初始位姿及其协方差 † |
 
 (msg-autonomy-task-proto-localizationfeedback)=
 ### LocalizationFeedback
@@ -378,9 +378,9 @@ exploration — aligned with bridge ExplorationCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`LocalizationStatus`](task.md#msg-autonomy-task-proto-localizationstatus) | — | 定位状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
-| 3 | `active_algorithm` | [`LocalizationAlgorithm`](task.md#msg-autonomy-task-proto-localizationalgorithm) | — | 当前算法 † |
+| 1 | `status` | {ref}`LocalizationStatus <msg-autonomy-task-proto-localizationstatus>` | — | 定位状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
+| 3 | `active_algorithm` | {ref}`LocalizationAlgorithm <msg-autonomy-task-proto-localizationalgorithm>` | — | 当前算法 † |
 | 4 | `localization_quality` | `float` | — | 定位质量，0 到 1 † |
 
 (msg-autonomy-task-proto-localizationresult)=
@@ -390,8 +390,8 @@ exploration — aligned with bridge ExplorationCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`LocalizationStatus`](task.md#msg-autonomy-task-proto-localizationstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`LocalizationStatus <msg-autonomy-task-proto-localizationstatus>` | — | 终态状态 † |
 | 3 | `saved_state_filename` | `string` | — | 保存的状态文件 † |
 
 (msg-autonomy-task-proto-localizationalgorithm)=
@@ -460,20 +460,20 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 动作标识 † |
-| 2 | `cmd` | [`Cmd`](task.md#msg-autonomy-task-proto-cmd) | — | 机械臂命令枚举 † |
+| 2 | `cmd` | {ref}`Cmd <msg-autonomy-task-proto-cmd>` | — | 机械臂命令枚举 † |
 | 3 | `group` | `string` | — | 规划组名 † |
 | 4 | `planner` | `string` | — | 规划器名 † |
 | 5 | `joint_positions` | `double` | repeated | 目标关节角，弧度 † |
 | 6 | `joint_names` | `string` | repeated | 与关节角对应的关节名 † |
-| 7 | `pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标末端位姿 † |
+| 7 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标末端位姿 † |
 | 8 | `execute` | `bool` | — | 是否执行求解出的轨迹 † |
 | 9 | `capability` | `string` | — | 能力名 † |
-| 10 | `motion_plan` | [`automsgs.msgs.moveit_msgs.MotionPlanRequest`](manipulation.md#msg-automsgs-msgs-moveit-msgs-motionplanrequest) | — | Prefer this when set (overrides joint_positions / pose / planner fields). |
+| 10 | `motion_plan` | {ref}`automsgs.msgs.moveit_msgs.MotionPlanRequest <msg-automsgs-msgs-moveit-msgs-motionplanrequest>` | — | Prefer this when set (overrides joint_positions / pose / planner fields). |
 | 11 | `replace_execution` | `bool` | — | If true, preempt an in-flight trajectory before executing. |
-| 12 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
+| 12 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
 | 13 | `replan_attempts` | `uint32` | — | Additional attempts after scene invalidation. Zero disables replanning. |
 | 14 | `named_state` | `string` | — | SRDF <group_state> name; fills joint goal when joint_positions is empty. |
-| 15 | `collision_object` | [`automsgs.msgs.moveit_msgs.CollisionObject`](manipulation.md#msg-automsgs-msgs-moveit-msgs-collisionobject) | — | If set, apply to the planning scene and return (no motion plan). |
+| 15 | `collision_object` | {ref}`automsgs.msgs.moveit_msgs.CollisionObject <msg-automsgs-msgs-moveit-msgs-collisionobject>` | — | If set, apply to the planning scene and return (no motion plan). |
 
 (msg-autonomy-task-proto-manipulationaction-feedback)=
 ### Feedback
@@ -482,7 +482,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`Status`](task.md#msg-autonomy-task-proto-status) | — | 执行状态 † |
+| 1 | `status` | {ref}`Status <msg-autonomy-task-proto-status>` | — | 执行状态 † |
 | 2 | `progress` | `float` | — | 进度，0 到 1 † |
 | 3 | `executing` | `bool` | — | — |
 | 4 | `phase` | `string` | — | — |
@@ -494,10 +494,10 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`Status`](task.md#msg-autonomy-task-proto-status) | — | 终态状态 † |
+| 1 | `status` | {ref}`Status <msg-autonomy-task-proto-status>` | — | 终态状态 † |
 | 2 | `error` | `string` | — | 错误说明 † |
 | 3 | `error_code` | `int32` | — | 错误码 † |
-| 4 | `trajectory` | [`automsgs.msgs.moveit_msgs.RobotTrajectory`](manipulation.md#msg-automsgs-msgs-moveit-msgs-robottrajectory) | — | 求解出的机器人轨迹 † |
+| 4 | `trajectory` | {ref}`automsgs.msgs.moveit_msgs.RobotTrajectory <msg-automsgs-msgs-moveit-msgs-robottrajectory>` | — | 求解出的机器人轨迹 † |
 | 5 | `cartesian_fraction` | `double` | — | 笛卡尔路径完成比例，0–1；非笛卡尔规划保持 0 † |
 | 6 | `detail` | `string` | — | — |
 | 7 | `protocol_version` | `uint32` | — | — |
@@ -505,7 +505,7 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 | 9 | `executing` | `bool` | — | — |
 | 10 | `loopback` | `bool` | — | — |
 | 11 | `motion_stopped` | `bool` | — | True after cancel once Execute is idle. Not a certified e-stop. |
-| 12 | `joints` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | — |
+| 12 | `joints` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | — |
 | 13 | `named_states` | `string` | repeated | — |
 | 14 | `object_ids` | `string` | repeated | — |
 | 15 | `pipelines` | `string` | repeated | — |
@@ -524,11 +524,11 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`MapCommand`](task.md#msg-autonomy-task-proto-mapcommand) | — | 建图命令枚举 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`MapCommand <msg-autonomy-task-proto-mapcommand>` | — | 建图命令枚举 † |
 | 3 | `map_name` | `string` | oneof:params | 地图名 † |
-| 4 | `initial_pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped) | oneof:params | 建图起点位姿 † |
-| 5 | `keep_out_zone` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | oneof:params | 不参与建图的区域 † |
+| 4 | `initial_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovarianceStamped <msg-automsgs-msgs-geometry-msgs-posewithcovariancestamped>` | oneof:params | 建图起点位姿 † |
+| 5 | `keep_out_zone` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | oneof:params | 不参与建图的区域 † |
 | 6 | `zone_id` | `string` | oneof:params | 区域标识 † |
 
 (msg-autonomy-task-proto-mappingfeedback)=
@@ -538,8 +538,8 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`MapStatus`](task.md#msg-autonomy-task-proto-mapstatus) | — | 建图状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
+| 1 | `status` | {ref}`MapStatus <msg-autonomy-task-proto-mapstatus>` | — | 建图状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
 | 3 | `current_map_name` | `string` | — | 当前地图名 † |
 
 (msg-autonomy-task-proto-mappingresult)=
@@ -549,8 +549,8 @@ manipulation — arm plan / execute (MoveIt move_group goals).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`MapStatus`](task.md#msg-autonomy-task-proto-mapstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`MapStatus <msg-autonomy-task-proto-mapstatus>` | — | 终态状态 † |
 | 3 | `current_map_name` | `string` | — | 当前地图名 † |
 
 (msg-autonomy-task-proto-mapcommand)=
@@ -595,11 +595,11 @@ mapping — aligned with bridge MapCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`NavigationCommand`](task.md#msg-autonomy-task-proto-navigationcommand) | — | 导航命令枚举 † |
-| 3 | `mode` | [`NavigationMode`](task.md#msg-autonomy-task-proto-navigationmode) | — | 导航模式枚举 † |
-| 4 | `goals` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | 目标位姿列表；单点多目标由 mode 决定 † |
-| 5 | `plugins` | [`NavigationPluginOptions`](task.md#msg-autonomy-task-proto-navigationpluginoptions) | — | 本次任务的插件覆盖 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`NavigationCommand <msg-autonomy-task-proto-navigationcommand>` | — | 导航命令枚举 † |
+| 3 | `mode` | {ref}`NavigationMode <msg-autonomy-task-proto-navigationmode>` | — | 导航模式枚举 † |
+| 4 | `goals` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | 目标位姿列表；单点多目标由 mode 决定 † |
+| 5 | `plugins` | {ref}`NavigationPluginOptions <msg-autonomy-task-proto-navigationpluginoptions>` | — | 本次任务的插件覆盖 † |
 | 6 | `timeout_sec` | `float` | — | 整段导航超时，秒；0 表示不设 † |
 
 (msg-autonomy-task-proto-navigationfeedback)=
@@ -609,12 +609,12 @@ mapping — aligned with bridge MapCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`NavigationStatus`](task.md#msg-autonomy-task-proto-navigationstatus) | — | 导航状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
+| 1 | `status` | {ref}`NavigationStatus <msg-autonomy-task-proto-navigationstatus>` | — | 导航状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
 | 3 | `current_waypoint_index` | `int32` | — | 当前航点序号 † |
 | 4 | `total_waypoints` | `int32` | — | 航点总数 † |
 | 5 | `distance_remaining` | `float` | — | 剩余距离，米 † |
-| 6 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 当前位姿 † |
+| 6 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 当前位姿 † |
 
 (msg-autonomy-task-proto-navigationresult)=
 ### NavigationResult
@@ -623,8 +623,8 @@ mapping — aligned with bridge MapCommand.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`NavigationStatus`](task.md#msg-autonomy-task-proto-navigationstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`NavigationStatus <msg-autonomy-task-proto-navigationstatus>` | — | 终态状态 † |
 
 (msg-autonomy-task-proto-navigationmode)=
 ### 枚举 NavigationMode
@@ -683,10 +683,10 @@ Internal task envelope (lighter than bridge RequestHeader).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `stamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 任务下发时间 † |
+| 1 | `stamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 任务下发时间 † |
 | 2 | `task_id` | `string` | — | 任务标识 † |
 | 3 | `client_id` | `string` | — | 发起方标识 † |
-| 4 | `task_type` | [`automsgs.msgs.vehicle_msgs.RobotTaskType`](control.md#msg-automsgs-msgs-vehicle-msgs-robottasktype) | — | 任务类型枚举 † |
+| 4 | `task_type` | {ref}`automsgs.msgs.vehicle_msgs.RobotTaskType <msg-automsgs-msgs-vehicle-msgs-robottasktype>` | — | 任务类型枚举 † |
 
 (msg-autonomy-task-proto-taskresult)=
 ### TaskResult
@@ -697,8 +697,8 @@ Internal task envelope (lighter than bridge RequestHeader).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.msgs.vehicle_msgs.RobotTaskStatus`](control.md#msg-automsgs-msgs-vehicle-msgs-robottaskstatus) | — | 终态状态枚举 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `status` | {ref}`automsgs.msgs.vehicle_msgs.RobotTaskStatus <msg-automsgs-msgs-vehicle-msgs-robottaskstatus>` | — | 终态状态枚举 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `message` | `string` | — | 结果说明 † |
 
 (msg-autonomy-task-proto-taskprogress)=
@@ -771,8 +771,8 @@ Lua: config/task_options.lua (future) / task_server configuration.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `task_type` | [`automsgs.msgs.vehicle_msgs.RobotTaskType`](control.md#msg-automsgs-msgs-vehicle-msgs-robottasktype) | — | 任务类型 † |
-| 2 | `task_status` | [`automsgs.msgs.vehicle_msgs.RobotTaskStatus`](control.md#msg-automsgs-msgs-vehicle-msgs-robottaskstatus) | — | 任务状态 † |
+| 1 | `task_type` | {ref}`automsgs.msgs.vehicle_msgs.RobotTaskType <msg-automsgs-msgs-vehicle-msgs-robottasktype>` | — | 任务类型 † |
+| 2 | `task_status` | {ref}`automsgs.msgs.vehicle_msgs.RobotTaskStatus <msg-automsgs-msgs-vehicle-msgs-robottaskstatus>` | — | 任务状态 † |
 | 3 | `task_id` | `string` | — | 任务标识 † |
 | 4 | `client_id` | `string` | — | 发起方标识 † |
 | 5 | `progress` | `float` | — | 进度，0 到 1 † |
@@ -784,10 +784,10 @@ Lua: config/task_options.lua (future) / task_server configuration.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `scheduler` | [`SchedulerOptions`](task.md#msg-autonomy-task-proto-scheduleroptions) | — | 调度器参数 † |
-| 2 | `apps` | [`TaskAppOptions`](task.md#msg-autonomy-task-proto-taskappoptions) | — | 应用开关 † |
+| 1 | `scheduler` | {ref}`SchedulerOptions <msg-autonomy-task-proto-scheduleroptions>` | — | 调度器参数 † |
+| 2 | `apps` | {ref}`TaskAppOptions <msg-autonomy-task-proto-taskappoptions>` | — | 应用开关 † |
 | 3 | `config_directory` | `string` | — | 任务配置目录 † |
-| 4 | `behavior_trees` | [`TaskBehaviorTreeOptions`](task.md#msg-autonomy-task-proto-taskbehaviortreeoptions) | — | 各任务的行为树配置 † |
+| 4 | `behavior_trees` | {ref}`TaskBehaviorTreeOptions <msg-autonomy-task-proto-taskbehaviortreeoptions>` | — | 各任务的行为树配置 † |
 
 (msg-autonomy-task-proto-taskbehaviortreeprofile)=
 ### TaskBehaviorTreeProfile
@@ -812,12 +812,12 @@ Per-task behavior tree profile (granularity: plugins + default XML + tick rate).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `navigation` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 导航任务的行为树配置 † |
-| 2 | `tracking` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 跟随任务的配置 † |
-| 3 | `teleop` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 遥操任务的配置 † |
-| 5 | `charging` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 回充任务的配置 † |
-| 6 | `mapping` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 建图任务的配置 † |
-| 7 | `localization` | [`TaskBehaviorTreeProfile`](task.md#msg-autonomy-task-proto-taskbehaviortreeprofile) | — | 定位任务的配置 † |
+| 1 | `navigation` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 导航任务的行为树配置 † |
+| 2 | `tracking` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 跟随任务的配置 † |
+| 3 | `teleop` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 遥操任务的配置 † |
+| 5 | `charging` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 回充任务的配置 † |
+| 6 | `mapping` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 建图任务的配置 † |
+| 7 | `localization` | {ref}`TaskBehaviorTreeProfile <msg-autonomy-task-proto-taskbehaviortreeprofile>` | — | 定位任务的配置 † |
 
 保留字段：`4`, `"exploration"`。
 
@@ -832,10 +832,10 @@ Per-task behavior tree profile (granularity: plugins + default XML + tick rate).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`TeleopCommand`](task.md#msg-autonomy-task-proto-teleopcommand) | — | 遥操命令枚举 † |
-| 3 | `velocity` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 目标速度 † |
-| 4 | `session_timeout` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 会话超时，超时自动停车 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`TeleopCommand <msg-autonomy-task-proto-teleopcommand>` | — | 遥操命令枚举 † |
+| 3 | `velocity` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 目标速度 † |
+| 4 | `session_timeout` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 会话超时，超时自动停车 † |
 | 5 | `max_linear_speed` | `float` | — | 线速度上限，米每秒 † |
 | 6 | `max_angular_speed` | `float` | — | 角速度上限，弧度每秒 † |
 | 7 | `watchdog_timeout_sec` | `float` | — | 指令看门狗超时，秒 † |
@@ -848,8 +848,8 @@ Per-task behavior tree profile (granularity: plugins + default XML + tick rate).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`TeleopStatus`](task.md#msg-autonomy-task-proto-teleopstatus) | — | 遥操状态枚举 † |
-| 2 | `applied_velocity` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 实际生效的速度 † |
+| 1 | `status` | {ref}`TeleopStatus <msg-autonomy-task-proto-teleopstatus>` | — | 遥操状态枚举 † |
+| 2 | `applied_velocity` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 实际生效的速度 † |
 | 3 | `task_id` | `string` | — | Populated from the accepted goal while goal admission is settled. |
 | 4 | `client_id` | `string` | — | 当前占用会话的客户端 † |
 
@@ -860,8 +860,8 @@ Per-task behavior tree profile (granularity: plugins + default XML + tick rate).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`TeleopStatus`](task.md#msg-autonomy-task-proto-teleopstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`TeleopStatus <msg-autonomy-task-proto-teleopstatus>` | — | 终态状态 † |
 
 (msg-autonomy-task-proto-teleopcommand)=
 ### 枚举 TeleopCommand
@@ -909,9 +909,9 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 动作标识 † |
-| 2 | `cmd` | [`Cmd`](task.md#msg-autonomy-task-proto-cmd) | — | 命令枚举 † |
+| 2 | `cmd` | {ref}`Cmd <msg-autonomy-task-proto-cmd>` | — | 命令枚举 † |
 | 3 | `distance` | `float` | — | m follow distance |
-| 4 | `pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | oneof:target | 目标位姿 † |
+| 4 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | oneof:target | 目标位姿 † |
 | 5 | `track_id` | `string` | oneof:target | 跟踪目标标识 † |
 
 (msg-autonomy-task-proto-trackaction-feedback)=
@@ -921,9 +921,9 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`Status`](task.md#msg-autonomy-task-proto-status) | — | 状态 † |
+| 1 | `status` | {ref}`Status <msg-autonomy-task-proto-status>` | — | 状态 † |
 | 2 | `distance` | `float` | — | 与目标的距离，米 † |
-| 3 | `pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标当前位姿 † |
+| 3 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标当前位姿 † |
 
 (msg-autonomy-task-proto-trackaction-result)=
 ### Result
@@ -932,7 +932,7 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`Status`](task.md#msg-autonomy-task-proto-status) | — | 终态状态 † |
+| 1 | `status` | {ref}`Status <msg-autonomy-task-proto-status>` | — | 终态状态 † |
 | 2 | `error` | `string` | — | 错误说明 † |
 
 ## `task/tracker.proto`
@@ -946,14 +946,14 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`TrackerCommand`](task.md#msg-autonomy-task-proto-trackercommand) | — | 跟随命令枚举 † |
-| 3 | `mode` | [`TrackerMode`](task.md#msg-autonomy-task-proto-trackermode) | — | 跟随模式枚举 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`TrackerCommand <msg-autonomy-task-proto-trackercommand>` | — | 跟随命令枚举 † |
+| 3 | `mode` | {ref}`TrackerMode <msg-autonomy-task-proto-trackermode>` | — | 跟随模式枚举 † |
 | 4 | `follow_distance` | `float` | — | 保持的跟随距离，米 † |
 | 5 | `follow_angle` | `float` | — | 保持的方位角，弧度 † |
 | 6 | `session_timeout_sec` | `float` | — | 会话超时，秒 † |
 | 7 | `reacquire_on_lost` | `bool` | — | 丢失后是否重新捕获 † |
-| 8 | `target_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | oneof:target | 目标位姿 † |
+| 8 | `target_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | oneof:target | 目标位姿 † |
 | 9 | `target_id` | `string` | oneof:target | 目标标识 † |
 
 (msg-autonomy-task-proto-trackerfeedback)=
@@ -963,10 +963,10 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`TrackerStatus`](task.md#msg-autonomy-task-proto-trackerstatus) | — | 跟随状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
+| 1 | `status` | {ref}`TrackerStatus <msg-autonomy-task-proto-trackerstatus>` | — | 跟随状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
 | 3 | `distance_to_target` | `float` | — | 与目标的当前距离，米 † |
-| 4 | `target_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标当前位姿 † |
+| 4 | `target_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标当前位姿 † |
 
 (msg-autonomy-task-proto-trackerresult)=
 ### TrackerResult
@@ -975,8 +975,8 @@ teleop — aligned with bridge TeleopCommand (Bidi stream).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`TrackerStatus`](task.md#msg-autonomy-task-proto-trackerstatus) | — | 终态状态 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`TrackerStatus <msg-autonomy-task-proto-trackerstatus>` | — | 终态状态 † |
 
 (msg-autonomy-task-proto-trackermode)=
 ### 枚举 TrackerMode
@@ -1036,14 +1036,14 @@ tracking — enum values match bridge Follow* for adapter mapping.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`TaskHeader`](task.md#msg-autonomy-task-proto-taskheader) | — | 任务头 † |
-| 2 | `command` | [`VoiceCommand`](task.md#msg-autonomy-task-proto-voicecommand) | — | 语音命令枚举 † |
-| 3 | `intent` | [`VoiceIntent`](task.md#msg-autonomy-task-proto-voiceintent) | — | 语音意图枚举 † |
+| 1 | `header` | {ref}`TaskHeader <msg-autonomy-task-proto-taskheader>` | — | 任务头 † |
+| 2 | `command` | {ref}`VoiceCommand <msg-autonomy-task-proto-voicecommand>` | — | 语音命令枚举 † |
+| 3 | `intent` | {ref}`VoiceIntent <msg-autonomy-task-proto-voiceintent>` | — | 语音意图枚举 † |
 | 4 | `transcript` | `string` | — | 识别出的文本 † |
-| 5 | `navigate` | [`NavigationGoal`](task.md#msg-autonomy-task-proto-navigationgoal) | oneof:payload | 导航子目标 † |
-| 6 | `follow` | [`TrackerGoal`](task.md#msg-autonomy-task-proto-trackergoal) | oneof:payload | 跟随子目标 † |
-| 7 | `charge` | [`ChargingGoal`](task.md#msg-autonomy-task-proto-charginggoal) | oneof:payload | 回充子目标 † |
-| 8 | `explore` | [`ExplorationGoal`](task.md#msg-autonomy-task-proto-explorationgoal) | oneof:payload | 探索子目标 † |
+| 5 | `navigate` | {ref}`NavigationGoal <msg-autonomy-task-proto-navigationgoal>` | oneof:payload | 导航子目标 † |
+| 6 | `follow` | {ref}`TrackerGoal <msg-autonomy-task-proto-trackergoal>` | oneof:payload | 跟随子目标 † |
+| 7 | `charge` | {ref}`ChargingGoal <msg-autonomy-task-proto-charginggoal>` | oneof:payload | 回充子目标 † |
+| 8 | `explore` | {ref}`ExplorationGoal <msg-autonomy-task-proto-explorationgoal>` | oneof:payload | 探索子目标 † |
 
 (msg-autonomy-task-proto-voicefeedback)=
 ### VoiceFeedback
@@ -1052,9 +1052,9 @@ tracking — enum values match bridge Follow* for adapter mapping.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`VoiceStatus`](task.md#msg-autonomy-task-proto-voicestatus) | — | 语音状态枚举 † |
-| 2 | `progress` | [`TaskProgress`](task.md#msg-autonomy-task-proto-taskprogress) | — | 任务进度 † |
-| 3 | `intent` | [`VoiceIntent`](task.md#msg-autonomy-task-proto-voiceintent) | — | 识别出的意图 † |
+| 1 | `status` | {ref}`VoiceStatus <msg-autonomy-task-proto-voicestatus>` | — | 语音状态枚举 † |
+| 2 | `progress` | {ref}`TaskProgress <msg-autonomy-task-proto-taskprogress>` | — | 任务进度 † |
+| 3 | `intent` | {ref}`VoiceIntent <msg-autonomy-task-proto-voiceintent>` | — | 识别出的意图 † |
 | 4 | `detail` | `string` | — | 识别或执行说明 † |
 
 (msg-autonomy-task-proto-voiceresult)=
@@ -1064,9 +1064,9 @@ tracking — enum values match bridge Follow* for adapter mapping.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `result` | [`TaskResult`](task.md#msg-autonomy-task-proto-taskresult) | — | 结果 † |
-| 2 | `final_status` | [`VoiceStatus`](task.md#msg-autonomy-task-proto-voicestatus) | — | 终态状态 † |
-| 3 | `intent` | [`VoiceIntent`](task.md#msg-autonomy-task-proto-voiceintent) | — | 识别出的意图 † |
+| 1 | `result` | {ref}`TaskResult <msg-autonomy-task-proto-taskresult>` | — | 结果 † |
+| 2 | `final_status` | {ref}`VoiceStatus <msg-autonomy-task-proto-voicestatus>` | — | 终态状态 † |
+| 3 | `intent` | {ref}`VoiceIntent <msg-autonomy-task-proto-voiceintent>` | — | 识别出的意图 † |
 
 (msg-autonomy-task-proto-voicecommand)=
 ### 枚举 VoiceCommand

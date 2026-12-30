@@ -22,18 +22,18 @@ One HuNav pedestrian / robot agent (mirrors hunav_msgs/Agent.msg).
 | 3 | `skin` | `uint32` | — | Character / skin index (Isaac People model selection, Gazebo skins, …). |
 | 4 | `name` | `string` | — | 名称 † |
 | 5 | `group_id` | `int32` | — | 分组编号 † |
-| 6 | `position` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 位置 † |
+| 6 | `position` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 位置 † |
 | 7 | `yaw` | `float` | — | 朝向，弧度 † |
-| 8 | `velocity` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 当前速度 † |
+| 8 | `velocity` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 当前速度 † |
 | 9 | `desired_velocity` | `float` | — | 期望速度 † |
 | 10 | `radius` | `float` | — | 半径，米 † |
 | 11 | `linear_vel` | `float` | — | 线速度 † |
 | 12 | `angular_vel` | `float` | — | 角速度 † |
-| 13 | `behavior` | [`AgentBehavior`](map.md#msg-automsgs-msgs-hunav-msgs-agentbehavior) | — | 行为描述 † |
-| 14 | `goals` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 目标点列表 † |
+| 13 | `behavior` | {ref}`AgentBehavior <msg-automsgs-msgs-hunav-msgs-agentbehavior>` | — | 行为描述 † |
+| 14 | `goals` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 目标点列表 † |
 | 15 | `cyclic_goals` | `bool` | — | 目标是否循环 † |
 | 16 | `goal_radius` | `float` | — | 到达半径，米 † |
-| 17 | `closest_obs` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | Nearby obstacle sample points (ray hits); far sentinel ≈ 1e4 when no hit. |
+| 17 | `closest_obs` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | Nearby obstacle sample points (ray hits); far sentinel ≈ 1e4 when no hit. |
 
 (msg-automsgs-msgs-hunav-msgs-agent-type)=
 ### 枚举 Type
@@ -61,8 +61,8 @@ Social / reaction profile for a HuNav-style pedestrian agent. Field numbers and 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `type` | `Type` | — | 行为类型枚举 † |
-| 2 | `state` | [`State`](map.md#msg-automsgs-msgs-hunav-msgs-agentbehavior-state) | — | 行为状态 † |
-| 3 | `configuration` | [`Configuration`](map.md#msg-automsgs-msgs-hunav-msgs-agentbehavior-configuration) | — | 配置编号 † |
+| 2 | `state` | {ref}`State <msg-automsgs-msgs-hunav-msgs-agentbehavior-state>` | — | 行为状态 † |
+| 3 | `configuration` | {ref}`Configuration <msg-automsgs-msgs-hunav-msgs-agentbehavior-configuration>` | — | 配置编号 † |
 | 4 | `duration` | `float` | — | 持续时长，秒 † |
 | 5 | `once` | `bool` | — | 是否只触发一次 † |
 | 6 | `vel` | `float` | — | 速度参数 † |
@@ -129,8 +129,8 @@ Snapshot of all HuNav agents at one sim step (mirrors hunav_msgs/Agents.msg).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `agents` | [`Agent`](map.md#msg-automsgs-msgs-hunav-msgs-agent) | repeated | 智能体列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `agents` | {ref}`Agent <msg-automsgs-msgs-hunav-msgs-agent>` | repeated | 智能体列表 † |
 
 ## `msgs/map_msgs/grid_cells.proto`
 
@@ -145,10 +145,10 @@ An array of cells in a 2D grid
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `cell_width` | `float` | — | 单元宽，米 † |
 | 3 | `cell_height` | `float` | — | 单元高，米 † |
-| 4 | `cells` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 单元中心点 † |
+| 4 | `cells` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 单元中心点 † |
 
 ## `msgs/map_msgs/grid_map.proto`
 
@@ -163,10 +163,10 @@ An array of cells in a 2D grid
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `info` | [`GridMapInfo`](map.md#msg-automsgs-msgs-map-msgs-gridmapinfo) | — | 网格几何 † |
+| 1 | `info` | {ref}`GridMapInfo <msg-automsgs-msgs-map-msgs-gridmapinfo>` | — | 网格几何 † |
 | 2 | `layers` | `string` | repeated | 层名列表 † |
 | 3 | `basic_layers` | `string` | repeated | 决定单元有效性的基础层 † |
-| 4 | `data` | [`automsgs.msgs.std_msgs.Float32MultiArray`](basic.md#msg-automsgs-msgs-std-msgs-float32multiarray) | repeated | 每层一个 Float32MultiArray，顺序与 layers 对齐 † |
+| 4 | `data` | {ref}`automsgs.msgs.std_msgs.Float32MultiArray <msg-automsgs-msgs-std-msgs-float32multiarray>` | repeated | 每层一个 Float32MultiArray，顺序与 layers 对齐 † |
 | 5 | `outer_start_index` | `uint32` | — | 子图在整图中的起始行索引 † |
 | 6 | `inner_start_index` | `uint32` | — | 子图在整图中的起始列索引 † |
 
@@ -183,11 +183,11 @@ grid_map_msgs-compatible helpers
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `resolution` | `float` | — | 每格边长，米 † |
 | 3 | `length_x` | `float` | — | x 方向长度，米 † |
 | 4 | `length_y` | `float` | — | y 方向长度，米 † |
-| 5 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 地图位姿 † |
+| 5 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 地图位姿 † |
 
 ## `msgs/map_msgs/map_meta_data.proto`
 
@@ -202,11 +202,11 @@ grid_map_msgs-compatible helpers
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `map_load_time` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 地图载入时间 † |
+| 1 | `map_load_time` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 地图载入时间 † |
 | 2 | `resolution` | `float` | — | 每格边长，米 † |
 | 3 | `width` | `uint32` | — | 列数 † |
 | 4 | `height` | `uint32` | — | 行数 † |
-| 5 | `origin` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 栅格 (0,0) 单元左下角在地图坐标系中的位姿 † |
+| 5 | `origin` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 栅格 (0,0) 单元左下角在地图坐标系中的位姿 † |
 
 ## `msgs/map_msgs/occupancy_grid.proto`
 
@@ -221,8 +221,8 @@ Canonical OccupancyGrid lives in map_msgs. Official ROS places OccupancyGrid in 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 地图坐标系与时间戳 † |
-| 2 | `info` | [`MapMetaData`](map.md#msg-automsgs-msgs-map-msgs-mapmetadata) | — | 分辨率、尺寸与原点 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 地图坐标系与时间戳 † |
+| 2 | `info` | {ref}`MapMetaData <msg-automsgs-msgs-map-msgs-mapmetadata>` | — | 分辨率、尺寸与原点 † |
 | 3 | `data` | `sint32` | repeated | ROS nav_msgs/OccupancyGrid: int8[] data (-1 unknown, 0–100 occupancy). proto3 has no int8; packed sint32 is the signed cell array (same values as ROS int8[]). Unknown -1 is one byte on the wire. |
 
 ## `msgs/map_msgs/occupancy_grid_update.proto`
@@ -238,7 +238,7 @@ Official map_msgs/OccupancyGridUpdate
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `x` | `int32` | — | 更新区左上角列号 † |
 | 3 | `y` | `int32` | — | 更新区左上角行号 † |
 | 4 | `width` | `uint32` | — | 更新区列数 † |
@@ -258,7 +258,7 @@ octomap_msgs-compatible helpers (kept for autonomy map tooling)
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `binary` | `bool` | — | 是否为二值八叉树 † |
 | 3 | `id` | `string` | — | 地图标识 † |
 | 4 | `resolution` | `double` | — | 体素边长，米 † |
@@ -275,9 +275,9 @@ octomap_msgs-compatible helpers (kept for autonomy map tooling)
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `origin` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 八叉树原点位姿 † |
-| 3 | `octomap` | [`Octomap`](map.md#msg-automsgs-msgs-map-msgs-octomap) | — | 八叉树数据 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `origin` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 八叉树原点位姿 † |
+| 3 | `octomap` | {ref}`Octomap <msg-automsgs-msgs-map-msgs-octomap>` | — | 八叉树数据 † |
 
 ## `msgs/map_msgs/point_cloud2_update.proto`
 
@@ -292,9 +292,9 @@ Official map_msgs/PointCloud2Update
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `type` | `Type` | — | 更新类型：添加或删除 † |
-| 3 | `points` | [`automsgs.msgs.sensor_msgs.PointCloud2`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointcloud2) | — | 点云 † |
+| 3 | `points` | {ref}`automsgs.msgs.sensor_msgs.PointCloud2 <msg-automsgs-msgs-sensor-msgs-pointcloud2>` | — | 点云 † |
 
 (msg-automsgs-msgs-map-msgs-pointcloud2update-type)=
 ### 枚举 Type
@@ -319,7 +319,7 @@ Official map_msgs/ProjectedMap
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `map` | [`OccupancyGrid`](map.md#msg-automsgs-msgs-map-msgs-occupancygrid) | — | 投影得到的占据栅格 † |
+| 1 | `map` | {ref}`OccupancyGrid <msg-automsgs-msgs-map-msgs-occupancygrid>` | — | 投影得到的占据栅格 † |
 | 2 | `min_z` | `double` | — | 投影高度下限，米 † |
 | 3 | `max_z` | `double` | — | 投影高度上限，米 † |
 
@@ -355,7 +355,7 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `timestamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | Internal behavior tree event timestamp (typically wall clock). |
+| 1 | `timestamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | Internal behavior tree event timestamp (typically wall clock). |
 | 2 | `node_name` | `string` | — | 行为树节点名 † |
 | 3 | `previous_status` | `string` | — | IDLE, RUNNING, SUCCESS or FAILURE |
 | 4 | `current_status` | `string` | — | 当前状态 † |
@@ -367,8 +367,8 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `timestamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | ROS time that this log message was sent. |
-| 2 | `event_log` | [`BehaviorTreeStatusChange`](map.md#msg-automsgs-msgs-nav-msgs-behaviortreestatuschange) | repeated | 状态变化事件列表 † |
+| 1 | `timestamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | ROS time that this log message was sent. |
+| 2 | `event_log` | {ref}`BehaviorTreeStatusChange <msg-automsgs-msgs-nav-msgs-behaviortreestatuschange>` | repeated | 状态变化事件列表 † |
 
 ## `msgs/nav_msgs/collision_monitor_state.proto`
 
@@ -381,7 +381,7 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `action_type` | [`ActionType`](map.md#msg-automsgs-msgs-nav-msgs-collisionmonitorstate-actiontype) | — | 当前动作类型 † |
+| 1 | `action_type` | {ref}`ActionType <msg-automsgs-msgs-nav-msgs-collisionmonitorstate-actiontype>` | — | 当前动作类型 † |
 | 2 | `polygon_name` | `string` | — | 触发动作的多边形名 † |
 
 (msg-automsgs-msgs-nav-msgs-collisionmonitorstate-actiontype)=
@@ -407,13 +407,13 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `map_load_time` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 地图载入时间 † |
-| 2 | `update_time` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 最近更新时间 † |
+| 1 | `map_load_time` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 地图载入时间 † |
+| 2 | `update_time` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 最近更新时间 † |
 | 3 | `layer` | `string` | — | 层名 † |
 | 4 | `resolution` | `float` | — | 每格边长，米 † |
 | 5 | `size_x` | `uint32` | — | x 方向格数 † |
 | 6 | `size_y` | `uint32` | — | y 方向格数 † |
-| 7 | `origin` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 栅格原点位姿 † |
+| 7 | `origin` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 栅格原点位姿 † |
 
 (msg-automsgs-msgs-nav-msgs-costmap)=
 ### Costmap
@@ -422,8 +422,8 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `metadata` | [`CostmapMetaData`](map.md#msg-automsgs-msgs-nav-msgs-costmapmetadata) | — | 栅格元数据 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `metadata` | {ref}`CostmapMetaData <msg-automsgs-msgs-nav-msgs-costmapmetadata>` | — | 栅格元数据 † |
 | 3 | `data` | `bytes` | — | 代价数组 † |
 
 (msg-automsgs-msgs-nav-msgs-costmapupdate)=
@@ -433,7 +433,7 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `x` | `uint32` | — | 更新区左上角列号 † |
 | 3 | `y` | `uint32` | — | 更新区左上角行号 † |
 | 4 | `size_x` | `uint32` | — | 更新区列数 † |
@@ -447,7 +447,7 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `type` | `uint32` | — | 过滤器类型 † |
 | 3 | `filter_mask_topic` | `string` | — | 过滤掩码通道 † |
 | 4 | `base` | `float` | — | 基准值 † |
@@ -464,8 +464,8 @@ Official map_msgs/ProjectedMapInfo
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | This header will store the time at which the poses were computed (not to be confused with the stamps of the poses themselves) In the case that individual poses do not have their frame_id set or their timetamp set they will use the default value here. |
-| 2 | `goals` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | An array of goals to for navigation to achieve. The goals should be executed in the order of the array. The header and stamp are intended to be used for computing the position of the goals. They may vary to support cases of goals that are moving with respect to the robot. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | This header will store the time at which the poses were computed (not to be confused with the stamps of the poses themselves) In the case that individual poses do not have their frame_id set or their timetamp set they will use the default value here. |
+| 2 | `goals` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | An array of goals to for navigation to achieve. The goals should be executed in the order of the array. The header and stamp are intended to be used for computing the position of the goals. They may vary to support cases of goals that are moving with respect to the robot. |
 
 ## `msgs/nav_msgs/odometry.proto`
 
@@ -480,10 +480,10 @@ This represents an estimate of a position and velocity in free space. The pose i
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Includes the frame id of the pose parent. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Includes the frame id of the pose parent. |
 | 2 | `child_frame_id` | `string` | — | Frame id the pose points to. The twist is in this coordinate frame. |
-| 3 | `pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariance) | — | Estimated pose that is typically relative to a fixed world frame. |
-| 4 | `twist` | [`automsgs.msgs.geometry_msgs.TwistWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-twistwithcovariance) | — | Estimated linear and angular velocity relative to child_frame_id. |
+| 3 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovariance <msg-automsgs-msgs-geometry-msgs-posewithcovariance>` | — | Estimated pose that is typically relative to a fixed world frame. |
+| 4 | `twist` | {ref}`automsgs.msgs.geometry_msgs.TwistWithCovariance <msg-automsgs-msgs-geometry-msgs-twistwithcovariance>` | — | Estimated linear and angular velocity relative to child_frame_id. |
 
 ## `msgs/nav_msgs/particle.proto`
 
@@ -496,7 +496,7 @@ This represents an estimate of a position and velocity in free space. The pose i
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 粒子位姿 † |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 粒子位姿 † |
 | 2 | `weight` | `double` | — | 粒子权重 † |
 
 (msg-automsgs-msgs-nav-msgs-particlecloud)=
@@ -506,8 +506,8 @@ This represents an estimate of a position and velocity in free space. The pose i
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `particles` | [`Particle`](map.md#msg-automsgs-msgs-nav-msgs-particle) | repeated | 粒子列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `particles` | {ref}`Particle <msg-automsgs-msgs-nav-msgs-particle>` | repeated | 粒子列表 † |
 
 ## `msgs/nav_msgs/path.proto`
 
@@ -522,8 +522,8 @@ An array of poses that represents a Path for a robot to follow.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Indicates the frame_id of the path. |
-| 2 | `poses` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | Array of poses to follow. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Indicates the frame_id of the path. |
+| 2 | `poses` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | Array of poses to follow. |
 
 ## `msgs/nav_msgs/route.proto`
 
@@ -547,7 +547,7 @@ An array of poses that represents a Path for a robot to follow.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `nodeid` | `uint32` | — | 节点标识 † |
-| 2 | `position` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 节点位置 † |
+| 2 | `position` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 节点位置 † |
 
 (msg-automsgs-msgs-nav-msgs-routeedge)=
 ### RouteEdge
@@ -557,8 +557,8 @@ An array of poses that represents a Path for a robot to follow.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `edgeid` | `uint32` | — | 边标识 † |
-| 2 | `start` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 起点节点 † |
-| 3 | `end` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 终点节点 † |
+| 2 | `start` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 起点节点 † |
+| 3 | `end` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 终点节点 † |
 
 (msg-automsgs-msgs-nav-msgs-route)=
 ### Route
@@ -567,10 +567,10 @@ An array of poses that represents a Path for a robot to follow.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `route_cost` | `float` | — | 整条路线代价 † |
-| 3 | `nodes` | [`RouteNode`](map.md#msg-automsgs-msgs-nav-msgs-routenode) | repeated | 节点列表 † |
-| 4 | `edges` | [`RouteEdge`](map.md#msg-automsgs-msgs-nav-msgs-routeedge) | repeated | 边列表 † |
+| 3 | `nodes` | {ref}`RouteNode <msg-automsgs-msgs-nav-msgs-routenode>` | repeated | 节点列表 † |
+| 4 | `edges` | {ref}`RouteEdge <msg-automsgs-msgs-nav-msgs-routeedge>` | repeated | 边列表 † |
 
 ## `msgs/nav_msgs/speed_limit.proto`
 
@@ -583,7 +583,7 @@ An array of poses that represents a Path for a robot to follow.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `percentage` | `bool` | — | true: percentage of max speed; false: absolute m/s |
 | 3 | `speed_limit` | `double` | — | 0.0 means no limit |
 
@@ -598,10 +598,10 @@ An array of poses that represents a Path for a robot to follow.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `data` | `uint32` | repeated | 体素数据 † |
-| 3 | `origin` | [`automsgs.msgs.geometry_msgs.Point32`](geometry.md#msg-automsgs-msgs-geometry-msgs-point32) | — | 网格原点 † |
-| 4 | `resolutions` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 三轴分辨率 † |
+| 3 | `origin` | {ref}`automsgs.msgs.geometry_msgs.Point32 <msg-automsgs-msgs-geometry-msgs-point32>` | — | 网格原点 † |
+| 4 | `resolutions` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 三轴分辨率 † |
 | 5 | `size_x` | `uint32` | — | x 方向体素数 † |
 | 6 | `size_y` | `uint32` | — | y 方向体素数 † |
 | 7 | `size_z` | `uint32` | — | z 方向体素数 † |

@@ -40,3 +40,11 @@ autocmake_library(autonomy_vehicle
     autonomy_common
     autonomy_proto)
 add_library(autonomy::vehicle ALIAS autonomy_vehicle)
+
+# --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+autocmake_test(vehicle.vehicle_test
+  SOURCES vehicle_test.cpp
+  DEPENDENCIES autonomy_vehicle)

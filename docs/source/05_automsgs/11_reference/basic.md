@@ -15,8 +15,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `goal_id` | [`automsgs.msgs.unique_identifier_msgs.UUID`](basic.md#msg-automsgs-msgs-unique-identifier-msgs-uuid) | — | Goal ID. |
-| 2 | `stamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | Time when the goal was accepted. |
+| 1 | `goal_id` | {ref}`automsgs.msgs.unique_identifier_msgs.UUID <msg-automsgs-msgs-unique-identifier-msgs-uuid>` | — | Goal ID. |
+| 2 | `stamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | Time when the goal was accepted. |
 
 ## `msgs/action_msgs/goal_status.proto`
 
@@ -31,7 +31,7 @@ Action goal state after acceptance by an action server. See http://design.ros2.o
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `goal_info` | [`GoalInfo`](basic.md#msg-automsgs-msgs-action-msgs-goalinfo) | — | Goal info (contains ID and timestamp). |
+| 1 | `goal_info` | {ref}`GoalInfo <msg-automsgs-msgs-action-msgs-goalinfo>` | — | Goal info (contains ID and timestamp). |
 | 2 | `status` | `Status` | — | Action goal state-machine status. |
 
 (msg-automsgs-msgs-action-msgs-goalstatus-status)=
@@ -62,7 +62,7 @@ An array of goal statuses.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status_list` | [`GoalStatus`](basic.md#msg-automsgs-msgs-action-msgs-goalstatus) | repeated | 目标状态列表 † |
+| 1 | `status_list` | {ref}`GoalStatus <msg-automsgs-msgs-action-msgs-goalstatus>` | repeated | 目标状态列表 † |
 
 ## `msgs/builtin_interfaces/duration.proto`
 
@@ -137,7 +137,7 @@ This was originally provided as an example message. It is deprecated as of Foxy 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | specification of data layout |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | specification of data layout |
 | 2 | `data` | `bytes` | — | array of data (single bytes field) |
 
 ## `msgs/std_msgs/char.proto`
@@ -212,7 +212,7 @@ This was originally provided as an example message. It is deprecated as of Foxy 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | specification of data layout |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | specification of data layout |
 | 2 | `data` | `float` | repeated | array of data |
 
 ## `msgs/std_msgs/float64.proto`
@@ -243,7 +243,7 @@ This was originally provided as an example message. It is deprecated as of Foxy 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | specification of data layout |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | specification of data layout |
 | 2 | `data` | `double` | repeated | array of data |
 
 ## `msgs/std_msgs/header.proto`
@@ -259,7 +259,7 @@ Standard metadata for higher-level stamped data types. This is generally used to
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `stamp` | [`builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | Two-integer timestamp that is expressed as seconds and nanoseconds. |
+| 1 | `stamp` | {ref}`builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | Two-integer timestamp that is expressed as seconds and nanoseconds. |
 | 2 | `frame_id` | `string` | — | Transform frame with which this data is associated. |
 
 ## `msgs/std_msgs/int16.proto`
@@ -286,7 +286,7 @@ Standard metadata for higher-level stamped data types. This is generally used to
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `int32` | repeated | original int16 |
 
 ## `msgs/std_msgs/int32.proto`
@@ -313,7 +313,7 @@ Standard metadata for higher-level stamped data types. This is generally used to
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `int32` | repeated | int32 数组 † |
 
 ## `msgs/std_msgs/int64.proto`
@@ -340,7 +340,7 @@ Standard metadata for higher-level stamped data types. This is generally used to
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `int64` | repeated | int64 数组 † |
 
 ## `msgs/std_msgs/int8.proto`
@@ -371,7 +371,7 @@ This was originally provided as an example message. It is deprecated as of Foxy 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | Please look at the MultiArrayLayout message definition for documentation on all multiarrays. specification of data layout |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | Please look at the MultiArrayLayout message definition for documentation on all multiarrays. specification of data layout |
 | 2 | `data` | `int32` | repeated | array of data (int8 range) |
 
 ## `msgs/std_msgs/multi_array_dimension.proto`
@@ -404,7 +404,7 @@ Multi-dimensional array layout.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `dim` | [`MultiArrayDimension`](basic.md#msg-automsgs-msgs-std-msgs-multiarraydimension) | repeated | dimension properties |
+| 1 | `dim` | {ref}`MultiArrayDimension <msg-automsgs-msgs-std-msgs-multiarraydimension>` | repeated | dimension properties |
 | 2 | `data_offset` | `uint32` | — | padding bytes at front of data |
 
 ## `msgs/std_msgs/string.proto`
@@ -444,7 +444,7 @@ Multi-dimensional array layout.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `uint32` | repeated | original uint16 |
 
 ## `msgs/std_msgs/uint32.proto`
@@ -471,7 +471,7 @@ Multi-dimensional array layout.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `uint32` | repeated | uint32 数组 † |
 
 ## `msgs/std_msgs/uint64.proto`
@@ -498,7 +498,7 @@ Multi-dimensional array layout.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `uint64` | repeated | uint64 数组 † |
 
 ## `msgs/std_msgs/uint8.proto`
@@ -525,7 +525,7 @@ Multi-dimensional array layout.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `layout` | [`MultiArrayLayout`](basic.md#msg-automsgs-msgs-std-msgs-multiarraylayout) | — | 数组布局：维度与步长 † |
+| 1 | `layout` | {ref}`MultiArrayLayout <msg-automsgs-msgs-std-msgs-multiarraylayout>` | — | 数组布局：维度与步长 † |
 | 2 | `data` | `uint32` | repeated | original uint8 |
 
 ## `msgs/unique_identifier_msgs/uuid.proto`

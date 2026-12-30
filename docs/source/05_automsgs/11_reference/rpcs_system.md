@@ -17,7 +17,7 @@ Status returned by all RPCs. code: automsgs.msgs.status_msgs.StatusCode (unified
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 状态码枚举 † |
+| 1 | `code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 状态码枚举 † |
 | 2 | `message` | `string` | — | 状态说明 † |
 
 ## `rpcs/sensor.proto`
@@ -45,7 +45,7 @@ Key-value parameter. Value encoding is implementation-defined (e.g. "true", "30"
 |---|---|---|---|---|
 | 1 | `sensor_id` | `string` | — | 传感器标识 † |
 | 2 | `frame_id` | `string` | — | 数据所在坐标系 † |
-| 3 | `type` | [`SensorType`](rpcs_system.md#msg-automsgs-rpcs-sensor-sensortype) | — | 传感器类型枚举 † |
+| 3 | `type` | {ref}`SensorType <msg-automsgs-rpcs-sensor-sensortype>` | — | 传感器类型枚举 † |
 | 4 | `topic` | `string` | — | 数据通道名 † |
 | 5 | `parameter_names` | `string` | repeated | Optional discovery hint; empty = client should GetParameters. |
 
@@ -58,7 +58,7 @@ ListSensors
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 
 (msg-automsgs-rpcs-sensor-listsensorsresponse)=
 ### ListSensorsResponse
@@ -67,8 +67,8 @@ ListSensors
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `sensors` | [`SensorInfo`](rpcs_system.md#msg-automsgs-rpcs-sensor-sensorinfo) | repeated | 传感器列表 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `sensors` | {ref}`SensorInfo <msg-automsgs-rpcs-sensor-sensorinfo>` | repeated | 传感器列表 † |
 
 (msg-automsgs-rpcs-sensor-getsamplerequest)=
 ### GetSampleRequest
@@ -91,14 +91,14 @@ GetSample — latest frame
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `sensor_id` | `string` | — | 传感器标识 † |
-| 3 | `type` | [`SensorType`](rpcs_system.md#msg-automsgs-rpcs-sensor-sensortype) | — | 传感器类型 † |
-| 4 | `image` | [`automsgs.msgs.sensor_msgs.Image`](sensor.md#msg-automsgs-msgs-sensor-msgs-image) | oneof:data | 图像样本 † |
-| 5 | `compressed_image` | [`automsgs.msgs.sensor_msgs.CompressedImage`](sensor.md#msg-automsgs-msgs-sensor-msgs-compressedimage) | oneof:data | 压缩图像样本 † |
-| 6 | `laser_scan` | [`automsgs.msgs.sensor_msgs.LaserScan`](sensor.md#msg-automsgs-msgs-sensor-msgs-laserscan) | oneof:data | 激光样本 † |
-| 7 | `point_cloud` | [`automsgs.msgs.sensor_msgs.PointCloud2`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointcloud2) | oneof:data | 点云样本 † |
-| 8 | `imu` | [`automsgs.msgs.sensor_msgs.Imu`](sensor.md#msg-automsgs-msgs-sensor-msgs-imu) | oneof:data | IMU 样本 † |
+| 3 | `type` | {ref}`SensorType <msg-automsgs-rpcs-sensor-sensortype>` | — | 传感器类型 † |
+| 4 | `image` | {ref}`automsgs.msgs.sensor_msgs.Image <msg-automsgs-msgs-sensor-msgs-image>` | oneof:data | 图像样本 † |
+| 5 | `compressed_image` | {ref}`automsgs.msgs.sensor_msgs.CompressedImage <msg-automsgs-msgs-sensor-msgs-compressedimage>` | oneof:data | 压缩图像样本 † |
+| 6 | `laser_scan` | {ref}`automsgs.msgs.sensor_msgs.LaserScan <msg-automsgs-msgs-sensor-msgs-laserscan>` | oneof:data | 激光样本 † |
+| 7 | `point_cloud` | {ref}`automsgs.msgs.sensor_msgs.PointCloud2 <msg-automsgs-msgs-sensor-msgs-pointcloud2>` | oneof:data | 点云样本 † |
+| 8 | `imu` | {ref}`automsgs.msgs.sensor_msgs.Imu <msg-automsgs-msgs-sensor-msgs-imu>` | oneof:data | IMU 样本 † |
 
 (msg-automsgs-rpcs-sensor-getparametersrequest)=
 ### GetParametersRequest
@@ -119,9 +119,9 @@ Parameters — key-value get / set / persist
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `sensor_id` | `string` | — | 传感器标识 † |
-| 3 | `parameters` | [`Parameter`](rpcs_system.md#msg-automsgs-rpcs-sensor-parameter) | repeated | 参数列表 † |
+| 3 | `parameters` | {ref}`Parameter <msg-automsgs-rpcs-sensor-parameter>` | repeated | 参数列表 † |
 
 (msg-automsgs-rpcs-sensor-setparametersrequest)=
 ### SetParametersRequest
@@ -131,7 +131,7 @@ Parameters — key-value get / set / persist
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `sensor_id` | `string` | — | 传感器标识 † |
-| 2 | `parameters` | [`Parameter`](rpcs_system.md#msg-automsgs-rpcs-sensor-parameter) | repeated | 要写入的参数 † |
+| 2 | `parameters` | {ref}`Parameter <msg-automsgs-rpcs-sensor-parameter>` | repeated | 要写入的参数 † |
 
 (msg-automsgs-rpcs-sensor-setparametersresponse)=
 ### SetParametersResponse
@@ -140,8 +140,8 @@ Parameters — key-value get / set / persist
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `parameters` | [`Parameter`](rpcs_system.md#msg-automsgs-rpcs-sensor-parameter) | repeated | Echo of applied (or rejected) values after the attempt. |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `parameters` | {ref}`Parameter <msg-automsgs-rpcs-sensor-parameter>` | repeated | Echo of applied (or rejected) values after the attempt. |
 
 (msg-automsgs-rpcs-sensor-saveparametersrequest)=
 ### SaveParametersRequest
@@ -159,7 +159,7 @@ Parameters — key-value get / set / persist
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 
 (msg-automsgs-rpcs-sensor-loadparametersrequest)=
 ### LoadParametersRequest
@@ -177,7 +177,7 @@ Parameters — key-value get / set / persist
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 
 (msg-automsgs-rpcs-sensor-recordrequest)=
 ### RecordRequest
@@ -188,7 +188,7 @@ Record — capture / export / upload session
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `record_id` | `string` | — | Optional client-defined identifier. |
 | 3 | `sensor_ids` | `string` | repeated | Empty = implementation default set (e.g. all enabled sensors). |
 | 4 | `uri` | `string` | — | Local path or remote URI where data should be stored / uploaded. |
@@ -204,8 +204,8 @@ Stream element for Record; also embedded in GetRecordStatus.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`RecordState`](rpcs_system.md#msg-automsgs-rpcs-sensor-recordstate) | — | 录制状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`RecordState <msg-automsgs-rpcs-sensor-recordstate>` | — | 录制状态枚举 † |
 | 3 | `record_id` | `string` | — | 录制标识 † |
 | 4 | `uri` | `string` | — | Effective destination after accept (may equal request.uri). |
 | 5 | `bytes_transferred` | `uint64` | optional | Unset = unknown. Bytes written or uploaded so far. |
@@ -229,7 +229,7 @@ Stream element for Record; also embedded in GetRecordStatus.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 
 (msg-automsgs-rpcs-sensor-getrecordstatusrequest)=
 ### GetRecordStatusRequest
@@ -245,7 +245,7 @@ Stream element for Record; also embedded in GetRecordStatus.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `record` | [`RecordResponse`](rpcs_system.md#msg-automsgs-rpcs-sensor-recordresponse) | — | IDLE: state=IDLE, active=false, final=false. |
+| 1 | `record` | {ref}`RecordResponse <msg-automsgs-rpcs-sensor-recordresponse>` | — | IDLE: state=IDLE, active=false, final=false. |
 
 (msg-automsgs-rpcs-sensor-sensortype)=
 ### 枚举 SensorType
@@ -300,7 +300,7 @@ Identity / keepalive
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `sequence` | `uint64` | — | 原样带回请求序号 † |
 | 3 | `robot_time_ns` | `int64` | — | 机器人当前时间，纳秒 † |
 
@@ -318,7 +318,7 @@ Identity / keepalive
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `model` | `string` | — | 机型 † |
 | 3 | `serial_number` | `string` | — | 整机序列号 † |
 | 4 | `firmware_version` | `string` | — | 固件版本 † |
@@ -372,15 +372,15 @@ Robot full profile (client / cloud Unary; aggregates identity + live state)
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `identity` | [`RobotIdentity`](rpcs_system.md#msg-automsgs-rpcs-system-robotidentity) | — | 身份信息 † |
-| 3 | `state` | [`automsgs.msgs.vehicle_msgs.RobotState`](control.md#msg-automsgs-msgs-vehicle-msgs-robotstate) | — | 载具状态 † |
-| 4 | `system_state` | [`SystemState`](rpcs_system.md#msg-automsgs-rpcs-system-systemstate) | — | 系统状态 † |
-| 5 | `active_goal` | [`ActiveGoal`](rpcs_system.md#msg-automsgs-rpcs-system-activegoal) | — | 当前任务 † |
-| 6 | `health` | [`SystemHealth`](rpcs_system.md#msg-automsgs-rpcs-system-systemhealth) | — | Includes channel lists for alert summarization; use GetHealth for ops dig. |
-| 7 | `capabilities` | [`Capabilities`](rpcs_system.md#msg-automsgs-rpcs-system-capabilities) | — | 能力声明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `identity` | {ref}`RobotIdentity <msg-automsgs-rpcs-system-robotidentity>` | — | 身份信息 † |
+| 3 | `state` | {ref}`automsgs.msgs.vehicle_msgs.RobotState <msg-automsgs-msgs-vehicle-msgs-robotstate>` | — | 载具状态 † |
+| 4 | `system_state` | {ref}`SystemState <msg-automsgs-rpcs-system-systemstate>` | — | 系统状态 † |
+| 5 | `active_goal` | {ref}`ActiveGoal <msg-automsgs-rpcs-system-activegoal>` | — | 当前任务 † |
+| 6 | `health` | {ref}`SystemHealth <msg-automsgs-rpcs-system-systemhealth>` | — | Includes channel lists for alert summarization; use GetHealth for ops dig. |
+| 7 | `capabilities` | {ref}`Capabilities <msg-automsgs-rpcs-system-capabilities>` | — | 能力声明 † |
 | 8 | `robot_time_ns` | `int64` | — | 机器人当前时间，纳秒 † |
-| 9 | `alerts` | [`RobotAlert`](rpcs_system.md#msg-automsgs-rpcs-system-robotalert) | repeated | 未清除的告警 † |
+| 9 | `alerts` | {ref}`RobotAlert <msg-automsgs-rpcs-system-robotalert>` | repeated | 未清除的告警 † |
 
 (msg-automsgs-rpcs-system-hostresourcesnapshot)=
 ### HostResourceSnapshot
@@ -448,14 +448,14 @@ Aggregate health from autonomy/system/monitor registry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `hazard_level` | [`HazardLevel`](rpcs_system.md#msg-automsgs-rpcs-system-hazardlevel) | — | 总体风险级别 † |
+| 1 | `hazard_level` | {ref}`HazardLevel <msg-automsgs-rpcs-system-hazardlevel>` | — | 总体风险级别 † |
 | 2 | `mrm_active` | `bool` | — | MrmHandler publishing zero cmd_vel. |
 | 3 | `emergency_stop_latched` | `bool` | — | Software / hardware estop latch (EmergencyStop RPC or external). |
-| 4 | `host` | [`HostResourceSnapshot`](rpcs_system.md#msg-automsgs-rpcs-system-hostresourcesnapshot) | — | 主机资源快照 † |
-| 5 | `channels` | [`ChannelHealth`](rpcs_system.md#msg-automsgs-rpcs-system-channelhealth) | repeated | 各通道健康 † |
-| 6 | `latencies` | [`LatencyHealth`](rpcs_system.md#msg-automsgs-rpcs-system-latencyhealth) | repeated | 各通道延迟健康 † |
+| 4 | `host` | {ref}`HostResourceSnapshot <msg-automsgs-rpcs-system-hostresourcesnapshot>` | — | 主机资源快照 † |
+| 5 | `channels` | {ref}`ChannelHealth <msg-automsgs-rpcs-system-channelhealth>` | repeated | 各通道健康 † |
+| 6 | `latencies` | {ref}`LatencyHealth <msg-automsgs-rpcs-system-latencyhealth>` | repeated | 各通道延迟健康 † |
 | 7 | `detail` | `string` | — | 聚合说明 † |
-| 8 | `processes` | [`ProcessHealth`](rpcs_system.md#msg-automsgs-rpcs-system-processhealth) | repeated | 各进程状态 † |
+| 8 | `processes` | {ref}`ProcessHealth <msg-automsgs-rpcs-system-processhealth>` | repeated | 各进程状态 † |
 
 (msg-automsgs-rpcs-system-getstatusrequest)=
 ### GetStatusRequest
@@ -471,11 +471,11 @@ Aggregate health from autonomy/system/monitor registry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`SystemState`](rpcs_system.md#msg-automsgs-rpcs-system-systemstate) | — | 系统状态 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`SystemState <msg-automsgs-rpcs-system-systemstate>` | — | 系统状态 † |
 | 3 | `detail` | `string` | — | 状态说明 † |
-| 4 | `battery` | [`automsgs.msgs.sensor_msgs.BatteryState`](sensor.md#msg-automsgs-msgs-sensor-msgs-batterystate) | — | 电池遥测 † |
-| 5 | `health` | [`SystemHealth`](rpcs_system.md#msg-automsgs-rpcs-system-systemhealth) | — | Compact health; use GetHealth for full channel/latency lists if heavy. |
+| 4 | `battery` | {ref}`automsgs.msgs.sensor_msgs.BatteryState <msg-automsgs-msgs-sensor-msgs-batterystate>` | — | 电池遥测 † |
+| 5 | `health` | {ref}`SystemHealth <msg-automsgs-rpcs-system-systemhealth>` | — | Compact health; use GetHealth for full channel/latency lists if heavy. |
 
 (msg-automsgs-rpcs-system-gethealthrequest)=
 ### GetHealthRequest
@@ -491,8 +491,8 @@ Aggregate health from autonomy/system/monitor registry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `health` | [`SystemHealth`](rpcs_system.md#msg-automsgs-rpcs-system-systemhealth) | — | 健康快照 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `health` | {ref}`SystemHealth <msg-automsgs-rpcs-system-systemhealth>` | — | 健康快照 † |
 
 (msg-automsgs-rpcs-system-emergencystoprequest)=
 ### EmergencyStopRequest
@@ -522,7 +522,7 @@ Estop
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `goal_kinds` | [`GoalKind`](rpcs_system.md#msg-automsgs-rpcs-system-goalkind) | repeated | Empty = cancel every active domain goal. |
+| 1 | `goal_kinds` | {ref}`GoalKind <msg-automsgs-rpcs-system-goalkind>` | repeated | Empty = cancel every active domain goal. |
 | 2 | `reason` | `string` | — | 批量取消的原因 † |
 
 (msg-automsgs-rpcs-system-getactivegoalrequest)=
@@ -539,8 +539,8 @@ Estop
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `kind` | [`GoalKind`](rpcs_system.md#msg-automsgs-rpcs-system-goalkind) | — | 任务类别枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `kind` | {ref}`GoalKind <msg-automsgs-rpcs-system-goalkind>` | — | 任务类别枚举 † |
 | 3 | `goal_id` | `string` | — | 任务标识 † |
 | 4 | `detail` | `string` | — | 任务说明 † |
 
@@ -562,7 +562,7 @@ Capabilities
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `supports_navigation` | `bool` | — | 是否支持导航 † |
 | 3 | `supports_follow` | `bool` | — | 是否支持跟随 † |
 | 4 | `supports_charge` | `bool` | — | 是否支持回充 † |
@@ -597,7 +597,7 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `detail` | `string` | — | 执行结果说明 † |
 
 (msg-automsgs-rpcs-system-getprocessstatusrequest)=
@@ -614,8 +614,8 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `processes` | [`ProcessHealth`](rpcs_system.md#msg-automsgs-rpcs-system-processhealth) | repeated | 各进程状态 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `processes` | {ref}`ProcessHealth <msg-automsgs-rpcs-system-processhealth>` | repeated | 各进程状态 † |
 
 (msg-automsgs-rpcs-system-geteventbundlerequest)=
 ### GetEventBundleRequest
@@ -633,7 +633,7 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `event_id` | `string` | — | 事件标识 † |
 | 3 | `path` | `string` | — | 事件包落盘路径 † |
 | 4 | `detail` | `string` | — | 说明 † |
@@ -656,8 +656,8 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`OtaState`](rpcs_system.md#msg-automsgs-rpcs-system-otastate) | — | OTA 状态 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`OtaState <msg-automsgs-rpcs-system-otastate>` | — | OTA 状态 † |
 | 3 | `detail` | `string` | — | 说明 † |
 
 (msg-automsgs-rpcs-system-getotastatusrequest)=
@@ -674,8 +674,8 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`OtaState`](rpcs_system.md#msg-automsgs-rpcs-system-otastate) | — | OTA 状态 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`OtaState <msg-automsgs-rpcs-system-otastate>` | — | OTA 状态 † |
 | 3 | `current_version` | `string` | — | 当前版本 † |
 | 4 | `target_version` | `string` | — | 目标版本 † |
 | 5 | `progress` | `float` | — | 0..1 if known |
@@ -697,8 +697,8 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`OtaState`](rpcs_system.md#msg-automsgs-rpcs-system-otastate) | — | OTA 状态 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`OtaState <msg-automsgs-rpcs-system-otastate>` | — | OTA 状态 † |
 
 (msg-automsgs-rpcs-system-applyconfigpackagerequest)=
 ### ApplyConfigPackageRequest
@@ -717,7 +717,7 @@ Process control / evidence / OTA / config package
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `detail` | `string` | — | 执行结果说明 † |
 
 (msg-automsgs-rpcs-system-systemstate)=
@@ -800,15 +800,15 @@ Goal arbitration
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
 | 3 | `transcript` | `string` | — | Optional ASR transcript (UTF-8). |
-| 4 | `intent` | [`VoiceIntent`](rpcs_system.md#msg-automsgs-rpcs-voice-voiceintent) | — | 语音意图枚举 † |
-| 5 | `navigate` | [`automsgs.rpcs.navigation.NavigateRequest`](rpcs_navigation.md#msg-automsgs-rpcs-navigation-navigaterequest) | oneof:payload | 导航参数 † |
-| 6 | `follow` | [`automsgs.rpcs.follow.FollowRequest`](rpcs_navigation.md#msg-automsgs-rpcs-follow-followrequest) | oneof:payload | 跟随参数 † |
-| 7 | `dock` | [`automsgs.rpcs.charge.ReturnRequest`](rpcs_navigation.md#msg-automsgs-rpcs-charge-returnrequest) | oneof:payload | 回充参数 † |
-| 8 | `undock` | [`automsgs.rpcs.charge.LeaveRequest`](rpcs_navigation.md#msg-automsgs-rpcs-charge-leaverequest) | oneof:payload | 离桩参数 † |
-| 9 | `explore` | [`automsgs.rpcs.exploration.ExploreRequest`](rpcs_navigation.md#msg-automsgs-rpcs-exploration-explorerequest) | oneof:payload | 探索参数 † |
+| 4 | `intent` | {ref}`VoiceIntent <msg-automsgs-rpcs-voice-voiceintent>` | — | 语音意图枚举 † |
+| 5 | `navigate` | {ref}`automsgs.rpcs.navigation.NavigateRequest <msg-automsgs-rpcs-navigation-navigaterequest>` | oneof:payload | 导航参数 † |
+| 6 | `follow` | {ref}`automsgs.rpcs.follow.FollowRequest <msg-automsgs-rpcs-follow-followrequest>` | oneof:payload | 跟随参数 † |
+| 7 | `dock` | {ref}`automsgs.rpcs.charge.ReturnRequest <msg-automsgs-rpcs-charge-returnrequest>` | oneof:payload | 回充参数 † |
+| 8 | `undock` | {ref}`automsgs.rpcs.charge.LeaveRequest <msg-automsgs-rpcs-charge-leaverequest>` | oneof:payload | 离桩参数 † |
+| 9 | `explore` | {ref}`automsgs.rpcs.exploration.ExploreRequest <msg-automsgs-rpcs-exploration-explorerequest>` | oneof:payload | 探索参数 † |
 
 (msg-automsgs-rpcs-voice-voicecommandresponse)=
 ### VoiceCommandResponse
@@ -817,10 +817,10 @@ Goal arbitration
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`VoiceState`](rpcs_system.md#msg-automsgs-rpcs-voice-voicestate) | — | 语音状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`VoiceState <msg-automsgs-rpcs-voice-voicestate>` | — | 语音状态枚举 † |
 | 3 | `goal_id` | `string` | — | 任务标识 † |
-| 4 | `intent` | [`VoiceIntent`](rpcs_system.md#msg-automsgs-rpcs-voice-voiceintent) | — | 语音意图 † |
+| 4 | `intent` | {ref}`VoiceIntent <msg-automsgs-rpcs-voice-voiceintent>` | — | 语音意图 † |
 | 5 | `detail` | `string` | — | 识别或执行说明 † |
 | 6 | `active` | `bool` | — | 是否仍在执行 † |
 

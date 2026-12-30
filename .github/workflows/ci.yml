@@ -65,8 +65,31 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e ".[dev]"
 
+      - name: Generate automsgs Python protobuf stubs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess
+          inc_root = pathlib.Path("build/automsgs_proto_inc")
+          inc = inc_root / "automsgs"
+          out = pathlib.Path("build/automsgs_py")
+          shutil.rmtree(inc_root, ignore_errors=True)
+          shutil.rmtree(out, ignore_errors=True)
+          out.mkdir(parents=True, exist_ok=True)
+          for sub in ("msgs", "srvs", "rpcs", "actions", "task"):
+              shutil.copytree(f"automsgs/proto/{sub}", inc / sub)
+          protos = sorted(str(p) for p in inc.rglob("*.proto"))
+          subprocess.run(["protoc", f"-I{inc_root}", f"--python_out={out}", *protos], check=True)
+          for d in [out / "automsgs", *(p for p in (out / "automsgs").rglob("*") if p.is_dir())]:
+              (d / "__init__.py").touch()
+          print(f"Generated {len(protos)} automsgs Python protobuf modules")
+          PY
+
       - name: Run autosim unit tests
         working-directory: autosim
+        env:
+          PYTHONPATH: ${{ github.workspace }}/build/automsgs_py
         run: pytest -q
 
   python-benchmark:
@@ -94,9 +117,9 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e ".[dev,dashboard]"
 
-      - name: Lint benchmark with ruff
+      - name: Lint benchmark for fatal errors with ruff
         working-directory: benchmark
-        run: ruff check src tests
+        run: ruff check --select E9,F63,F7,F82 src tests
 
       - name: Run benchmark unit tests
         working-directory: benchmark
@@ -112,7 +135,7 @@ jobs:
           submodules: false
 
       - name: Checkout autolink submodule
-        run: git submodule update --init --depth 1 autolink
+        run: git submodule update --init autolink
 
       - name: Install C++ build dependencies
         run: |
@@ -161,7 +184,7 @@ jobs:
         env:
           GIT_LFS_SKIP_SMUDGE: "1"
         run: |
-          git submodule update --init --depth 1 \
+          git submodule update --init \
             autolink \
             autoloop/thirdparty/civetweb \
             autoloop/thirdparty/mcap

@@ -22,7 +22,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标位姿 † |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标位姿 † |
 | 2 | `behavior_tree` | `string` | — | 本次使用的行为树文件 † |
 
 (msg-automsgs-actions-navigatetoposeaction-feedback)=
@@ -32,9 +32,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 当前位姿 † |
-| 2 | `navigation_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 已用时间 † |
-| 3 | `estimated_time_remaining` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 预计剩余时间 † |
+| 1 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 当前位姿 † |
+| 2 | `navigation_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 已用时间 † |
+| 3 | `estimated_time_remaining` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 预计剩余时间 † |
 | 4 | `number_of_recoveries` | `int32` | — | 已执行的恢复次数 † |
 | 5 | `distance_remaining` | `float` | — | 剩余距离，米 † |
 
@@ -45,7 +45,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 2 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-navigatethroughposesaction)=
@@ -62,7 +62,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `poses` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | 依次经过的目标位姿 † |
+| 1 | `poses` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | 依次经过的目标位姿 † |
 | 2 | `behavior_tree` | `string` | — | 本次使用的行为树文件 † |
 
 (msg-automsgs-actions-navigatethroughposesaction-feedback)=
@@ -72,9 +72,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 当前位姿 † |
-| 2 | `navigation_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 已用时间 † |
-| 3 | `estimated_time_remaining` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 预计剩余时间 † |
+| 1 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 当前位姿 † |
+| 2 | `navigation_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 已用时间 † |
+| 3 | `estimated_time_remaining` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 预计剩余时间 † |
 | 4 | `number_of_recoveries` | `int32` | — | 已执行的恢复次数 † |
 | 5 | `distance_remaining` | `float` | — | 剩余距离，米 † |
 | 6 | `number_of_poses_remaining` | `int32` | — | 剩余目标数 † |
@@ -86,7 +86,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 2 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-followpathaction)=
@@ -103,7 +103,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 要跟踪的路径 † |
+| 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 要跟踪的路径 † |
 | 2 | `controller_id` | `string` | — | 控制器插件 id † |
 | 3 | `goal_checker_id` | `string` | — | 到点检查器 id † |
 | 4 | `progress_checker_id` | `string` | — | 进度检查器 id † |
@@ -125,7 +125,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 2 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-computepathtoposeaction)=
@@ -142,8 +142,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `goal` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 目标位姿 † |
-| 2 | `start` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 起始位姿 † |
+| 1 | `goal` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 目标位姿 † |
+| 2 | `start` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 起始位姿 † |
 | 3 | `planner_id` | `string` | — | 规划器插件 id † |
 | 4 | `use_start` | `bool` | — | 是否使用给定的起点 † |
 | 5 | `request_id` | `string` | — | Opaque caller token, echoed by the result and /plan_result. |
@@ -162,9 +162,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 规划出的路径 † |
-| 2 | `planning_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 规划耗时 † |
-| 3 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 规划出的路径 † |
+| 2 | `planning_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 规划耗时 † |
+| 3 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 4 | `error_msg` | `string` | — | 错误说明 † |
 | 5 | `request_id` | `string` | — | 请求标识 † |
 
@@ -182,8 +182,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `goals` | [`automsgs.msgs.nav_msgs.Goals`](map.md#msg-automsgs-msgs-nav-msgs-goals) | — | 依次经过的目标 † |
-| 2 | `start` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 起始位姿 † |
+| 1 | `goals` | {ref}`automsgs.msgs.nav_msgs.Goals <msg-automsgs-msgs-nav-msgs-goals>` | — | 依次经过的目标 † |
+| 2 | `start` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 起始位姿 † |
 | 3 | `planner_id` | `string` | — | 规划器插件 id † |
 | 4 | `use_start` | `bool` | — | 是否使用给定的起点 † |
 | 5 | `request_id` | `string` | — | Opaque caller token, echoed by the result and /plan_result. |
@@ -202,9 +202,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 规划出的路径 † |
-| 2 | `planning_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 规划耗时 † |
-| 3 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 规划出的路径 † |
+| 2 | `planning_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 规划耗时 † |
+| 3 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 4 | `error_msg` | `string` | — | 错误说明 † |
 | 5 | `request_id` | `string` | — | 请求标识 † |
 
@@ -222,9 +222,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 待平滑路径 † |
+| 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 待平滑路径 † |
 | 2 | `smoother_id` | `string` | — | 平滑器插件 id † |
-| 3 | `max_smoothing_duration` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 平滑时间上限 † |
+| 3 | `max_smoothing_duration` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 平滑时间上限 † |
 | 4 | `check_for_collisions` | `bool` | — | 是否检查碰撞 † |
 | 5 | `request_id` | `string` | — | Opaque caller token, echoed by the result and /plan_result. |
 
@@ -242,10 +242,10 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 平滑后的路径 † |
-| 2 | `smoothing_duration` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 平滑耗时 † |
+| 1 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 平滑后的路径 † |
+| 2 | `smoothing_duration` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 平滑耗时 † |
 | 3 | `was_completed` | `bool` | — | 是否在时限内完成 † |
-| 4 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 4 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 5 | `error_msg` | `string` | — | 错误说明 † |
 | 6 | `request_id` | `string` | — | 请求标识 † |
 
@@ -258,8 +258,8 @@
 |---|---|---|---|---|
 | 1 | `waypoint_status` | `uint32` | — | 该航点状态码 † |
 | 2 | `waypoint_index` | `uint32` | — | 航点序号 † |
-| 3 | `waypoint_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 航点位姿 † |
-| 4 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 3 | `waypoint_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 航点位姿 † |
+| 4 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 5 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-followwaypointsaction)=
@@ -278,7 +278,7 @@
 |---|---|---|---|---|
 | 1 | `number_of_loops` | `uint32` | — | 整体循环次数 † |
 | 2 | `goal_index` | `uint32` | — | 起始航点序号 † |
-| 3 | `poses` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | 航点列表 † |
+| 3 | `poses` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | 航点列表 † |
 
 (msg-automsgs-actions-followwaypointsaction-feedback)=
 ### Feedback
@@ -296,8 +296,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `missed_waypoints` | [`WaypointStatus`](actions.md#msg-automsgs-actions-waypointstatus) | repeated | 未到达的航点及原因 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `missed_waypoints` | {ref}`WaypointStatus <msg-automsgs-actions-waypointstatus>` | repeated | 未到达的航点及原因 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-spinaction)=
@@ -315,7 +315,7 @@
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `target_yaw` | `float` | — | 目标偏航角，弧度（相对当前） † |
-| 2 | `time_allowance` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 允许时长 † |
+| 2 | `time_allowance` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 允许时长 † |
 | 3 | `disable_collision_checks` | `bool` | — | 关闭碰撞检查；只用于调试 † |
 
 (msg-automsgs-actions-spinaction-feedback)=
@@ -334,8 +334,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-backupaction)=
@@ -352,9 +352,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `target` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 后退目标点（相对起点） † |
+| 1 | `target` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 后退目标点（相对起点） † |
 | 2 | `speed` | `float` | — | 后退速度，米每秒 † |
-| 3 | `time_allowance` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 允许时长 † |
+| 3 | `time_allowance` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 允许时长 † |
 | 4 | `disable_collision_checks` | `bool` | — | 关闭碰撞检查；只用于调试 † |
 
 (msg-automsgs-actions-backupaction-feedback)=
@@ -373,8 +373,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-driveonheadingaction)=
@@ -391,9 +391,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `target` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 前进目标点（相对起点） † |
+| 1 | `target` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 前进目标点（相对起点） † |
 | 2 | `speed` | `float` | — | 前进速度，米每秒 † |
-| 3 | `time_allowance` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 允许时长 † |
+| 3 | `time_allowance` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 允许时长 † |
 | 4 | `disable_collision_checks` | `bool` | — | 关闭碰撞检查；只用于调试 † |
 
 (msg-automsgs-actions-driveonheadingaction-feedback)=
@@ -412,8 +412,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-waitaction)=
@@ -430,7 +430,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 等待时长 † |
+| 1 | `time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 等待时长 † |
 
 (msg-automsgs-actions-waitaction-feedback)=
 ### Feedback
@@ -439,7 +439,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `time_left` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 剩余等待时长 † |
+| 1 | `time_left` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 剩余等待时长 † |
 
 (msg-automsgs-actions-waitaction-result)=
 ### Result
@@ -448,8 +448,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-assistedteleopaction)=
@@ -466,7 +466,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `time_allowance` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 允许时长 † |
+| 1 | `time_allowance` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 允许时长 † |
 
 (msg-automsgs-actions-assistedteleopaction-feedback)=
 ### Feedback
@@ -475,7 +475,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_teleop_duration` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 本次遥操已持续时长 † |
+| 1 | `current_teleop_duration` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 本次遥操已持续时长 † |
 
 (msg-automsgs-actions-assistedteleopaction-result)=
 ### Result
@@ -484,8 +484,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-dummybehavioraction)=
@@ -511,8 +511,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `total_elapsed_time` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 总耗时 † |
-| 2 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 1 | `total_elapsed_time` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 总耗时 † |
+| 2 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 | 3 | `error_msg` | `string` | — | 错误说明 † |
 
 (msg-automsgs-actions-correlatedplan)=
@@ -525,4 +525,4 @@
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `request_id` | `string` | — | 请求标识 † |
-| 2 | `path` | [`automsgs.msgs.nav_msgs.Path`](map.md#msg-automsgs-msgs-nav-msgs-path) | — | 与请求对应的路径 † |
+| 2 | `path` | {ref}`automsgs.msgs.nav_msgs.Path <msg-automsgs-msgs-nav-msgs-path>` | — | 与请求对应的路径 † |

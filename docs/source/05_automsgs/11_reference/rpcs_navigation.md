@@ -15,7 +15,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `station_id` | `string` | — | Empty = default station. |
 | 3 | `goal_id` | `string` | — | 任务标识 † |
 
@@ -26,7 +26,7 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
 
 (msg-automsgs-rpcs-charge-goalrequest)=
@@ -56,8 +56,8 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`ChargeState`](rpcs_navigation.md#msg-automsgs-rpcs-charge-chargestate) | — | 回充状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`ChargeState <msg-automsgs-rpcs-charge-chargestate>` | — | 回充状态枚举 † |
 | 4 | `progress` | `float` | — | 0..1; unknown may be 0. |
 | 5 | `goal_id` | `string` | — | 对应任务标识 † |
 | 6 | `station_id` | `string` | — | 充电桩标识 † |
@@ -109,12 +109,12 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
-| 3 | `area` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | 探索区域多边形 † |
+| 3 | `area` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | 探索区域多边形 † |
 | 4 | `map_name` | `string` | — | 结果地图名 † |
-| 5 | `options` | [`ExploreOptions`](rpcs_navigation.md#msg-automsgs-rpcs-exploration-exploreoptions) | — | 探索参数 † |
-| 6 | `no_go_areas` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | repeated | 禁行区列表 † |
+| 5 | `options` | {ref}`ExploreOptions <msg-automsgs-rpcs-exploration-exploreoptions>` | — | 探索参数 † |
+| 6 | `no_go_areas` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | repeated | 禁行区列表 † |
 
 (msg-automsgs-rpcs-exploration-exploreresponse)=
 ### ExploreResponse
@@ -123,10 +123,10 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`ExplorationState`](rpcs_navigation.md#msg-automsgs-rpcs-exploration-explorationstate) | — | 探索状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`ExplorationState <msg-automsgs-rpcs-exploration-explorationstate>` | — | 探索状态枚举 † |
 | 3 | `goal_id` | `string` | — | 对应任务标识 † |
-| 4 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 机器人当前位姿 † |
+| 4 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 机器人当前位姿 † |
 | 5 | `explored_area_m2` | `float` | optional | 已探索面积，平方米 † |
 | 6 | `progress` | `float` | optional | 0..1 |
 | 7 | `frontier_count` | `int32` | — | 当前前沿数量 † |
@@ -158,8 +158,8 @@ Stream element and GetStatus snapshot.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `goal_id` | `string` | — | 任务标识 † |
-| 2 | `area` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | 新的探索区域多边形 † |
-| 3 | `no_go_areas` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | repeated | 禁行区列表 † |
+| 2 | `area` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | 新的探索区域多边形 † |
+| 3 | `no_go_areas` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | repeated | 禁行区列表 † |
 
 (msg-automsgs-rpcs-exploration-savemaprequest)=
 ### SaveMapRequest
@@ -209,12 +209,12 @@ Optional per-goal attributes. Unset fields use implementation defaults.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
-| 3 | `target_type` | [`FollowTargetType`](rpcs_navigation.md#msg-automsgs-rpcs-follow-followtargettype) | — | 跟随目标类型枚举 † |
+| 3 | `target_type` | {ref}`FollowTargetType <msg-automsgs-rpcs-follow-followtargettype>` | — | 跟随目标类型枚举 † |
 | 4 | `target_id` | `string` | — | Empty = implementation selects a target (e.g. nearest person). |
-| 5 | `hint_pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | Optional pose hint to help lock the target. |
-| 6 | `options` | [`FollowOptions`](rpcs_navigation.md#msg-automsgs-rpcs-follow-followoptions) | — | 跟随参数 † |
+| 5 | `hint_pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | Optional pose hint to help lock the target. |
+| 6 | `options` | {ref}`FollowOptions <msg-automsgs-rpcs-follow-followoptions>` | — | 跟随参数 † |
 
 (msg-automsgs-rpcs-follow-goalrequest)=
 ### GoalRequest
@@ -243,10 +243,10 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`FollowState`](rpcs_navigation.md#msg-automsgs-rpcs-follow-followstate) | — | 跟随状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`FollowState <msg-automsgs-rpcs-follow-followstate>` | — | 跟随状态枚举 † |
 | 4 | `goal_id` | `string` | — | 对应任务标识 † |
-| 5 | `target_type` | [`FollowTargetType`](rpcs_navigation.md#msg-automsgs-rpcs-follow-followtargettype) | — | 跟随目标类型 † |
+| 5 | `target_type` | {ref}`FollowTargetType <msg-automsgs-rpcs-follow-followtargettype>` | — | 跟随目标类型 † |
 | 6 | `target_id` | `string` | — | 被跟随目标的标识 † |
 | 7 | `distance_m` | `float` | — | Distance to target in meters; unknown may be 0. |
 | 8 | `active` | `bool` | — | True while state is ACQUIRING, FOLLOWING, LOST_TARGET, or PAUSED. |
@@ -294,8 +294,8 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`LocalizationState`](rpcs_navigation.md#msg-automsgs-rpcs-localization-localizationstate) | — | 定位状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`LocalizationState <msg-automsgs-rpcs-localization-localizationstate>` | — | 定位状态枚举 † |
 | 3 | `map_id` | `string` | — | 当前地图标识 † |
 | 4 | `detail` | `string` | — | 状态说明 † |
 | 5 | `confidence` | `float` | optional | Unset = unknown. Typical range [0, 1]. |
@@ -316,8 +316,8 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariance) | — | header + pose + covariance (length 0 or 36). |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovariance <msg-automsgs-msgs-geometry-msgs-posewithcovariance>` | — | header + pose + covariance (length 0 or 36). |
 | 3 | `confidence` | `float` | optional | 定位置信度，取自定位反馈的 localization_quality；0 表示未知 † |
 
 (msg-automsgs-rpcs-localization-getstatusrequest)=
@@ -334,7 +334,7 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.PoseWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariance) | — | Seed pose; set pose.pose.header.frame_id (e.g. map) and covariance. |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseWithCovariance <msg-automsgs-msgs-geometry-msgs-posewithcovariance>` | — | Seed pose; set pose.pose.header.frame_id (e.g. map) and covariance. |
 | 2 | `map_id` | `string` | — | Empty = current map from MapService. |
 
 (msg-automsgs-rpcs-localization-localizationstate)=
@@ -362,7 +362,7 @@ Session
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `map_name` | `string` | — | 新地图名 † |
 | 3 | `goal_id` | `string` | — | Optional client-defined id (echoed in MappingStatus.goal_id). |
 
@@ -383,7 +383,7 @@ Session
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `map_identifier` | `string` | — | 服务端分配的地图标识 † |
 
 (msg-automsgs-rpcs-mapping-cancelmappingrequest)=
@@ -409,8 +409,8 @@ Session
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`MappingState`](rpcs_navigation.md#msg-automsgs-rpcs-mapping-mappingstate) | — | 建图状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`MappingState <msg-automsgs-rpcs-mapping-mappingstate>` | — | 建图状态枚举 † |
 | 3 | `goal_id` | `string` | — | 对应任务标识 † |
 | 4 | `map_identifier` | `string` | — | 地图标识 † |
 | 5 | `map_name` | `string` | — | 地图名 † |
@@ -440,7 +440,7 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 
 (msg-automsgs-rpcs-mapping-listmapsresponse)=
 ### ListMapsResponse
@@ -449,8 +449,8 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `maps` | [`MapSummary`](rpcs_navigation.md#msg-automsgs-rpcs-mapping-mapsummary) | repeated | 地图摘要列表 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `maps` | {ref}`MapSummary <msg-automsgs-rpcs-mapping-mapsummary>` | repeated | 地图摘要列表 † |
 
 (msg-automsgs-rpcs-mapping-getmaprequest)=
 ### GetMapRequest
@@ -469,8 +469,8 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `map` | [`automsgs.msgs.map_msgs.OccupancyGrid`](map.md#msg-automsgs-msgs-map-msgs-occupancygrid) | — | 占据栅格 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `map` | {ref}`automsgs.msgs.map_msgs.OccupancyGrid <msg-automsgs-msgs-map-msgs-occupancygrid>` | — | 占据栅格 † |
 
 (msg-automsgs-rpcs-mapping-getmapmetadatarequest)=
 ### GetMapMetadataRequest
@@ -489,8 +489,8 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `metadata` | [`automsgs.msgs.map_msgs.MapMetaData`](map.md#msg-automsgs-msgs-map-msgs-mapmetadata) | — | 分辨率、尺寸与原点 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `metadata` | {ref}`automsgs.msgs.map_msgs.MapMetaData <msg-automsgs-msgs-map-msgs-mapmetadata>` | — | 分辨率、尺寸与原点 † |
 | 3 | `map_identifier` | `string` | — | 地图标识 † |
 
 (msg-automsgs-rpcs-mapping-savemaprequest)=
@@ -500,10 +500,10 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `map_identifier` | `string` | — | 已有地图标识；空表示新建 † |
 | 3 | `map_name` | `string` | — | 地图名 † |
-| 4 | `map` | [`automsgs.msgs.map_msgs.OccupancyGrid`](map.md#msg-automsgs-msgs-map-msgs-occupancygrid) | — | Empty grid = save current SLAM / active map buffer. |
+| 4 | `map` | {ref}`automsgs.msgs.map_msgs.OccupancyGrid <msg-automsgs-msgs-map-msgs-occupancygrid>` | — | Empty grid = save current SLAM / active map buffer. |
 
 (msg-automsgs-rpcs-mapping-savemapresponse)=
 ### SaveMapResponse
@@ -512,7 +512,7 @@ Storage
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
 | 2 | `map_identifier` | `string` | — | 地图标识 † |
 
 (msg-automsgs-rpcs-mapping-deletemaprequest)=
@@ -573,10 +573,10 @@ Optional per-goal attributes. Unset fields use implementation defaults.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间；waypoints 各自带时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间；waypoints 各自带时间与坐标系 † |
 | 2 | `goal_id` | `string` | — | 任务标识；用于幂等去重与取消、查询 † |
-| 3 | `waypoints` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | Ordered waypoints (size 1 = single goal). Must be non-empty. |
-| 4 | `options` | [`NavigateOptions`](rpcs_navigation.md#msg-automsgs-rpcs-navigation-navigateoptions) | — | 本次目标的可选覆盖参数 † |
+| 3 | `waypoints` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | Ordered waypoints (size 1 = single goal). Must be non-empty. |
+| 4 | `options` | {ref}`NavigateOptions <msg-automsgs-rpcs-navigation-navigateoptions>` | — | 本次目标的可选覆盖参数 † |
 
 (msg-automsgs-rpcs-navigation-navigateresponse)=
 ### NavigateResponse
@@ -587,10 +587,10 @@ Stream element and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`NavigationState`](rpcs_navigation.md#msg-automsgs-rpcs-navigation-navigationstate) | — | 导航状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`NavigationState <msg-automsgs-rpcs-navigation-navigationstate>` | — | 导航状态枚举 † |
 | 3 | `goal_id` | `string` | — | 对应任务标识 † |
-| 4 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 机器人当前位姿 † |
+| 4 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 机器人当前位姿 † |
 | 5 | `remaining_distance_meters` | `float` | optional | 剩余路径长度，米 † |
 | 6 | `estimated_time_remaining_seconds` | `float` | optional | 预计剩余时间，秒；桥接当前没有填，读到的是未设置 † |
 | 7 | `waypoint_index` | `int32` | — | 当前航点序号 † |
@@ -671,11 +671,11 @@ Options for DriveOnHeading / BackUp / Spin.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
-| 2 | `command` | [`VelocityCommand`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-velocitycommand) | — | 速度指令 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
+| 2 | `command` | {ref}`VelocityCommand <msg-automsgs-rpcs-teleop-velocitycommand>` | — | 速度指令 † |
 | 3 | `goal_id` | `string` | — | 任务标识 † |
-| 4 | `twist` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | Required when command == TWIST. |
-| 5 | `options` | [`VelocityOptions`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-velocityoptions) | — | 本次指令的覆盖参数 † |
+| 4 | `twist` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | Required when command == TWIST. |
+| 5 | `options` | {ref}`VelocityOptions <msg-automsgs-rpcs-teleop-velocityoptions>` | — | 本次指令的覆盖参数 † |
 
 (msg-automsgs-rpcs-teleop-teleopresponse)=
 ### TeleopResponse
@@ -686,15 +686,15 @@ Stream element (all teleop RPCs) and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `status` | [`automsgs.rpcs.common.Status`](rpcs_system.md#msg-automsgs-rpcs-common-status) | — | 状态码与说明 † |
-| 2 | `state` | [`TeleopState`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-teleopstate) | — | 遥操状态枚举 † |
+| 1 | `status` | {ref}`automsgs.rpcs.common.Status <msg-automsgs-rpcs-common-status>` | — | 状态码与说明 † |
+| 2 | `state` | {ref}`TeleopState <msg-automsgs-rpcs-teleop-teleopstate>` | — | 遥操状态枚举 † |
 | 3 | `goal_id` | `string` | — | 对应任务标识 † |
 | 4 | `detail` | `string` | — | 状态说明 † |
 | 5 | `remaining_distance_meters` | `float` | optional | 剩余距离，米 † |
 | 6 | `remaining_yaw_radians` | `float` | optional | 剩余转角，弧度 † |
-| 7 | `current_pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 机器人当前位姿 † |
-| 8 | `commanded_twist` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 最近一次下发的速度 † |
-| 9 | `actual_twist` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 底盘反馈的实际速度 † |
+| 7 | `current_pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 机器人当前位姿 † |
+| 8 | `commanded_twist` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 最近一次下发的速度 † |
+| 9 | `actual_twist` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 底盘反馈的实际速度 † |
 
 (msg-automsgs-rpcs-teleop-driveonheadingrequest)=
 ### DriveOnHeadingRequest
@@ -703,10 +703,10 @@ Stream element (all teleop RPCs) and GetStatus snapshot.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
 | 3 | `distance_meters` | `float` | — | Prefer >= 0 (forward). For reverse, prefer BackUp. |
-| 4 | `options` | [`RelativeOptions`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-relativeoptions) | — | 本次指令的覆盖参数 † |
+| 4 | `options` | {ref}`RelativeOptions <msg-automsgs-rpcs-teleop-relativeoptions>` | — | 本次指令的覆盖参数 † |
 
 (msg-automsgs-rpcs-teleop-backuprequest)=
 ### BackUpRequest
@@ -717,10 +717,10 @@ Nav2-style reverse along current heading. distance_meters must be > 0.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
 | 3 | `distance_meters` | `float` | — | 后退距离，米 † |
-| 4 | `options` | [`RelativeOptions`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-relativeoptions) | — | 本次指令的覆盖参数 † |
+| 4 | `options` | {ref}`RelativeOptions <msg-automsgs-rpcs-teleop-relativeoptions>` | — | 本次指令的覆盖参数 † |
 
 (msg-automsgs-rpcs-teleop-spinrequest)=
 ### SpinRequest
@@ -729,10 +729,10 @@ Nav2-style reverse along current heading. distance_meters must be > 0.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 请求时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 请求时间 † |
 | 2 | `goal_id` | `string` | — | 任务标识 † |
 | 3 | `target_yaw_radians` | `float` | — | Positive = CCW (ROS REP-103). |
-| 4 | `options` | [`RelativeOptions`](rpcs_navigation.md#msg-automsgs-rpcs-teleop-relativeoptions) | — | 本次指令的覆盖参数 † |
+| 4 | `options` | {ref}`RelativeOptions <msg-automsgs-rpcs-teleop-relativeoptions>` | — | 本次指令的覆盖参数 † |
 
 (msg-automsgs-rpcs-teleop-goalrequest)=
 ### GoalRequest

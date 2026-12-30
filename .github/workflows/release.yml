@@ -154,9 +154,64 @@ jobs:
           name: autoviz-linux
           path: dist-autoviz-linux/autoviz-linux-x86_64.tar.gz
 
+  autoviz-windows:
+    name: Build Autoviz Bundle (Windows x86_64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule
+        run: git submodule update --init --depth 1 autolink
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.7.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2019_64"
+          modules: "qtwebsockets qt5compat"
+
+      - name: Install native C++ dependencies via vcpkg
+        shell: pwsh
+        run: |
+          vcpkg install protobuf:x64-windows glog:x64-windows gflags:x64-windows eigen3:x64-windows assimp:x64-windows
+
+      - name: Configure and build autoviz_app
+        shell: pwsh
+        run: |
+          cmake -S . -B build/autoviz-windows -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
+            -DBUILD_TEST=OFF `
+            -DBUILD_DOCS=OFF `
+            -DBUILD_AUTOVIZ=ON `
+            -DAUTOLINK_BUILD_PYTHON=OFF `
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF `
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autoviz"
+          cmake --build build/autoviz-windows --config Release --target autoviz_app -j
+
+      - name: Package Windows zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-autoviz-windows/autoviz-windows-x86_64 | Out-Null
+          Copy-Item -Recurse build/autoviz-windows/bin/Release/* dist-autoviz-windows/autoviz-windows-x86_64/
+          Copy-Item LICENSE, THIRD_PARTY.md, autoviz/README.md dist-autoviz-windows/autoviz-windows-x86_64/
+          Compress-Archive -Path dist-autoviz-windows/autoviz-windows-x86_64 `
+            -DestinationPath dist-autoviz-windows/autoviz-windows-x86_64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autoviz-windows
+          path: dist-autoviz-windows/autoviz-windows-x86_64.zip
+
   publish-release:
     name: Publish Draft GitHub Release
-    needs: [python-packages, autoviz-macos, autoviz-linux]
+    needs: [python-packages, autoviz-macos, autoviz-linux, autoviz-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:

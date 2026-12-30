@@ -379,8 +379,7 @@ def build(parsed, slug, notes=None):
                     ftype = f.type.replace(" ", "")
                     target = resolve(ftype, pkg, msg.full)
                     if target:
-                        link = "%s.md#%s" % (page_for_name(target, parsed), anchor(target))
-                        tcell = "[`%s`](%s)" % (ftype, link)
+                        tcell = "{ref}`%s <%s>`" % (ftype, anchor(target))
                     else:
                         tcell = "`%s`" % ftype
                     note = notes.get(msg.full, {}).get(f.name, "")

@@ -88,7 +88,10 @@ option(AUTOVIZ_BUILD_CORE_TESTS
 
 # --- project defaults --------------------------------------------------------
 # autocmake_test() keys off BUILD_TESTING; keep it in sync with BUILD_TEST.
-if(DEFINED BUILD_TEST AND NOT BUILD_TEST)
+if(BUILD_TEST)
+  set(BUILD_TESTING ON CACHE BOOL "Build tests" FORCE)
+  enable_testing()
+elseif(DEFINED BUILD_TEST AND NOT BUILD_TEST)
   set(BUILD_TESTING OFF CACHE BOOL "Build tests" FORCE)
 endif()
 # Widget tests are intentionally independent from the umbrella test switch so

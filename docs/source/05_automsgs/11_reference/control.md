@@ -17,18 +17,18 @@ Admittance controller parameters and cartesian/joint state.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `mass` | [`automsgs.msgs.std_msgs.Float64MultiArray`](basic.md#msg-automsgs-msgs-std-msgs-float64multiarray) | — | 6-vector of mass terms used in the admittance calculation. |
-| 2 | `damping` | [`automsgs.msgs.std_msgs.Float64MultiArray`](basic.md#msg-automsgs-msgs-std-msgs-float64multiarray) | — | 6-vector of damping terms used in the admittance calculation. |
-| 3 | `stiffness` | [`automsgs.msgs.std_msgs.Float64MultiArray`](basic.md#msg-automsgs-msgs-std-msgs-float64multiarray) | — | 6-vector of stiffness terms used in the admittance calculation. |
-| 4 | `rot_base_control` | [`automsgs.msgs.geometry_msgs.Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | Orientation of the control frame. |
-| 5 | `ref_trans_base_ft` | [`automsgs.msgs.geometry_msgs.TransformStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-transformstamped) | — | Force-torque sensor transform at the reference joint configuration. |
-| 6 | `selected_axes` | [`automsgs.msgs.std_msgs.Int8MultiArray`](basic.md#msg-automsgs-msgs-std-msgs-int8multiarray) | — | 6-vector of 0/1 describing if admittance is enabled in the corresponding control-frame axis. |
-| 7 | `ft_sensor_frame` | [`automsgs.msgs.std_msgs.String`](basic.md#msg-automsgs-msgs-std-msgs-string) | — | Name of the force-torque frame. |
-| 8 | `admittance_position` | [`automsgs.msgs.geometry_msgs.TransformStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-transformstamped) | — | 导纳控制修正后的位姿 † |
-| 9 | `admittance_acceleration` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 导纳项加速度 † |
-| 10 | `admittance_velocity` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 导纳项速度 † |
-| 11 | `wrench_base` | [`automsgs.msgs.geometry_msgs.WrenchStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-wrenchstamped) | — | 机座受力 † |
-| 12 | `joint_state` | [`automsgs.msgs.sensor_msgs.JointState`](sensor.md#msg-automsgs-msgs-sensor-msgs-jointstate) | — | 关节状态 † |
+| 1 | `mass` | {ref}`automsgs.msgs.std_msgs.Float64MultiArray <msg-automsgs-msgs-std-msgs-float64multiarray>` | — | 6-vector of mass terms used in the admittance calculation. |
+| 2 | `damping` | {ref}`automsgs.msgs.std_msgs.Float64MultiArray <msg-automsgs-msgs-std-msgs-float64multiarray>` | — | 6-vector of damping terms used in the admittance calculation. |
+| 3 | `stiffness` | {ref}`automsgs.msgs.std_msgs.Float64MultiArray <msg-automsgs-msgs-std-msgs-float64multiarray>` | — | 6-vector of stiffness terms used in the admittance calculation. |
+| 4 | `rot_base_control` | {ref}`automsgs.msgs.geometry_msgs.Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | Orientation of the control frame. |
+| 5 | `ref_trans_base_ft` | {ref}`automsgs.msgs.geometry_msgs.TransformStamped <msg-automsgs-msgs-geometry-msgs-transformstamped>` | — | Force-torque sensor transform at the reference joint configuration. |
+| 6 | `selected_axes` | {ref}`automsgs.msgs.std_msgs.Int8MultiArray <msg-automsgs-msgs-std-msgs-int8multiarray>` | — | 6-vector of 0/1 describing if admittance is enabled in the corresponding control-frame axis. |
+| 7 | `ft_sensor_frame` | {ref}`automsgs.msgs.std_msgs.String <msg-automsgs-msgs-std-msgs-string>` | — | Name of the force-torque frame. |
+| 8 | `admittance_position` | {ref}`automsgs.msgs.geometry_msgs.TransformStamped <msg-automsgs-msgs-geometry-msgs-transformstamped>` | — | 导纳控制修正后的位姿 † |
+| 9 | `admittance_acceleration` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 导纳项加速度 † |
+| 10 | `admittance_velocity` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 导纳项速度 † |
+| 11 | `wrench_base` | {ref}`automsgs.msgs.geometry_msgs.WrenchStamped <msg-automsgs-msgs-geometry-msgs-wrenchstamped>` | — | 机座受力 † |
+| 12 | `joint_state` | {ref}`automsgs.msgs.sensor_msgs.JointState <msg-automsgs-msgs-sensor-msgs-jointstate>` | — | 关节状态 † |
 
 ## `msgs/control_msgs/battery_state_array.proto`
 
@@ -43,7 +43,7 @@ Publishes values for multiple batteries at once.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `battery_states` | [`automsgs.msgs.sensor_msgs.BatteryState`](sensor.md#msg-automsgs-msgs-sensor-msgs-batterystate) | repeated | 电池遥测列表 † |
+| 1 | `battery_states` | {ref}`automsgs.msgs.sensor_msgs.BatteryState <msg-automsgs-msgs-sensor-msgs-batterystate>` | repeated | 电池遥测列表 † |
 
 ## `msgs/control_msgs/dynamic_interface_group_values.proto`
 
@@ -58,9 +58,9 @@ Interface values grouped by named interface groups (e.g. flange analog IOs).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `interface_groups` | `string` | repeated | Interface group names, e.g. ["flange_analog_IOs", "flange_vacuum"]. |
-| 3 | `interface_values` | [`InterfaceValue`](control.md#msg-automsgs-msgs-control-msgs-interfacevalue) | repeated | Key-value pairs for each group listed in `interface_groups`. |
+| 3 | `interface_values` | {ref}`InterfaceValue <msg-automsgs-msgs-control-msgs-interfacevalue>` | repeated | Key-value pairs for each group listed in `interface_groups`. |
 
 ## `msgs/control_msgs/dynamic_interface_values.proto`
 
@@ -75,9 +75,9 @@ Dynamic interface state and command values.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `states` | [`InterfaceValue`](control.md#msg-automsgs-msgs-control-msgs-interfacevalue) | — | 各接口当前值 † |
-| 3 | `commands` | [`InterfaceValue`](control.md#msg-automsgs-msgs-control-msgs-interfacevalue) | — | 各接口目标值 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `states` | {ref}`InterfaceValue <msg-automsgs-msgs-control-msgs-interfacevalue>` | — | 各接口当前值 † |
+| 3 | `commands` | {ref}`InterfaceValue <msg-automsgs-msgs-control-msgs-interfacevalue>` | — | 各接口目标值 † |
 
 ## `msgs/control_msgs/dynamic_joint_state.proto`
 
@@ -92,9 +92,9 @@ Per-joint interface names and values (dynamic joint state).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `joint_names` | `string` | repeated | Resource names, e.g. ["arm_joint_1", "arm_joint_2", "gripper_joint"]. |
-| 3 | `interface_values` | [`InterfaceValue`](control.md#msg-automsgs-msgs-control-msgs-interfacevalue) | repeated | Interfaces and values for each joint listed in `joint_names`. |
+| 3 | `interface_values` | {ref}`InterfaceValue <msg-automsgs-msgs-control-msgs-interfacevalue>` | repeated | Interfaces and values for each joint listed in `joint_names`. |
 
 ## `msgs/control_msgs/float64_values.proto`
 
@@ -109,7 +109,7 @@ Values corresponding to the interfaces or joints defined in Keys. Size and order
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `values` | `double` | repeated | 数值数组 † |
 
 ## `msgs/control_msgs/gripper_command.proto`
@@ -157,7 +157,7 @@ Command for a specific interface across multiple joints.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `joint_names` | `string` | repeated | 关节名列表 † |
 | 3 | `interface_name` | `string` | — | Interface type to command (e.g. "position", "velocity", "effort"). |
 | 4 | `values` | `double` | repeated | Length must match `joint_names`. |
@@ -208,7 +208,7 @@ Current controller state of one joint. Deprecated as of Humble in favor of Singl
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `set_point` | `double` | — | 设定值 † |
 | 3 | `process_value` | `double` | — | 实测值 † |
 | 4 | `process_value_dot` | `double` | — | 实测变化率 † |
@@ -234,7 +234,7 @@ Instantaneous joint-velocity jog command (ROS control_msgs/JointJog analogue).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `frame_id` | `string` | — | Optional frame for interpreting displacements / velocities. |
 | 3 | `joint_names` | `string` | repeated | 关节名列表 † |
 | 4 | `displacements` | `double` | repeated | 位移增量 † |
@@ -272,17 +272,17 @@ Current state of a JointTrajectoryController.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `joint_names` | `string` | repeated | 关节名列表 † |
-| 3 | `reference` | [`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint) | — | 参考轨迹点 † |
-| 4 | `feedback` | [`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint) | — | 实测轨迹点 † |
-| 5 | `error` | [`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint) | — | 误差轨迹点 † |
-| 6 | `output` | [`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint) | — | 控制输出轨迹点 † |
+| 3 | `reference` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint>` | — | 参考轨迹点 † |
+| 4 | `feedback` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint>` | — | 实测轨迹点 † |
+| 5 | `error` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint>` | — | 误差轨迹点 † |
+| 6 | `output` | {ref}`automsgs.msgs.trajectory_msgs.JointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint>` | — | 控制输出轨迹点 † |
 | 7 | `multi_dof_joint_names` | `string` | repeated | 多自由度关节名 † |
-| 8 | `multi_dof_reference` | [`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint) | — | 多自由度参考 † |
-| 9 | `multi_dof_feedback` | [`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint) | — | 多自由度实测 † |
-| 10 | `multi_dof_error` | [`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint) | — | 多自由度误差 † |
-| 11 | `multi_dof_output` | [`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint) | — | 多自由度输出 † |
+| 8 | `multi_dof_reference` | {ref}`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint>` | — | 多自由度参考 † |
+| 9 | `multi_dof_feedback` | {ref}`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint>` | — | 多自由度实测 † |
+| 10 | `multi_dof_error` | {ref}`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint>` | — | 多自由度误差 † |
+| 11 | `multi_dof_output` | {ref}`automsgs.msgs.trajectory_msgs.MultiDOFJointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint>` | — | 多自由度输出 † |
 | 12 | `speed_scaling_factor` | `double` | — | Speed scaling factor currently applied to trajectory execution. |
 
 ## `msgs/control_msgs/keys.proto`
@@ -298,7 +298,7 @@ List of names defining interfaces, joints, or other string-based entities.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `keys` | `string` | repeated | 按键列表 † |
 
 ## `msgs/control_msgs/mecanum_drive_controller_state.proto`
@@ -314,12 +314,12 @@ State of a mecanum-drive controller.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `front_left_wheel_velocity` | `double` | — | 左前轮速 † |
 | 3 | `back_left_wheel_velocity` | `double` | — | 左后轮速 † |
 | 4 | `back_right_wheel_velocity` | `double` | — | 右后轮速 † |
 | 5 | `front_right_wheel_velocity` | `double` | — | 右前轮速 † |
-| 6 | `reference_velocity` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 参考速度 † |
+| 6 | `reference_velocity` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 参考速度 † |
 
 ## `msgs/control_msgs/motion_argument.proto`
 
@@ -352,8 +352,8 @@ One motion primitive (PTP / LIN / CIRC, plus vendor-specific arguments). ROS int
 |---|---|---|---|---|
 | 1 | `type` | `Type` | — | 运动类型枚举 † |
 | 2 | `blend_radius` | `double` | — | 与下一段的过渡半径，米 † |
-| 3 | `additional_arguments` | [`MotionArgument`](control.md#msg-automsgs-msgs-control-msgs-motionargument) | repeated | Vendor-specific arguments, e.g. (max) velocity / acceleration / efficiency. |
-| 4 | `poses` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | repeated | Cartesian targets; circular motions may include via + goal. |
+| 3 | `additional_arguments` | {ref}`MotionArgument <msg-automsgs-msgs-control-msgs-motionargument>` | repeated | Vendor-specific arguments, e.g. (max) velocity / acceleration / efficiency. |
+| 4 | `poses` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | repeated | Cartesian targets; circular motions may include via + goal. |
 | 5 | `joint_positions` | `double` | repeated | 目标关节角，弧度 † |
 
 (msg-automsgs-msgs-control-msgs-motionprimitive-type)=
@@ -381,7 +381,7 @@ Ordered list of motion primitives executed in sequence.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `motions` | [`MotionPrimitive`](control.md#msg-automsgs-msgs-control-msgs-motionprimitive) | repeated | 运动段列表 † |
+| 1 | `motions` | {ref}`MotionPrimitive <msg-automsgs-msgs-control-msgs-motionprimitive>` | repeated | 运动段列表 † |
 
 ## `msgs/control_msgs/multi_dof_command.proto`
 
@@ -413,8 +413,8 @@ Current controller state of multiple degrees of freedom.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `dof_states` | [`SingleDOFState`](control.md#msg-automsgs-msgs-control-msgs-singledofstate) | repeated | 各自由度状态 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `dof_states` | {ref}`SingleDOFState <msg-automsgs-msgs-control-msgs-singledofstate>` | repeated | 各自由度状态 † |
 
 ## `msgs/control_msgs/pid_state.proto`
 
@@ -429,8 +429,8 @@ PID controller internal state.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `timestep` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 采样周期 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `timestep` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 采样周期 † |
 | 3 | `error` | `double` | — | error = target - state |
 | 4 | `error_dot` | `double` | — | 误差变化率 † |
 | 5 | `p_error` | `double` | — | 比例项误差 † |
@@ -478,8 +478,8 @@ Stamped controller state of one degree of freedom.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `dof_state` | [`SingleDOFState`](control.md#msg-automsgs-msgs-control-msgs-singledofstate) | — | 单自由度状态 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `dof_state` | {ref}`SingleDOFState <msg-automsgs-msgs-control-msgs-singledofstate>` | — | 单自由度状态 † |
 
 ## `msgs/control_msgs/speed_scaling_factor.proto`
 
@@ -509,7 +509,7 @@ Steering-controller feedback: traction / steer joint states and commands.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `traction_wheels_position` | `double` | repeated | Positions of traction wheels if the robot is position-controlled. |
 | 3 | `traction_wheels_velocity` | `double` | repeated | Velocities of traction wheels if the robot is velocity-controlled. |
 | 4 | `steer_positions` | `double` | repeated | 各转向轮位置 † |
@@ -560,13 +560,13 @@ VDA5050 safety state (e-stop acknowledge type + protective field). e_stop values
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `timestamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 事件时间 † |
-| 2 | `type` | [`RobotEventType`](control.md#msg-automsgs-msgs-vehicle-msgs-roboteventtype) | — | 事件类型枚举 † |
-| 3 | `severity` | [`EventSeverity`](control.md#msg-automsgs-msgs-vehicle-msgs-eventseverity) | — | 严重级别 † |
-| 4 | `task_type` | [`RobotTaskType`](control.md#msg-automsgs-msgs-vehicle-msgs-robottasktype) | — | 相关任务类型 † |
+| 1 | `timestamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 事件时间 † |
+| 2 | `type` | {ref}`RobotEventType <msg-automsgs-msgs-vehicle-msgs-roboteventtype>` | — | 事件类型枚举 † |
+| 3 | `severity` | {ref}`EventSeverity <msg-automsgs-msgs-vehicle-msgs-eventseverity>` | — | 严重级别 † |
+| 4 | `task_type` | {ref}`RobotTaskType <msg-automsgs-msgs-vehicle-msgs-robottasktype>` | — | 相关任务类型 † |
 | 5 | `cmd_id` | `string` | — | 相关指令标识 † |
 | 6 | `message` | `string` | — | 事件说明 † |
-| 7 | `error_code` | [`automsgs.msgs.status_msgs.StatusCode`](vision.md#msg-automsgs-msgs-status-msgs-statuscode) | — | 错误码 † |
+| 7 | `error_code` | {ref}`automsgs.msgs.status_msgs.StatusCode <msg-automsgs-msgs-status-msgs-statuscode>` | — | 错误码 † |
 
 ## `msgs/vehicle_msgs/robot_event_type.proto`
 
@@ -603,14 +603,14 @@ VDA5050 safety state (e-stop acknowledge type + protective field). e_stop values
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `timestamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 状态时间 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 当前位姿 † |
-| 3 | `twist` | [`automsgs.msgs.geometry_msgs.TwistStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-twiststamped) | — | 当前速度 † |
+| 1 | `timestamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 状态时间 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 当前位姿 † |
+| 3 | `twist` | {ref}`automsgs.msgs.geometry_msgs.TwistStamped <msg-automsgs-msgs-geometry-msgs-twiststamped>` | — | 当前速度 † |
 | 4 | `battery_percent` | `float` | — | 电量百分比 † |
 | 5 | `map_name` | `string` | — | 当前地图名 † |
 | 6 | `global_frame` | `string` | — | 全局坐标系 † |
-| 7 | `active_task_type` | [`RobotTaskType`](control.md#msg-automsgs-msgs-vehicle-msgs-robottasktype) | — | 当前任务类型 † |
-| 8 | `active_task_status` | [`RobotTaskStatus`](control.md#msg-automsgs-msgs-vehicle-msgs-robottaskstatus) | — | 当前任务状态 † |
+| 7 | `active_task_type` | {ref}`RobotTaskType <msg-automsgs-msgs-vehicle-msgs-robottasktype>` | — | 当前任务类型 † |
+| 8 | `active_task_status` | {ref}`RobotTaskStatus <msg-automsgs-msgs-vehicle-msgs-robottaskstatus>` | — | 当前任务状态 † |
 | 9 | `active_cmd_id` | `string` | — | 当前指令标识 † |
 | 10 | `motion_enabled` | `bool` | — | 运动是否使能 † |
 | 11 | `is_docked` | `bool` | — | 是否已对接充电桩 † |

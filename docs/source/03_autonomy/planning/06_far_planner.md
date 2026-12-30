@@ -49,7 +49,7 @@ FarPlanner 由 PlannerServer 持有。探索策略通过同一份 `FarRoutePlann
 
 `maximum_nodes`、`edge_confirmation_votes`、`terrain_corridor_radius` 等历史字段仍留在 proto 中，当前不驱动调度器。
 
-更细的目录、数据流和接口见 [`autonomy/planning/docs/far_planner/`](../../../../autonomy/planning/docs/far_planner/README.md)。
+更细的目录、数据流和接口见源码树中的 `autonomy/planning/docs/far_planner/README.md`。
 
 ## 使用指南
 

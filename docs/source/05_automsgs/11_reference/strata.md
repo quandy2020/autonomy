@@ -16,8 +16,8 @@
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `font` | `string` | — | 字体 † |
-| 2 | `text_color` | [`std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 文字颜色 † |
-| 3 | `halo_color` | [`std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 描边颜色 † |
+| 2 | `text_color` | {ref}`std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 文字颜色 † |
+| 3 | `halo_color` | {ref}`std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 描边颜色 † |
 | 4 | `halo_blur` | `float` | — | 描边模糊半径，像素 † |
 | 5 | `padding` | `int32` | — | 内边距，像素 † |
 
@@ -28,9 +28,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 标签标识 † |
-| 3 | `position` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 锚点位置 † |
+| 3 | `position` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 锚点位置 † |
 | 4 | `label` | `string` | — | 文本 † |
 | 5 | `visible` | `bool` | — | 是否显示 † |
 
@@ -41,9 +41,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `labels` | [`CanvasLabel`](strata.md#msg-automsgs-msgs-strata-msgs-canvaslabel) | repeated | 标签列表 † |
-| 3 | `style` | [`CanvasLabelStyle`](strata.md#msg-automsgs-msgs-strata-msgs-canvaslabelstyle) | — | 统一文本样式 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `labels` | {ref}`CanvasLabel <msg-automsgs-msgs-strata-msgs-canvaslabel>` | repeated | 标签列表 † |
+| 3 | `style` | {ref}`CanvasLabelStyle <msg-automsgs-msgs-strata-msgs-canvaslabelstyle>` | — | 统一文本样式 † |
 
 ## `msgs/strata_msgs/floor_info.proto`
 
@@ -73,8 +73,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `floors` | [`FloorInfo`](strata.md#msg-automsgs-msgs-strata-msgs-floorinfo) | repeated | 楼层列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `floors` | {ref}`FloorInfo <msg-automsgs-msgs-strata-msgs-floorinfo>` | repeated | 楼层列表 † |
 | 3 | `active_floor_id` | `string` | — | 当前楼层标识 † |
 
 ## `msgs/strata_msgs/iot_bubble.proto`
@@ -88,10 +88,10 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 气泡标识 † |
 | 3 | `event_type` | `string` | — | 事件类型 † |
-| 4 | `position` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 气泡锚点位置 † |
+| 4 | `position` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 气泡锚点位置 † |
 | 5 | `message` | `string` | — | 气泡文本 † |
 | 6 | `expire_at_ms` | `int64` | — | 过期时间，Unix 毫秒 † |
 | 7 | `visible` | `bool` | — | 是否显示 † |
@@ -103,8 +103,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `bubbles` | [`IotBubble`](strata.md#msg-automsgs-msgs-strata-msgs-iotbubble) | repeated | 气泡列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `bubbles` | {ref}`IotBubble <msg-automsgs-msgs-strata-msgs-iotbubble>` | repeated | 气泡列表 † |
 
 ## `msgs/strata_msgs/label_bubble.proto`
 
@@ -117,8 +117,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `lng_lat` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `lng_lat` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
 | 3 | `html` | `string` | — | 气泡的 HTML 内容 † |
 | 4 | `offset_x` | `float` | — | 相对锚点的横向偏移，像素 † |
 | 5 | `offset_y` | `float` | — | 纵向偏移，像素 † |
@@ -131,8 +131,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `bubbles` | [`LabelBubble`](strata.md#msg-automsgs-msgs-strata-msgs-labelbubble) | repeated | 标签气泡列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `bubbles` | {ref}`LabelBubble <msg-automsgs-msgs-strata-msgs-labelbubble>` | repeated | 标签气泡列表 † |
 
 ## `msgs/strata_msgs/poi_marker.proto`
 
@@ -145,9 +145,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 兴趣点标识 † |
-| 3 | `lng_lat` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
+| 3 | `lng_lat` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
 | 4 | `rotation_deg` | `double` | — | 图标旋转角，度 † |
 | 5 | `name` | `string` | — | 兴趣点名 † |
 | 6 | `selected` | `bool` | — | 是否选中 † |
@@ -159,8 +159,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `markers` | [`PoiMarker`](strata.md#msg-automsgs-msgs-strata-msgs-poimarker) | repeated | 兴趣点列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `markers` | {ref}`PoiMarker <msg-automsgs-msgs-strata-msgs-poimarker>` | repeated | 兴趣点列表 † |
 
 ## `msgs/strata_msgs/road_graph.proto`
 
@@ -175,7 +175,7 @@
 |---|---|---|---|---|
 | 1 | `id` | `string` | — | 节点标识 † |
 | 2 | `type` | `string` | — | 节点类型 † |
-| 3 | `coordinates` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 节点坐标 † |
+| 3 | `coordinates` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 节点坐标 † |
 
 (msg-automsgs-msgs-strata-msgs-graphedge)=
 ### GraphEdge
@@ -196,9 +196,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `nodes` | [`GraphNode`](strata.md#msg-automsgs-msgs-strata-msgs-graphnode) | repeated | 节点列表 † |
-| 3 | `edges` | [`GraphEdge`](strata.md#msg-automsgs-msgs-strata-msgs-graphedge) | repeated | 边列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `nodes` | {ref}`GraphNode <msg-automsgs-msgs-strata-msgs-graphnode>` | repeated | 节点列表 † |
+| 3 | `edges` | {ref}`GraphEdge <msg-automsgs-msgs-strata-msgs-graphedge>` | repeated | 边列表 † |
 
 ## `msgs/strata_msgs/robot_3d_layer.proto`
 
@@ -211,14 +211,14 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 图层标识 † |
 | 3 | `robot_id` | `string` | — | 机器人标识 † |
 | 4 | `model_url` | `string` | — | 三维模型地址 † |
 | 5 | `scale` | `double` | — | 模型缩放 † |
-| 6 | `offset` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 相对锚点的偏移 † |
+| 6 | `offset` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 相对锚点的偏移 † |
 | 7 | `rotation_deg` | `double` | — | 整体旋转角，度 † |
-| 8 | `position` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 机器人位置 † |
+| 8 | `position` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 机器人位置 † |
 | 9 | `heading_deg` | `double` | — | 机器人朝向，度 † |
 | 10 | `status` | `string` | — | 状态文本 † |
 | 11 | `visible` | `bool` | — | 是否显示 † |
@@ -235,8 +235,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `layers` | [`Robot3DLayer`](strata.md#msg-automsgs-msgs-strata-msgs-robot3dlayer) | repeated | 三维机器人图层列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `layers` | {ref}`Robot3DLayer <msg-automsgs-msgs-strata-msgs-robot3dlayer>` | repeated | 三维机器人图层列表 † |
 
 ## `msgs/strata_msgs/robot_marker.proto`
 
@@ -249,9 +249,9 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 机器人标识 † |
-| 3 | `lng_lat` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
+| 3 | `lng_lat` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 经纬度坐标：x 经度、y 纬度、z 高程（autonomy/map/strata/types.hpp 的 LngLat 定义） † |
 | 4 | `rotation_deg` | `double` | — | 朝向，度 † |
 | 5 | `name` | `string` | — | 显示名 † |
 | 6 | `status` | `string` | — | 状态文本 † |
@@ -264,8 +264,8 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `robots` | [`RobotMarker`](strata.md#msg-automsgs-msgs-strata-msgs-robotmarker) | repeated | 机器人标记列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `robots` | {ref}`RobotMarker <msg-automsgs-msgs-strata-msgs-robotmarker>` | repeated | 机器人标记列表 † |
 
 ## `msgs/strata_msgs/semantic_zone.proto`
 
@@ -278,13 +278,13 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `id` | `string` | — | 区域标识 † |
 | 3 | `zone_type` | `string` | — | 区域类型 † |
-| 4 | `polygon` | [`geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 区域多边形顶点 † |
-| 5 | `fill_color` | [`std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 填充颜色 † |
+| 4 | `polygon` | {ref}`geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 区域多边形顶点 † |
+| 5 | `fill_color` | {ref}`std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 填充颜色 † |
 | 6 | `fill_opacity` | `float` | — | 填充透明度，0 到 1 † |
-| 7 | `outline_color` | [`std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 描边颜色 † |
+| 7 | `outline_color` | {ref}`std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 描边颜色 † |
 | 8 | `outline_width` | `float` | — | 描边宽度，像素 † |
 | 9 | `label` | `string` | — | 区域文本 † |
 
@@ -295,5 +295,5 @@
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `zones` | [`SemanticZone`](strata.md#msg-automsgs-msgs-strata-msgs-semanticzone) | repeated | 区域列表 † |
+| 1 | `header` | {ref}`std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `zones` | {ref}`SemanticZone <msg-automsgs-msgs-strata-msgs-semanticzone>` | repeated | 区域列表 † |

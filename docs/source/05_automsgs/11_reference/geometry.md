@@ -1,6 +1,6 @@
 # 几何、变换与轨迹
 
-覆盖 42 个 proto 文件：字段号、类型、标签、源码行号与注释均取自定义文件。本页由 `docs/tools/gen_automsgs_fields.py` 生成，改 `.proto` 后重跑，不要手改。
+覆盖 43 个 proto 文件：字段号、类型、标签、源码行号与注释均取自定义文件。本页由 `docs/tools/gen_automsgs_fields.py` 生成，改 `.proto` 后重跑，不要手改。
 
 列的含义见[字段参考](index.md)的「读表方法」一节；本页只给数据。
 
@@ -17,8 +17,8 @@ This expresses acceleration in free space broken into its linear and angular par
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `linear` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 线加速度，米每二次方秒 † |
-| 2 | `angular` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 角加速度，弧度每二次方秒 † |
+| 1 | `linear` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 线加速度，米每二次方秒 † |
+| 2 | `angular` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 角加速度，弧度每二次方秒 † |
 
 ## `msgs/geometry_msgs/accel_stamped.proto`
 
@@ -33,8 +33,8 @@ An accel with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `accel` | [`Accel`](geometry.md#msg-automsgs-msgs-geometry-msgs-accel) | — | 加速度 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `accel` | {ref}`Accel <msg-automsgs-msgs-geometry-msgs-accel>` | — | 加速度 † |
 
 ## `msgs/geometry_msgs/accel_with_covariance.proto`
 
@@ -49,7 +49,7 @@ This expresses acceleration in free space with uncertainty.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `accel` | [`Accel`](geometry.md#msg-automsgs-msgs-geometry-msgs-accel) | — | 加速度 † |
+| 1 | `accel` | {ref}`Accel <msg-automsgs-msgs-geometry-msgs-accel>` | — | 加速度 † |
 | 2 | `covariance` | `double` | repeated | Row-major representation of the 6x6 covariance matrix. In order: (x, y, z, rot about X, rot about Y, rot about Z). |
 
 ## `msgs/geometry_msgs/accel_with_covariance_stamped.proto`
@@ -65,8 +65,8 @@ This represents an estimated accel with reference coordinate frame and timestamp
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `accel` | [`AccelWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-accelwithcovariance) | — | 加速度及协方差 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `accel` | {ref}`AccelWithCovariance <msg-automsgs-msgs-geometry-msgs-accelwithcovariance>` | — | 加速度及协方差 † |
 
 ## `msgs/geometry_msgs/inertia.proto`
 
@@ -82,7 +82,7 @@ Rigid body inertia properties.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `m` | `double` | — | Mass [kg] |
-| 2 | `com` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | Center of mass [m] |
+| 2 | `com` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | Center of mass [m] |
 | 3 | `ixx` | `double` | — | Inertia tensor components [kg m^2]. |
 | 4 | `ixy` | `double` | — | 惯性张量 xy 分量 † |
 | 5 | `ixz` | `double` | — | 惯性张量 xz 分量 † |
@@ -103,8 +103,8 @@ An Inertia with a time stamp and reference frame.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `inertia` | [`Inertia`](geometry.md#msg-automsgs-msgs-geometry-msgs-inertia) | — | 惯性参数 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `inertia` | {ref}`Inertia <msg-automsgs-msgs-geometry-msgs-inertia>` | — | 惯性参数 † |
 
 ## `msgs/geometry_msgs/point.proto`
 
@@ -168,7 +168,7 @@ ENU 局部坐标点。
 | 2 | `y` | `float` | — | y 坐标，米 † |
 | 3 | `z` | `float` | — | z 坐标，米 † |
 | 4 | `intensity` | `uint32` | — | 反射强度 † |
-| 5 | `timestamp` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 该点的采集时间 † |
+| 5 | `timestamp` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 该点的采集时间 † |
 
 ## `msgs/geometry_msgs/point32.proto`
 
@@ -200,8 +200,8 @@ This represents a Point with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `point` | [`Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 三维点 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `point` | {ref}`Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 三维点 † |
 
 ## `msgs/geometry_msgs/polygon.proto`
 
@@ -216,7 +216,7 @@ A specification of a polygon where the first and last points are assumed to be c
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `points` | [`Point32`](geometry.md#msg-automsgs-msgs-geometry-msgs-point32) | repeated | 顶点列表，首尾不重复 † |
+| 1 | `points` | {ref}`Point32 <msg-automsgs-msgs-geometry-msgs-point32>` | repeated | 顶点列表，首尾不重复 † |
 
 ## `msgs/geometry_msgs/polygon_instance.proto`
 
@@ -231,7 +231,7 @@ A polygon with a unique id for disambiguating multiple instances.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `polygon` | [`Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | 多边形顶点 † |
+| 1 | `polygon` | {ref}`Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | 多边形顶点 † |
 | 2 | `id` | `int64` | — | 实例标识 † |
 
 ## `msgs/geometry_msgs/polygon_instance_stamped.proto`
@@ -247,8 +247,8 @@ Timestamped PolygonInstance in a reference frame.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `polygon` | [`PolygonInstance`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygoninstance) | — | 带实例标识的多边形 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `polygon` | {ref}`PolygonInstance <msg-automsgs-msgs-geometry-msgs-polygoninstance>` | — | 带实例标识的多边形 † |
 
 ## `msgs/geometry_msgs/polygon_stamped.proto`
 
@@ -263,8 +263,8 @@ This represents a Polygon with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `polygon` | [`Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | 多边形 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `polygon` | {ref}`Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | 多边形 † |
 
 ## `msgs/geometry_msgs/pose.proto`
 
@@ -279,8 +279,8 @@ A representation of pose in free space, composed of position and orientation.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `position` | [`Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 位置 † |
-| 2 | `orientation` | [`Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 朝向 † |
+| 1 | `position` | {ref}`Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 位置 † |
+| 2 | `orientation` | {ref}`Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 朝向 † |
 
 ## `msgs/geometry_msgs/pose2d.proto`
 
@@ -306,8 +306,8 @@ Deprecated 2D pose (x, y, theta).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `pose` | [`Pose2D`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose2d) | — | 平面位姿 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `pose` | {ref}`Pose2D <msg-automsgs-msgs-geometry-msgs-pose2d>` | — | 平面位姿 † |
 
 ## `msgs/geometry_msgs/pose_array.proto`
 
@@ -322,8 +322,8 @@ An array of poses with a header for global reference.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `poses` | [`Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 位姿列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `poses` | {ref}`Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 位姿列表 † |
 
 ## `msgs/geometry_msgs/pose_stamped.proto`
 
@@ -338,8 +338,8 @@ A Pose with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `pose` | [`Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 位姿 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `pose` | {ref}`Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 位姿 † |
 
 (msg-automsgs-msgs-geometry-msgs-posestampedarray)=
 ### PoseStampedArray
@@ -348,8 +348,8 @@ A Pose with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `poses` | [`Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | repeated | 位姿列表；每条不再单独带 header † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `poses` | {ref}`Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 位姿列表；每条不再单独带 header † |
 
 ## `msgs/geometry_msgs/pose_with_covariance.proto`
 
@@ -364,7 +364,7 @@ Pose in free space with covariance.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`PoseStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-posestamped) | — | 位姿；本仓库此字段类型是 PoseStamped，比 ROS 的 Pose 多一层 header † |
+| 1 | `pose` | {ref}`PoseStamped <msg-automsgs-msgs-geometry-msgs-posestamped>` | — | 位姿；本仓库此字段类型是 PoseStamped，比 ROS 的 Pose 多一层 header † |
 | 2 | `covariance` | `double` | repeated | Row-major 6x6 covariance matrix (length 36): (x, y, z, rot_X, rot_Y, rot_Z). |
 
 ## `msgs/geometry_msgs/pose_with_covariance_stamped.proto`
@@ -380,8 +380,8 @@ Estimated pose with reference frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `pose` | [`PoseWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-posewithcovariance) | — | 位姿及其 6x6 协方差 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `pose` | {ref}`PoseWithCovariance <msg-automsgs-msgs-geometry-msgs-posewithcovariance>` | — | 位姿及其 6x6 协方差 † |
 
 ## `msgs/geometry_msgs/quaternion.proto`
 
@@ -414,8 +414,8 @@ This represents an orientation with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `quaternion` | [`Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 四元数 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `quaternion` | {ref}`Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 四元数 † |
 
 ## `msgs/geometry_msgs/transform.proto`
 
@@ -430,8 +430,8 @@ This represents the transform between two coordinate frames in free space.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `translation` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 平移，米 † |
-| 2 | `rotation` | [`Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 旋转四元数 † |
+| 1 | `translation` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 平移，米 † |
+| 2 | `rotation` | {ref}`Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 旋转四元数 † |
 
 ## `msgs/geometry_msgs/transform_stamped.proto`
 
@@ -446,9 +446,9 @@ This expresses a transform from coordinate frame header.frame_id to the coordina
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 父坐标系与时间戳 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 父坐标系与时间戳 † |
 | 2 | `child_frame_id` | `string` | — | 子坐标系名 † |
-| 3 | `transform` | [`Transform`](geometry.md#msg-automsgs-msgs-geometry-msgs-transform) | — | 父坐标系到子坐标系的变换 † |
+| 3 | `transform` | {ref}`Transform <msg-automsgs-msgs-geometry-msgs-transform>` | — | 父坐标系到子坐标系的变换 † |
 
 (msg-automsgs-msgs-geometry-msgs-transformstampeds)=
 ### TransformStampeds
@@ -457,8 +457,8 @@ This expresses a transform from coordinate frame header.frame_id to the coordina
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `transforms` | [`TransformStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-transformstamped) | repeated | 变换列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `transforms` | {ref}`TransformStamped <msg-automsgs-msgs-geometry-msgs-transformstamped>` | repeated | 变换列表 † |
 
 ## `msgs/geometry_msgs/twist.proto`
 
@@ -473,8 +473,8 @@ This expresses velocity in free space broken into its linear and angular parts.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `linear` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 线速度，米每秒 † |
-| 2 | `angular` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 角速度，弧度每秒 † |
+| 1 | `linear` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 线速度，米每秒 † |
+| 2 | `angular` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 角速度，弧度每秒 † |
 
 (msg-automsgs-msgs-geometry-msgs-twist2d)=
 ### Twist2D
@@ -500,8 +500,8 @@ A twist with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `twist` | [`Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 速度 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `twist` | {ref}`Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 速度 † |
 
 ## `msgs/geometry_msgs/twist_with_covariance.proto`
 
@@ -516,7 +516,7 @@ This expresses velocity in free space with uncertainty.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `twist` | [`Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 速度 † |
+| 1 | `twist` | {ref}`Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 速度 † |
 | 2 | `covariance` | `double` | repeated | Row-major representation of the 6x6 covariance matrix. In order: (x, y, z, rot about X, rot about Y, rot about Z). |
 
 ## `msgs/geometry_msgs/twist_with_covariance_stamped.proto`
@@ -532,8 +532,8 @@ This represents an estimated twist with reference coordinate frame and timestamp
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `twist` | [`TwistWithCovariance`](geometry.md#msg-automsgs-msgs-geometry-msgs-twistwithcovariance) | — | 速度及协方差 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `twist` | {ref}`TwistWithCovariance <msg-automsgs-msgs-geometry-msgs-twistwithcovariance>` | — | 速度及协方差 † |
 
 ## `msgs/geometry_msgs/vector3.proto`
 
@@ -565,8 +565,8 @@ This represents a Vector3 with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `vector` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 三分量向量 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `vector` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 三分量向量 † |
 
 ## `msgs/geometry_msgs/velocity_stamped.proto`
 
@@ -581,10 +581,51 @@ Timestamped velocity of 'body_frame_id' in 'reference_frame_id'.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `body_frame_id` | `string` | — | 速度所在机体坐标系 † |
 | 3 | `reference_frame_id` | `string` | — | 参考坐标系 † |
-| 4 | `velocity` | [`Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | — | 速度 † |
+| 4 | `velocity` | {ref}`Twist <msg-automsgs-msgs-geometry-msgs-twist>` | — | 速度 † |
+
+## `msgs/geometry_msgs/visibility_graph.proto`
+
+包：`automsgs.msgs.geometry_msgs`。2 个消息、0 个枚举。
+
+(msg-automsgs-msgs-geometry-msgs-node)=
+### Node
+
+完整名 `automsgs.msgs.geometry_msgs.Node`；定义于 `msgs/geometry_msgs/visibility_graph.proto:26`。
+
+One encoded navigation vertex and its retained connections.
+
+| 号 | 字段 | 类型 | 标签 | 说明 |
+|---|---|---|---|---|
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | — |
+| 2 | `id` | `uint32` | — | — |
+| 3 | `freetype` | `uint32` | — | — |
+| 4 | `position` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | — |
+| 5 | `surface_dirs` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | — |
+| 6 | `is_covered` | `bool` | — | — |
+| 7 | `is_frontier` | `bool` | — | — |
+| 8 | `is_navpoint` | `bool` | — | — |
+| 9 | `is_boundary` | `bool` | — | — |
+| 10 | `connect_nodes` | `uint32` | repeated | — |
+| 11 | `poly_connects` | `uint32` | repeated | — |
+| 12 | `contour_connects` | `uint32` | repeated | — |
+| 13 | `trajectory_connects` | `uint32` | repeated | — |
+
+(msg-automsgs-msgs-geometry-msgs-graph)=
+### Graph
+
+完整名 `automsgs.msgs.geometry_msgs.Graph`；定义于 `msgs/geometry_msgs/visibility_graph.proto:43`。
+
+Encoded visibility graph published for multi-robot merge.
+
+| 号 | 字段 | 类型 | 标签 | 说明 |
+|---|---|---|---|---|
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | — |
+| 2 | `robot_id` | `uint32` | — | — |
+| 3 | `nodes` | {ref}`Node <msg-automsgs-msgs-geometry-msgs-node>` | repeated | — |
+| 4 | `size` | `uint32` | — | — |
 
 ## `msgs/geometry_msgs/wrench.proto`
 
@@ -599,8 +640,8 @@ This represents force in free space, separated into its linear and angular parts
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `force` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 力，牛顿 † |
-| 2 | `torque` | [`Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 力矩，牛米 † |
+| 1 | `force` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 力，牛顿 † |
+| 2 | `torque` | {ref}`Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 力矩，牛米 † |
 
 ## `msgs/geometry_msgs/wrench_stamped.proto`
 
@@ -615,8 +656,8 @@ A wrench with reference coordinate frame and timestamp.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
-| 2 | `wrench` | [`Wrench`](geometry.md#msg-automsgs-msgs-geometry-msgs-wrench) | — | 力与力矩 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
+| 2 | `wrench` | {ref}`Wrench <msg-automsgs-msgs-geometry-msgs-wrench>` | — | 力与力矩 † |
 
 ## `msgs/shape_msgs/mesh.proto`
 
@@ -631,8 +672,8 @@ Definition of a polygonal mesh.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `triangles` | [`MeshTriangle`](geometry.md#msg-automsgs-msgs-shape-msgs-meshtriangle) | repeated | List of triangles; indices refer to positions in vertices[]. |
-| 2 | `vertices` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | Vertices that make up the mesh. |
+| 1 | `triangles` | {ref}`MeshTriangle <msg-automsgs-msgs-shape-msgs-meshtriangle>` | repeated | List of triangles; indices refer to positions in vertices[]. |
+| 2 | `vertices` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | Vertices that make up the mesh. |
 
 ## `msgs/shape_msgs/mesh_triangle.proto`
 
@@ -679,7 +720,7 @@ Defines primitive solid shapes.
 |---|---|---|---|---|
 | 1 | `type` | `Type` | — | 基本体类型枚举 † |
 | 2 | `dimensions` | `double` | repeated | Dimensions of the shape. At most 3 elements are used. |
-| 3 | `polygon` | [`automsgs.msgs.geometry_msgs.Polygon`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygon) | — | Polygon base used when type is PRISM. |
+| 3 | `polygon` | {ref}`automsgs.msgs.geometry_msgs.Polygon <msg-automsgs-msgs-geometry-msgs-polygon>` | — | Polygon base used when type is PRISM. |
 
 (msg-automsgs-msgs-shape-msgs-solidprimitive-type)=
 ### 枚举 Type
@@ -708,7 +749,7 @@ Primitive type.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `error` | [`Error`](geometry.md#msg-automsgs-msgs-tf2-msgs-tf2error-error) | — | 错误码枚举 † |
+| 1 | `error` | {ref}`Error <msg-automsgs-msgs-tf2-msgs-tf2error-error>` | — | 错误码枚举 † |
 | 2 | `error_string` | `string` | — | 错误说明 † |
 
 (msg-automsgs-msgs-tf2-msgs-tf2error-error)=
@@ -737,7 +778,7 @@ Primitive type.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `transforms` | [`automsgs.msgs.geometry_msgs.TransformStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-transformstamped) | repeated | 变换列表 † |
+| 1 | `transforms` | {ref}`automsgs.msgs.geometry_msgs.TransformStamped <msg-automsgs-msgs-geometry-msgs-transformstamped>` | repeated | 变换列表 † |
 
 ## `msgs/trajectory_msgs/joint_trajectory.proto`
 
@@ -752,9 +793,9 @@ Joint trajectory for a set of joints.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Coordinate frame and reference time for durations. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Coordinate frame and reference time for durations. |
 | 2 | `joint_names` | `string` | repeated | Names of the active joints, ordered as in the points below. |
-| 3 | `points` | [`JointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint) | repeated | Trajectory points along the path. |
+| 3 | `points` | {ref}`JointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-jointtrajectorypoint>` | repeated | Trajectory points along the path. |
 
 ## `msgs/trajectory_msgs/joint_trajectory_point.proto`
 
@@ -773,7 +814,7 @@ Single trajectory point for a set of joints.
 | 2 | `velocities` | `double` | repeated | 各关节速度 † |
 | 3 | `accelerations` | `double` | repeated | 各关节加速度 † |
 | 4 | `effort` | `double` | repeated | 各关节力矩或力 † |
-| 5 | `time_from_start` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 相对轨迹起点的时刻 † |
+| 5 | `time_from_start` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 相对轨迹起点的时刻 † |
 
 ## `msgs/trajectory_msgs/multi_dof_joint_trajectory.proto`
 
@@ -788,9 +829,9 @@ Multi-DOF joint trajectory (each point is a transform).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `joint_names` | `string` | repeated | Names of the joints, ordered as in each point. |
-| 3 | `points` | [`MultiDOFJointTrajectoryPoint`](geometry.md#msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint) | repeated | Points along the trajectory. |
+| 3 | `points` | {ref}`MultiDOFJointTrajectoryPoint <msg-automsgs-msgs-trajectory-msgs-multidofjointtrajectorypoint>` | repeated | Points along the trajectory. |
 
 ## `msgs/trajectory_msgs/multi_dof_joint_trajectory_point.proto`
 
@@ -805,7 +846,7 @@ Multi-DOF joint trajectory point (poses, velocities, accelerations).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `transforms` | [`automsgs.msgs.geometry_msgs.Transform`](geometry.md#msg-automsgs-msgs-geometry-msgs-transform) | repeated | 各自由度变换 † |
-| 2 | `velocities` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | repeated | 各自由度速度 † |
-| 3 | `accelerations` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | repeated | 各自由度加速度 † |
-| 4 | `time_from_start` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 相对轨迹起点的时刻 † |
+| 1 | `transforms` | {ref}`automsgs.msgs.geometry_msgs.Transform <msg-automsgs-msgs-geometry-msgs-transform>` | repeated | 各自由度变换 † |
+| 2 | `velocities` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | repeated | 各自由度速度 † |
+| 3 | `accelerations` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | repeated | 各自由度加速度 † |
+| 4 | `time_from_start` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 相对轨迹起点的时刻 † |

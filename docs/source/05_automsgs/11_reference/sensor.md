@@ -17,8 +17,8 @@ Generic interleaved PCM chunk for transport / visualization / recording. Prefer 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间 † |
-| 2 | `info` | [`AudioInfo`](sensor.md#msg-automsgs-msgs-audio-msgs-audioinfo) | — | 音频格式信息，如采样率与通道数 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间 † |
+| 2 | `info` | {ref}`AudioInfo <msg-automsgs-msgs-audio-msgs-audioinfo>` | — | 音频格式信息，如采样率与通道数 † |
 | 3 | `data` | `bytes` | — | Interleaved PCM bytes matching info.channels / sample_format / sample_rate. |
 
 ## `msgs/audio_msgs/audio_info.proto`
@@ -51,7 +51,7 @@ Generic audio stream metadata (ROS audio_common_msgs / Foxglove RawAudio style).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `values` | `float` | repeated | 模型系数 † |
 
 ## `msgs/pcl_msgs/point_indices.proto`
@@ -65,7 +65,7 @@ Generic audio stream metadata (ROS audio_common_msgs / Foxglove RawAudio style).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `indices` | `int32` | repeated | 点索引 † |
 
 ## `msgs/pcl_msgs/polygon_mesh.proto`
@@ -79,9 +79,9 @@ Generic audio stream metadata (ROS audio_common_msgs / Foxglove RawAudio style).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Separate header for the polygonal surface |
-| 2 | `cloud` | [`automsgs.msgs.sensor_msgs.PointCloud2`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointcloud2) | — | Vertices of the mesh as a point cloud |
-| 3 | `polygons` | [`Vertices`](sensor.md#msg-automsgs-msgs-pcl-msgs-vertices) | repeated | List of polygons |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Separate header for the polygonal surface |
+| 2 | `cloud` | {ref}`automsgs.msgs.sensor_msgs.PointCloud2 <msg-automsgs-msgs-sensor-msgs-pointcloud2>` | — | Vertices of the mesh as a point cloud |
+| 3 | `polygons` | {ref}`Vertices <msg-automsgs-msgs-pcl-msgs-vertices>` | repeated | List of polygons |
 
 ## `msgs/pcl_msgs/vertices.proto`
 
@@ -109,7 +109,7 @@ Generic audio stream metadata (ROS audio_common_msgs / Foxglove RawAudio style).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间 † |
 | 2 | `voltage` | `float` | — | Volts |
 | 3 | `temperature` | `float` | — | Degrees Celsius (NaN if unknown) |
 | 4 | `current` | `float` | — | Amps, negative when discharging (NaN if unknown) |
@@ -117,9 +117,9 @@ Generic audio stream metadata (ROS audio_common_msgs / Foxglove RawAudio style).
 | 6 | `capacity` | `float` | — | Ah, last full capacity (NaN if unknown) |
 | 7 | `design_capacity` | `float` | — | Ah, design capacity (NaN if unknown) |
 | 8 | `percentage` | `float` | — | 0.0 to 1.0 (NaN if unknown) |
-| 9 | `power_supply_status` | [`PowerSupplyStatus`](sensor.md#msg-automsgs-msgs-sensor-msgs-batterystate-powersupplystatus) | — | 充放电状态枚举 † |
-| 10 | `power_supply_health` | [`PowerSupplyHealth`](sensor.md#msg-automsgs-msgs-sensor-msgs-batterystate-powersupplyhealth) | — | 健康状态枚举 † |
-| 11 | `power_supply_technology` | [`PowerSupplyTechnology`](sensor.md#msg-automsgs-msgs-sensor-msgs-batterystate-powersupplytechnology) | — | 电池化学类型枚举 † |
+| 9 | `power_supply_status` | {ref}`PowerSupplyStatus <msg-automsgs-msgs-sensor-msgs-batterystate-powersupplystatus>` | — | 充放电状态枚举 † |
+| 10 | `power_supply_health` | {ref}`PowerSupplyHealth <msg-automsgs-msgs-sensor-msgs-batterystate-powersupplyhealth>` | — | 健康状态枚举 † |
+| 11 | `power_supply_technology` | {ref}`PowerSupplyTechnology <msg-automsgs-msgs-sensor-msgs-batterystate-powersupplytechnology>` | — | 电池化学类型枚举 † |
 | 12 | `present` | `bool` | — | 电池是否在位 † |
 | 13 | `cell_voltage` | `float` | repeated | 各节电压，伏 † |
 | 14 | `cell_temperature` | `float` | repeated | 各节温度，摄氏度 † |
@@ -190,7 +190,7 @@ Camera calibration and acquisition info.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Time of image acquisition, camera coordinate frame ID. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Time of image acquisition, camera coordinate frame ID. |
 | 2 | `height` | `uint32` | — | Calibrated image dimensions. |
 | 3 | `width` | `uint32` | — | 标定时的图像列数 † |
 | 4 | `distortion_model` | `string` | — | Distortion model (e.g. "plumb_bob"). |
@@ -200,7 +200,7 @@ Camera calibration and acquisition info.
 | 8 | `p` | `double` | repeated | Projection matrix P (3x4, row-major, length 12). |
 | 9 | `binning_x` | `uint32` | — | Binning settings. |
 | 10 | `binning_y` | `uint32` | — | 垂直像素合并数 † |
-| 11 | `roi` | [`RegionOfInterest`](sensor.md#msg-automsgs-msgs-sensor-msgs-regionofinterest) | — | Region of interest. |
+| 11 | `roi` | {ref}`RegionOfInterest <msg-automsgs-msgs-sensor-msgs-regionofinterest>` | — | Region of interest. |
 
 ## `msgs/sensor_msgs/channel_float32.proto`
 
@@ -231,7 +231,7 @@ Compressed image (e.g. jpeg/png).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与光学坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与光学坐标系 † |
 | 2 | `format` | `string` | — | Format string, e.g. "jpeg", "png". |
 | 3 | `data` | `bytes` | — | Compressed image buffer. |
 
@@ -248,7 +248,7 @@ Single pressure reading inside a fluid (air, water, etc).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | timestamp of the measurement; frame_id is the sensor location. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | timestamp of the measurement; frame_id is the sensor location. |
 | 2 | `fluid_pressure` | `double` | — | Absolute pressure in Pascals. |
 | 3 | `variance` | `double` | — | 0 is interpreted as variance unknown. |
 
@@ -265,7 +265,7 @@ Single photometric illuminance measurement.  Light should be assumed to be measu
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | timestamp is the time the illuminance was measured, frame_id is the location and direction of the reading. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | timestamp is the time the illuminance was measured, frame_id is the location and direction of the reading. |
 | 2 | `illuminance` | `double` | — | Measurement of the Photometric Illuminance in Lux. |
 | 3 | `variance` | `double` | — | 0 is interpreted as variance unknown. |
 
@@ -282,7 +282,7 @@ Uncompressed image.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与光学坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与光学坐标系 † |
 | 2 | `height` | `uint32` | — | rows |
 | 3 | `width` | `uint32` | — | columns |
 | 4 | `encoding` | `string` | — | 像素编码，如 rgb8、bgr8、16UC1、32FC1 † |
@@ -303,12 +303,12 @@ IMU data.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与 IMU 坐标系 † |
-| 2 | `orientation` | [`automsgs.msgs.geometry_msgs.Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 姿态四元数 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与 IMU 坐标系 † |
+| 2 | `orientation` | {ref}`automsgs.msgs.geometry_msgs.Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 姿态四元数 † |
 | 3 | `orientation_covariance` | `double` | repeated | Row-major 3x3 covariance (length 9). |
-| 4 | `angular_velocity` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 角速度，弧度每秒 † |
+| 4 | `angular_velocity` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 角速度，弧度每秒 † |
 | 5 | `angular_velocity_covariance` | `double` | repeated | 3x3 协方差，行优先 9 个 † |
-| 6 | `linear_acceleration` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 线加速度，米每二次方秒 † |
+| 6 | `linear_acceleration` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 线加速度，米每二次方秒 † |
 | 7 | `linear_acceleration_covariance` | `double` | repeated | 3x3 协方差，行优先 9 个 † |
 
 ## `msgs/sensor_msgs/joint_state.proto`
@@ -324,7 +324,7 @@ State of a set of torque-controlled joints.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间 † |
 | 2 | `name` | `string` | repeated | 关节名列表 † |
 | 3 | `position` | `double` | repeated | 关节位置，弧度或米 † |
 | 4 | `velocity` | `double` | repeated | 关节速度 † |
@@ -343,7 +343,7 @@ Reports the state of a joystick's axes and buttons.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Time at which data is received from the joystick. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Time at which data is received from the joystick. |
 | 2 | `axes` | `float` | repeated | Axes measurements from a joystick. |
 | 3 | `buttons` | `int32` | repeated | Button measurements from a joystick. |
 
@@ -390,7 +390,7 @@ Publishes values for multiple feedbacks at once.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `array` | [`JoyFeedback`](sensor.md#msg-automsgs-msgs-sensor-msgs-joyfeedback) | repeated | 反馈列表 † |
+| 1 | `array` | {ref}`JoyFeedback <msg-automsgs-msgs-sensor-msgs-joyfeedback>` | repeated | 反馈列表 † |
 
 ## `msgs/sensor_msgs/laser_echo.proto`
 
@@ -420,7 +420,7 @@ Single scan from a planar laser range-finder.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与激光坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与激光坐标系 † |
 | 2 | `angle_min` | `float` | — | 起始角，弧度 † |
 | 3 | `angle_max` | `float` | — | 结束角，弧度 † |
 | 4 | `angle_increment` | `float` | — | 相邻束的角步长，弧度 † |
@@ -444,8 +444,8 @@ Measurement of the Magnetic Field vector at a specific location. If the covarian
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | timestamp is the time the field was measured, frame_id is the location and orientation of the field measurement. |
-| 2 | `magnetic_field` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | x, y, and z components of the field vector in Tesla. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | timestamp is the time the field was measured, frame_id is the location and orientation of the field measurement. |
+| 2 | `magnetic_field` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | x, y, and z components of the field vector in Tesla. |
 | 3 | `magnetic_field_covariance` | `double` | repeated | Row major 3x3 covariance about x, y, z axes (length 9). 0 is interpreted as variance unknown. |
 
 ## `msgs/sensor_msgs/multi_dof_joint_state.proto`
@@ -461,11 +461,11 @@ Representation of state for joints with multiple degrees of freedom, following t
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `joint_names` | `string` | repeated | 关节名 † |
-| 3 | `transforms` | [`automsgs.msgs.geometry_msgs.Transform`](geometry.md#msg-automsgs-msgs-geometry-msgs-transform) | repeated | 各关节变换 † |
-| 4 | `twist` | [`automsgs.msgs.geometry_msgs.Twist`](geometry.md#msg-automsgs-msgs-geometry-msgs-twist) | repeated | 各关节速度 † |
-| 5 | `wrench` | [`automsgs.msgs.geometry_msgs.Wrench`](geometry.md#msg-automsgs-msgs-geometry-msgs-wrench) | repeated | 各关节力 † |
+| 3 | `transforms` | {ref}`automsgs.msgs.geometry_msgs.Transform <msg-automsgs-msgs-geometry-msgs-transform>` | repeated | 各关节变换 † |
+| 4 | `twist` | {ref}`automsgs.msgs.geometry_msgs.Twist <msg-automsgs-msgs-geometry-msgs-twist>` | repeated | 各关节速度 † |
+| 5 | `wrench` | {ref}`automsgs.msgs.geometry_msgs.Wrench <msg-automsgs-msgs-geometry-msgs-wrench>` | repeated | 各关节力 † |
 
 ## `msgs/sensor_msgs/multi_echo_laser_scan.proto`
 
@@ -480,7 +480,7 @@ Single scan from a multi-echo planar laser range-finder.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与激光坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与激光坐标系 † |
 | 2 | `angle_min` | `float` | — | 起始角，弧度 † |
 | 3 | `angle_max` | `float` | — | 结束角，弧度 † |
 | 4 | `angle_increment` | `float` | — | 相邻束的角步长，弧度 † |
@@ -488,8 +488,8 @@ Single scan from a multi-echo planar laser range-finder.
 | 6 | `scan_time` | `float` | — | 扫完一帧的时间，秒 † |
 | 7 | `range_min` | `float` | — | 有效量程下限，米 † |
 | 8 | `range_max` | `float` | — | 有效量程上限，米 † |
-| 9 | `ranges` | [`LaserEcho`](sensor.md#msg-automsgs-msgs-sensor-msgs-laserecho) | repeated | 每束的多回波距离列表 † |
-| 10 | `intensities` | [`LaserEcho`](sensor.md#msg-automsgs-msgs-sensor-msgs-laserecho) | repeated | 每束的多回波强度列表 † |
+| 9 | `ranges` | {ref}`LaserEcho <msg-automsgs-msgs-sensor-msgs-laserecho>` | repeated | 每束的多回波距离列表 † |
+| 10 | `intensities` | {ref}`LaserEcho <msg-automsgs-msgs-sensor-msgs-laserecho>` | repeated | 每束的多回波强度列表 † |
 
 ## `msgs/sensor_msgs/nav_sat_fix.proto`
 
@@ -504,13 +504,13 @@ Navigation Satellite fix for any Global Navigation Satellite System. Specified u
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `status` | [`NavSatStatus`](sensor.md#msg-automsgs-msgs-sensor-msgs-navsatstatus) | — | Satellite fix status information. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `status` | {ref}`NavSatStatus <msg-automsgs-msgs-sensor-msgs-navsatstatus>` | — | Satellite fix status information. |
 | 3 | `latitude` | `double` | — | Latitude [degrees]. Positive is north of equator; negative is south. |
 | 4 | `longitude` | `double` | — | Longitude [degrees]. Positive is east of prime meridian; negative is west. |
 | 5 | `altitude` | `double` | — | Altitude [m] above the WGS 84 ellipsoid (NaN if not available). |
 | 6 | `position_covariance` | `double` | repeated | Position covariance [m^2] in ENU, row-major 3x3, length 9. |
-| 7 | `position_covariance_type` | [`CovarianceType`](sensor.md#msg-automsgs-msgs-sensor-msgs-navsatfix-covariancetype) | — | 协方差类型枚举 † |
+| 7 | `position_covariance_type` | {ref}`CovarianceType <msg-automsgs-msgs-sensor-msgs-navsatfix-covariancetype>` | — | 协方差类型枚举 † |
 
 (msg-automsgs-msgs-sensor-msgs-navsatfix-covariancetype)=
 ### 枚举 CovarianceType
@@ -584,9 +584,9 @@ Deprecated in favor of PointCloud2. Holds a collection of 3D points plus optiona
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Time of sensor data acquisition, coordinate frame ID. |
-| 2 | `points` | [`automsgs.msgs.geometry_msgs.Point32`](geometry.md#msg-automsgs-msgs-geometry-msgs-point32) | repeated | 3D points in the frame given by the header. |
-| 3 | `channels` | [`ChannelFloat32`](sensor.md#msg-automsgs-msgs-sensor-msgs-channelfloat32) | repeated | Optional channels associated 1:1 with points. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Time of sensor data acquisition, coordinate frame ID. |
+| 2 | `points` | {ref}`automsgs.msgs.geometry_msgs.Point32 <msg-automsgs-msgs-geometry-msgs-point32>` | repeated | 3D points in the frame given by the header. |
+| 3 | `channels` | {ref}`ChannelFloat32 <msg-automsgs-msgs-sensor-msgs-channelfloat32>` | repeated | Optional channels associated 1:1 with points. |
 
 ## `msgs/sensor_msgs/point_cloud2.proto`
 
@@ -601,10 +601,10 @@ Deprecated in favor of PointCloud2. Holds a collection of 3D points plus optiona
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与坐标系 † |
 | 2 | `height` | `uint32` | — | 行数，无序点云为 1 † |
 | 3 | `width` | `uint32` | — | 每行点数 † |
-| 4 | `fields` | [`PointField`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointfield) | repeated | 字段描述列表 † |
+| 4 | `fields` | {ref}`PointField <msg-automsgs-msgs-sensor-msgs-pointfield>` | repeated | 字段描述列表 † |
 | 5 | `is_bigendian` | `bool` | — | 字段字节序是否大端 † |
 | 6 | `point_step` | `uint32` | — | 单个点占用的字节数 † |
 | 7 | `row_step` | `uint32` | — | 单行占用的字节数 † |
@@ -626,7 +626,7 @@ Description of one field within a PointCloud2 point.
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 字段名，如 x、y、z、intensity † |
 | 2 | `offset` | `uint32` | — | 字段在单个点内的字节偏移 † |
-| 3 | `datatype` | [`DataType`](sensor.md#msg-automsgs-msgs-sensor-msgs-pointfield-datatype) | — | 元素类型枚举 † |
+| 3 | `datatype` | {ref}`DataType <msg-automsgs-msgs-sensor-msgs-pointfield-datatype>` | — | 元素类型枚举 † |
 | 4 | `count` | `uint32` | — | 该字段的元素个数 † |
 
 (msg-automsgs-msgs-sensor-msgs-pointfield-datatype)=
@@ -659,11 +659,11 @@ FMCW radar track relative to the radar frame. Not intended alone; use RadarTrack
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `uuid` | [`automsgs.msgs.unique_identifier_msgs.UUID`](basic.md#msg-automsgs-msgs-unique-identifier-msgs-uuid) | — | Unique object id from the radar. |
-| 2 | `position` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | Centroid; z ignored for 2D tracking. |
-| 3 | `velocity` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 目标速度 † |
-| 4 | `acceleration` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 目标加速度 † |
-| 5 | `size` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | Size in the sensor frame (e.g. length/width/height). |
+| 1 | `uuid` | {ref}`automsgs.msgs.unique_identifier_msgs.UUID <msg-automsgs-msgs-unique-identifier-msgs-uuid>` | — | Unique object id from the radar. |
+| 2 | `position` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | Centroid; z ignored for 2D tracking. |
+| 3 | `velocity` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 目标速度 † |
+| 4 | `acceleration` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 目标加速度 † |
+| 5 | `size` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | Size in the sensor frame (e.g. length/width/height). |
 | 6 | `classification` | `uint32` | — | Optional class; prefer Classification values, vendors may use >= 32000. |
 | 7 | `position_covariance` | `float` | repeated | Upper-triangle covariances about x, y, z (length 6 each). |
 | 8 | `velocity_covariance` | `float` | repeated | 速度协方差 † |
@@ -690,8 +690,8 @@ Object classifications. Vendor-specific values may start at 32000 (e.g. Car).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `tracks` | [`RadarTrack`](sensor.md#msg-automsgs-msgs-sensor-msgs-radartrack) | repeated | 目标列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `tracks` | {ref}`RadarTrack <msg-automsgs-msgs-sensor-msgs-radartrack>` | repeated | 目标列表 † |
 
 (msg-automsgs-msgs-sensor-msgs-radarreturn)=
 ### RadarReturn
@@ -715,8 +715,8 @@ Single detection relative to the radar frame. Not intended alone; use RadarScan 
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `returns` | [`RadarReturn`](sensor.md#msg-automsgs-msgs-sensor-msgs-radarreturn) | repeated | 回波列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `returns` | {ref}`RadarReturn <msg-automsgs-msgs-sensor-msgs-radarreturn>` | repeated | 回波列表 † |
 
 ## `msgs/sensor_msgs/range.proto`
 
@@ -731,8 +731,8 @@ Single range reading from an active ranger.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 采集时间与坐标系 † |
-| 2 | `radiation_type` | [`RadiationType`](sensor.md#msg-automsgs-msgs-sensor-msgs-range-radiationtype) | — | 测距介质枚举，超声或红外 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 采集时间与坐标系 † |
+| 2 | `radiation_type` | {ref}`RadiationType <msg-automsgs-msgs-sensor-msgs-range-radiationtype>` | — | 测距介质枚举，超声或红外 † |
 | 3 | `field_of_view` | `float` | — | Size of the arc the distance reading is valid for [rad]. |
 | 4 | `min_range` | `float` | — | Minimum and maximum range values [m]. |
 | 5 | `max_range` | `float` | — | 量程上限，米 † |
@@ -782,7 +782,7 @@ Single reading from a relative humidity sensor.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | timestamp of the measurement; frame_id is the sensor location. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | timestamp of the measurement; frame_id is the sensor location. |
 | 2 | `relative_humidity` | `double` | — | Relative humidity from 0.0 (no water vapor) to 1.0 (saturation). |
 | 3 | `variance` | `double` | — | 0 is interpreted as variance unknown. |
 
@@ -799,7 +799,7 @@ Single temperature reading.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `temperature` | `double` | — | 温度，摄氏度 † |
 | 3 | `variance` | `double` | — | 测量方差 † |
 
@@ -816,8 +816,8 @@ Measurement from an external time source not synchronized with the system clock.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `time_ref` | [`automsgs.msgs.builtin_interfaces.Time`](basic.md#msg-automsgs-msgs-builtin-interfaces-time) | — | 外部参考时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `time_ref` | {ref}`automsgs.msgs.builtin_interfaces.Time <msg-automsgs-msgs-builtin-interfaces-time>` | — | 外部参考时间 † |
 | 3 | `source` | `string` | — | 时间源说明 † |
 
 ## `msgs/stereo_msgs/disparity_image.proto`
@@ -833,11 +833,11 @@ Floating point disparity image with stereo geometry.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Separate header for compatibility with TimeSynchronizer. |
-| 2 | `image` | [`automsgs.msgs.sensor_msgs.Image`](sensor.md#msg-automsgs-msgs-sensor-msgs-image) | — | Disparity image, adjusted for principal point offsets. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Separate header for compatibility with TimeSynchronizer. |
+| 2 | `image` | {ref}`automsgs.msgs.sensor_msgs.Image <msg-automsgs-msgs-sensor-msgs-image>` | — | Disparity image, adjusted for principal point offsets. |
 | 3 | `f` | `float` | — | Stereo geometry: depth Z = f * T / d. focal length in pixels |
 | 4 | `t` | `float` | — | baseline in world units |
-| 5 | `valid_window` | [`automsgs.msgs.sensor_msgs.RegionOfInterest`](sensor.md#msg-automsgs-msgs-sensor-msgs-regionofinterest) | — | Subwindow of potentially valid disparity values. |
+| 5 | `valid_window` | {ref}`automsgs.msgs.sensor_msgs.RegionOfInterest <msg-automsgs-msgs-sensor-msgs-regionofinterest>` | — | Subwindow of potentially valid disparity values. |
 | 6 | `min_disparity` | `float` | — | Range of disparities searched. |
 | 7 | `max_disparity` | `float` | — | 最大视差，像素 † |
 | 8 | `delta_d` | `float` | — | Smallest allowed disparity increment. |

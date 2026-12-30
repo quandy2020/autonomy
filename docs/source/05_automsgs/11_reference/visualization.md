@@ -17,9 +17,9 @@ Oriented 3D bounding box with optional score and discrete label. Distinct from v
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of @c pose / @c dimensions. |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | Center pose of the box (position + orientation). |
-| 3 | `dimensions` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | Full extents along the box local X / Y / Z axes (meters). |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of @c pose / @c dimensions. |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | Center pose of the box (position + orientation). |
+| 3 | `dimensions` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | Full extents along the box local X / Y / Z axes (meters). |
 | 4 | `value` | `float` | — | Confidence / score in [0, 1] (or domain-specific scale). |
 | 5 | `label` | `uint32` | — | Discrete class / instance label id. |
 
@@ -36,8 +36,8 @@ Array of @ref BoundingBox detections / tracks.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `boxes` | [`BoundingBox`](visualization.md#msg-automsgs-msgs-visualization-msgs-boundingbox) | repeated | Boxes (each may also carry its own header). |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `boxes` | {ref}`BoundingBox <msg-automsgs-msgs-visualization-msgs-boundingbox>` | repeated | Boxes (each may also carry its own header). |
 
 ## `msgs/visualization_msgs/footstep.proto`
 
@@ -52,11 +52,11 @@ Single planned / executed footstep for biped visualization.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | Foot pose (sole frame) in the parent FootstepArray frame. |
-| 2 | `leg` | [`Leg`](visualization.md#msg-automsgs-msgs-visualization-msgs-footstep-leg) | — | 左/右脚标识 † |
+| 1 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | Foot pose (sole frame) in the parent FootstepArray frame. |
+| 2 | `leg` | {ref}`Leg <msg-automsgs-msgs-visualization-msgs-footstep-leg>` | — | 左/右脚标识 † |
 | 3 | `duration` | `float` | — | Nominal duration of this step (seconds). |
 | 4 | `footstep_group` | `uint32` | — | Logical group / phase id for multi-step sequences. |
-| 5 | `dimensions` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | Foot box extents (length, width, height) in meters. |
+| 5 | `dimensions` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | Foot box extents (length, width, height) in meters. |
 | 6 | `swing_height` | `float` | — | Peak swing height above the ground plane (meters). |
 
 (msg-automsgs-msgs-visualization-msgs-footstep-leg)=
@@ -84,8 +84,8 @@ Ordered sequence of @ref Footstep poses for gait / planner visualization.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of all footstep poses. |
-| 2 | `footsteps` | [`Footstep`](visualization.md#msg-automsgs-msgs-visualization-msgs-footstep) | repeated | 脚步列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of all footstep poses. |
+| 2 | `footsteps` | {ref}`Footstep <msg-automsgs-msgs-visualization-msgs-footstep>` | repeated | 脚步列表 † |
 
 ## `msgs/visualization_msgs/hark_power.proto`
 
@@ -100,7 +100,7 @@ Directional acoustic power spectrum (HARK-style ambient sound display). Each ent
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `powers` | `float` | repeated | Power values per direction bin (linear or dB; consumer-defined units). |
 
 ## `msgs/visualization_msgs/human_skeleton.proto`
@@ -116,9 +116,9 @@ Human skeleton as named bones represented by 3D segments.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of the bone segments. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of the bone segments. |
 | 2 | `bone_names` | `string` | repeated | Bone names; index-aligned with @c bones when provided. |
-| 3 | `bones` | [`Segment`](visualization.md#msg-automsgs-msgs-visualization-msgs-segment) | repeated | Bone geometry as start→end segments. |
+| 3 | `bones` | {ref}`Segment <msg-automsgs-msgs-visualization-msgs-segment>` | repeated | Bone geometry as start→end segments. |
 
 ## `msgs/visualization_msgs/human_skeleton_array.proto`
 
@@ -133,9 +133,9 @@ Array of human skeletons with optional track / person ids.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `human_ids` | `int32` | repeated | Person / track ids; index-aligned with @c skeletons when used. |
-| 3 | `skeletons` | [`HumanSkeleton`](visualization.md#msg-automsgs-msgs-visualization-msgs-humanskeleton) | repeated | 人体骨架列表 † |
+| 3 | `skeletons` | {ref}`HumanSkeleton <msg-automsgs-msgs-visualization-msgs-humanskeleton>` | repeated | 人体骨架列表 † |
 
 ## `msgs/visualization_msgs/image_marker.proto`
 
@@ -150,19 +150,19 @@ Array of human skeletons with optional track / person ids.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与图像坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与图像坐标系 † |
 | 2 | `ns` | `string` | — | 命名空间 † |
 | 3 | `id` | `int32` | — | 标识；ns 与 id 共同确定一个标记 † |
 | 4 | `type` | `Type` | — | 标记类型枚举 † |
 | 5 | `action` | `Action` | — | 添加或删除 † |
-| 6 | `position` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 位置 † |
+| 6 | `position` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 位置 † |
 | 7 | `scale` | `float` | — | 线宽，像素 † |
-| 8 | `outline_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 描边颜色 † |
+| 8 | `outline_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 描边颜色 † |
 | 9 | `filled` | `uint32` | — | 是否填充 † |
-| 10 | `fill_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 填充颜色 † |
-| 11 | `lifetime` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 存活时长，0 为永久 † |
-| 12 | `points` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 点列表 † |
-| 13 | `outline_colors` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | repeated | 逐点描边颜色 † |
+| 10 | `fill_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 填充颜色 † |
+| 11 | `lifetime` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 存活时长，0 为永久 † |
+| 12 | `points` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 点列表 † |
+| 13 | `outline_colors` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | repeated | 逐点描边颜色 † |
 
 (msg-automsgs-msgs-visualization-msgs-imagemarker-type)=
 ### 枚举 Type
@@ -200,13 +200,13 @@ Interactive marker definition.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 交互标记位姿 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 交互标记位姿 † |
 | 3 | `name` | `string` | — | 标记名 † |
 | 4 | `description` | `string` | — | 说明 † |
 | 5 | `scale` | `float` | — | 整体缩放 † |
-| 6 | `menu_entries` | [`MenuEntry`](visualization.md#msg-automsgs-msgs-visualization-msgs-menuentry) | repeated | 右键菜单项 † |
-| 7 | `controls` | [`InteractiveMarkerControl`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol) | repeated | 交互控件列表 † |
+| 6 | `menu_entries` | {ref}`MenuEntry <msg-automsgs-msgs-visualization-msgs-menuentry>` | repeated | 右键菜单项 † |
+| 7 | `controls` | {ref}`InteractiveMarkerControl <msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol>` | repeated | 交互控件列表 † |
 
 ## `msgs/visualization_msgs/interactive_marker_control.proto`
 
@@ -222,11 +222,11 @@ Control for an interactive marker.
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `name` | `string` | — | 控件名 † |
-| 2 | `orientation` | [`automsgs.msgs.geometry_msgs.Quaternion`](geometry.md#msg-automsgs-msgs-geometry-msgs-quaternion) | — | 控件朝向 † |
-| 3 | `orientation_mode` | [`OrientationMode`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol-orientationmode) | — | 朝向模式枚举 † |
-| 4 | `interaction_mode` | [`InteractionMode`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol-interactionmode) | — | 交互模式枚举 † |
+| 2 | `orientation` | {ref}`automsgs.msgs.geometry_msgs.Quaternion <msg-automsgs-msgs-geometry-msgs-quaternion>` | — | 控件朝向 † |
+| 3 | `orientation_mode` | {ref}`OrientationMode <msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol-orientationmode>` | — | 朝向模式枚举 † |
+| 4 | `interaction_mode` | {ref}`InteractionMode <msg-automsgs-msgs-visualization-msgs-interactivemarkercontrol-interactionmode>` | — | 交互模式枚举 † |
 | 5 | `always_visible` | `bool` | — | 是否始终可见 † |
-| 6 | `markers` | [`Marker`](visualization.md#msg-automsgs-msgs-visualization-msgs-marker) | repeated | 控件内的可视化标记 † |
+| 6 | `markers` | {ref}`Marker <msg-automsgs-msgs-visualization-msgs-marker>` | repeated | 控件内的可视化标记 † |
 | 7 | `independent_marker_orientation` | `bool` | — | 标记是否独立定向 † |
 | 8 | `description` | `string` | — | 说明 † |
 
@@ -272,14 +272,14 @@ Feedback from interactive marker GUI.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
 | 2 | `client_id` | `string` | — | 客户端标识 † |
 | 3 | `marker_name` | `string` | — | 标记名 † |
 | 4 | `control_name` | `string` | — | 控件名 † |
-| 5 | `event_type` | [`EventType`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkerfeedback-eventtype) | — | 事件类型枚举 † |
-| 6 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 事件发生时的位姿 † |
+| 5 | `event_type` | {ref}`EventType <msg-automsgs-msgs-visualization-msgs-interactivemarkerfeedback-eventtype>` | — | 事件类型枚举 † |
+| 6 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 事件发生时的位姿 † |
 | 7 | `menu_entry_id` | `uint32` | — | 被点击的菜单项 † |
-| 8 | `mouse_point` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | 鼠标在标记坐标系中的位置 † |
+| 8 | `mouse_point` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | 鼠标在标记坐标系中的位置 † |
 | 9 | `mouse_point_valid` | `bool` | — | 鼠标位置是否有效 † |
 
 (msg-automsgs-msgs-visualization-msgs-interactivemarkerfeedback-eventtype)=
@@ -311,7 +311,7 @@ Initial full state of interactive markers.
 |---|---|---|---|---|
 | 1 | `server_id` | `string` | — | 服务端标识 † |
 | 2 | `seq_num` | `uint64` | — | 序号 † |
-| 3 | `markers` | [`InteractiveMarker`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarker) | repeated | 全量标记 † |
+| 3 | `markers` | {ref}`InteractiveMarker <msg-automsgs-msgs-visualization-msgs-interactivemarker>` | repeated | 全量标记 † |
 
 ## `msgs/visualization_msgs/interactive_marker_pose.proto`
 
@@ -326,8 +326,8 @@ Pose of an interactive marker.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 标记位姿 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 标记位姿 † |
 | 3 | `name` | `string` | — | 标记名 † |
 
 ## `msgs/visualization_msgs/interactive_marker_update.proto`
@@ -345,9 +345,9 @@ Incremental update or keep-alive for interactive markers.
 |---|---|---|---|---|
 | 1 | `server_id` | `string` | — | 服务端标识 † |
 | 2 | `seq_num` | `uint64` | — | 序号 † |
-| 3 | `type` | [`UpdateType`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkerupdate-updatetype) | — | 更新类型枚举 † |
-| 4 | `markers` | [`InteractiveMarker`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarker) | repeated | 新增或修改的标记 † |
-| 5 | `poses` | [`InteractiveMarkerPose`](visualization.md#msg-automsgs-msgs-visualization-msgs-interactivemarkerpose) | repeated | 位姿更新 † |
+| 3 | `type` | {ref}`UpdateType <msg-automsgs-msgs-visualization-msgs-interactivemarkerupdate-updatetype>` | — | 更新类型枚举 † |
+| 4 | `markers` | {ref}`InteractiveMarker <msg-automsgs-msgs-visualization-msgs-interactivemarker>` | repeated | 新增或修改的标记 † |
+| 5 | `poses` | {ref}`InteractiveMarkerPose <msg-automsgs-msgs-visualization-msgs-interactivemarkerpose>` | repeated | 位姿更新 † |
 | 6 | `erases` | `string` | repeated | 要删除的标记名 † |
 
 (msg-automsgs-msgs-visualization-msgs-interactivemarkerupdate-updatetype)=
@@ -373,24 +373,24 @@ Generic visualization marker.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间戳与参考坐标系 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间戳与参考坐标系 † |
 | 2 | `ns` | `string` | — | 命名空间 † |
 | 3 | `id` | `int32` | — | 标识；ns 与 id 共同确定一个标记 † |
 | 4 | `type` | `Type` | — | 形状类型枚举 † |
 | 5 | `action` | `Action` | — | 添加、修改或删除 † |
-| 6 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | 标记在 header.frame_id 下的位姿 † |
-| 7 | `scale` | [`automsgs.msgs.geometry_msgs.Vector3`](geometry.md#msg-automsgs-msgs-geometry-msgs-vector3) | — | 尺寸，米；线宽类标记用单分量 † |
-| 8 | `color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | 颜色，RGBA 各 0 到 1 † |
-| 9 | `lifetime` | [`automsgs.msgs.builtin_interfaces.Duration`](basic.md#msg-automsgs-msgs-builtin-interfaces-duration) | — | 存活时长，0 表示永久 † |
+| 6 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | 标记在 header.frame_id 下的位姿 † |
+| 7 | `scale` | {ref}`automsgs.msgs.geometry_msgs.Vector3 <msg-automsgs-msgs-geometry-msgs-vector3>` | — | 尺寸，米；线宽类标记用单分量 † |
+| 8 | `color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | 颜色，RGBA 各 0 到 1 † |
+| 9 | `lifetime` | {ref}`automsgs.msgs.builtin_interfaces.Duration <msg-automsgs-msgs-builtin-interfaces-duration>` | — | 存活时长，0 表示永久 † |
 | 10 | `frame_locked` | `bool` | — | 是否锁定在指定帧，不随 TF 移动 † |
-| 11 | `points` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | 点列表，用于线、点与三角列表 † |
-| 12 | `colors` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | repeated | 逐点颜色 † |
+| 11 | `points` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | 点列表，用于线、点与三角列表 † |
+| 12 | `colors` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | repeated | 逐点颜色 † |
 | 13 | `texture_resource` | `string` | — | 贴图资源路径 † |
-| 14 | `texture` | [`automsgs.msgs.sensor_msgs.CompressedImage`](sensor.md#msg-automsgs-msgs-sensor-msgs-compressedimage) | — | 内嵌贴图 † |
-| 15 | `uv_coordinates` | [`UVCoordinate`](visualization.md#msg-automsgs-msgs-visualization-msgs-uvcoordinate) | repeated | 逐点 UV 坐标 † |
+| 14 | `texture` | {ref}`automsgs.msgs.sensor_msgs.CompressedImage <msg-automsgs-msgs-sensor-msgs-compressedimage>` | — | 内嵌贴图 † |
+| 15 | `uv_coordinates` | {ref}`UVCoordinate <msg-automsgs-msgs-visualization-msgs-uvcoordinate>` | repeated | 逐点 UV 坐标 † |
 | 16 | `text` | `string` | — | 文本内容 † |
 | 17 | `mesh_resource` | `string` | — | 网格资源路径 † |
-| 18 | `mesh_file` | [`MeshFile`](visualization.md#msg-automsgs-msgs-visualization-msgs-meshfile) | — | 内嵌网格 † |
+| 18 | `mesh_file` | {ref}`MeshFile <msg-automsgs-msgs-visualization-msgs-meshfile>` | — | 内嵌网格 † |
 | 19 | `mesh_use_embedded_materials` | `bool` | — | 是否使用网格自带材质 † |
 
 (msg-automsgs-msgs-visualization-msgs-marker-type)=
@@ -442,7 +442,7 @@ Array of markers.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `markers` | [`Marker`](visualization.md#msg-automsgs-msgs-visualization-msgs-marker) | repeated | 一组标记 † |
+| 1 | `markers` | {ref}`Marker <msg-automsgs-msgs-visualization-msgs-marker>` | repeated | 一组标记 † |
 
 ## `msgs/visualization_msgs/menu_entry.proto`
 
@@ -461,7 +461,7 @@ Menu entry for interactive marker.
 | 2 | `parent_id` | `uint32` | — | 父菜单项编号 † |
 | 3 | `title` | `string` | — | 显示文本 † |
 | 4 | `command` | `string` | — | 命令字符串 † |
-| 5 | `command_type` | [`CommandType`](visualization.md#msg-automsgs-msgs-visualization-msgs-menuentry-commandtype) | — | 命令类型枚举 † |
+| 5 | `command_type` | {ref}`CommandType <msg-automsgs-msgs-visualization-msgs-menuentry-commandtype>` | — | 命令类型枚举 † |
 
 (msg-automsgs-msgs-visualization-msgs-menuentry-commandtype)=
 ### 枚举 CommandType
@@ -534,8 +534,8 @@ Fit operator action.
 | 2 | `current_index` | `uint32` | — | Zero-based index of the highlighted menu entry. |
 | 3 | `menus` | `string` | repeated | Ordered menu entry labels. |
 | 4 | `title` | `string` | — | Optional title shown above the menu entries. |
-| 5 | `bg_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | Background color. |
-| 6 | `fg_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | Foreground / text color. |
+| 5 | `bg_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | Background color. |
+| 6 | `fg_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | Foreground / text color. |
 
 (msg-automsgs-msgs-visualization-msgs-overlaymenu-action)=
 ### 枚举 Action
@@ -567,11 +567,11 @@ Menu interaction action.
 | 3 | `height` | `int32` | — | Overlay height in pixels. |
 | 4 | `left` | `int32` | — | Left edge offset from the viewport origin (pixels). |
 | 5 | `top` | `int32` | — | Top edge offset from the viewport origin (pixels). |
-| 6 | `bg_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | Background fill color (RGBA, typically with alpha). |
+| 6 | `bg_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | Background fill color (RGBA, typically with alpha). |
 | 7 | `line_width` | `int32` | — | Optional border / outline width in pixels. |
 | 8 | `text_size` | `float` | — | Font size in points (or display units used by the renderer). |
 | 9 | `font` | `string` | — | Font family name (empty → renderer default). |
-| 10 | `fg_color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | Foreground text color. |
+| 10 | `fg_color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | Foreground text color. |
 | 11 | `text` | `string` | — | UTF-8 text content to render. |
 
 (msg-automsgs-msgs-visualization-msgs-overlaytext-action)=
@@ -599,15 +599,15 @@ Overlay lifecycle action.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of @c pose. |
-| 2 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | Pose of the pictogram in @c header.frame_id. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of @c pose. |
+| 2 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | Pose of the pictogram in @c header.frame_id. |
 | 3 | `action` | `Action` | — | 动作枚举 † |
-| 4 | `mode` | [`Mode`](visualization.md#msg-automsgs-msgs-visualization-msgs-pictogram-mode) | — | 显示模式枚举 † |
+| 4 | `mode` | {ref}`Mode <msg-automsgs-msgs-visualization-msgs-pictogram-mode>` | — | 显示模式枚举 † |
 | 5 | `character` | `string` | — | Glyph id or string content (see @c mode). |
 | 6 | `size` | `double` | — | Visual size in meters (approximate glyph height). |
 | 7 | `ttl` | `double` | — | Time-to-live in seconds (0 → keep until deleted). |
 | 8 | `speed` | `double` | — | Animation speed (units depend on @c action). |
-| 9 | `color` | [`automsgs.msgs.std_msgs.ColorRGBA`](basic.md#msg-automsgs-msgs-std-msgs-colorrgba) | — | Glyph / text color. |
+| 9 | `color` | {ref}`automsgs.msgs.std_msgs.ColorRGBA <msg-automsgs-msgs-std-msgs-colorrgba>` | — | Glyph / text color. |
 
 (msg-automsgs-msgs-visualization-msgs-pictogram-action)=
 ### 枚举 Action
@@ -651,8 +651,8 @@ Array of @ref Pictogram entries sharing a common stamp / frame.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
-| 2 | `pictograms` | [`Pictogram`](visualization.md#msg-automsgs-msgs-visualization-msgs-pictogram) | repeated | Pictograms to display (each may carry its own pose header). |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
+| 2 | `pictograms` | {ref}`Pictogram <msg-automsgs-msgs-visualization-msgs-pictogram>` | repeated | Pictograms to display (each may carry its own pose header). |
 
 ## `msgs/visualization_msgs/polygon_array.proto`
 
@@ -667,8 +667,8 @@ Array of stamped polygons with optional parallel label / likelihood arrays.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `polygons` | [`automsgs.msgs.geometry_msgs.PolygonStamped`](geometry.md#msg-automsgs-msgs-geometry-msgs-polygonstamped) | repeated | Polygons (each stamped with its own frame when set). |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `polygons` | {ref}`automsgs.msgs.geometry_msgs.PolygonStamped <msg-automsgs-msgs-geometry-msgs-polygonstamped>` | repeated | Polygons (each stamped with its own frame when set). |
 | 3 | `labels` | `uint32` | repeated | Optional class / instance labels; index-aligned with @c polygons when used. |
 | 4 | `likelihood` | `float` | repeated | Optional confidence scores; index-aligned with @c polygons when used. |
 
@@ -714,9 +714,9 @@ Recorder / player action.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of @c start_point / @c end_point. |
-| 2 | `start_point` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | Segment start (meters). |
-| 3 | `end_point` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | — | Segment end (meters). |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of @c start_point / @c end_point. |
+| 2 | `start_point` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | Segment start (meters). |
+| 3 | `end_point` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | — | Segment end (meters). |
 
 ## `msgs/visualization_msgs/segment_array.proto`
 
@@ -731,8 +731,8 @@ Array of @ref Segment primitives for line / edge visualization.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `segments` | [`Segment`](visualization.md#msg-automsgs-msgs-visualization-msgs-segment) | repeated | 线段列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `segments` | {ref}`Segment <msg-automsgs-msgs-visualization-msgs-segment>` | repeated | 线段列表 † |
 
 ## `msgs/visualization_msgs/simple_occupancy_grid.proto`
 
@@ -747,10 +747,10 @@ Planar occupancy grid: plane coefficients + occupied cell centers.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of @c cells. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of @c cells. |
 | 2 | `coefficients` | `float` | repeated | Plane coefficients [a, b, c, d] for ax + by + cz + d = 0 (length 4). |
 | 3 | `resolution` | `float` | — | Cell size / spacing in meters. |
-| 4 | `cells` | [`automsgs.msgs.geometry_msgs.Point`](geometry.md#msg-automsgs-msgs-geometry-msgs-point) | repeated | Occupied cell centers projected onto the plane. |
+| 4 | `cells` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | Occupied cell centers projected onto the plane. |
 
 ## `msgs/visualization_msgs/simple_occupancy_grid_array.proto`
 
@@ -765,8 +765,8 @@ Array of @ref SimpleOccupancyGrid layers / patches.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `grids` | [`SimpleOccupancyGrid`](visualization.md#msg-automsgs-msgs-visualization-msgs-simpleoccupancygrid) | repeated | 栅格列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `grids` | {ref}`SimpleOccupancyGrid <msg-automsgs-msgs-visualization-msgs-simpleoccupancygrid>` | repeated | 栅格列表 † |
 
 ## `msgs/visualization_msgs/string_stamped.proto`
 
@@ -781,7 +781,7 @@ Timestamped string payload (commands, status text, etc.).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
 | 2 | `data` | `string` | — | UTF-8 string payload. |
 
 ## `msgs/visualization_msgs/torus.proto`
@@ -797,9 +797,9 @@ Torus (ring) primitive: major / minor radii about a center pose.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | Frame of @c pose. |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | Frame of @c pose. |
 | 2 | `failure` | `bool` | — | @c true when estimation / detection failed (visualizers may hide or flag). |
-| 3 | `pose` | [`automsgs.msgs.geometry_msgs.Pose`](geometry.md#msg-automsgs-msgs-geometry-msgs-pose) | — | Center pose; torus lies in the local XY plane by convention. |
+| 3 | `pose` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | — | Center pose; torus lies in the local XY plane by convention. |
 | 4 | `large_radius` | `double` | — | Distance from center to tube centerline (meters). |
 | 5 | `small_radius` | `double` | — | Tube (minor) radius (meters). |
 
@@ -816,8 +816,8 @@ Array of @ref Torus primitives.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `header` | [`automsgs.msgs.std_msgs.Header`](basic.md#msg-automsgs-msgs-std-msgs-header) | — | 时间与坐标系 † |
-| 2 | `toruses` | [`Torus`](visualization.md#msg-automsgs-msgs-visualization-msgs-torus) | repeated | 圆环列表 † |
+| 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间与坐标系 † |
+| 2 | `toruses` | {ref}`Torus <msg-automsgs-msgs-visualization-msgs-torus>` | repeated | 圆环列表 † |
 
 ## `msgs/visualization_msgs/uv_coordinate.proto`
 
