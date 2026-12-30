@@ -407,33 +407,9 @@ jobs:
         if: always() && steps.build-nav.outcome == 'success'
         run: ctest --test-dir build/autonomy-nav -R "^planning\\." --output-on-failure
 
-      - name: Run Control Policy GTest suites
+      - name: Run Control Policy CTest suites
         if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_(action_schema|proprio_encoder|safety_filter|path_encoder|frame_align|sand_planner)_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · differential_drive
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_differential_drive_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · timed_trajectory
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_timed_trajectory_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · local_ground
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_local_ground_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · local_trajectory_safety
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_local_trajectory_safety_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · trajectory_tracker
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_trajectory_tracker_test$" --output-on-failure
-
-      - name: Run Control Policy SandPlanner · native_spline_tracker
-        if: always() && steps.build-nav.outcome == 'success'
-        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_native_spline_tracker_test$" --output-on-failure
+        run: ctest --test-dir build/autonomy-nav -R "^control\\.policy_" --output-on-failure
 
       - name: Run Control NeuPAN CTest suites
         if: always() && steps.build-nav.outcome == 'success'

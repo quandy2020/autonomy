@@ -323,6 +323,7 @@ bool NativeSplineTracker::ValidateFeedback(const automsgs::msgs::geometry_msgs::
     const double skew_tolerance = std::max(age_tolerance, 1.0);
     const double newest_stamp = std::max(pose_stamp, velocity_stamp);
     if (now_sec + age_tolerance < newest_stamp ||
+        now_sec - newest_stamp > age_tolerance ||
         newest_stamp - pose_stamp > skew_tolerance ||
         newest_stamp - velocity_stamp > age_tolerance ||
         std::abs(pose_stamp - velocity_stamp) > skew_tolerance) {
