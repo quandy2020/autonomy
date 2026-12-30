@@ -160,6 +160,7 @@ jobs:
             liblz4-dev \
             libopencv-dev \
             libprotobuf-dev \
+            libprotoc-dev \
             libssl-dev \
             ninja-build \
             nlohmann-json3-dev \
@@ -216,6 +217,7 @@ jobs:
             libgtest-dev \
             liblz4-dev \
             libprotobuf-dev \
+            libprotoc-dev \
             libsqlite3-dev \
             libssl-dev \
             libswscale-dev \
