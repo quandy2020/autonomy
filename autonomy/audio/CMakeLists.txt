@@ -68,3 +68,11 @@ autocmake_install_share(audio
   CONF_PATTERN "*.pb.txt" "*.yaml"
   DAG_PATTERN "*.dag"
   LAUNCH_PATTERN "*.launch")
+
+# --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+autocmake_test(audio.options_test
+  SOURCES audio_options_test.cpp options.cpp
+  DEPENDENCIES autonomy_common autonomy_proto)

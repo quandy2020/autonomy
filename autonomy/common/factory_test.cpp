@@ -27,6 +27,7 @@ namespace {
 class Base
 {
 public:
+    virtual ~Base() = default;
     virtual std::string Name() const {
         return "base";
     }

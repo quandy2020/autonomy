@@ -170,6 +170,42 @@ endif()
 if(BUILD_TEST AND NOT BUILD_TESTING)
   set(BUILD_TESTING ON)
 endif()
+autocmake_test(common.factory_test
+  SOURCES factory_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.function_traits_test
+  SOURCES function_traits_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.euler_angles_zxy_test
+  SOURCES math/euler_angles_zxy_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.matrix_test
+  SOURCES math/matrix_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.matrix_operations_test
+  SOURCES math/matrix_operations_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.random_test
+  SOURCES math/random_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.aaboxkdtree2d_test
+  SOURCES math/aaboxkdtree2d_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.motion_model.differential_motion_model_test
+  SOURCES motion_model/differential_motion_model_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.motion_model.linear_motion_model_test
+  SOURCES motion_model/linear_motion_model_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.motion_model.stationary_motion_model_test
+  SOURCES motion_model/stationary_motion_model_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.state_vector.generic_state_test
+  SOURCES state_vector/generic_state_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.state_vector.variables_test
+  SOURCES state_vector/variables_test.cpp
+  DEPENDENCIES autonomy_common)
 autocmake_test(common.yaml_test
   SOURCES yaml_test.cpp
   DEPENDENCIES autonomy_common)

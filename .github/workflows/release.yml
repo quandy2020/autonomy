@@ -54,13 +54,13 @@ jobs:
         with:
           submodules: false
 
-      - name: Checkout autolink submodule
-        run: git submodule update --init --depth 1 autolink
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
 
       - name: Install Qt6 and build dependencies
         run: |
           brew update
-          brew install cmake ninja qt@6 protobuf glog gflags assimp eigen pkg-config
+          brew install cmake ninja qt@6 protobuf glog gflags assimp eigen lz4 pkg-config
 
       - name: Build autoviz_app
         run: |
@@ -99,8 +99,8 @@ jobs:
         with:
           submodules: false
 
-      - name: Checkout autolink submodule
-        run: git submodule update --init --depth 1 autolink
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
 
       - name: Install Qt6 and build dependencies
         run: |
@@ -109,12 +109,15 @@ jobs:
             build-essential \
             cmake \
             libassimp-dev \
+            libbz2-dev \
             libeigen3-dev \
             libgflags-dev \
             libgl1-mesa-dev \
             libglu1-mesa-dev \
             libgoogle-glog-dev \
+            liblz4-dev \
             libprotobuf-dev \
+            libprotoc-dev \
             libqt6svg6-dev \
             libqt6websockets6-dev \
             libssl-dev \
@@ -123,6 +126,7 @@ jobs:
             libxrandr-dev \
             libzzip-dev \
             ninja-build \
+            nlohmann-json3-dev \
             pkg-config \
             protobuf-compiler \
             qt6-base-dev \
@@ -164,8 +168,8 @@ jobs:
         with:
           submodules: false
 
-      - name: Checkout autolink submodule
-        run: git submodule update --init --depth 1 autolink
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
 
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4

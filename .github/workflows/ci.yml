@@ -93,6 +93,13 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/build/automsgs_py
         run: pytest -q
 
+      - name: Verify autosim wheel and sdist packaging
+        if: matrix.python-version == '3.12'
+        run: |
+          python3 -m pip install -q build twine
+          python3 -m build autosim --outdir build/dist-autosim
+          twine check build/dist-autosim/*
+
   python-benchmark:
     name: Python · benchmark (${{ matrix.python-version }})
     runs-on: ubuntu-24.04
@@ -130,6 +137,13 @@ jobs:
       - name: Run benchmark unit tests
         working-directory: benchmark
         run: pytest -q
+
+      - name: Verify benchmark wheel and sdist packaging
+        if: matrix.python-version == '3.12'
+        run: |
+          python3 -m pip install -q build twine
+          python3 -m build benchmark --outdir build/dist-benchmark
+          twine check build/dist-benchmark/*
 
   cpp-core-minimal:
     name: C++20 · Core Minimal (Apache-2.0)
@@ -181,7 +195,7 @@ jobs:
           cmake --preset autonomy-minimal \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
 
       - name: Build core minimal targets
         env:
@@ -287,7 +301,7 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DAUTOCMAKE_SANITIZER=ON \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
 
       - name: Build core minimal targets (ASan + UBSan)
         env:
