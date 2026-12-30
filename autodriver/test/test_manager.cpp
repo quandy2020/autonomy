@@ -359,7 +359,12 @@ TEST_F(SensorManagerTest, DynamicBackendPluginLoadsOnDemand) {
               "libautodriver_hesai.so");
     EXPECT_EQ(autodriver::BackendPluginLibraryName("slamtec"),
               "libautodriver_rplidar.so");
+#ifdef AUTODRIVER_HAS_HESAI_PLUGIN
     EXPECT_TRUE(autodriver::EnsureBackendPluginLoaded("hesai"));
     EXPECT_TRUE(reg.HasBackend("hesai"));
     EXPECT_TRUE(reg.HasBackend("pandar"));
+#else
+    GTEST_SKIP()
+        << "AUTODRIVER_WITH_HESAI_SDK is OFF; libautodriver_hesai.so not built";
+#endif
 }

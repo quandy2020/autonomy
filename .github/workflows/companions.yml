@@ -106,6 +106,11 @@ jobs:
             -DAUTOMSGS_BUILD_PYTHON=OFF \
             -DAUTOLINK_BUILD_PYTHON=OFF \
             -DAUTODRIVER_BUILD_TEST=ON \
+            -DAUTODRIVER_WITH_HESAI_SDK=ON \
+            -DAUTODRIVER_WITH_ORBBEC=ON \
+            -DAUTODRIVER_WITH_RPLIDAR=ON \
+            -DAUTODRIVER_WITH_LIVOX=ON \
+            -DAUTODRIVER_WITH_JETAUTO=ON \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
             -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autodriver"
 
@@ -235,6 +240,7 @@ jobs:
             liblz4-dev \
             libprotobuf-dev \
             libprotoc-dev \
+            libqt6opengl6-dev \
             libqt6svg6-dev \
             libqt6websockets6-dev \
             libssl-dev \
@@ -249,6 +255,7 @@ jobs:
             pkg-config \
             protobuf-compiler \
             qt6-base-dev \
+            qt6-base-dev-tools \
             uuid-dev \
             xvfb
 

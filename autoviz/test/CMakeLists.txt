@@ -83,25 +83,29 @@ if(AUTOVIZ_BUILD_CORE_TESTS)
   target_include_directories(autoviz_map_display_color_test
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
   target_compile_features(autoviz_map_display_color_test PRIVATE cxx_std_17)
-  target_link_libraries(autoviz_map_display_color_test PRIVATE autoviz)
+  target_link_libraries(autoviz_map_display_color_test
+    PRIVATE autoviz Qt6::Core Qt6::Gui Qt6::Widgets)
   add_test(NAME autoviz_map_display_color_test COMMAND autoviz_map_display_color_test)
   set_tests_properties(autoviz_map_display_color_test PROPERTIES TIMEOUT 30)
 
   add_executable(autoviz_map_display_performance_test core/map_display_performance_test.cpp)
   target_include_directories(autoviz_map_display_performance_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
-  target_link_libraries(autoviz_map_display_performance_test PRIVATE autoviz)
+  target_link_libraries(autoviz_map_display_performance_test
+    PRIVATE autoviz Qt6::Core Qt6::Gui Qt6::Widgets)
   add_test(NAME autoviz_map_display_performance_test COMMAND autoviz_map_display_performance_test)
   set_tests_properties(autoviz_map_display_performance_test PROPERTIES TIMEOUT 30)
 
   add_executable(autoviz_scene_overlay_performance_test core/scene_overlay_performance_test.cpp)
   target_include_directories(autoviz_scene_overlay_performance_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
-  target_link_libraries(autoviz_scene_overlay_performance_test PRIVATE autoviz)
+  target_link_libraries(autoviz_scene_overlay_performance_test
+    PRIVATE autoviz Qt6::Core Qt6::Gui)
   add_test(NAME autoviz_scene_overlay_performance_test COMMAND autoviz_scene_overlay_performance_test)
   set_tests_properties(autoviz_scene_overlay_performance_test PROPERTIES TIMEOUT 30)
 
   add_executable(autoviz_path_display_history_test core/path_display_history_test.cpp)
   target_include_directories(autoviz_path_display_history_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
-  target_link_libraries(autoviz_path_display_history_test PRIVATE autoviz)
+  target_link_libraries(autoviz_path_display_history_test
+    PRIVATE autoviz Qt6::Core Qt6::Gui Qt6::Widgets)
   add_test(NAME autoviz_path_display_history_test COMMAND autoviz_path_display_history_test)
   set_tests_properties(autoviz_path_display_history_test PROPERTIES TIMEOUT 30)
 
@@ -160,7 +164,8 @@ if(AUTOVIZ_BUILD_CORE_TESTS)
   target_include_directories(autoviz_remote_bridge_client_test
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
   target_compile_features(autoviz_remote_bridge_client_test PRIVATE cxx_std_17)
-  target_link_libraries(autoviz_remote_bridge_client_test PRIVATE autoviz Qt6::WebSockets)
+  target_link_libraries(autoviz_remote_bridge_client_test
+    PRIVATE autoviz Qt6::Core Qt6::Network Qt6::WebSockets)
   add_test(NAME autoviz_remote_bridge_client_test COMMAND autoviz_remote_bridge_client_test)
   set_tests_properties(autoviz_remote_bridge_client_test PROPERTIES TIMEOUT 15)
 endif()
