@@ -482,7 +482,10 @@ void GraphPlanner::ReevaluateGoalPosition(const NavigationNode::SharedPtr& goal_
         origin_goal_position_.x(), origin_goal_position_.y(), grid_center_.z());
     const Point3D origin_with_height(origin_goal_position_.x(), origin_goal_position_.y(),
                                      goal_node->position.z());
-    if (ContourGraph::ArePointsConnectFreePolygon(origin_with_height, odometry_node_->position)) {
+    const Point3D& odom_position =
+        odometry_node_ != nullptr ? odometry_node_->position
+                                  : PlannerContext::Active().robot_position;
+    if (ContourGraph::ArePointsConnectFreePolygon(origin_with_height, odom_position)) {
         goal_node->position = origin_with_height;
         return;
     }
