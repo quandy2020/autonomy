@@ -43,3 +43,11 @@ add_library(autonomy::prediction ALIAS autonomy_prediction)
 
 # --- install -----------------------------------------------------------------
 autocmake_install_share(prediction CONF)
+
+# --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+autocmake_test(prediction.server_test
+  SOURCES prediction_server_test.cpp
+  DEPENDENCIES autonomy_prediction)

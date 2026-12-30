@@ -195,7 +195,7 @@ jobs:
           cmake --preset autonomy-minimal \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio;autonomy/prediction"
 
       - name: Build core minimal targets
         env:
@@ -301,7 +301,7 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DAUTOCMAKE_SANITIZER=ON \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio;autonomy/prediction"
 
       - name: Build core minimal targets (ASan + UBSan)
         env:
@@ -456,6 +456,7 @@ jobs:
                  'autonomy/transform/*.cpp' 'autonomy/transform/**/*.cpp' \
                  'autonomy/vehicle/*.cpp' 'autonomy/vehicle/**/*.cpp' \
                  'autonomy/audio/*.cpp' 'autonomy/audio/**/*.cpp' \
+                 'autonomy/prediction/*.cpp' 'autonomy/prediction/**/*.cpp' \
               | grep -Ev '(thirdparty|third_party)/' || true
           )
           echo "count=${#core_cpp[@]}" >> "${GITHUB_OUTPUT}"
@@ -488,7 +489,7 @@ jobs:
             -B build/clang-tidy \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio;autonomy/prediction"
           cmake --build build/clang-tidy --target automsgs -j"$(nproc)"
           CLANG_TIDY_BASE_REF="origin/${GITHUB_BASE_REF}...HEAD" \
             bash scripts/run_clang_tidy.sh build/clang-tidy

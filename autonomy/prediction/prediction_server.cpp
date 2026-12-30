@@ -17,5 +17,12 @@
 #include "autonomy/prediction/prediction_server.hpp"
 
 namespace autonomy {
-namespace prediction {}  // namespace prediction
+namespace prediction {
+
+PredictionServer::PredictionServer(const proto::PredictionOptions& options)
+    : options_(options) {}
+
+PredictionServer::~PredictionServer() = default;
+
+}  // namespace prediction
 }  // namespace autonomy

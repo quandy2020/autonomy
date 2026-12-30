@@ -41,3 +41,11 @@ autocmake_library(autonomy_sensor
     autonomy_proto
     autonomy_control)
 add_library(autonomy::sensor ALIAS autonomy_sensor)
+
+# --- tests -------------------------------------------------------------------
+if(BUILD_TEST AND NOT BUILD_TESTING)
+  set(BUILD_TESTING ON)
+endif()
+autocmake_test(sensor.ordered_multi_queue_test
+  SOURCES internal/ordered_multi_queue_test.cpp internal/ordered_multi_queue.cpp
+  DEPENDENCIES autonomy_common)
