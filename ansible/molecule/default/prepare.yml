@@ -1,4 +1,16 @@
 ---
+- name: Bootstrap Python and sudo in minimal systemd container
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Install python3 and sudo before fact gathering  # noqa: command-instead-of-module
+      ansible.builtin.raw: >-
+        test -x /usr/bin/python3 && command -v sudo >/dev/null 2>&1
+        || (apt-get update && DEBIAN_FRONTEND=noninteractive
+        apt-get install -y --no-install-recommends python3 sudo)
+      changed_when: false
+
 - name: Prepare smoke-test artifact
   hosts: all
   become: true
@@ -8,7 +20,7 @@
   tasks:
     - name: Install smoke-test runtime packages
       ansible.builtin.apt:
-        name: [python3, rsync, acl, git, cmake]
+        name: [python3, sudo, rsync, acl, git, cmake]
         state: present
         update_cache: true
 

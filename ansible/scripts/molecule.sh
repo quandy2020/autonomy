@@ -31,4 +31,4 @@ if [[ ! "${MOLECULE_ROLE}" =~ ^[a-z][a-z0-9_]*$ || ! -f "${ROOT}/molecule/roles/
 fi
 export MOLECULE_CONVERGE_PLAYBOOK="${ROOT}/molecule/roles/${MOLECULE_ROLE}/converge.yml"
 export MOLECULE_PROJECT_DIRECTORY="${ROOT}"
-exec molecule test -s default
+exec molecule -v test -s default
