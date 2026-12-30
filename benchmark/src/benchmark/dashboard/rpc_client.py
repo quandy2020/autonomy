@@ -488,7 +488,10 @@ def _enum_default(field: Any) -> str | int:
 def _sample_field_value(field: Any, *, depth: int, max_depth: int, seen: set[str]) -> Any:
     from google.protobuf.descriptor import FieldDescriptor as FD
 
-    if field.label == FD.LABEL_REPEATED:
+    is_repeated = getattr(field, "is_repeated", None)
+    if is_repeated is None:
+        is_repeated = getattr(field, "label", None) == getattr(FD, "LABEL_REPEATED", 3)
+    if is_repeated:
         # map<K,V> is a repeated message with map_entry option.
         msg = field.message_type
         if msg is not None and msg.GetOptions().map_entry:

@@ -30,6 +30,8 @@
 #ifndef TF2_MSGS_TF2_ERROR_H
 #define TF2_MSGS_TF2_ERROR_H
 
+#include <cstdint>
+
 namespace autonomy {
 namespace transform {
 namespace tf2 {

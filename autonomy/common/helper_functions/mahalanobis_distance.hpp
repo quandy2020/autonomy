@@ -17,6 +17,8 @@
 #ifndef AUTONOMY_COMMON_HELPER_FUNCTIONS_MAHALANOBIS_DISTANCE_HPP_
 #define AUTONOMY_COMMON_HELPER_FUNCTIONS_MAHALANOBIS_DISTANCE_HPP_
 
+#include <cstdint>
+
 #include <Eigen/Cholesky>
 
 namespace autonomy {
