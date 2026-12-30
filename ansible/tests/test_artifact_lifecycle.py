@@ -28,6 +28,7 @@ class ArtifactLifecycleTest(unittest.TestCase):
             prefix = '/tmp/autonomy-artifact-' + directory.name
             base = {'autonomy_install_prefix': prefix, 'autonomy_services': ['task'],
                     'autonomy_deploy_mode': 'artifact', 'autonomy_user': 'root',
+                    'autonomy_system_install': False, 'autonomy_install_dependencies': False,
                     'autonomy_config_dir': prefix + '-config', 'autonomy_config_components': ['task']}
             unchanged = os.urandom(64 * 1024)
 
