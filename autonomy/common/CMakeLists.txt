@@ -170,6 +170,48 @@ endif()
 if(BUILD_TEST AND NOT BUILD_TESTING)
   set(BUILD_TESTING ON)
 endif()
+autocmake_test(common.yaml_test
+  SOURCES yaml_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.string_util_test
+  SOURCES string_util_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.lru_cache_test
+  SOURCES lru_cache_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.fixed_ratio_sampler_test
+  SOURCES fixed_ratio_sampler_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.endian_test
+  SOURCES endian_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.time_util_test
+  SOURCES time_util_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.angle_test
+  SOURCES math/angle_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.math_test
+  SOURCES math/math_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.aabox2d_test
+  SOURCES math/aabox2d_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.box2d_test
+  SOURCES math/box2d_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.line_segment2d_test
+  SOURCES math/line_segment2d_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.polygon2d_test
+  SOURCES math/polygon2d_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.math.polynomial_test
+  SOURCES math/polynomial_test.cpp
+  DEPENDENCIES autonomy_common)
+autocmake_test(common.transform.rigid_transform_test
+  SOURCES transform/rigid_transform_test.cpp
+  DEPENDENCIES autonomy_common)
 autocmake_test(common.math.bezier_test
   SOURCES math/bezier_test.cpp
   DEPENDENCIES autonomy_common)
