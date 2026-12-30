@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/common/ogre_overlay_draw.hpp"
 
+#include <algorithm>
 #include <QtMath>
 
 #include <cmath>

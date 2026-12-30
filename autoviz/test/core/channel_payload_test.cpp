@@ -11,6 +11,7 @@
  * malformed cases are covered here.
  */
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>

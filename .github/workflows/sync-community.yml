@@ -1,0 +1,132 @@
+name: Sync Community Labels & Milestones
+
+# One-click idempotent sync for .github/labels.yml and the active release
+# milestone (default: v0.4.0). Uses only the repository GITHUB_TOKEN.
+
+on:
+  workflow_dispatch:
+    inputs:
+      milestone_title:
+        description: "Release milestone to ensure exists (leave empty to skip)"
+        type: string
+        default: "v0.4.0"
+      milestone_description:
+        description: "Milestone description"
+        type: string
+        default: "Open-Source Readiness & Modular Core (Apache-2.0 default build, green CI/docs/Ansible, exported CMake packages, first tagged release)"
+
+permissions:
+  issues: write
+
+jobs:
+  sync:
+    name: Sync Labels & Milestone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Sync labels from .github/labels.yml and ensure milestone
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          MILESTONE_TITLE: ${{ inputs.milestone_title }}
+          MILESTONE_DESCRIPTION: ${{ inputs.milestone_description }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GITHUB_TOKEN"]
+          api_root = f"https://api.github.com/repos/{repo}"
+
+          def api(method, path, payload=None):
+              body = json.dumps(payload).encode("utf-8") if payload is not None else None
+              req = urllib.request.Request(
+                  f"{api_root}{path}",
+                  data=body,
+                  method=method,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      raw = resp.read().decode("utf-8")
+                      return resp.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as exc:
+                  raw = exc.read().decode("utf-8", errors="replace")
+                  return exc.code, raw
+
+          # Minimal YAML list-of-dicts parser for .github/labels.yml (no PyYAML dependency).
+          labels = []
+          current = None
+          for line in Path(".github/labels.yml").read_text(encoding="utf-8").splitlines():
+              stripped = line.strip()
+              if not stripped or stripped.startswith("#"):
+                  continue
+              if stripped.startswith("- "):
+                  if current:
+                      labels.append(current)
+                  current = {}
+                  stripped = stripped[2:].strip()
+              m = re.match(r'^([a-z_]+):\s*"(.*)"$', stripped)
+              if m and current is not None:
+                  current[m.group(1)] = m.group(2)
+          if current:
+              labels.append(current)
+
+          for label in labels:
+              name = label["name"]
+              encoded = urllib.parse.quote(name, safe="")
+              payload = {
+                  "name": name,
+                  "color": label["color"],
+                  "description": label.get("description", ""),
+              }
+              status, _ = api("GET", f"/labels/{encoded}")
+              if status == 200:
+                  code, resp = api("PATCH", f"/labels/{encoded}", payload)
+                  action = "updated"
+              else:
+                  code, resp = api("POST", "/labels", payload)
+                  action = "created"
+              if code not in (200, 201):
+                  raise SystemExit(f"Failed to sync label {name!r}: HTTP {code} {resp}")
+              print(f"[label] {action}: {name}")
+
+          title = os.environ.get("MILESTONE_TITLE", "").strip()
+          desc = os.environ.get("MILESTONE_DESCRIPTION", "").strip()
+          if title:
+              code, existing = api("GET", "/milestones?state=all&per_page=100")
+              if code != 200:
+                  raise SystemExit(f"Failed to list milestones: HTTP {code} {existing}")
+              match = next((m for m in existing if m.get("title") == title), None)
+              if match:
+                  code, resp = api("PATCH", f"/milestones/{match['number']}", {
+                      "title": title,
+                      "description": desc,
+                  })
+                  action = "updated"
+              else:
+                  code, resp = api("POST", "/milestones", {
+                      "title": title,
+                      "description": desc,
+                      "state": "open",
+                  })
+                  action = "created"
+              if code not in (200, 201):
+                  raise SystemExit(f"Failed to sync milestone {title!r}: HTTP {code} {resp}")
+              print(f"[milestone] {action}: {title}")
+          PY

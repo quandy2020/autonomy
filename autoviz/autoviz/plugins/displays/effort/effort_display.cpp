@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/effort/effort_display.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QMatrix4x4>

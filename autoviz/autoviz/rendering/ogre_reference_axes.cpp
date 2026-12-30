@@ -4,6 +4,7 @@
 
 #include "autoviz/rendering/ogre_reference_axes.hpp"
 
+#include <algorithm>
 #include <OgreManualObject.h>
 #include <OgreSceneManager.h>
 #include <OgreSceneNode.h>

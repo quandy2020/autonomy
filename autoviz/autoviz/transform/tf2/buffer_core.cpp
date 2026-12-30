@@ -36,6 +36,7 @@
 #include "autoviz/transform/tf2/time_cache.h"
 // #include "tf2_msgs/TF2Error.h"
 
+#include <algorithm>
 #include <assert.h>
 
 #include <iostream>

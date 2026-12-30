@@ -4,6 +4,7 @@
 
 #include "autoviz/rendering/grid_renderer.hpp"
 
+#include <algorithm>
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLFunctions>
 #include <QtMath>

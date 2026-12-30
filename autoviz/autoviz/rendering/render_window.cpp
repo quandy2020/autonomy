@@ -4,6 +4,7 @@
 
 #include "autoviz/rendering/render_window.hpp"
 
+#include <algorithm>
 #include <QEnterEvent>
 #include <QCursor>
 #include <QKeyEvent>

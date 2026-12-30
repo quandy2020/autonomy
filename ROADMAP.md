@@ -18,7 +18,7 @@ This document tracks the public engineering milestones for **Autonomy** (`automs
 
 ## v0.5.0 — Quality, Packaging & Simulation Parity
 
-- [ ] **Sanitizer & static analysis gates**: Run C++20 ASan/UBSan sanitizer regression and incremental `clang-tidy` on core domains (`common`, `transform`, `vehicle`, `autolink`, `autoloop`).
+- [x] **Sanitizer & static analysis gates**: Run C++20 ASan/UBSan sanitizer regression and incremental `cppcheck` + `clang-tidy` on core domains (`common`, `transform`, `vehicle`, `audio`, `autolink`, `autoloop`).
 - [ ] **Thin-domain maturation**: Complete implementations and unit tests for `autonomy/prediction`, `autonomy/sensor`, and `autonomy/audio`.
 - [ ] **Python & container distribution**: Publish `autosim` and `autonomy-benchmark` wheels to PyPI (via Trusted Publishing) and full-stack runtime images to GHCR.
 - [ ] **Git history slimming**: Clean legacy large blobs from repository history in a scheduled maintenance window (`git filter-repo`).

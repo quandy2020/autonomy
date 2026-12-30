@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/raw/message_tree.hpp"
 
+#include <algorithm>
 #include <automsgs/msgs/DynamicFactory.hh>
 
 #include <google/protobuf/descriptor.h>

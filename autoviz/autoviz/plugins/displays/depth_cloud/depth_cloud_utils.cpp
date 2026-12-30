@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/depth_cloud/depth_cloud_utils.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 

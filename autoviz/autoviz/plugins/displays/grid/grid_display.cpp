@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/grid/grid_display.hpp"
 
+#include <algorithm>
 #include <QColor>
 #include <QMatrix4x4>
 

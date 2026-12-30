@@ -31,6 +31,7 @@ ALLOWED_GPL_PREFIXES = (
 FORBIDDEN_PATH_PATTERNS = (
     re.compile(r"(^|/)\.superpowers(/|$)"),
     re.compile(r"(^|/)\.DS_Store$"),
+    re.compile(r"(^|/)\._"),
     re.compile(r"(^|/)Thumbs\.db$"),
     re.compile(r"(^|/)\.last-(token|port)$"),
     re.compile(r"\.pid$"),

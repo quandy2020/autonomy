@@ -214,8 +214,9 @@ jobs:
       - name: Checkout autolink submodule (recursive)
         run: git submodule update --init --recursive autolink
 
-      - name: Cache ccache for autoviz build
-        uses: actions/cache@v4
+      - name: Restore ccache for autoviz build
+        id: ccache-autoviz
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
           key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
@@ -277,14 +278,34 @@ jobs:
             -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
             -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autoviz"
 
-      - name: Build autoviz and headless test suites
+      - name: Build automsgs and autolink prerequisites
         env:
           CCACHE_DIR: /home/runner/.cache/ccache
           CCACHE_MAXSIZE: 2G
         run: |
           ccache -z
+          cmake --build build/autoviz --target automsgs autolink -j"$(nproc)"
+
+      - name: Build autoviz library and application
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: cmake --build build/autoviz --target autoviz autoviz_app -j"$(nproc)"
+
+      - name: Build headless autoviz test suites
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: |
           cmake --build build/autoviz -j"$(nproc)"
           ccache -s
+
+      - name: Save ccache for autoviz build
+        if: always() && steps.ccache-autoviz.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
 
       - name: Run headless autoviz core and widget QtTest suites
         env:

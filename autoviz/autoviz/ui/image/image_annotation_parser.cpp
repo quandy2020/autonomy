@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/image/image_annotation_parser.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QJsonArray>

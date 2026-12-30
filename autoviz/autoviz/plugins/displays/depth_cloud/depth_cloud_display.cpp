@@ -4,6 +4,8 @@
 
 #include "autoviz/plugins/displays/depth_cloud/depth_cloud_display.hpp"
 
+#include <algorithm>
+
 #include "autoviz/commsgs/time_utils.hpp"
 #include "autoviz/common/display_property.hpp"
 #include "autoviz/common/interaction/channel_payload.hpp"

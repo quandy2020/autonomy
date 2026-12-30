@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/common/screen_projection.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QMatrix4x4>

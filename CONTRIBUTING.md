@@ -18,10 +18,14 @@ python3 scripts/check_repo_hygiene.py
 
 # 2. Core C++ minimal build + CTest (Apache-2.0 clean)
 cmake --preset autonomy-minimal \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
   -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
-  -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle"
+  -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
 cmake --build --preset autonomy-minimal -j"$(nproc)"
 ctest --preset autonomy-minimal --output-on-failure
+
+# 2b. Optional incremental clang-tidy on modified C++ files
+./scripts/run_clang_tidy.sh build/autonomy-minimal
 
 # 3. Python tests
 (cd autosim && pytest -q)

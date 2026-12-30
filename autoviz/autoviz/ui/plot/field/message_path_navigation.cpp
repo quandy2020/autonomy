@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/plot/field/message_path_navigation.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <sstream>

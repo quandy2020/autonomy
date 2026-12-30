@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/service/service_settings_widget.hpp"
 
+#include <algorithm>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QFormLayout>

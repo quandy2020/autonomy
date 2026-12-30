@@ -5,6 +5,7 @@
 
 #include "autoviz/rendering/viewport_projection_finder.hpp"
 
+#include <algorithm>
 #include <OgreCamera.h>
 #include <OgrePlane.h>
 #include <OgreRay.h>

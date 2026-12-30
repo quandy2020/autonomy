@@ -7,6 +7,7 @@
 
 #include "autoviz/plugins/displays/interactive_markers/interactive_marker.hpp"
 
+#include <algorithm>
 #include <sstream>
 
 #include <QPoint>

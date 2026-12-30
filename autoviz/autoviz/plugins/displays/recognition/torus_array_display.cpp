@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/recognition/torus_array_display.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 

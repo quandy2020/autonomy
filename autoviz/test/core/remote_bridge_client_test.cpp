@@ -1,5 +1,6 @@
 #include "autoviz/bridge/remote_bridge_client.hpp"
 
+#include <cstdint>
 #include <google/protobuf/descriptor.pb.h>
 
 #include <QCoreApplication>

@@ -7,6 +7,7 @@
  * @brief TF buffer regression: insert, chain lookup, revision and misses.
  */
 
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <string>

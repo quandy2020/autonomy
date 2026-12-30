@@ -4,6 +4,7 @@
 
 #include "autoviz/plugins/displays/range/range_display.hpp"
 
+#include <algorithm>
 #include <QtMath>
 
 #include "autoviz/commsgs/time_utils.hpp"

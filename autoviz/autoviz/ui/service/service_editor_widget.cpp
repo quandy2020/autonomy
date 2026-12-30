@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/service/service_editor_widget.hpp"
 
+#include <algorithm>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>

@@ -4,6 +4,7 @@
 
 #include "autoviz/ui/image/image_payload.hpp"
 
+#include <cstdint>
 #include <QBuffer>
 #include <QCoreApplication>
 

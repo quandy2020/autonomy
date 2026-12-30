@@ -411,17 +411,19 @@ jobs:
     name: C++ · Static Analysis (PR diff)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: false
 
-      - name: Install cppcheck
+      - name: Install cppcheck and clang-tidy
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cppcheck
+          sudo apt-get install -y --no-install-recommends \
+            clang-tidy \
+            cppcheck
 
       - name: Run cppcheck on modified C++ sources
         run: |
@@ -435,7 +437,7 @@ jobs:
             echo "No modified C++ sources in this PR."
             exit 0
           fi
-          echo "Checking ${#changed_cpp[@]} modified C++ file(s)..."
+          echo "Checking ${#changed_cpp[@]} modified C++ file(s) with cppcheck..."
           cppcheck --std=c++20 --language=c++ \
             --enable=warning,performance,portability \
             --suppress=missingIncludeSystem \
@@ -443,3 +445,50 @@ jobs:
             --suppress=unmatchedSuppression \
             --error-exitcode=1 \
             "${changed_cpp[@]}"
+
+      - name: Detect modified core C++ translation units for clang-tidy
+        id: core-diff
+        run: |
+          mapfile -t core_cpp < <(
+            git diff --name-only --diff-filter=ACMR \
+              "origin/${GITHUB_BASE_REF}...HEAD" \
+              -- 'autonomy/common/*.cpp' 'autonomy/common/**/*.cpp' \
+                 'autonomy/transform/*.cpp' 'autonomy/transform/**/*.cpp' \
+                 'autonomy/vehicle/*.cpp' 'autonomy/vehicle/**/*.cpp' \
+                 'autonomy/audio/*.cpp' 'autonomy/audio/**/*.cpp' \
+              | grep -Ev '(thirdparty|third_party)/' || true
+          )
+          echo "count=${#core_cpp[@]}" >> "${GITHUB_OUTPUT}"
+
+      - name: Run incremental clang-tidy on modified core C++ sources
+        if: steps.core-diff.outputs.count != '0'
+        run: |
+          git submodule update --init --recursive autolink
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            libbz2-dev \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+          cmake --preset autonomy-minimal \
+            -B build/clang-tidy \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/vehicle;autonomy/audio"
+          cmake --build build/clang-tidy --target automsgs -j"$(nproc)"
+          CLANG_TIDY_BASE_REF="origin/${GITHUB_BASE_REF}...HEAD" \
+            bash scripts/run_clang_tidy.sh build/clang-tidy
