@@ -295,17 +295,16 @@ const ThemeTokens& GetThemeTokens(style::Tone tone,
 }
 
 const ThemeTokens& GetThemeTokens(const QWidget* widget, style::Tone tone) {
-  if (widget == nullptr) {
-    return GetThemeTokens(tone);
-  }
-
-  const QString appearance =
-      widget->property("autovizAppearance").toString().toLower();
-  if (appearance == QLatin1String("dark")) {
-    return GetThemeTokens(tone, ThemeAppearance::kDark);
-  }
-  if (appearance == QLatin1String("light")) {
-    return GetThemeTokens(tone, ThemeAppearance::kLight);
+  for (const QWidget* cursor = widget; cursor != nullptr;
+       cursor = cursor->parentWidget()) {
+    const QString appearance =
+        cursor->property("autovizAppearance").toString().toLower();
+    if (appearance == QLatin1String("dark")) {
+      return GetThemeTokens(tone, ThemeAppearance::kDark);
+    }
+    if (appearance == QLatin1String("light")) {
+      return GetThemeTokens(tone, ThemeAppearance::kLight);
+    }
   }
   // Follow the app's explicit shell appearance. The platform theme can reset
   // QApplication::palette() once the first window maps, which previously made
