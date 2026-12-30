@@ -31,4 +31,12 @@ if [[ ! "${MOLECULE_ROLE}" =~ ^[a-z][a-z0-9_]*$ || ! -f "${ROOT}/molecule/roles/
 fi
 export MOLECULE_CONVERGE_PLAYBOOK="${ROOT}/molecule/roles/${MOLECULE_ROLE}/converge.yml"
 export MOLECULE_PROJECT_DIRECTORY="${ROOT}"
-exec molecule -v test -s default
+export ANSIBLE_LOG_PATH="${TMPDIR:-/tmp}/molecule-ansible.log"
+rm -f "${ANSIBLE_LOG_PATH}"
+if ! molecule test -s default; then
+  if [[ -s "${ANSIBLE_LOG_PATH}" ]]; then
+    echo "=== [molecule] Ansible log (last 120 lines) ===" >&2
+    tail -n 120 "${ANSIBLE_LOG_PATH}" >&2
+  fi
+  exit 1
+fi
