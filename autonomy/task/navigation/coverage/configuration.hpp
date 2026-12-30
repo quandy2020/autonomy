@@ -132,6 +132,10 @@ struct Configuration {
   // Follow-path controller id used for every segment.
   std::string controller_id{"rpp_controller"};
 
+  /// Paired longitudinal limits in m/s². Both zero disables propagation.
+  double max_linear_accel{0.0};
+  double max_linear_decel{0.0};
+
   /// Angular speed limit for moving segments [rad/s]. Zero disables it.
   double max_angular_speed{0.0};
   /// Lateral acceleration limit [m/s^2]. Zero disables it.

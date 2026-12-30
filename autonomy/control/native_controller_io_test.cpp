@@ -4,7 +4,9 @@
  * @details Uses the real server and generated automsgs. Controlled feedback
  * tests the native IO contract and does not claim real robot tracking accuracy.
  */
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <automsgs/msgs/time_utils.hpp>
 #include "autolink/autolink.hpp"
@@ -19,6 +21,33 @@ using Odometry = automsgs::msgs::nav_msgs::Odometry;
 using Twist = automsgs::msgs::geometry_msgs::TwistStamped;
 /** @brief Fail with the exact native state/transport invariant. */
 void Require(bool value,const char* reason) { if (!value) throw std::runtime_error(reason); }
+/** @brief Goal caps preserve reverse motion, lateral direction and curvature. */
+void FollowPathLimitContract() {
+    Twist command;
+    auto* twist = command.mutable_twist();
+    twist->mutable_linear()->set_x(-0.6);
+    twist->mutable_linear()->set_y(0.8);
+    twist->mutable_angular()->set_z(-2.0);
+    const auto original = command.SerializeAsString();
+    c::FollowPathLimits limits;
+    limits.Apply(command);
+    Require(command.SerializeAsString() == original, "Unset limits must preserve the proposal");
+    limits.linear_speed = 0.8;
+    limits.angular_speed = 1.5;
+    limits.lateral_accel = 0.5;
+    limits.Apply(command);
+    Require(std::abs(twist->linear().x() + 0.3) < 1e-9 &&
+            std::abs(twist->linear().y() - 0.4) < 1e-9 &&
+            std::abs(twist->angular().z() + 1.0) < 1e-9,
+            "Lateral cap must scale translation and yaw together");
+    twist->mutable_linear()->Clear();
+    twist->mutable_angular()->set_z(3.0);
+    limits.Apply(command);
+    Require(twist->angular().z() == 1.5, "A pure spin still obeys the yaw limit");
+    limits.linear_speed = std::numeric_limits<double>::quiet_NaN();
+    Require(!limits.Valid(), "Nonfinite goal caps must fail before motion");
+}
+
 /** @brief Actual generated feedback representation in the shared native navigation frame. */
 Odometry State() {
     Odometry value;
@@ -200,7 +229,7 @@ void SharedMPPIConfiguration() {
 int main(int argc,char** argv) {
     if (!autolink::Init(argv[0])) return 2;
     int code = 0;
-    try { StateContract(); CommandContract(); NativeRegistrations(); MeasuredCommandGate(); StartupRotationGate(); StartupSupportSafety(); SharedMPPIConfiguration(); std::cout << "PASS native_controller_io" << std::endl; }
+    try { FollowPathLimitContract(); StateContract(); CommandContract(); NativeRegistrations(); MeasuredCommandGate(); StartupRotationGate(); StartupSupportSafety(); SharedMPPIConfiguration(); std::cout << "PASS native_controller_io" << std::endl; }
     catch (const std::exception& error) { code = 1; std::cerr << "FAIL native_controller_io: " << error.what() << std::endl; }
     autolink::Clear(); return code;
 }

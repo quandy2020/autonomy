@@ -264,15 +264,46 @@ F2CSwaths GenerateGapSwaths(const F2CCells& uncovered, const F2CCells& centers,
     const double width = gap.GetWidth();
     const double height = gap.GetHeight();
     const double angle = width >= height ? 0.0 : 0.5 * M_PI;
+    F2CSwaths best;
     if (std::min(width, height) <= tool_width) {
-      // A half-width phase may lie outside a narrow residual band.
       const F2CPoint center(gap.GetDimMinX() + 0.5 * width,
                             gap.GetDimMinY() + 0.5 * height);
       const auto line = gap.CreateStraightLongLine(center, angle);
-      strips.Append(gap.GetLinesInside(line), tool_width);
+      best.Append(gap.GetLinesInside(line), tool_width);
     } else {
-      strips.Append(generator.GenerateSwaths(angle, tool_width, gap));
+      best = generator.GenerateSwaths(angle, tool_width, gap);
     }
+
+    // Axis-aligned rectangles already have a long-axis pass. For concave
+    // corners and rotated slivers, compare actual clipped footprints before
+    // accepting a direction that could fragment one strip into many.
+    if (gap.Area() < width * height * (1.0 - 1e-6)) {
+      obj::FieldCoverage coverage;
+      double best_ratio = coverage.ComputeCost(gap, best);
+      const auto consider = [&](double heading) {
+        auto candidate = generator.GenerateSwaths(heading, tool_width, gap);
+        if (!candidate.size()) return;
+        const double ratio = coverage.ComputeCost(gap, candidate);
+        if (ratio > best_ratio + 1e-6 ||
+            (std::abs(ratio - best_ratio) <= 1e-6 && candidate.size() < best.size())) {
+          best = std::move(candidate);
+          best_ratio = ratio;
+        }
+      };
+      const auto ring = gap.GetExteriorRing();
+      double longest = 0.0;
+      double heading = angle;
+      for (size_t i = 1; i < ring.size(); ++i) {
+        const double length = ring[i].Distance(ring[i - 1]);
+        if (length > longest) {
+          longest = length;
+          heading = (ring[i] - ring[i - 1]).GetAngleFromPoint();
+        }
+      }
+      if (std::abs(std::sin(2.0 * heading)) > 1e-6) consider(heading);
+      if (best_ratio < 0.999) consider(angle + 0.5 * M_PI);
+    }
+    strips.Append(best);
   }
   return strips;
 }
@@ -355,9 +386,12 @@ void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
   std::vector<double> vel(n, v_cruise);
   for (size_t i = 0; i < n; ++i) {
     const auto& st = (*path)[i];
-    if (max_angular_speed > 0.0 || max_lateral_accel > 0.0) {
-      vel[i] = std::min(vel[i], st.velocity);
+    // A lower tool or manoeuvre speed remains binding even on straight paths.
+    if (!std::isfinite(st.velocity) || st.velocity < 0.0 ||
+        !std::isfinite(st.len) || st.len < 0.0) {
+      throw std::invalid_argument("Invalid velocity profile state");
     }
+    vel[i] = std::min(vel[i], st.velocity);
     if (st.type == types::PathSectionType::SPIN) {
       vel[i] = 0.0;
       continue;

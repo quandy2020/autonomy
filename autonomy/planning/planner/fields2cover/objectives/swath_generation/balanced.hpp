@@ -30,10 +30,15 @@ namespace autonomy::planning::planner::fields2cover::obj {
  * @brief Minimize missed area and estimated work, transit and turning effort.
  *
  * Distances are normalized by the ideal straight sweep length (area / spacing).
- * Endpoint distances estimate transfer effort before actual route ordering.
+ * For the generation order, a two-state dynamic program minimizes straight
+ * transfers over both directions of every strip. It does not test obstacles
+ * or steering feasibility. Time is linear and extra storage is constant for
+ * this transfer estimate.
  */
 class Balanced final : public SGObjective {
  public:
+  /// Set physical tool width in metres. Zero uses generated strip widths.
+  explicit Balanced(double tool_width = 0.0) : tool_width_(tool_width) {}
   using SGObjective::ComputeCost;
 
   /**
@@ -42,6 +47,9 @@ class Balanced final : public SGObjective {
    * @return Dimensionless cost, or infinity for empty or degenerate candidates.
    */
   double ComputeCost(const F2CCell& cell, const F2CSwaths& swaths) override;
+
+ private:
+  double tool_width_;
 };
 
 }  // namespace autonomy::planning::planner::fields2cover::obj

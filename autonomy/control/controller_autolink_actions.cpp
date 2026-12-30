@@ -539,7 +539,11 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
             }
 
             const auto path = PathFromGoal(*goal);
-            if (path.poses().empty()) {
+            FollowPathLimits limits;
+            if (goal->has_max_linear_speed()) limits.linear_speed = goal->max_linear_speed();
+            if (goal->has_max_angular_speed()) limits.angular_speed = goal->max_angular_speed();
+            if (goal->has_max_lateral_accel()) limits.lateral_accel = goal->max_lateral_accel();
+            if (path.poses().empty() || !limits.Valid()) {
                 auto result =
                     std::make_shared<nav_proto::FollowPathAction::Result>();
                 result->set_error_code(err_proto::CONTROL_INVALID_PATH);
@@ -603,7 +607,7 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
                 }
 
                 try {
-                    self->ComputeAndPublishVelocity();
+                    self->ComputeAndPublishVelocity(limits);
                 } catch (const common::FailedToMakeProgress& ex) {
                     AWARN << "FollowPath progress failure: " << ex.what();
                     auto result =

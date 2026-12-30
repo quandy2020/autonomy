@@ -32,10 +32,10 @@ namespace autonomy::task::coverage {
  * @class autonomy::task::coverage::RegionOrderer
  * @brief Orders the coverage rooms to keep the travel between them short.
  *
- * The tour is built with a nearest-neighbour construction and then improved by
- * 2-opt passes. A household map holds tens of rooms, so an exact solver buys
- * nothing while costing planning time. The caller supplies the cost matrix, so
- * the ordering can use wall-aware A* distances instead of straight lines.
+ * Up to 12 rooms use exact subset dynamic programming. Larger tours use
+ * nearest-neighbour initialization and up to 32 directed 2-opt passes.
+ * The start is fixed and no return to the start is charged. An empty order
+ * for nonempty input means no complete route was found.
  */
 class RegionOrderer {
  public:

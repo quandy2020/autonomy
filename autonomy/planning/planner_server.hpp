@@ -169,12 +169,17 @@ public:
      * @param path Path to validate in the costmap global frame.
      * @param max_cost Maximum traversable cost (253 matches nav2 default).
      * @param consider_unknown_as_obstacle Treat unknown cells as lethal when true.
+     * @param strict_result When supplied, include near-field costs and report
+     *        blocked poses in path order (first only during motion). Missing localization fails.
+     * @param check_from_start Check every pose of an unsent strict path.
      * @return false if the path is empty, costmap is unavailable, or a collision
      *         is found from the closest path index to the robot onward.
      */
     bool IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
                      uint8_t max_cost = 253,
-                     bool consider_unknown_as_obstacle = false) const;
+                     bool consider_unknown_as_obstacle = false,
+                     PathValidResponse* strict_result = nullptr,
+                     bool check_from_start = false) const;
 
     /** Clears transient layers on the global costmap (recovery / mapping). */
     void ClearEntireCostmap();

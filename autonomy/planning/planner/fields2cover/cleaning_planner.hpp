@@ -136,7 +136,9 @@ CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
                                 double tool_width);
 
 /**
- * @brief Clip one set of recovery strips to feasible robot-centre positions.
+ * @brief Clip recovery strips to feasible robot-centre positions.
+ * For nonrectangular patches, compare long-edge and crosswise alternatives
+ * by covered area, preferring fewer strips when their coverage is equivalent.
  * @param[in] uncovered Remaining target polygons in map coordinates.
  * @param[in] centers Admissible robot centres after clearance and exclusions.
  * @param[in] tool_width Effective tool width in metres.

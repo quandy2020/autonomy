@@ -146,13 +146,14 @@ void PlannerServer::RegisterAutolinkEndpoints()
             kIsPathValidServiceName,
             [self](const std::shared_ptr<PathValidRequest>& request,
                    std::shared_ptr<PathValidResponse>& response) {
-                const auto path =
-                    request->path();
+                const auto& path = request->path();
                 const uint8_t max_cost = request->max_cost() > 0
                                              ? static_cast<uint8_t>(request->max_cost())
                                              : 253;
                 response->set_is_valid(self->IsPathValid(
-                    path, max_cost, request->consider_unknown_as_obstacle()));
+                    path, max_cost, request->consider_unknown_as_obstacle(),
+                    request->strict_validation() ? response.get() : nullptr,
+                    request->check_from_start()));
             });
 
     clear_costmap_service_ =

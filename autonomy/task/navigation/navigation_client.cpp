@@ -539,13 +539,17 @@ bool NavigationClient::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
 }
 
 NavigationClient::PathValidationFuture NavigationClient::ValidatePathAsync(
-    const automsgs::msgs::nav_msgs::Path& path) const
+    const automsgs::msgs::nav_msgs::Path& path, bool strict_validation,
+    bool check_from_start) const
 {
     if (!path_valid_client_ || path.poses().empty()) return {};
+
     auto request = std::make_shared<navigation_services::IsPathValid_Request>();
     *request->mutable_path() = path;
     request->set_max_cost(254);
     request->set_consider_unknown_as_obstacle(false);
+    request->set_strict_validation(strict_validation);
+    request->set_check_from_start(check_from_start);
     return path_valid_client_->AsyncSendRequest(request);
 }
 

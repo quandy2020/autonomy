@@ -268,7 +268,10 @@ public:
 
     using PathValidationFuture = std::shared_future<
         std::shared_ptr<navigation_services::IsPathValid_Response>>;
-    PathValidationFuture ValidatePathAsync(const automsgs::msgs::nav_msgs::Path& path) const;
+    /// Strict callers must verify strict_validation_performed in the reply.
+    PathValidationFuture ValidatePathAsync(const automsgs::msgs::nav_msgs::Path& path,
+                                           bool strict_validation = false,
+                                           bool check_from_start = false) const;
     std::string NewPlanRequestId();
     uint64_t planning_generation() const { return plan_wait_generation_.load(); }
     bool TryGetCorrelatedPlan(const automsgs::msgs::geometry_msgs::PoseStamped& goal,

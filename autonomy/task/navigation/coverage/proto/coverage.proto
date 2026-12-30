@@ -64,6 +64,8 @@ message PathState {
 message WorkObservationChunk {
   uint64 completed_segments = 1;
   repeated PathState states = 2;
+  // Exclusive ends of contiguous dispatches eligible for prefix replay.
+  repeated uint64 prefix_ends = 3;
 }
 message PathComponents {
   string frame_id = 1; repeated Swath swaths = 2; repeated automsgs.msgs.nav_msgs.Path turns = 3;
@@ -122,6 +124,8 @@ message NavigateCompleteCoverageAction {
     bool defer_blocked_work = 13;
     // Opt in to one measured recovery pass after the original route.
     bool recover_observed_gaps = 14;
+    // Positive braking deceleration magnitude (m/s²) for prefix setback.
+    optional double braking_deceleration = 15;
   }
   message Feedback {
     automsgs.msgs.geometry_msgs.PoseStamped current_pose = 1;

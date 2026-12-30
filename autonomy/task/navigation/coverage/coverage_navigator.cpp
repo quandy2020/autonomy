@@ -285,6 +285,13 @@ void CoverageNavigator::Execute(
     result->set_error_msg(
         "Coverage cancellation lacks terminal movement evidence");
   }
+  try {
+    execution->FlushObservations();
+  } catch (const std::exception& error) {
+    if (result->error_code() == proto::NONE) result->set_error_code(proto::UNKNOWN);
+    result->set_error_msg(result->error_msg() +
+                          " Failed to save observations: " + error.what());
+  }
   result->set_navigation_time(
       std::chrono::duration<double>(std::chrono::steady_clock::now() - began)
           .count());

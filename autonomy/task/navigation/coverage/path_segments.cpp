@@ -60,9 +60,10 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
         plan.nav_path().header().frame_id());
   };
   for (const auto& state : plan.coverage_path().states()) {
-    if (state.len() < 1e-8) continue;
+    if (state.len() >= 0.0 && state.len() < 1e-8) continue;
     if (!std::isfinite(state.x()) || !std::isfinite(state.y()) ||
         !std::isfinite(state.angle()) || !std::isfinite(state.len()) ||
+        !std::isfinite(state.velocity()) || state.velocity() <= 0.0 ||
         state.len() < 0 || (state.direction() != 1 && state.direction() != -1))
       throw RequestException("Invalid state in execution path");
     const bool backwards = state.direction() < 0;
@@ -116,6 +117,59 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
   if (segments.empty())
     throw RequestException("No executable coverage segments");
   return segments;
+}
+
+namespace {
+
+// Walk away from the obstacle toward either endpoint. Preserve the original
+// pose ordering and orientation on both sides of the gap.
+std::optional<Segment> ClearWorkPart(const Segment& segment, int blocked,
+                                    double clearance, bool suffix) {
+  const auto& path = segment.path;
+  if (!segment.work || segment.transit || segment.backward || blocked < 0 ||
+      blocked >= path.poses_size() || !std::isfinite(clearance) || clearance <= 0.0) {
+    return std::nullopt;
+  }
+  const auto distance = [&path](int from, int to) {
+    const auto& a = path.poses(from).pose().position();
+    const auto& b = path.poses(to).pose().position();
+    return std::hypot(a.x() - b.x(), a.y() - b.y());
+  };
+  const double chord = distance(0, path.poses_size() - 1);
+  if (!std::isfinite(chord) || std::abs(chord - segment.length) > 1e-6) {
+    return std::nullopt;
+  }
+  const int endpoint = suffix ? path.poses_size() - 1 : 0;
+  const int step = suffix ? 1 : -1;
+  int boundary = blocked;
+  while (boundary != endpoint && distance(boundary, blocked) < clearance) {
+    boundary += step;
+  }
+  const double length = distance(boundary, endpoint);
+  if (boundary == endpoint || !std::isfinite(length) || length < clearance) {
+    return std::nullopt;
+  }
+  Segment part = segment;
+  if (suffix) {
+    part.path.mutable_poses()->DeleteSubrange(0, boundary);
+  } else {
+    part.path.mutable_poses()->DeleteSubrange(boundary + 1,
+                                            path.poses_size() - boundary - 1);
+  }
+  part.length = length;
+  return part;
+}
+
+}  // namespace
+
+std::optional<Segment> ClearWorkPrefix(const Segment& segment, int blocked,
+                                       double clearance) {
+  return ClearWorkPart(segment, blocked, clearance, false);
+}
+
+std::optional<Segment> ClearWorkSuffix(const Segment& segment, int blocked,
+                                       double clearance) {
+  return ClearWorkPart(segment, blocked, clearance, true);
 }
 
 double TrimObservedPrefix(Segment* segment, const F2CPath& trace,
@@ -173,36 +227,67 @@ double TrimObservedPrefix(Segment* segment, const F2CPath& trace,
 
 std::vector<Segment> BuildRecoverySegments(F2CSwaths strips, F2CPoint cursor,
                                            const std::string& frame,
-                                           const Configuration& config) {
+                                           const Configuration& config,
+                                           const F2CCells* remaining) {
   constexpr size_t kMaxRecoveryStrips = 64;
   std::vector<Segment> result;
   F2CField field;
   field.SetRefPoint(F2CPoint(0.0, 0.0));
+  // The residual only shrinks. A strip's last measured gain is an upper
+  // bound for later iterations, avoiding many expensive polygon clips.
+  F2CCells residual;
+  std::vector<double> gains;
+  if (remaining) {
+    residual = *remaining;
+    gains.reserve(strips.size());
+    for (const auto& strip : strips) gains.push_back(strip.Length() * strip.GetWidth());
+  }
   const size_t count = std::min<size_t>(strips.size(), kMaxRecoveryStrips);
   for (size_t i = 0; i < count; ++i) {
-    size_t nearest = i;
-    double best = std::numeric_limits<double>::infinity();
+    if (remaining && residual.IsEmpty()) break;
+    size_t selected = strips.size();
+    double best_score = 0.0;
+    double nearest = std::numeric_limits<double>::infinity();
     bool reverse = false;
     for (size_t j = i; j < strips.size(); ++j) {
-      const double start = cursor.Distance(strips[j].StartPoint());
-      const double end = cursor.Distance(strips[j].EndPoint());
-      if (std::min(start, end) < best) {
-        best = std::min(start, end);
-        nearest = j;
+      const auto& candidate = strips[j];
+      const double start = cursor.Distance(candidate.StartPoint());
+      const double end = cursor.Distance(candidate.EndPoint());
+      const double approach = std::min(start, end);
+      double score = 0.0;
+      if (remaining) {
+        const double travel = approach + candidate.Length();
+        if (travel <= 0.0 || gains[j] <= 1e-9 || gains[j] < best_score * travel) {
+          continue;
+        }
+        gains[j] = candidate.Area(residual);
+        if (!std::isfinite(gains[j]) || gains[j] <= 1e-9) continue;
+        score = gains[j] / travel;
+      }
+      if (score > best_score || (score == best_score && approach < nearest)) {
+        best_score = score;
+        nearest = approach;
+        selected = j;
         reverse = end < start;
       }
     }
-    if (nearest != i) std::iter_swap(strips.begin() + i, strips.begin() + nearest);
+    if (selected == strips.size()) break;
+    if (selected != i) {
+      std::iter_swap(strips.begin() + i, strips.begin() + selected);
+      if (remaining) std::swap(gains[i], gains[selected]);
+    }
     auto& strip = strips[i];
     if (reverse) strip.Reverse();
     F2CPath path;
     path.AppendSwath(strip, config.cruise_speed);
+    ApplyMotionLimits(path, config);
     ComputeAction::Result plan;
     ExportPath(path, field, frame, true, config.turn_point_distance, plan);
     auto chunks = BuildSegments(plan, config.max_transport_poses, false);
     chunks.front().requires_approach = true;
     for (auto& chunk : chunks) result.push_back(std::move(chunk));
     cursor = strip.EndPoint();
+    if (remaining) residual = residual.difference(strip.AreaCovered());
   }
   return result;
 }

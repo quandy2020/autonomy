@@ -25,6 +25,7 @@
 
 #include <boost/math/constants/constants.hpp>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/field_coverage.hpp"
 #include "autonomy/planning/planner/fields2cover/swath_generator/swath_generator_base.hpp"
@@ -112,7 +113,13 @@ F2CSwaths SwathGeneratorBase::GenerateSwaths(double angle,
   F2CSwaths best;
   double best_coverage = -1.0;
   constexpr double kFullCoverageThreshold = 0.999;
-  for (const double phase : {0.5, 0.125, 0.375, 0.625, 0.875}) {
+  // A narrow corridor may lie below every fixed phase. Try its centre first
+  // and retain the other offsets for concave cells and internal exclusions.
+  const double initial_phase = field_height < op_width
+                                   ? 0.5 * field_height / op_width : 0.5;
+  const double phases[] = {initial_phase, 0.5, 0.125, 0.375, 0.625, 0.875};
+  for (size_t i = initial_phase == 0.5 ? 1 : 0; i < std::size(phases); ++i) {
+    const double phase = phases[i];
     double curve_y = (phase - 1.0) * op_width;
     F2CMultiLineString paths;
     while (field_height > curve_y + (allow_overlap ? 0.0 : 0.5 * op_width)) {

@@ -45,12 +45,15 @@ class SwathGenerator {
   /**
    * @brief Generates clipped swaths independently for each cell.
    * @param[in] cells Field, or decomposed blocks, to sweep.
-   * @param[in] mode Swath mode carrying the strategy and optional spacing.
+   * @param[in] mode Fixed, exhaustive or adaptive heading selection.
+   * @param[in] tool_width Physical sweep width for balanced scoring, in metres.
+   *            Zero uses the configured spacing.
    * @return One swath group per input cell, in the same order.
    * @throws CoverageException when the mode is unknown.
    */
   F2CSwathsByCells GenerateSwathsByCells(const F2CCells& cells,
-                                         const proto::SwathMode& mode) const;
+                                         const proto::SwathMode& mode,
+                                         double tool_width = 0.0) const;
 
  private:
   // Configuration snapshot used for every generation call.

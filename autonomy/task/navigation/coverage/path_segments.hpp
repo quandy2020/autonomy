@@ -22,6 +22,8 @@
 #ifndef AUTONOMY_TASK_NAVIGATION_COVERAGE_PATH_SEGMENTS_HPP_
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_PATH_SEGMENTS_HPP_
 
+#include <optional>
+
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
 #include "autonomy/task/navigation/coverage/segment.hpp"
 namespace autonomy::task::coverage {
@@ -44,6 +46,26 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& result,
                                    std::size_t max_poses, bool allow_reverse);
 
 /**
+ * @brief Select a straight forward work prefix before a blocked sample.
+ * @param[in] segment Original chunk, retained until prefix motion succeeds.
+ * @param[in] blocked First blocked pose index in the full unsent chunk.
+ * @param[in] clearance Minimum setback from the blocked sample in metres.
+ * @return A prefix requiring fresh validation, or no usable approach.
+ */
+std::optional<Segment> ClearWorkPrefix(const Segment& segment, int blocked,
+                                       double clearance);
+
+/**
+ * @brief Extract forward work beyond the last blocked pose, with setback.
+ * @param[in] segment Unmodified original straight work segment.
+ * @param[in] blocked Last blocked sample in the complete validation reply.
+ * @param[in] clearance Required separation and minimum useful length in metres.
+ * @return A candidate needing a separate tool-off transfer and revalidation.
+ */
+std::optional<Segment> ClearWorkSuffix(const Segment& segment, int blocked,
+                                       double clearance);
+
+/**
  * @brief Remove only a continuously observed prefix of a straight work strip.
  * @param[in,out] segment Forward work segment. Unchanged on insufficient evidence.
  * @param[in] trace Tool-on measurements in the same Cartesian frame.
@@ -55,16 +77,19 @@ double TrimObservedPrefix(Segment* segment, const F2CPath& trace,
                           size_t first_state, double tolerance);
 
 /**
- * @brief Order up to 64 straight gap strips by nearest endpoint.
+ * @brief Order up to 64 straight gap strips by marginal area per metre.
  * @param[in] strips Map-checked strips in world coordinates, consumed locally.
  * @param[in] cursor Last measured work position, used only for ordering.
  * @param[in] frame Planning frame for all exported poses.
  * @param[in] config Controller speed and transport limits.
+ * @param[in] remaining Uncovered target in the planning frame. When omitted,
+ *            use nearest-endpoint ordering without area estimates.
  * @return Bounded work chunks. Each strip starts with a mandatory approach.
  */
 std::vector<Segment> BuildRecoverySegments(F2CSwaths strips, F2CPoint cursor,
                                            const std::string& frame,
-                                           const Configuration& config);
+                                           const Configuration& config,
+                                           const F2CCells* remaining = nullptr);
 
 }  // namespace autonomy::task::coverage
 

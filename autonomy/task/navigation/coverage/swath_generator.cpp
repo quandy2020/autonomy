@@ -24,7 +24,7 @@
 #include "autonomy/task/navigation/coverage/generator_utils.hpp"
 namespace autonomy::task::coverage {
 F2CSwathsByCells SwathGenerator::GenerateSwathsByCells(
-    const F2CCells& cells, const proto::SwathMode& m) const {
+    const F2CCells& cells, const proto::SwathMode& m, double tool_width) const {
   const bool defaults = Unknown(m.mode()) && Unknown(m.objective());
   if (!defaults && (Unknown(m.mode()) || Unknown(m.objective())))
     throw CoverageException("Swath override requires both mode and objective");
@@ -38,7 +38,7 @@ F2CSwathsByCells SwathGenerator::GenerateSwathsByCells(
   else if (objective == "NUMBER_MODIFIED")
     obj = std::make_unique<f2c::obj::NSwathModified>();
   else if (objective == "BALANCED")
-    obj = std::make_unique<f2c::obj::Balanced>();
+    obj = std::make_unique<f2c::obj::Balanced>(tool_width);
   else if (objective == "COVERAGE")
     obj = std::make_unique<f2c::obj::FieldCoverage>();
   else
@@ -46,7 +46,8 @@ F2CSwathsByCells SwathGenerator::GenerateSwathsByCells(
         "Swath objective must be LENGTH, NUMBER, NUMBER_MODIFIED, COVERAGE or BALANCED");
   f2c::sg::BruteForce gen;
   gen.SetAllowOverlap(config_.allow_overlap);
-  if (mode == "BRUTE_FORCE") {
+  if (mode == "BRUTE_FORCE" || mode == "ADAPTIVE") {
+    gen.SetAdaptive(mode == "ADAPTIVE");
     const double step =
         defaults ? config_.step_angle
                  : (m.has_step_angle() ? m.step_angle() : config_.step_angle);
@@ -61,7 +62,7 @@ F2CSwathsByCells SwathGenerator::GenerateSwathsByCells(
     Angle(angle);
     return gen.GenerateSwaths(angle, config_.operation_width, cells);
   }
-  throw CoverageException("Swath mode must be BRUTE_FORCE or SET_ANGLE");
+  throw CoverageException("Swath mode must be BRUTE_FORCE, ADAPTIVE or SET_ANGLE");
 }
 
 }  // namespace autonomy::task::coverage

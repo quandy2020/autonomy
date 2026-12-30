@@ -31,6 +31,10 @@ RobotParams::RobotParams(const Configuration& c)
   Positive(c.linear_curv_change, "linear_curv_change");
   Positive(c.cruise_speed, "cruise_speed");
   Positive(c.turn_speed, "turn_speed");
+  if (c.max_linear_accel != 0.0 || c.max_linear_decel != 0.0) {
+    Positive(c.max_linear_accel, "max_linear_accel");
+    Positive(c.max_linear_decel, "max_linear_decel");
+  }
   if (c.max_angular_speed != 0.0) {
     Positive(c.max_angular_speed, "max_angular_speed");
   }

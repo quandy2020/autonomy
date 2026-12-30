@@ -729,7 +729,13 @@ bool PlannerServer::ValidatePath(
 
 bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
                                 uint8_t max_cost,
-                                bool consider_unknown_as_obstacle) const {
+                                bool consider_unknown_as_obstacle,
+                                PathValidResponse* strict_result,
+                                bool check_from_start) const {
+    if (strict_result) {
+        strict_result->clear_invalid_pose_indices();
+        strict_result->set_strict_validation_performed(false);
+    }
     if (path.poses().empty()) {
         return false;
     }
@@ -740,12 +746,22 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
     automsgs::msgs::geometry_msgs::PoseStamped current_pose;
     unsigned int closest_point_index = 0;
     if (!costmap_wrapper_->getRobotPose(current_pose)) {
-        return true;
+        return !strict_result;
     }
 
     float closest_distance = std::numeric_limits<float>::max();
     const auto& current_point = current_pose.pose().position();
-    for (size_t i = 0; i < path.poses_size(); ++i) {
+    if (strict_result &&
+        (path.header().frame_id() != costmap_wrapper_->getGlobalFrameID() ||
+         !std::isfinite(current_point.x()) || !std::isfinite(current_point.y()))) {
+        return false;
+    }
+    for (int i = 0; i < path.poses_size(); ++i) {
+        const auto& point = path.poses(i).pose().position();
+        if (strict_result && (!std::isfinite(point.x()) || !std::isfinite(point.y()))) {
+            return false;
+        }
+        if (strict_result && check_from_start) continue;
         const float distance = static_cast<float>(utils::EuclideanDistance(
             current_point, path.poses(i).pose().position()));
         if (distance < closest_distance) {
@@ -754,6 +770,7 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
         }
     }
 
+    if (strict_result) strict_result->set_strict_validation_performed(true);
     std::unique_lock<map::costmap_2d::Costmap2D::mutex_t> lock(
         *(costmap_->getMutex()));
 
@@ -767,7 +784,7 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
             utils::EuclideanDistance(current_point, position));
         // NavFn forces the start cell free; skip the occupied blob around the
         // robot so a legal remainder is not rejected.
-        if (dist_from_robot < 1.0f) {
+        if (!strict_result && dist_from_robot < 1.0f) {
             continue;
         }
         if (!costmap_->worldToMap(position.x(), position.y(), mx, my)) {
@@ -784,11 +801,14 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
         }
 
         if (cost >= max_cost || cost == map::costmap_2d::LETHAL_OBSTACLE) {
-            return false;
+            if (!strict_result) return false;
+            strict_result->add_invalid_pose_indices(static_cast<int>(i));
+            // Only unsent strips need the far boundary for a bypass.
+            if (!check_from_start) return false;
         }
     }
 
-    return true;
+    return !strict_result || strict_result->invalid_pose_indices_size() == 0;
 }
 
 void PlannerServer::ClearEntireCostmap() {

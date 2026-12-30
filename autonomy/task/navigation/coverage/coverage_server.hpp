@@ -109,6 +109,13 @@ void ExportSwaths(const F2CSwaths& swaths, const F2CField& field,
                   const std::string& frame, bool cartesian, bool ordered,
                   proto::PathComponents& output);
 
+/**
+ * @brief Apply configured curvature limits and optional longitudinal passes.
+ * @param[in,out] path Planned work or transfer states in execution order.
+ * @param[in] config Validated paired acceleration and braking limits.
+ */
+void ApplyMotionLimits(F2CPath& path, const Configuration& config);
+
 /// Rasterize operator exclusions before checking an execution-time detour.
 proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
                                           const proto::CoverageRequest& goal);

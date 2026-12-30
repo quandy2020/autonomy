@@ -34,7 +34,10 @@ double Balanced::ComputeCost(const F2CCell& cell, const F2CSwaths& swaths) {
     return std::numeric_limits<double>::infinity();
   }
   double work = 0.0;
-  double transit = 0.0;
+  // Each strip must leave through the opposite endpoint from its entry.
+  // Retain the two possible exit costs without allocating a route table.
+  double exit_at_start = 0.0;
+  double exit_at_end = 0.0;
   for (size_t i = 0; i < swaths.size(); ++i) {
     const auto& strip = swaths[i];
     work += strip.Length();
@@ -46,15 +49,25 @@ double Balanced::ComputeCost(const F2CCell& cell, const F2CSwaths& swaths) {
     const auto to = previous.EndPoint();
     const auto start = strip.StartPoint();
     const auto end = strip.EndPoint();
-    transit += std::min({from.Distance(start), from.Distance(end),
-                         to.Distance(start), to.Distance(end)});
+    const double next_start = std::min(exit_at_start + from.Distance(end),
+                                       exit_at_end + to.Distance(end));
+    const double next_end = std::min(exit_at_start + from.Distance(start),
+                                     exit_at_end + to.Distance(start));
+    exit_at_start = next_start;
+    exit_at_end = next_end;
   }
-  const double covered =
-      std::clamp(FieldCoverage().ComputeCost(cell, swaths), 0.0, 1.0);
+  const double transit = std::min(exit_at_start, exit_at_end);
+  // Parallel rows at least one tool width apart cannot overlap in area.
+  // Avoid clipping every single footprint in that common case.
+  double repeated = 0.0;
+  const double covered = std::clamp(
+      FieldCoverage::Measure(F2CCells(cell), swaths, tool_width_,
+                             tool_width_ > spacing ? &repeated : nullptr),
+      0.0, 1.0);
   // Charge one extra spacing per manoeuvre, and twice the nominal work
   // distance for missed area to discourage shortcuts through narrow arms.
   const double turns = spacing * (swaths.size() - 1);
-  return 2.0 * (1.0 - covered) + (work + transit + turns) * spacing / area;
+  return 2.0 * (1.0 - covered) + repeated + (work + transit + turns) * spacing / area;
 }
 
 }  // namespace autonomy::planning::planner::fields2cover::obj

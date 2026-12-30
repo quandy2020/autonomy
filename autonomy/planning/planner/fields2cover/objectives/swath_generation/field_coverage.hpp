@@ -39,6 +39,18 @@ namespace autonomy::planning::planner::fields2cover::obj {
 class FieldCoverage : public SGObjective {
  public:
   using SGObjective::ComputeCost;
+
+  /**
+   * @brief Measure unique coverage and optional extra passes in one union.
+   * @param[in] poly Target including exclusions.
+   * @param[in] swaths Candidate centre lines.
+   * @param[in] tool_width Physical width in metres, zero uses each strip width.
+   * @param[out] repeated Optional extra swept area divided by target area.
+   *                     A triple pass contributes two extra passes.
+   * @return Fraction of target covered at least once.
+   */
+  static double Measure(const F2CCells& poly, const F2CSwaths& swaths,
+                        double tool_width, double* repeated);
   double ComputeCost(const F2CCell& poly, const F2CSwaths& swaths) override;
   double ComputeCost(const F2CCells& poly, const F2CSwaths& swaths) override;
 

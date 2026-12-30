@@ -28,24 +28,117 @@
 namespace autonomy::task::coverage {
 namespace {
 
-double Distance(const std::pair<double, double>& a,
-                const std::pair<double, double>& b) {
-  return std::hypot(a.first - b.first, a.second - b.second);
+constexpr double kInfinity = std::numeric_limits<double>::infinity();
+constexpr std::size_t kExactLimit = 12;
+
+/// Match the finite unreachable sentinel used by MapConnector::Distances.
+double TravelCost(double value) {
+  return value >= 0.0 && value < std::numeric_limits<double>::max() / 4.0
+             ? value : kInfinity;
 }
 
-double TourDistance(const std::vector<std::pair<double, double>>& points,
-                    const std::vector<std::size_t>& order, double start_x,
-                    double start_y) {
-  double total = 0.0;
-  double current_x = start_x;
-  double current_y = start_y;
-  for (const std::size_t index : order) {
-    total += std::hypot(points[index].first - current_x,
-                        points[index].second - current_y);
-    current_x = points[index].first;
-    current_y = points[index].second;
+/**
+ * @brief Minimize directed open-tour cost, without a return leg.
+ * @param count Number of rooms.
+ * @param cost Edge lookup. Index count denotes the robot start.
+ * @return A complete permutation or an empty result if no route was found.
+ */
+template <typename Cost>
+RegionOrderer::Result OrderRooms(std::size_t count, const Cost& cost) {
+  RegionOrderer::Result result;
+  if (count == 0) return result;
+  result.order.reserve(count);
+  if (count <= kExactLimit) {
+    // tail[mask, i] starts at i and visits exactly mask. Increasing masks
+    // guarantee that every smaller subproblem has already been solved.
+    const std::size_t states = std::size_t{1} << count;
+    std::vector<double> tail(states * count, 0.0);
+    const auto next_room = [&](std::size_t from, std::size_t mask) {
+      double best = kInfinity;
+      std::size_t selected = count;
+      for (std::size_t to = 0; to < count; ++to) {
+        const std::size_t bit = std::size_t{1} << to;
+        if (!(mask & bit)) continue;
+        const double candidate = cost(from, to) + tail[(mask ^ bit) * count + to];
+        if (candidate < best) {
+          best = candidate;
+          selected = to;
+        }
+      }
+      return std::make_pair(best, selected);
+    };
+    for (std::size_t mask = 1; mask < states; ++mask) {
+      for (std::size_t i = 0; i < count; ++i) {
+        if (!(mask & (std::size_t{1} << i))) {
+          tail[mask * count + i] = next_room(i, mask).first;
+        }
+      }
+    }
+    std::size_t current = count;
+    for (std::size_t mask = states - 1; mask != 0;) {
+      const auto [distance, next] = next_room(current, mask);
+      if (next == count) return {};
+      if (current == count) result.distance = distance;
+      result.order.push_back(next);
+      mask ^= std::size_t{1} << next;
+      current = next;
+    }
+    return result;
   }
-  return total;
+
+  auto& order = result.order;
+  std::vector<bool> visited(count, false);
+  std::size_t current = count;
+  while (order.size() < count) {
+    double best = kInfinity;
+    std::size_t next = count;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (visited[i]) continue;
+      const double distance = cost(current, i);
+      if (distance < best) {
+        best = distance;
+        next = i;
+      }
+    }
+    if (next == count) return {};
+    visited[next] = true;
+    order.push_back(next);
+    current = next;
+  }
+
+  // Each pass scans O(n²) reversals. Include every reversed internal edge
+  // in the delta because A -> B and B -> A can have different costs.
+  constexpr int kMaxPasses = 32;
+  for (int pass = 0; pass < kMaxPasses; ++pass) {
+    double best_delta = -1e-9;
+    std::size_t first = 0;
+    std::size_t last = 0;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+      const auto before = i == 0 ? count : order[i - 1];
+      const double incoming = cost(before, order[i]);
+      double reversed = 0.0;
+      for (std::size_t j = i + 1; j < count; ++j) {
+        reversed += cost(order[j], order[j - 1]) - cost(order[j - 1], order[j]);
+        if (!std::isfinite(reversed)) break;
+        double delta = reversed + cost(before, order[j]) - incoming;
+        if (j + 1 < count) {
+          delta += cost(order[i], order[j + 1]) - cost(order[j], order[j + 1]);
+        }
+        if (delta < best_delta) {
+          best_delta = delta;
+          first = i;
+          last = j;
+        }
+      }
+    }
+    if (first == last) break;
+    std::reverse(order.begin() + first, order.begin() + last + 1);
+  }
+  result.distance = cost(count, order.front());
+  for (std::size_t i = 1; i < count; ++i) {
+    result.distance += cost(order[i - 1], order[i]);
+  }
+  return result;
 }
 
 }  // namespace
@@ -53,143 +146,25 @@ double TourDistance(const std::vector<std::pair<double, double>>& points,
 RegionOrderer::Result RegionOrderer::Order(
     const std::vector<std::pair<double, double>>& centroids, double start_x,
     double start_y) {
-  Result result;
-  const std::size_t count = centroids.size();
-  if (count == 0) {
-    return result;
-  }
-  if (count == 1) {
-    result.order = {0};
-    result.distance = Distance(centroids.front(), {start_x, start_y});
-    return result;
-  }
-
-  std::vector<bool> visited(count, false);
-  result.order.reserve(count);
-  double current_x = start_x;
-  double current_y = start_y;
-  for (std::size_t step = 0; step < count; ++step) {
-    std::size_t best = count;
-    double best_distance = std::numeric_limits<double>::max();
-    for (std::size_t index = 0; index < count; ++index) {
-      if (visited[index]) {
-        continue;
-      }
-      const double distance = Distance(centroids[index], {current_x, current_y});
-      if (distance < best_distance) {
-        best_distance = distance;
-        best = index;
-      }
-    }
-    visited[best] = true;
-    result.order.push_back(best);
-    current_x = centroids[best].first;
-    current_y = centroids[best].second;
-  }
-
-  double best_total = TourDistance(centroids, result.order, start_x, start_y);
-  bool improved = true;
-  while (improved) {
-    improved = false;
-    for (std::size_t i = 0; i < count - 1; ++i) {
-      for (std::size_t j = i + 1; j < count; ++j) {
-        std::vector<std::size_t> candidate = result.order;
-        std::reverse(candidate.begin() + static_cast<std::ptrdiff_t>(i),
-                     candidate.begin() + static_cast<std::ptrdiff_t>(j + 1));
-        const double total =
-            TourDistance(centroids, candidate, start_x, start_y);
-        if (total + 1e-9 < best_total) {
-          best_total = total;
-          result.order = std::move(candidate);
-          improved = true;
-        }
-      }
-    }
-  }
-  result.distance = best_total;
-  return result;
+  const auto start = std::make_pair(start_x, start_y);
+  return OrderRooms(centroids.size(), [&](std::size_t from, std::size_t to) {
+    const auto& a = from == centroids.size() ? start : centroids[from];
+    const auto& b = centroids[to];
+    return TravelCost(std::hypot(a.first - b.first, a.second - b.second));
+  });
 }
-
 
 RegionOrderer::Result RegionOrderer::Order(
     const std::vector<std::vector<double>>& costs,
     const std::vector<double>& from_start) {
-  Result result;
-  const std::size_t count = costs.size();
-  if (count == 0) {
-    return result;
-  }
-  if (from_start.size() != count) {
-    return result;
-  }
+  const auto count = costs.size();
+  if (from_start.size() != count) return {};
   for (const auto& row : costs) {
-    if (row.size() != count) {
-      return result;
-    }
+    if (row.size() != count) return {};
   }
-  auto total = [&costs, &from_start](const std::vector<std::size_t>& order) {
-    if (order.empty()) {
-      return 0.0;
-    }
-    double sum = from_start[order.front()];
-    for (std::size_t index = 1; index < order.size(); ++index) {
-      sum += costs[order[index - 1]][order[index]];
-    }
-    return sum;
-  };
-
-  std::vector<bool> visited(count, false);
-  std::size_t current = count;
-  double best_start = std::numeric_limits<double>::max();
-  for (std::size_t index = 0; index < count; ++index) {
-    if (from_start[index] < best_start) {
-      best_start = from_start[index];
-      current = index;
-    }
-  }
-  result.order.push_back(current);
-  visited[current] = true;
-  for (std::size_t step = 1; step < count; ++step) {
-    std::size_t best = count;
-    double best_cost = std::numeric_limits<double>::max();
-    for (std::size_t index = 0; index < count; ++index) {
-      if (visited[index]) {
-        continue;
-      }
-      const double cost = costs[current][index];
-      if (cost < best_cost) {
-        best_cost = cost;
-        best = index;
-      }
-    }
-    if (best == count) {
-      break;
-    }
-    visited[best] = true;
-    result.order.push_back(best);
-    current = best;
-  }
-
-  double best_total = total(result.order);
-  bool improved = true;
-  while (improved) {
-    improved = false;
-    for (std::size_t i = 0; i < count; ++i) {
-      for (std::size_t j = i + 1; j < count; ++j) {
-        std::vector<std::size_t> candidate = result.order;
-        std::reverse(candidate.begin() + static_cast<std::ptrdiff_t>(i),
-                     candidate.begin() + static_cast<std::ptrdiff_t>(j + 1));
-        const double candidate_total = total(candidate);
-        if (candidate_total + 1e-9 < best_total) {
-          best_total = candidate_total;
-          result.order = std::move(candidate);
-          improved = true;
-        }
-      }
-    }
-  }
-  result.distance = best_total;
-  return result;
+  return OrderRooms(count, [&](std::size_t from, std::size_t to) {
+    return TravelCost(from == count ? from_start[to] : costs[from][to]);
+  });
 }
 
 }  // namespace autonomy::task::coverage

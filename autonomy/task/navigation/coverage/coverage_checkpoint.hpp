@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <future>
 #include <vector>
 
 #include "autonomy/task/navigation/coverage/types.hpp"
@@ -66,7 +67,20 @@ class CoverageCheckpoint {
   /// Original indices moved behind the primary pass at the last commit.
   const std::vector<size_t>& Deferred() const { return deferred_; }
 
-  /// Read only observations covered by the cursor validated at Open().
+  /**
+   * @brief Save observations without advancing the primary route cursor.
+   * @param[in] trace Current invocation work path.
+   * @param[in] first_state Start of observations outside committed chunks.
+   * @param[in] continuous True only for one uninterrupted original dispatch.
+   * @param[in] flush Wait for durable completion at a stop or recovery boundary.
+   */
+  void Snapshot(const F2CPath& trace, size_t first_state, bool continuous,
+                bool flush);
+
+  /// Replayable observations grouped by dispatch, never executable paths.
+  std::vector<F2CPath> RestoredPrefixes() const;
+
+  /// Read committed observations plus the pending snapshot present at Open().
   F2CPath LoadPriorWork() const;
 
  private:
@@ -80,6 +94,8 @@ class CoverageCheckpoint {
   size_t restored_count_{0};
   bool track_work_{false};
   size_t segment_count_{0};
+  proto::WorkObservationChunk restored_pending_;
+  std::future<void> pending_write_;
 };
 
 }  // namespace autonomy::task::coverage

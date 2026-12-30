@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <future>
+#include <optional>
 
 #include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/task/navigation/action_session.hpp"
@@ -35,6 +36,48 @@
 #include "autonomy/task/navigation/coverage/work_trace.hpp"
 #include "autonomy/task/navigation/navigation_client.hpp"
 namespace autonomy::task::coverage {
+/**
+ * @brief Track repeated costmap observations of one unsent work interval.
+ *
+ * Indices are local to an unchanged segment. A different interval needs
+ * independent confirmation. A failed bypass expires only on a fresh check.
+ */
+class WorkObstruction {
+ public:
+  using Clock = std::chrono::steady_clock;
+  enum class Decision { kConfirm, kTryBypass, kCoolingDown };
+
+  /**
+   * @param[in] segment Original route index, including deferred work.
+   * @param[in] first First blocked pose in the current chunk.
+   * @param[in] last Last blocked pose in the current chunk.
+   * @param[in] now Monotonic arrival time of the validation result.
+   * @return Whether to wait, plan a bypass, or use ordinary deferral.
+   */
+  Decision Observe(size_t segment, int first, int last, Clock::time_point now) {
+    if (!segment_ || *segment_ != segment || first_ != first || last_ != last) {
+      segment_ = segment;
+      first_ = first;
+      last_ = last;
+      retry_after_ = Clock::time_point{};
+      return Decision::kConfirm;
+    }
+    return now < retry_after_ ? Decision::kCoolingDown : Decision::kTryBypass;
+  }
+
+  /// Allow two maximum backoff periods before retrying the same bypass.
+  void Failed(Clock::time_point now) { retry_after_ = now + std::chrono::seconds(8); }
+
+  /// Forget the index range after clearance or a change in segment geometry.
+  void Clear() { segment_.reset(); }
+
+ private:
+  std::optional<size_t> segment_;
+  int first_{0};
+  int last_{0};
+  Clock::time_point retry_after_{};
+};
+
 /**
  * @brief NativeExecution execution lifecycle and task actions.
  */
@@ -101,6 +144,9 @@ class NativeExecution : public Execution {
    * @return Current invocation estimate, or nullptr before tracked planning.
    */
   const f2c::CoverageGrid* UpdateCoverageGrid();
+
+  /// Persist new observations after motion stops, including canceled work.
+  void FlushObservations();
   /**
    * @brief Check every path leg against the cached inflated map and exclusions.
    * @return False for a blocked leg. Non-map missions have no map constraint.
@@ -156,6 +202,18 @@ class NativeExecution : public Execution {
   std::chrono::steady_clock::time_point validation_started_{};
   std::chrono::steady_clock::time_point retry_at_{};
   bool blocked_{false};
+  /// A temporary approach never changes the manifest or completion cursor.
+  std::optional<Segment> work_prefix_;
+  /// Pending independent work after a persistent obstacle.
+  std::optional<Segment> work_suffix_;
+  /// Cancel an unsent or drained suffix attempt without crediting its gap.
+  void AbandonSuffix();
+  /// Suffix observations count toward area but never justify prefix trimming.
+  bool suffix_dispatch_{false};
+  WorkObstruction obstruction_;
+  /// Back off repeated failed checks until physical progress resumes.
+  void ScheduleBlockedRetry();
+  int retry_seconds_{1};
   bool stopping_for_obstacle_{false};
   size_t dispatch_trace_start_{0};
   uint32_t dispatch_breaks_{0};
@@ -197,6 +255,9 @@ class NativeExecution : public Execution {
   std::optional<f2c::CoverageGrid> coverage_grid_;
   size_t rasterized_states_{0};
   size_t saved_states_{0};
+  double snapshot_distance_{0.0};
+  /// Only the original cursor and a single uninterrupted dispatch can trim.
+  bool CanRestorePrefix() const;
   double total_length_{0.0};
   double remaining_length_{0.0};
   double completed_work_distance_{0.0};

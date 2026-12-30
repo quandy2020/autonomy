@@ -775,7 +775,39 @@ void ControllerServer::ComputeControl(bool reset_plugins) {
     }
 }
 
-void ControllerServer::ComputeAndPublishVelocity() {
+bool FollowPathLimits::Valid() const {
+    const auto valid = [](const std::optional<double>& value) {
+        return !value || (std::isfinite(*value) && *value > 0.0);
+    };
+    return valid(linear_speed) && valid(angular_speed) && valid(lateral_accel);
+}
+
+void FollowPathLimits::Apply(automsgs::msgs::geometry_msgs::TwistStamped& command) const {
+    if (!linear_speed && !angular_speed && !lateral_accel) return;
+    const auto& twist = command.twist();
+    const double speed = std::hypot(twist.linear().x(), twist.linear().y());
+    const double yaw = std::abs(twist.angular().z());
+    if (!Valid() || !std::isfinite(speed) || !std::isfinite(yaw)) {
+        throw common::ControllerException("Invalid bounded FollowPath command");
+    }
+    double scale = 1.0;
+    if (linear_speed && speed > *linear_speed) scale = *linear_speed / speed;
+    if (angular_speed && yaw > *angular_speed) {
+        scale = std::min(scale, *angular_speed / yaw);
+    }
+    // Both factors scale together, so lateral acceleration scales quadratically.
+    const double lateral = speed * yaw;
+    if (lateral_accel && lateral > *lateral_accel) {
+        scale = std::min(scale, std::sqrt(*lateral_accel / lateral));
+    }
+    if (scale >= 1.0) return;
+    auto* linear = command.mutable_twist()->mutable_linear();
+    linear->set_x(linear->x() * scale);
+    linear->set_y(linear->y() * scale);
+    command.mutable_twist()->mutable_angular()->set_z(twist.angular().z() * scale);
+}
+
+void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits) {
     if (!follow_path_active_) {
         return;
     }
@@ -931,6 +963,7 @@ void ControllerServer::ComputeAndPublishVelocity() {
         cmd_vel.header().stamp().nanosec() == 0) {
         *cmd_vel.mutable_header()->mutable_stamp() = NowTime();
     }
+    limits.Apply(cmd_vel);
     PublishVelocity(cmd_vel);
 }
 

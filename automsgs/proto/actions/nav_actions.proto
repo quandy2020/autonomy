@@ -70,6 +70,10 @@ message FollowPathAction {
     string controller_id = 2;
     string goal_checker_id = 3;
     string progress_checker_id = 4;
+    // Optional goal-local caps. Omitted fields preserve controller defaults.
+    optional double max_linear_speed = 5;  // Planar speed magnitude, m/s.
+    optional double max_angular_speed = 6;  // Absolute yaw rate, rad/s.
+    optional double max_lateral_accel = 7;  // Planar speed times yaw rate, m/s².
   }
 
   message Feedback {

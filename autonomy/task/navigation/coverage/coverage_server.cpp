@@ -870,6 +870,7 @@ struct RoomCoverage {
   int arc_turns{0};
   int pivot_turns{0};
   int link_turns{0};
+  std::string perimeter_warning;
 };
 
 /**
@@ -1042,7 +1043,8 @@ F2CPath RoomLink(const F2CPoint& from, double from_angle, const F2CPoint& to,
 }
 
 RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
-                      const proto::CoverageRequest& goal, bool headland) {
+                      const proto::CoverageRequest& goal, bool headland,
+                      double tool_width) {
   RoomCoverage output;
   if (cells.IsEmpty() || cells.Area() < 1e-3) {
     return output;
@@ -1123,8 +1125,8 @@ RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
   SwathGenerator swath_generator(config);
   auto grouped = core.IsEmpty()
                      ? F2CSwathsByCells()
-                     : swath_generator.GenerateSwathsByCells(core,
-                                                              goal.swath_mode());
+                     : swath_generator.GenerateSwathsByCells(
+                           core, goal.swath_mode(), tool_width);
   F2CSwaths ordered;
   F2CPath path;
   int smooth = 0;
@@ -1138,6 +1140,7 @@ RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
   F2CPath band_ring;
   if (band) {
     PathGenerator path_generator(config);
+    const FreeSpace ring_space(work);
     F2CPoint near(0.0, 0.0);
     if (!core.IsEmpty() && core.GetCellBorder(0).size() > 0) {
       near = core.GetCellBorder(0)[0];
@@ -1146,28 +1149,35 @@ RoomCoverage PlanRoom(const F2CCells& cells, const Configuration& config,
       for (const auto& band_cells : headlands.GenerateHeadlandSwaths(
                work, config.operation_width, band_mode,
                static_cast<int>(headland_passes))) {
-        // Rings around pillars measure about 2 m2 and only add clutter; the row
-        // passes beside them cover that sliver.  A real wall band (corridors,
-        // narrow strips) is 4 m2 and up, so it keeps its coverage.
-        if (band_cells.Area() < 3.0) {
-          continue;
-        }
-        F2CPath loop = path_generator.GeneratePerimeter(
-            band_cells, work, near, goal.path_mode());
-        if (loop.size() > 1) {
-          if (band_path.size() > 1) {
-            // Step from one wall ring to the next with a rounded link; a raw
-            // concatenation draws a straight jump between two rings.
-            band_path += RoomLink(band_path.AtEnd(), band_path.back().angle,
-                                  loop.AtStart(), loop[0].angle, config, work);
+        // Keep the small-ring heuristic only for automatic pass counts.
+        if (headland_passes == 0 && band_cells.Area() < 3.0) continue;
+        try {
+          const auto entry = band_path.size() ? band_path.AtEnd() : near;
+          auto loop = path_generator.GeneratePerimeter(
+              band_cells, work, entry, goal.path_mode());
+          if (loop.size() <= 1) {
+            throw RequestException("Wall ring has no executable path");
           }
-          band_ring = loop;
+          if (band_path.size() > 1) {
+            // Compute the connector before changing the validated prefix.
+            auto link = RoomLink(band_path.AtEnd(), band_path.back().angle,
+                                 loop.AtStart(), loop[0].angle, config, work);
+            for (const auto& state : link) {
+              if (!ring_space.Segment(state.point, state.AtEnd())) {
+                throw RequestException("Wall-ring connector crosses the work boundary");
+              }
+            }
+            band_path += link;
+          }
           band_path += loop;
+          band_ring = std::move(loop);
+        } catch (const std::exception& error) {
+          // A disconnected inner ring must not discard earlier wall passes.
+          if (output.perimeter_warning.empty()) output.perimeter_warning = error.what();
         }
       }
     } catch (const std::exception& error) {
-      TracePlan( "headland band failed: %s\n", error.what());
-      band_path = F2CPath();
+      output.perimeter_warning = error.what();
     }
   }
   const bool perimeter = band_path.size() > 1;
@@ -1582,6 +1592,9 @@ ComputeAction::Result PlanMapRegions(
                                                                    : kUnreachable);
     }
     const auto ordered = RegionOrderer::Order(local, local_start);
+    if (ordered.order.size() != active.size()) {
+      throw RequestException("Cannot order all reachable map regions");
+    }
     for (const std::size_t index : ordered.order) {
       visit.push_back(active[index]);
     }
@@ -1685,8 +1698,7 @@ ComputeAction::Result PlanMapRegions(
         throw RequestException("Empty room path");
       }
       output.Clear();
-      f2c::ApplyCurvatureSpeedLimits(&route, config.max_angular_speed,
-                                     config.max_lateral_accel);
+      ApplyMotionLimits(route, config);
       ExportPath(route, room_field, frame, true, config.turn_point_distance,
                  output);
       const auto& path = output.nav_path();
@@ -1704,7 +1716,7 @@ ComputeAction::Result PlanMapRegions(
       }
     };
     const auto plan_room = [&](bool with_band) {
-      room = PlanRoom(cells, config, goal, with_band);
+      room = PlanRoom(cells, config, goal, with_band, tool_width);
       export_checked(room.path, planned_room);
     };
     try {
@@ -1716,6 +1728,10 @@ ComputeAction::Result PlanMapRegions(
       result.add_warnings("Region " + std::to_string(index + 1) +
                           " retry without perimeter: " + error.what());
       plan_room(false);
+    }
+    if (!room.perimeter_warning.empty()) {
+      result.add_warnings("Region " + std::to_string(index + 1) +
+                          " incomplete perimeter: " + room.perimeter_warning);
     }
     // The requested spacing changes the strip density, not the tool width.
     auto report = f2c::EvaluateCoverage(cells, room.path, tool_width);
@@ -1736,19 +1752,19 @@ ComputeAction::Result PlanMapRegions(
       if (remaining.covered_area <= 0.0) {
         return;
       }
-      const size_t original_size = room.path.size();
-      const double original_exit_speed = room.path.back().velocity;
-      room.path += suffix.path;
+      // Braking can propagate across multiple states before the join.
+      // Keep the primary profile intact until the extended route is accepted.
+      F2CPath candidate = room.path;
+      candidate += suffix.path;
       ComputeAction::Result extended;
       try {
-        export_checked(room.path, extended);
+        export_checked(candidate, extended);
       } catch (const RequestException& error) {
-        room.path.GetStates().resize(original_size);
-        room.path.back().velocity = original_exit_speed;
         result.add_warnings("Region " + std::to_string(index + 1) +
                             " recovery rejected: " + error.what());
         return;
       }
+      room.path = std::move(candidate);
       planned_room.Swap(&extended);
       room.swaths.Append(suffix.swaths);
       room.swath_count = static_cast<int>(room.swaths.size());
@@ -1801,8 +1817,7 @@ ComputeAction::Result PlanMapRegions(
                                     f2c::types::PathSectionType::TRANSIT);
           }
           if (transfer.size() > 0) {
-            f2c::ApplyCurvatureSpeedLimits(&transfer, config.max_angular_speed,
-                                           config.max_lateral_accel);
+            ApplyMotionLimits(transfer, config);
             ComputeAction::Result exported;
             ExportPath(transfer, room_field, frame, true, 0.15, exported);
             append_path(exported, true);
@@ -1850,6 +1865,17 @@ ComputeAction::Result PlanMapRegions(
 CoverageServer::CoverageServer(Configuration c) : config_(std::move(c)) {
   RobotParams validate(config_);
 }
+void ApplyMotionLimits(F2CPath& path, const Configuration& config) {
+  if (config.max_linear_accel > 0.0 && config.max_linear_decel > 0.0) {
+    f2c::ApplyTrapezoidalVelocityProfile(
+        &path, config.cruise_speed, config.turn_speed, config.max_linear_accel,
+        config.max_linear_decel, config.max_angular_speed, config.max_lateral_accel);
+  } else {
+    f2c::ApplyCurvatureSpeedLimits(&path, config.max_angular_speed,
+                                   config.max_lateral_accel);
+  }
+}
+
 void ExportSwaths(const F2CSwaths& swaths, const F2CField& field,
                   const std::string& frame, bool cartesian, bool ordered,
                   proto::PathComponents& output) {
@@ -2078,7 +2104,7 @@ ComputeAction::Result CoverageServer::Compute(
       core = field.Clone();
     } else
       grouped = SwathGenerator(effective).GenerateSwathsByCells(
-          swath_cells, goal.swath_mode());
+          swath_cells, goal.swath_mode(), tool_width);
     if (grouped.SizeTotal() == 0 || grouped.SizeTotal() > 1000)
       throw RequestException("Coverage needs 1..1000 swaths");
     F2CSwaths swaths;
@@ -2190,8 +2216,7 @@ ComputeAction::Result CoverageServer::Compute(
         for (const auto& state : path)
           if (!std::isfinite(state.velocity) || state.velocity < 0)
             throw std::runtime_error("Invalid path velocity");
-        f2c::ApplyCurvatureSpeedLimits(&path, effective.max_angular_speed,
-                                       effective.max_lateral_accel);
+        ApplyMotionLimits(path, effective);
         ExportPath(path, master, frame, cartesian, effective.turn_point_distance,
                    result);
         const double task_time = path.GetTaskTime();
@@ -2239,6 +2264,9 @@ ComputeAction::Result CoverageServer::Compute(
       const double start_x = goal.use_start_pose() ? goal.start_pose().axis1() : 0.0;
       const double start_y = goal.use_start_pose() ? goal.start_pose().axis2() : 0.0;
       const auto ordered = RegionOrderer::Order(centroids, start_x, start_y);
+      if (ordered.order.size() != regions.size()) {
+        throw RequestException("Cannot order all coverage regions");
+      }
       std::vector<F2CCells> ordered_regions;
       ordered_regions.reserve(regions.size());
       for (const std::size_t index : ordered.order) {

@@ -28,6 +28,9 @@
 namespace autonomy::task::coverage {
 namespace {
 
+constexpr std::chrono::milliseconds kMonitorInterval{250};
+constexpr std::chrono::seconds kValidationTimeout{1};
+
 /// Split a planner path into tool-off chunks sharing each boundary pose.
 std::vector<Segment> SplitTransfer(const NavPath& path, size_t max_poses) {
   std::vector<Segment> parts;
@@ -79,6 +82,11 @@ BT::NodeStatus NativeExecution::Compute() {
   computed_ = true;
   if (!gate_ || !gate_->PermitValid())
     return Fail(proto::CANCELED, "Coverage movement permit revoked");
+  if (goal_.has_braking_deceleration() &&
+      (!std::isfinite(goal_.braking_deceleration()) ||
+       goal_.braking_deceleration() <= 0.0)) {
+    return Fail(proto::INVALID_REQUEST, "Braking deceleration must be finite and positive");
+  }
   if (goal_.recover_observed_gaps() &&
       (!goal_.track_work() || !goal_.dynamic_replanning() ||
        !goal_.request().generate_regions() || !goal_.request().has_map() ||
@@ -124,6 +132,18 @@ BT::NodeStatus NativeExecution::Compute() {
           throw RequestException("Checkpoint deferred a non-forward work segment");
         }
       }
+      if (index_ < segments_.size() && goal_.track_work()) {
+        auto& segment = segments_[CurrentIndex()];
+        const double width = goal_.request().has_robot_radius()
+                                 ? 2.0 * goal_.request().robot_radius()
+                                 : config_.operation_width;
+        for (const auto& interval : checkpoint_->RestoredPrefixes()) {
+          const double cut = TrimObservedPrefix(
+              &segment, interval, 0, std::min(0.05, 0.25 * width));
+          if (cut <= 0.0) break;
+          segment.observed_prefix += cut;
+        }
+      }
     }
   } catch (const CoverageException& e) {
     return Fail(proto::CONTROLLER_UNSUPPORTED, e.what());
@@ -134,7 +154,7 @@ BT::NodeStatus NativeExecution::Compute() {
   const size_t primary_count = segments_.size() - deferred_.size();
   for (size_t i = 0; i < segments_.size(); ++i) {
     const auto& segment = segments_[i];
-    total_length_ += segment.length;
+    total_length_ += segment.length + segment.observed_prefix;
     const bool deferred = deferred_index < deferred_.size() &&
                           deferred_[deferred_index] == i;
     const size_t order = deferred ? primary_count + deferred_index
@@ -157,7 +177,24 @@ const f2c::CoverageGrid* NativeExecution::UpdateCoverageGrid() {
     coverage_grid_->Observe(path[rasterized_states_]);
     ++rasterized_states_;
   }
+  constexpr double kSnapshotIntervalMeters = 1.0;
+  if (checkpoint_ && trace_.Distance() - snapshot_distance_ >= kSnapshotIntervalMeters) {
+    checkpoint_->Snapshot(path, saved_states_, CanRestorePrefix(), false);
+    snapshot_distance_ = trace_.Distance();
+  }
   return &*coverage_grid_;
+}
+
+bool NativeExecution::CanRestorePrefix() const {
+  return checkpoint_ && !recovering_ && !suffix_dispatch_ && index_ < segments_.size() &&
+         deferred_ == checkpoint_->Deferred() && CurrentSegment().work &&
+         dispatch_trace_start_ == saved_states_ && trace_.Breaks() == dispatch_breaks_;
+}
+
+void NativeExecution::FlushObservations() {
+  if (checkpoint_ && goal_.track_work()) {
+    checkpoint_->Snapshot(trace_.Path(), saved_states_, CanRestorePrefix(), true);
+  }
 }
 
 bool NativeExecution::PrepareDetour(const Segment& segment) {
@@ -174,6 +211,7 @@ bool NativeExecution::PrepareDetour(const Segment& segment) {
   // retry queue and validate the next primary segment after repositioning.
   if (!PlanTransfer(segments_[original + 1].path.poses(0))) return false;
   deferred_.push_back(original);
+  blocked_ = false;
   repositioning_ = true;
   return true;
 }
@@ -223,18 +261,34 @@ bool NativeExecution::PlanTransfer(
   return !detour_.empty();
 }
 
+void NativeExecution::AbandonSuffix() {
+  obstruction_.Failed(std::chrono::steady_clock::now());
+  work_suffix_.reset();
+  detour_.clear();
+  detour_index_ = 0;
+  repositioning_ = false;
+  need_return_ = true;
+}
+
+void NativeExecution::ScheduleBlockedRetry() {
+  blocked_ = true;
+  retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(retry_seconds_);
+  retry_seconds_ = std::min(4, 2 * retry_seconds_);
+}
+
 BT::NodeStatus NativeExecution::ValidateSegment(const Segment& segment) {
   using namespace std::chrono;
   const auto now = steady_clock::now();
   if (now < (sent_ ? next_monitor_ : retry_at_)) return BT::NodeStatus::RUNNING;
   if (!validation_.valid()) {
-    validation_ = navigation_->ValidatePathAsync(segment.path);
+    validation_ = navigation_->ValidatePathAsync(
+        segment.path, /*strict_validation=*/true, /*check_from_start=*/!sent_);
     validation_started_ = now;
     if (!validation_.valid()) {
       return Fail(proto::SEND_GOAL_FAILURE, "Cannot request current path validation");
     }
   }
-  if (now - validation_started_ > seconds(1)) {
+  if (now - validation_started_ > kValidationTimeout) {
     return Fail(proto::TIMEOUT, "Current path validation timed out");
   }
   if (validation_.wait_for(seconds(0)) != std::future_status::ready) {
@@ -243,14 +297,74 @@ BT::NodeStatus NativeExecution::ValidateSegment(const Segment& segment) {
   const auto result = validation_.get();
   validation_ = {};
   if (!result) return Fail(proto::SEND_GOAL_FAILURE, "Empty validation result");
+  if (!result->strict_validation_performed()) {
+    return Fail(proto::SEND_GOAL_FAILURE, "Strict coverage validation unavailable");
+  }
   blocked_ = !result->is_valid();
   if (!sent_) {
-    if (!blocked_) return BT::NodeStatus::SUCCESS;
-    if (!PrepareDetour(segment)) retry_at_ = now + seconds(1);
+    if (!blocked_) {
+      if (approached_ && detour_.empty() && !work_prefix_ && !work_suffix_) {
+        obstruction_.Clear();
+      }
+      return BT::NodeStatus::SUCCESS;
+    }
+    if (work_prefix_ || work_suffix_) {
+      // Its separate validation failed. Re-evaluate the original route next.
+      ScheduleBlockedRetry();
+      return BT::NodeStatus::RUNNING;
+    }
+    if (approached_ && detour_.empty() && goal_.request().generate_regions() &&
+        goal_.request().has_map() && result->invalid_pose_indices_size() > 0) {
+      const double radius = goal_.request().has_robot_radius()
+                                ? goal_.request().robot_radius()
+                                : config_.robot_radius;
+      const double clearance = std::max(radius, 0.5 * config_.robot_width);
+      double setback = clearance;
+      if (goal_.has_braking_deceleration()) {
+        const double speed = std::abs(segment.velocity);
+        if (!std::isfinite(speed)) {
+          return Fail(proto::INVALID_REQUEST, "Nonfinite work speed");
+        }
+        // Reserve one monitor interval plus one validation timeout, then brake.
+        constexpr double kResponseSeconds =
+            duration<double>(kMonitorInterval + kValidationTimeout).count();
+        setback += kResponseSeconds * speed +
+                   speed * speed / (2.0 * goal_.braking_deceleration());
+      }
+      const int first = result->invalid_pose_indices(0);
+      const int last = result->invalid_pose_indices(result->invalid_pose_indices_size() - 1);
+      if (first < 0 || last < first || last >= segment.path.poses_size()) {
+        return Fail(proto::SEND_GOAL_FAILURE, "Invalid blocked path interval");
+      }
+      work_prefix_ = ClearWorkPrefix(segment, first, setback);
+      if (work_prefix_) {
+        blocked_ = false;
+        return BT::NodeStatus::RUNNING;
+      }
+      if (goal_.defer_blocked_work() && segment.work && !segment.backward &&
+          !recovering_ && segment.completed_suffix == 0.0) {
+        const auto decision = obstruction_.Observe(CurrentIndex(), first, last, now);
+        if (decision == WorkObstruction::Decision::kConfirm) {
+          ScheduleBlockedRetry();
+          return BT::NodeStatus::RUNNING;
+        }
+        if (decision == WorkObstruction::Decision::kTryBypass) {
+          auto suffix = ClearWorkSuffix(segment, last, clearance);
+          if (suffix && PlanTransfer(suffix->path.poses(0))) {
+            work_suffix_ = std::move(suffix);
+            repositioning_ = true;
+            blocked_ = false;
+            return BT::NodeStatus::RUNNING;
+          }
+          if (suffix) obstruction_.Failed(steady_clock::now());
+        }
+      }
+    }
+    if (!PrepareDetour(segment)) ScheduleBlockedRetry();
     return BT::NodeStatus::RUNNING;
   }
   if (!blocked_) {
-    next_monitor_ = now + milliseconds(250);
+    next_monitor_ = now + kMonitorInterval;
     return BT::NodeStatus::RUNNING;
   }
 
@@ -288,14 +402,25 @@ BT::NodeStatus NativeExecution::Follow(const Segment& segment) {
       return Fail(proto::TOOL_FAILURE, "Tool command was not acknowledged");
     automsgs::actions::FollowPathAction::Goal request;
     *request.mutable_path() = segment.path;
+    // Live approach and bypass segments have no planned speed profile.
+    request.set_max_linear_speed(segment.velocity > 0.0
+                                     ? std::min(segment.velocity, config_.cruise_speed)
+                                     : config_.cruise_speed);
+    if (config_.max_angular_speed > 0.0) {
+      request.set_max_angular_speed(config_.max_angular_speed);
+    }
+    if (config_.max_lateral_accel > 0.0) {
+      request.set_max_lateral_accel(config_.max_lateral_accel);
+    }
     request.set_controller_id(goal_.controller_id().empty()
                                   ? config_.controller_id
                                   : goal_.controller_id());
     if (!motion_.Begin(client, request, gate_))
       return Fail(proto::CANCELED, "Coverage send admission revoked");
+    suffix_dispatch_ = work_suffix_.has_value();
     dispatch_trace_start_ = trace_.Path().size();
     dispatch_breaks_ = trace_.Breaks();
-    next_monitor_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+    next_monitor_ = std::chrono::steady_clock::now() + kMonitorInterval;
     sent_ = true;
   }
   auto status =
@@ -424,7 +549,7 @@ BT::NodeStatus NativeExecution::FinishPass() {
     }
     auto chunks = BuildRecoverySegments(
         GapCandidates(target, remaining),
-        current.size() ? current.AtEnd() : prior.AtEnd(), frame, config_);
+        current.size() ? current.AtEnd() : prior.AtEnd(), frame, config_, &remaining);
     if (chunks.empty()) return BT::NodeStatus::SUCCESS;
 
     // The primary manifest and deferred IDs remain immutable on disk.
@@ -459,7 +584,9 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
     }
     if (!gate_->Drained()) return BT::NodeStatus::RUNNING;
     stopping_for_obstacle_ = false;
-    if (detour_.empty() && goal_.track_work() && segment.work &&
+    if (work_suffix_) {
+      AbandonSuffix();
+    } else if (detour_.empty() && goal_.track_work() && segment.work &&
         trace_.Breaks() == dispatch_breaks_) {
       const double width = goal_.request().has_robot_radius()
                                ? 2.0 * goal_.request().robot_radius()
@@ -469,30 +596,69 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
                                             std::min(0.05, 0.25 * width));
       remaining_length_ = std::max(0.0, remaining_length_ - cut);
       segment.observed_prefix += cut;
+      if (cut > 0.0) obstruction_.Clear();
     }
     detour_.clear();
     detour_index_ = 0;
     repositioning_ = false;
     need_return_ = true;
-    retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    work_prefix_.reset();
+    ScheduleBlockedRetry();
   }
   if (need_return_) {
     if (!gate_->PermitValid()) return Fail(proto::CANCELED, "Motion permit revoked");
     if (std::chrono::steady_clock::now() < retry_at_) return BT::NodeStatus::RUNNING;
-    const auto& target = segment.path.poses(0);
+    const auto& target = (work_suffix_ ? *work_suffix_ : segment).path.poses(0);
     if (!navigation_->IsGoalReached(target, 0.10, 0.10)) {
-      if (!PlanTransfer(target)) {
-        blocked_ = true;
-        retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+      // A suffix already had one complete transfer. If it missed its target,
+      // fall back to the original work instead of looping between approaches.
+      if (work_suffix_ || !PlanTransfer(target)) {
+        if (work_suffix_) AbandonSuffix();
+        ScheduleBlockedRetry();
         return BT::NodeStatus::RUNNING;
       }
       repositioning_ = true;
+      blocked_ = false;
     }
     need_return_ = false;
   }
   const bool rerouting = detour_index_ < detour_.size();
-  const auto status = Follow(rerouting ? detour_[detour_index_] : segment);
+  const bool following_prefix = work_prefix_.has_value();
+  const bool following_suffix = work_suffix_.has_value();
+  const auto& work = following_prefix ? *work_prefix_ :
+                     following_suffix ? *work_suffix_ : segment;
+  const auto& active = rerouting ? detour_[detour_index_] : work;
+  const auto status = Follow(active);
+  if (status == BT::NodeStatus::RUNNING && blocked_ && !sent_ &&
+      !stopping_for_obstacle_ && !validation_.valid() && rerouting &&
+      repositioning_ && !following_suffix) {
+    // Do not poll a stale tool-off connector forever. The next attempt plans
+    // from the live pose to the same pending work, preserving its cursor.
+    detour_.clear();
+    detour_index_ = 0;
+    repositioning_ = false;
+    need_return_ = true;
+    return BT::NodeStatus::RUNNING;
+  }
+  if ((following_prefix || following_suffix) && status == BT::NodeStatus::RUNNING &&
+      blocked_ && !sent_ && !stopping_for_obstacle_) {
+    work_prefix_.reset();
+    if (following_suffix) AbandonSuffix();
+    return BT::NodeStatus::RUNNING;
+  }
   if (status == BT::NodeStatus::SUCCESS) {
+    retry_seconds_ = 1;
+    if (!rerouting) obstruction_.Clear();
+    if (following_prefix) {
+      // Keep the shared boundary pose. Only the suffix can commit this chunk.
+      segment.path.mutable_poses()->DeleteSubrange(0, active.path.poses_size() - 1);
+      segment.length -= active.length;
+      segment.observed_prefix += active.length;
+      remaining_length_ = std::max(0.0, remaining_length_ - active.length);
+      work_prefix_.reset();
+      need_return_ = true;
+      return BT::NodeStatus::RUNNING;
+    }
     if (rerouting) {
       if (++detour_index_ < detour_.size()) return BT::NodeStatus::RUNNING;
       detour_.clear();
@@ -500,14 +666,33 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
       if (repositioning_) {
         repositioning_ = false;
         // Controller success alone does not establish the required tool pose.
-        if (recovering_) need_return_ = true;
+        if (recovering_ || following_suffix || segment.completed_suffix > 0.0) {
+          need_return_ = true;
+        }
         return BT::NodeStatus::RUNNING;
       }
     }
-    if (checkpoint_ && !recovering_) {
+    if (following_suffix) {
+      // The gap still belongs to the original cursor. Keep its far boundary
+      // and withhold all distance credit until the gap itself succeeds.
+      const int first_removed = segment.path.poses_size() - active.path.poses_size() + 1;
+      segment.path.mutable_poses()->DeleteSubrange(first_removed,
+                                                  active.path.poses_size() - 1);
+      segment.completed_suffix = active.length;
+      segment.length -= active.length;
+      remaining_length_ = std::max(0.0, remaining_length_ - active.length);
+      work_suffix_.reset();
+      need_return_ = true;
+      return BT::NodeStatus::RUNNING;
+    }
+    if (checkpoint_) {
       try {
-        checkpoint_->Commit(index_ + 1, &trace_.Path(), saved_states_, deferred_);
-        saved_states_ = trace_.Path().size();
+        if (recovering_) {
+          FlushObservations();
+        } else {
+          checkpoint_->Commit(index_ + 1, &trace_.Path(), saved_states_, deferred_);
+          saved_states_ = trace_.Path().size();
+        }
       } catch (const std::exception& error) {
         return Fail(proto::UNKNOWN,
                     std::string("Cannot commit coverage progress: ") + error.what());
@@ -515,11 +700,12 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
     }
     remaining_length_ = std::max(0.0, remaining_length_ - segment.length);
     if (segment.work) {
-      completed_work_distance_ += segment.length + segment.observed_prefix;
+      completed_work_distance_ += segment.length + segment.observed_prefix +
+                                  segment.completed_suffix;
     }
     ++index_;
     if (index_ >= segments_.size()) return FinishPass();
-    need_return_ = CurrentSegment().requires_approach ||
+    need_return_ = segment.completed_suffix > 0.0 || CurrentSegment().requires_approach ||
                    index_ >= segments_.size() - deferred_.size();
     return BT::NodeStatus::RUNNING;
   }
@@ -537,8 +723,9 @@ double NativeExecution::DistanceRemaining() const {
     if (motion_.TryGetFeedback(&feedback) &&
         std::isfinite(feedback.distance_to_goal()) &&
         feedback.distance_to_goal() >= 0.0) {
-      const double travelled = std::max(
-          0.0, CurrentSegment().length - feedback.distance_to_goal());
+      const auto& active = work_prefix_ ? *work_prefix_ :
+                           work_suffix_ ? *work_suffix_ : CurrentSegment();
+      const double travelled = std::max(0.0, active.length - feedback.distance_to_goal());
       return std::max(0.0, remaining_length_ - travelled);
     }
   }

@@ -24,11 +24,17 @@ message IsPathValid {
     automsgs.msgs.nav_msgs.Path path = 1;
     uint32 max_cost = 2;
     bool consider_unknown_as_obstacle = 3;
+    // Require valid localization and include near-field costs.
+    bool strict_validation = 4;
+    // Validate the entire unsent path instead of its forward remainder.
+    bool check_from_start = 5;
   }
 
   message Response {
     bool is_valid = 1;
     repeated int32 invalid_pose_indices = 2;
+    // False on legacy servers or if a strict check could not be performed.
+    bool strict_validation_performed = 3;
   }
 
   Request request = 1;

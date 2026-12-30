@@ -54,6 +54,10 @@ struct Segment {
 
   /// Require a tool-off approach before starting an independent recovery strip.
   bool requires_approach{false};
+
+  /// Successful work beyond a pending gap. Its endpoint is no longer adjacent
+  /// to the next original segment, so the next start needs a fresh approach.
+  double completed_suffix{0.0};
 };
 }  // namespace autonomy::task::coverage
 

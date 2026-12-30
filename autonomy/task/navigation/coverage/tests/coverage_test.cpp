@@ -24,6 +24,7 @@
 #include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/task/navigation/coverage/work_trace.hpp"
 #include <chrono>
+#include <limits>
 #include "autonomy/task/navigation/coverage/map_connector.hpp"
 #include "autonomy/task/navigation/coverage/region_orderer.hpp"
 #include "autonomy/task/navigation/coverage/region_segmenter.hpp"
@@ -169,6 +170,23 @@ int main(int argc,char** argv) {
                 std::abs(length - 2.0) < 1e-8,
             "Nearest endpoint must come first and transfers must earn no work");
   });
+  add("recovery_prioritizes_new_area_and_drops_duplicate_strips", [] {
+    F2CCells residual;
+    residual.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,1 0,1 0.1,0 0.1,0 0)),"
+        "((2 0,6 0,6 1,2 1,2 0)))");
+    F2CSwaths strips;
+    strips.emplace_back(F2CLineString({0, 0.05}, {1, 0.05}), 1.0);
+    strips.emplace_back(F2CLineString({2, 0.5}, {6, 0.5}), 1.0);
+    strips.emplace_back(F2CLineString({6, 0.5}, {2, 0.5}), 1.0);
+    const auto chunks = BuildRecoverySegments(strips, {0, 0.05}, "map",
+                                               Configuration{}, &residual);
+    Require(chunks.size() == 2 && std::abs(chunks[0].length - 4.0) < 1e-6 &&
+                std::abs(chunks[1].length - 1.0) < 1e-6,
+            "A nearby sliver cannot displace a high-yield strip or cause a repeat");
+    Require(std::abs(residual.Area() - 4.1) < 1e-6,
+            "Predicted work cannot modify the measured residual");
+  });
   add("recovery_limits_fragmented_residuals", [] {
     F2CSwaths strips;
     for (int i = 0; i < 65; ++i) {
@@ -244,6 +262,69 @@ int main(int argc,char** argv) {
     MapConnector connector(ApplyObstaclePolygons(*map, request));
     Require(!connector.Free(-0.5, 0.5) && connector.Free(-0.5, 1.5),
             "A detour must respect the obstacle in the rotated map frame");
+  });
+  add("bypass_requires_stable_observations_and_retries_after_cooldown", [] {
+    using Decision = WorkObstruction::Decision;
+    using std::chrono::seconds;
+    WorkObstruction obstacle;
+    const auto start = WorkObstruction::Clock::time_point{};
+    Require(obstacle.Observe(3, 2, 5, start) == Decision::kConfirm &&
+                obstacle.Observe(3, 3, 6, start + seconds(1)) == Decision::kConfirm,
+            "A moving interval cannot confirm the previous obstruction");
+    Require(obstacle.Observe(3, 3, 6, start + seconds(2)) == Decision::kTryBypass,
+            "A repeated observation should permit a checked bypass");
+    obstacle.Failed(start + seconds(2));
+    Require(obstacle.Observe(3, 3, 6, start + seconds(9)) == Decision::kCoolingDown &&
+                obstacle.Observe(3, 3, 6, start + seconds(10)) == Decision::kTryBypass,
+            "Failure must suppress immediate retries without blacklisting the strip");
+    obstacle.Clear();
+    Require(obstacle.Observe(3, 3, 6, start + seconds(11)) == Decision::kConfirm &&
+                obstacle.Observe(4, 3, 6, start + seconds(12)) == Decision::kConfirm,
+            "Clearance and a changed segment must invalidate old evidence");
+  });
+  add("blocked_work_prefix_preserves_clearance_and_original_cursor", [] {
+    ComputeAction::Result plan;
+    auto* state = plan.mutable_coverage_path()->add_states();
+    state->set_len(4.0);
+    state->set_direction(1);
+    state->set_velocity(0.35);
+    state->set_type(static_cast<int>(f2c::types::PathSectionType::SWATH));
+    auto segment = BuildSegments(plan, 40, false).front();
+    const auto original = segment.path.SerializeAsString();
+    // At 25 cm spacing pose 12 is at 3 m. Reserve 75 cm before it.
+    const auto prefix = ClearWorkPrefix(segment, 12, 0.75);
+    Require(prefix && prefix->work && prefix->path.poses_size() == 10 &&
+                std::abs(prefix->length - 2.25) < 1e-8 &&
+                std::abs(prefix->path.poses(9).pose().position().x() - 2.25) < 1e-8,
+            "The last commanded point must leave the requested setback");
+    Require(segment.path.SerializeAsString() == original && segment.length == 4.0,
+            "Validation alone cannot remove work from the original chunk");
+    for (int index : {-1, 0, 1, 4, segment.path.poses_size()}) {
+      Require(!ClearWorkPrefix(segment, index, 0.75),
+              "Invalid or too-close obstacles must not produce motion");
+    }
+    // The last blocked point is at 2 m. Do not start in a free island
+    // between obstacles or include the bypass distance in working length.
+    const auto suffix = ClearWorkSuffix(segment, 8, 0.75);
+    Require(suffix && suffix->work && !suffix->backward &&
+                suffix->path.poses_size() == 6 &&
+                std::abs(suffix->path.poses(0).pose().position().x() - 2.75) < 1e-8 &&
+                std::abs(suffix->path.poses(5).pose().position().x() - 4.0) < 1e-8 &&
+                std::abs(suffix->length - 1.25) < 1e-8 &&
+                segment.path.SerializeAsString() == original,
+            "A bypass candidate must retain direction and leave the gap pending");
+    for (int index : {-1, 11, 16, segment.path.poses_size()}) {
+      Require(!ClearWorkSuffix(segment, index, 0.75),
+              "No bypass for invalid indices or a short tail");
+    }
+    segment.backward = true;
+    Require(!ClearWorkPrefix(segment, 12, 0.75) &&
+                !ClearWorkSuffix(segment, 8, 0.75),
+            "Never split reverse travel");
+    segment.backward = false;
+    segment.length += 0.5;
+    Require(!ClearWorkPrefix(segment, 12, 0.75),
+            "A bent route cannot be trimmed by a straight-line distance");
   });
   add("resume_only_contiguous_observed_work_with_overlap", [] {
     ComputeAction::Result plan;
@@ -455,7 +536,109 @@ int main(int argc,char** argv) {
     Require(std::abs(current.covered_area - 1.0) < 1e-6 &&
                 historic.covered_area < 1e-6,
             "A repeated pass cannot contribute the same area twice");
+    // A periodic write followed by cancellation must replace, not append,
+    // the same invocation's measurements. Neither advances the route cursor.
+    constexpr auto work = f2c::types::PathSectionType::SWATH;
+    F2CPath partial;
+    partial.AppendStraight({3, 1}, {4, 1}, 1.0, work);
+    restored.Snapshot(partial, 0, true, false);
+    restored.Snapshot(partial, 0, true, true);
+    CoverageCheckpoint interrupted;
+    Require(interrupted.Open(config, goal, plan, 3) == 2 &&
+                interrupted.LoadPriorWork().size() == 3 &&
+                interrupted.RestoredPrefixes().size() == 1,
+            "Pending work must survive restart exactly once without route credit");
+
+    F2CPath continuation;
+    continuation.AppendStraight({3.95, 1}, {5, 1}, 1.0, work);
+    interrupted.Snapshot(continuation, 0, true, true);
+    CoverageCheckpoint twice;
+    Require(twice.Open(config, goal, plan, 3) == 2 &&
+                twice.RestoredPrefixes().size() == 2,
+            "Overlapping dispatches must be replayed separately after two stops");
+    F2CPath finish;
+    finish.AppendStraight({4.95, 1}, {6, 1}, 1.0, work);
+    twice.Commit(3, &finish);
+    CoverageCheckpoint complete;
+    Require(complete.Open(config, goal, plan, 3) == 3 &&
+                complete.RestoredPrefixes().empty() &&
+                complete.LoadPriorWork().size() == 5,
+            "A stale pending file must not duplicate an already committed prefix");
+
+    F2CPath recovery;
+    recovery.AppendStraight({1, 2}, {2, 2}, 1.0, work);
+    complete.Snapshot(recovery, 0, false, true);
+    CoverageCheckpoint recovered;
+    Require(recovered.Open(config, goal, plan, 3) == 3 &&
+                recovered.RestoredPrefixes().empty() &&
+                recovered.LoadPriorWork().size() == 6,
+            "Recovery observations affect the residual without moving the cursor");
+    std::ofstream(root / goal.task_id() / "pending.pb") << "truncated";
+    rejected = false;
+    try {
+      CoverageCheckpoint damaged;
+      damaged.Open(config, goal, plan, 3);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "Corrupt pending work cannot authorize prefix trimming");
     fs::remove_all(root);
+  });
+  add("balanced_requires_opposite_entry_and_exit_on_middle_strip", [] {
+    F2CCells target;
+    target.ImportFromWkt("MULTIPOLYGON (((0 0,10 0,10 3,0 3,0 0)))");
+    F2CSwaths strips;
+    strips.emplace_back(F2CLineString({0, 0.5}, {1, 0.5}), 1.0);
+    strips.emplace_back(F2CLineString({0, 1.5}, {10, 1.5}), 1.0);
+    strips.emplace_back(F2CLineString({0, 2.5}, {1, 2.5}), 1.0);
+    // Both short strips lie on the left. One transfer must cross nine metres.
+    const double transit = 1.0 + std::sqrt(82.0);
+    const double expected = 2.0 * (1.0 - 12.0 / 30.0) + (12.0 + transit + 2.0) / 30.0;
+    const double score = f2c::obj::Balanced().ComputeCost(target.GetGeometry(0), strips);
+    Require(std::abs(score - expected) < 1e-6,
+            "A strip cannot enter and exit through the same endpoint");
+  });
+  add("narrow_corridor_uses_center_when_all_fixed_offsets_miss", [] {
+    F2CCells target;
+    target.ImportFromWkt("MULTIPOLYGON (((0 0,8 0,8 0.1,0 0.1,0 0)))");
+    f2c::sg::BruteForce generator;
+    const auto strips = generator.GenerateSwaths(0.0, 1.0, target.GetGeometry(0));
+    Require(strips.size() == 1 && std::abs(strips[0].Length() - 8.0) < 1e-6 &&
+                std::abs(strips[0].StartPoint().GetY() - 0.05) < 1e-6,
+            "A narrow navigable centre region still needs a full-length pass");
+  });
+  add("physical_overlap_excludes_outside_area_and_counts_extra_passes", [] {
+    F2CCells target;
+    target.ImportFromWkt("MULTIPOLYGON (((0 0,4 0,4 2,0 2,0 0)))");
+    F2CSwaths strips;
+    for (double y : {0.5, 1.5}) {
+      strips.emplace_back(F2CLineString({0, y}, {4, y}), 1.0);
+    }
+    double repeated = 0.0;
+    const double covered = f2c::obj::FieldCoverage::Measure(target, strips, 2.0,
+                                                           &repeated);
+    Require(std::abs(covered - 1.0) < 1e-6 && std::abs(repeated - 0.5) < 1e-6,
+            "Only the shared four square metres inside the target count twice");
+    const auto cell = target.GetGeometry(0);
+    const double nominal = f2c::obj::Balanced(1.0).ComputeCost(cell, strips);
+    const double wide = f2c::obj::Balanced(2.0).ComputeCost(cell, strips);
+    Require(std::abs(wide - nominal - 0.5) < 1e-6,
+            "Equal route lengths must not hide a physical overlap penalty");
+  });
+  add("adaptive_balanced_heading_accepts_physical_width_override", [&] {
+    auto request = Rectangle();
+    request.set_robot_radius(0.6);
+    request.set_swath_spacing(1.0);
+    auto* mode = request.mutable_swath_mode();
+    mode->set_mode("ADAPTIVE");
+    mode->set_objective("BALANCED");
+    mode->set_step_angle(M_PI / 180.0);
+    request.set_generate_path(false);
+    const auto plan = server.Compute(request);
+    Success(plan);
+    Require(plan.coverage_path().swaths_size() > 0 &&
+                std::abs(plan.coverage_path().swaths(0).width() - 1.0) < 1e-8,
+            "Scoring with physical width must preserve the requested spacing");
   });
   add("balanced_swath_objective", [&] {
     auto request = Rectangle();
@@ -464,6 +647,38 @@ int main(int argc,char** argv) {
     mode->set_objective("BALANCED");
     mode->set_step_angle(M_PI / 2.0);
     Success(server.Compute(request));
+  });
+  add("motion_profile_preserves_tool_caps_and_brakes_before_slow_work", [] {
+    Configuration config;
+    config.cruise_speed = 1.0;
+    config.turn_speed = 1.0;
+    config.max_linear_accel = 0.5;
+    config.max_linear_decel = 0.25;
+    F2CPath path;
+    for (double speed : {1.0, 1.0, 0.2, 1.0, 1.0, 1.0}) {
+      path.AddState(path.size() ? path.AtEnd() : F2CPoint(0, 0), 0.0, 0.2,
+                    f2c::types::PathDirection::FORWARD,
+                    f2c::types::PathSectionType::SWATH, speed);
+    }
+    ApplyMotionLimits(path, config);
+    Require(std::abs(path[2].velocity - 0.2) < 1e-8 &&
+                std::abs(path[1].velocity - std::sqrt(0.14)) < 1e-8 &&
+                std::abs(path[0].velocity - std::sqrt(0.24)) < 1e-8,
+            "A slower implement must propagate braking into earlier work");
+    Require(path[3].velocity <= std::sqrt(0.24) + 1e-8 &&
+                path.back().velocity <= std::sqrt(0.1) + 1e-8,
+            "Reacceleration and stopping distance must remain bounded");
+  });
+  add("incomplete_longitudinal_limits_are_rejected", [] {
+    Configuration config;
+    config.max_linear_accel = 0.5;
+    bool rejected = false;
+    try {
+      CoverageServer invalid(config);
+    } catch (const std::exception&) {
+      rejected = true;
+    }
+    Require(rejected, "Acceleration without a braking constraint is incomplete");
   });
   add("negative_curvature_limit_rejected", [] {
     Configuration config;
@@ -535,6 +750,33 @@ int main(int argc,char** argv) {
   add("complete_hole",[&]{auto result=server.Compute(Rectangle(true));Success(result);Require(result.core_coverage()>.95,"Hole core coverage below 95%");});
   add("robot_radius_drives_swath",[&]{auto r=Rectangle();r.set_robot_radius(0.3);auto out=server.Compute(r);Success(out);Require(out.coverage_path().swaths_size()>1,"Radius did not raise swath count");for(const auto& s:out.coverage_path().swaths())Require(std::abs(s.width()-0.6)<1e-9,"Swath width is not twice the radius");});
   add("invalid_robot_radius",[&]{auto r=Rectangle();r.set_robot_radius(0);Require(server.Compute(r).error_code()==proto::INVALID_REQUEST,"Zero radius accepted");r.set_robot_radius(-1);Require(server.Compute(r).error_code()==proto::INVALID_REQUEST,"Negative radius accepted");r.set_robot_radius(NAN);Require(server.Compute(r).error_code()==proto::INVALID_REQUEST,"NaN radius accepted");});
+  add("region_order_avoids_directed_dead_end_and_rejects_partial_tours", [] {
+    const double blocked = std::numeric_limits<double>::infinity();
+    const std::vector<std::vector<double>> costs{
+        {0, 1, 3}, {blocked, 0, blocked}, {blocked, 2, 0}};
+    const auto route = RegionOrderer::Order(costs, {0, blocked, blocked});
+    Require(route.order == std::vector<std::size_t>({0, 2, 1}) &&
+                route.distance == 5.0,
+            "A cheap first leg must not strand a reachable room");
+    Require(RegionOrderer::Order(costs, {blocked, blocked, blocked}).order.empty(),
+            "An unreachable start cannot be used as a room index");
+    Require(RegionOrderer::Order(costs, {blocked, 0, blocked}).order.empty(),
+            "An incomplete directed tour must not silently drop rooms");
+  });
+  add("large_directed_tour_preserves_one_way_edges", [] {
+    constexpr std::size_t count = 15;
+    const double blocked = std::numeric_limits<double>::max() / 4.0;
+    std::vector<std::vector<double>> costs(count, std::vector<double>(count, blocked));
+    std::vector<double> start(count, blocked);
+    start[0] = 0.0;
+    for (std::size_t i = 1; i < count; ++i) costs[i - 1][i] = 1.0;
+    const auto route = RegionOrderer::Order(costs, start);
+    Require(route.order.size() == count && route.distance == 14.0,
+            "Reversal must account for unreachable internal edges");
+    costs[7][8] = blocked;
+    Require(RegionOrderer::Order(costs, start).order.empty(),
+            "An unreachable matrix sentinel must not become a costly shortcut");
+  });
   add("region_tsp",[]{std::vector<std::pair<double,double>> points{{0,0},{10,0},{10,10},{0,10}};const auto result=RegionOrderer::Order(points,0,0);Require(result.order.size()==4,"TSP dropped rooms");Require(std::abs(result.distance-30.0)<1e-6,"TSP distance should be 30 m");});
   add("region_split",[&]{auto r=Rectangle();r.set_generate_regions(true);r.set_region_columns(2);r.set_region_rows(2);auto out=server.Compute(r);Require(out.error_code()==proto::NONE,std::string("Region split failed: ")+out.error_msg());Require(out.regions_size()==4,"Expected four regions");double area=0;for(const auto& region:out.regions()){area+=region.area();Require(region.states_size()>0,"Region has no coverage states");Require(region.polygons_size()>0,"Region has no polygon");}Require(std::abs(area-1200.0)<1.0,"Region areas do not sum to the field");});
   add("region_tsp_matrix",[]{std::vector<std::vector<double>> c{{0,1,9},{1,0,1},{9,1,0}};std::vector<double> s{0,5,5};const auto r=RegionOrderer::Order(c,s);Require(r.order.size()==3,"Matrix TSP dropped rooms");Require(r.order[0]==0&&r.order[1]==1&&r.order[2]==2,"Matrix TSP order wrong");Require(std::abs(r.distance-2.0)<1e-9,"Matrix TSP cost wrong");});

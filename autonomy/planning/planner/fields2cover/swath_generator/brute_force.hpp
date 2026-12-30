@@ -45,6 +45,9 @@ class BruteForce : public SwathGeneratorBase {
    */
   double GetStepAngle() const;
 
+  /// Seed the angular search from long boundary edges and refine the best heading.
+  void SetAdaptive(bool enabled) noexcept { adaptive_ = enabled; }
+
   /**
    * @brief Set the angular step of the exhaustive search.
    * @param[in] step_angle Step in radians for a full revolution.
@@ -63,6 +66,10 @@ class BruteForce : public SwathGeneratorBase {
       double op_width, const F2CCell& poly) override;
 
  private:
+  /// Evaluate both sweep phases, then halve the local interval to step_angle_.
+  double AdaptiveAngle(obj::SGObjective& objective, double width,
+                       const F2CCell& cell);
+  bool adaptive_{false};
   double step_angle_{boost::math::constants::degree<double>()};  // radians
 };
 

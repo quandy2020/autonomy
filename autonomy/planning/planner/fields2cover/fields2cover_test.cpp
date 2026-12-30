@@ -777,6 +777,16 @@ void RecoveryImprovesCoverageAndKeepsResumeIndices() {
             "Resuming the last patch must not generate a second recovery pass");
 }
 
+void RecoveryFollowsRotatedNarrowBand() {
+    const F2CCells target(F2CCell(Ring({{1, 1}, {7, 7}, {6.9, 7.1}, {0.9, 1.1}})));
+    const auto strips = GenerateGapSwaths(target, F2CCells(Square()), 0.5, 0.01);
+    Require(strips.size() == 1, "Avoid fragmenting a diagonal gap into short crosscuts");
+    F2CPath work;
+    work.AppendSwath(strips[0], 1.0);
+    Near(EvaluateCoverage(target, work, 0.5).coverage_ratio, 1.0, 1e-5,
+         "The long-axis pass must cover both ends of the narrow gap");
+}
+
 void RecoveryCoversNarrowBandsWithoutCrossingHoles() {
     const F2CCells centers(WithHole());
     const F2CCells band(F2CCell(Ring({{1, 4.95}, {9, 4.95},
@@ -896,6 +906,7 @@ int RunTests() {
          CurvatureLimitsPropagateBrakingBeforeBends},
         {"RecoveryImprovesCoverageAndKeepsResumeIndices",
          RecoveryImprovesCoverageAndKeepsResumeIndices},
+        {"RecoveryFollowsRotatedNarrowBand", RecoveryFollowsRotatedNarrowBand},
         {"RecoveryCoversNarrowBandsWithoutCrossingHoles",
          RecoveryCoversNarrowBandsWithoutCrossingHoles},
         {"WorkFootprintExcludesTravelAndDuplicates", WorkFootprintExcludesTravelAndDuplicates},

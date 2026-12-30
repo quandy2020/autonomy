@@ -81,6 +81,23 @@ struct NativeControllerIO {
     double maximum_state_age = .25;  ///< Maximum original acquisition age in system-epoch seconds.
 };
 
+/** @brief Optional caps scoped to one FollowPath goal, including preemption. */
+struct FollowPathLimits {
+    std::optional<double> linear_speed;  ///< Planar speed magnitude [m/s].
+    std::optional<double> angular_speed;  ///< Absolute yaw rate [rad/s].
+    std::optional<double> lateral_accel;  ///< Speed times absolute yaw rate [m/s²].
+
+    /// Every supplied magnitude must be finite and strictly positive.
+    bool Valid() const;
+
+    /**
+     * @brief Scale planar twist components together to preserve turning radius.
+     * @param[in,out] command Controller proposal before publication.
+     * @throws common::ControllerException If a bounded proposal is nonfinite.
+     */
+    void Apply(automsgs::msgs::geometry_msgs::TwistStamped& command) const;
+};
+
 class ControllerServer
 {
 public:
@@ -203,7 +220,7 @@ protected:
     /**
      * @brief Calculates velocity and publishes to "cmd_vel" topic
      */
-    void ComputeAndPublishVelocity();
+    void ComputeAndPublishVelocity(const FollowPathLimits& limits);
 
     /**
      * @brief Calls setPlannerPath method with an updated path received from
