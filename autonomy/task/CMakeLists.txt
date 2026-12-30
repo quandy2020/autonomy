@@ -25,7 +25,7 @@
 
 # --- dependencies ------------------------------------------------------------
 autocmake_find(behaviortree_cpp REQUIRED PRIVATE
-  EXTRA_ARGUMENTS PATHS /usr/local NO_DEFAULT_PATH)
+  EXTRA_ARGUMENTS PATHS /usr/local)
 if(NOT behaviortree_cpp_FOUND)
   message(FATAL_ERROR "task: behaviortree_cpp is required")
 endif()

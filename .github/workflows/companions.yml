@@ -5,8 +5,9 @@ name: Companions CI
 #   - automanip    (MoveIt-aligned planning stack + unit tests)
 #   - autoviz      (headless Qt6 + Ogre 1.12 core & widget QtTest suites)
 #   - localization (Apache-2.0 Cartographer/EKF/Argus SLAM stack, no GPL)
+#   - task/system  (BehaviorTree.CPP 4.7.2 task, navigation & exploration stack)
 #
-# Runs automatically when companion/localization paths change, weekly on
+# Runs automatically when companion/localization/task paths change, weekly on
 # schedule, or on manual workflow_dispatch with per-component toggles.
 
 on:
@@ -17,6 +18,9 @@ on:
       - "automanip/**"
       - "autoviz/**"
       - "autonomy/localization/**"
+      - "autonomy/task/**"
+      - "autonomy/system/**"
+      - "cmake/ExplorationTests.cmake"
       - ".github/workflows/companions.yml"
   pull_request:
     paths:
@@ -24,6 +28,9 @@ on:
       - "automanip/**"
       - "autoviz/**"
       - "autonomy/localization/**"
+      - "autonomy/task/**"
+      - "autonomy/system/**"
+      - "cmake/ExplorationTests.cmake"
       - ".github/workflows/companions.yml"
   schedule:
     - cron: "0 5 * * 0"
@@ -43,6 +50,10 @@ on:
         default: true
       run_localization:
         description: "Run Apache-2.0 localization stack build & CTest"
+        type: boolean
+        default: true
+      run_task_system:
+        description: "Run BehaviorTree task, exploration & system stack build & CTest"
         type: boolean
         default: true
 
@@ -427,3 +438,131 @@ jobs:
           ctest --test-dir build/autonomy-localization \
             -R "^localization\\." \
             --output-on-failure -j"$(nproc)"
+
+  cpp-task-system:
+    name: C++20 · Task, BehaviorTree & System Stack
+    if: github.event_name != 'workflow_dispatch' || inputs.run_task_system
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule (recursive)
+        run: git submodule update --init --recursive autolink
+
+      - name: Cache BehaviorTree.CPP 4.7.2 installation
+        id: cache-btcpp
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/btcpp
+          key: btcpp-4.7.2-${{ runner.os }}-x86_64
+
+      - name: Restore ccache for task & system build
+        id: ccache-task
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-task-system-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/ExplorationTests.cmake', 'automsgs/proto/**/*.proto', 'autonomy/task/**/*.cpp', 'autonomy/system/**/*.cpp') }}
+          restore-keys: |
+            ccache-task-system-${{ runner.os }}-
+            ccache-nav-stack-${{ runner.os }}-
+
+      - name: Install task & system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ccache \
+            cmake \
+            libbz2-dev \
+            libceres-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgmock-dev \
+            libgoogle-glog-dev \
+            libgtest-dev \
+            liblz4-dev \
+            libopencv-dev \
+            libpcl-dev \
+            libprotobuf-dev \
+            libprotoc-dev \
+            libssl-dev \
+            libtbb-dev \
+            ninja-build \
+            nlohmann-json3-dev \
+            pkg-config \
+            protobuf-compiler \
+            uuid-dev
+
+      - name: Build and install BehaviorTree.CPP 4.7.2 (when uncached)
+        if: steps.cache-btcpp.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch 4.7.2 https://github.com/BehaviorTree/BehaviorTree.CPP.git /tmp/btcpp
+          cmake -S /tmp/btcpp -B /tmp/btcpp/build -G Ninja \
+            -DCMAKE_INSTALL_PREFIX="$HOME/.local/btcpp" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DBUILD_SHARED_LIBS=ON \
+            -DBTCPP_GROOT_INTERFACE=OFF \
+            -DBTCPP_SQLITE_LOGGING=OFF \
+            -DBTCPP_EXAMPLES=OFF \
+            -DBTCPP_BUILD_TOOLS=OFF \
+            -DBUILD_TESTING=OFF
+          cmake --build /tmp/btcpp/build -j"$(nproc)"
+          cmake --install /tmp/btcpp/build
+          rm -rf /tmp/btcpp
+
+      - name: Configure task & system build (with exploration & BT tests)
+        run: |
+          cmake -S . -B build/autonomy-task -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_PREFIX_PATH="$HOME/.local/btcpp" \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_GRPC=OFF \
+            -DBUILD_AUTOVIZ=OFF \
+            -DAUTOMSGS_BUILD_TOOLS=OFF \
+            -DAUTOMSGS_BUILD_PYTHON=OFF \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_EXPLORATION_TESTS=ON \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autonomy/common;autonomy/transform;autonomy/map;autonomy/planning;autonomy/control;autonomy/task;autonomy/system"
+
+      - name: Build task & system targets
+        id: build-task
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 2G
+        run: |
+          ccache -z
+          cmake --build build/autonomy-task -j"$(nproc)"
+          ccache -s
+
+      - name: Save ccache for task & system build
+        if: always() && steps.ccache-task.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-task-system-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/ExplorationTests.cmake', 'automsgs/proto/**/*.proto', 'autonomy/task/**/*.cpp', 'autonomy/system/**/*.cpp') }}
+
+      - name: Run Charging & Task Core CTest suites
+        if: steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^(charging\\.|autonomy\\.task\\.|autonomy\\.control\\.native_controller_io|autonomy\\.common\\.bspline_cache)" \
+            --output-on-failure
+
+      - name: Run Exploration & BehaviorTree CTest suites
+        if: always() && steps.build-task.outcome == 'success'
+        env:
+          LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
+        run: |
+          ctest --test-dir build/autonomy-task \
+            -R "^autonomy\\.exploration\\." \
+            --output-on-failure

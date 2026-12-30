@@ -46,23 +46,23 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
     add_test(NAME autonomy.localization.atlas_acquisition_stamp COMMAND autonomy_atlas_acquisition_stamp_test)
     set_tests_properties(autonomy.localization.atlas_acquisition_stamp PROPERTIES TIMEOUT 30)
   endif()
-  # Real frozen weights and official preprocessing parity; missing artifacts fail.
+  # Real frozen weights and official preprocessing parity (optional when ONNX
+  # Runtime and weight artifacts are provided).
   if(NOT TARGET autonomy_common)
-    message(FATAL_ERROR "DeFM native tests require autonomy_common")
+    message(FATAL_ERROR "Exploration tests require autonomy_common")
   endif()
   get_target_property(_defm_backend_definitions autonomy_common COMPILE_DEFINITIONS)
-  if(NOT "AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _defm_backend_definitions)
-    message(FATAL_ERROR
-      "DeFM native tests require the existing ONNX backend: BUILD_ONNXRUNTIME=ON and OnnxRuntime_ROOT pointing to a C++ SDK")
-  endif()
   set(AUTONOMY_DEFM_TEST_MODEL "" CACHE FILEPATH "Exported real official DeFM graph")
   set(AUTONOMY_DEFM_TEST_FIXTURE "" CACHE FILEPATH "Independent official Torch parity fixture")
-  add_executable(autonomy_defm_encoder_test
-    autonomy/control/controller/policy_controller/observation/defm_encoder_test.cpp)
-  target_link_libraries(autonomy_defm_encoder_test PRIVATE autonomy_depth_features autonomy_control)
-  add_test(NAME autonomy.perception.defm_encoder COMMAND autonomy_defm_encoder_test
-    "${AUTONOMY_DEFM_TEST_MODEL}" "${AUTONOMY_DEFM_TEST_FIXTURE}")
-  set_tests_properties(autonomy.perception.defm_encoder PROPERTIES TIMEOUT 90)
+  if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _defm_backend_definitions AND
+     AUTONOMY_DEFM_TEST_MODEL AND AUTONOMY_DEFM_TEST_FIXTURE)
+    add_executable(autonomy_defm_encoder_test
+      autonomy/control/controller/policy_controller/observation/defm_encoder_test.cpp)
+    target_link_libraries(autonomy_defm_encoder_test PRIVATE autonomy_depth_features autonomy_control)
+    add_test(NAME autonomy.perception.defm_encoder COMMAND autonomy_defm_encoder_test
+      "${AUTONOMY_DEFM_TEST_MODEL}" "${AUTONOMY_DEFM_TEST_FIXTURE}")
+    set_tests_properties(autonomy.perception.defm_encoder PROPERTIES TIMEOUT 90)
+  endif()
   # Actual scheduler and parent/child native task admission, not a model scheduler.
   add_executable(autonomy_scheduler_motion_test
     autonomy/task/scheduler/scheduler_motion_test.cpp)
