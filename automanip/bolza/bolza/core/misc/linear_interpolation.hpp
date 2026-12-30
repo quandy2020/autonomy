@@ -119,7 +119,7 @@ Data Interpolate(scalar_t enquiryTime, const std::vector<scalar_t>& timeArray, c
  */
 template <typename Data, class Alloc, class AccessFun>
 auto Interpolate(index_alpha_t indexAlpha, const std::vector<Data, Alloc>& dataArray, AccessFun accessFun)
-    -> remove_cvref_t<typename std::result_of<AccessFun(const std::vector<Data, Alloc>&, size_t)>::type>;
+    -> remove_cvref_t<std::invoke_result_t<AccessFun, const std::vector<Data, Alloc>&, size_t>>;
 
 /**
  * Linearly interpolates at the given time. When duplicate values exist the lower range is selected s.t. ( ]
@@ -143,7 +143,7 @@ auto Interpolate(index_alpha_t indexAlpha, const std::vector<Data, Alloc>& dataA
  */
 template <typename Data, class Alloc, class AccessFun>
 auto Interpolate(scalar_t enquiryTime, const std::vector<scalar_t>& timeArray, const std::vector<Data, Alloc>& dataArray,
-                 AccessFun accessFun) -> remove_cvref_t<typename std::result_of<AccessFun(const std::vector<Data, Alloc>&, size_t)>::type>;
+                 AccessFun accessFun) -> remove_cvref_t<std::invoke_result_t<AccessFun, const std::vector<Data, Alloc>&, size_t>>;
 
 }  // namespace LinearInterpolation
 }  // namespace bolza

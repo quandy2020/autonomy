@@ -111,11 +111,11 @@ if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features OR
   install(FILES center_point_detector/models/base/pts_voxel_encoder.onnx
     center_point_detector/models/base/pts_backbone_neck_head.onnx
     center_point_detector/models/base/ml_package.param.yaml
-    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/models/base)
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/models/base OPTIONAL)
   install(FILES center_point_detector/testdata/kitti_000000.bin
     center_point_detector/testdata/fixture.bin
     center_point_detector/testdata/boxes.txt
-    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/testdata)
+    DESTINATION share/${PROJECT_NAME}/perception/center_point_detector/testdata OPTIONAL)
   install(FILES center_point_detector/README.md
     DESTINATION share/${PROJECT_NAME}/perception/center_point_detector)
   install(FILES center_point_detector/docs/center_point_bev.png
@@ -160,10 +160,10 @@ if("AUTONOMY_HAS_ONNXRUNTIME" IN_LIST _perception_network_features OR
     minicpm_tracker/models/siglip_patch.onnx
     minicpm_tracker/models/minicpm_policy.onnx
     minicpm_tracker/models/tokenizer.bin
-    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/models)
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/models OPTIONAL)
   install(FILES minicpm_tracker/testdata/sample_scene.png
     minicpm_tracker/testdata/fixture.bin
-    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/testdata)
+    DESTINATION share/${PROJECT_NAME}/perception/minicpm_tracker/testdata OPTIONAL)
   if(BUILD_TEST OR BUILD_TESTING)
     set(_perception_saved_build_testing ${BUILD_TESTING})
     set(BUILD_TESTING ON)

@@ -47,6 +47,8 @@ GPL_LICENSE_HEADER_RE = re.compile(
 )
 
 SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".hh", ".py"}
+CPP_EXTS = {".cc", ".cpp", ".cxx", ".h", ".hpp", ".hh"}
+CPP20_REMOVED_RE = re.compile(r"\bstd::result_of\s*<")
 
 
 def git_files(staged_only: bool) -> list[str]:
@@ -101,6 +103,8 @@ def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
 
 def check_gpl_isolation(files: list[str], errors: list[str]) -> None:
     for rel in files:
+        if rel == "scripts/check_repo_hygiene.py":
+            continue
         p = Path(rel)
         if p.suffix.lower() not in SOURCE_EXTS:
             continue
@@ -151,6 +155,25 @@ def check_readme_links(errors: list[str]) -> None:
             errors.append(f"Broken local link in README.md: {target}")
 
 
+def check_cpp20_compat(files: list[str], errors: list[str]) -> None:
+    for rel in files:
+        if Path(rel).suffix.lower() not in CPP_EXTS:
+            continue
+        if "thirdparty/" in rel.lower() or "third_party/" in rel.lower():
+            continue
+        full = REPO_ROOT / rel
+        if not full.is_file():
+            continue
+        try:
+            text = full.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if CPP20_REMOVED_RE.search(text):
+            errors.append(
+                f"C++20-removed std::result_of used in {rel}; use std::invoke_result_t instead."
+            )
+
+
 def check_package_xmls(files: list[str], errors: list[str]) -> None:
     for rel in files:
         if os.path.basename(rel) != "package.xml":
@@ -179,6 +202,7 @@ def main() -> int:
     check_gpl_cmake_defaults(errors)
     check_forbidden_paths(files, errors)
     check_gpl_isolation(files, errors)
+    check_cpp20_compat(files, errors)
     check_large_files(files, errors)
     if not args.staged or "README.md" in files:
         check_readme_links(errors)

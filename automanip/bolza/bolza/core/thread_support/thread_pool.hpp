@@ -63,7 +63,7 @@ class ThreadPool {
    * @param [in] taskFunction: Task Function.
    * @return Result value.
    */
-  std::future<typename std::result_of<Functor(int)>::type> Run(Functor taskFunction);
+  std::future<std::invoke_result_t<Functor, int>> Run(Functor taskFunction);
 
   /**
    * Helper function to run a task N times parallel with the help of the pool.
@@ -149,7 +149,7 @@ struct ThreadPool::Task final : public ThreadPool::TaskBase {
   ~Task() override = default;
   void operator()(int workerIndex) override { packagedTask(workerIndex); }
 
-  using ReturnType = typename std::result_of<Functor(int)>::type;
+  using ReturnType = std::invoke_result_t<Functor, int>;
   std::packaged_task<ReturnType(int)> packagedTask;
 };
 
@@ -162,7 +162,7 @@ template <typename Functor>
  * @param [in] taskFunction: Task Function.
  * @return Result value.
  */
-std::future<typename std::result_of<Functor(int)>::type> ThreadPool::Run(Functor taskFunction) {
+std::future<std::invoke_result_t<Functor, int>> ThreadPool::Run(Functor taskFunction) {
   /**
    * @brief Move.
    * @return Result value.

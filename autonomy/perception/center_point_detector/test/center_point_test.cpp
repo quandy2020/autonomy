@@ -106,7 +106,9 @@ protected:
             Env("CENTERPOINT_FIXTURE",
                 "center_point_detector/testdata/fixture.bin");
         if (!LoadFixture(path, &fixture_)) {
-            GTEST_SKIP() << "fixture not found: " << path;
+            GTEST_SKIP()
+                << "fixture not found: " << path
+                << " (run: python3 scripts/manage_large_assets.py fetch --category test-fixture)";
         }
     }
     Fixture fixture_;

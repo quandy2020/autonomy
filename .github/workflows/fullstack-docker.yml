@@ -1,0 +1,98 @@
+name: Full-Stack Docker CI
+
+# Nightly / manual / tag verification of the full Apache-2.0 autonomy stack
+# inside the published SpaceHero dependency image, plus headless simulation
+# and benchmark end-to-end smoke checks.
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      build_autoviz:
+        description: "Also build autoviz inside the container"
+        type: boolean
+        default: false
+      enable_gpl_slam:
+        description: "Opt in to GPLv3 visual SLAM (Atlas & Argus ORB-SLAM3)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fullstack-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fullstack-build-and-test:
+    name: Full-Stack Build & CTest (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: quandy/autonomy.platform.x86_64.nvidia:latest
+      options: --shm-size=2g
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Initialize required submodules (skip LFS blobs)
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          git submodule update --init --depth 1 \
+            autolink \
+            autonomy/localization/argus/thirdparty/gtsam \
+            autonomy/localization/argus/thirdparty/3d_bbs \
+            automanip/bolza/thirdparty/coal \
+            automanip/bolza/thirdparty/hpipm
+
+      - name: Configure full stack (Apache-2.0 default unless opted in)
+        run: |
+          cmake -S . -B build/fullstack -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TEST=ON \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_AUTOVIZ=${{ inputs.build_autoviz && 'ON' || 'OFF' }} \
+            -DAUTONOMY_ENABLE_GPL_SLAM=${{ inputs.enable_gpl_slam && 'ON' || 'OFF' }}
+
+      - name: Build full stack
+        run: cmake --build build/fullstack -j"$(nproc)"
+
+      - name: Run CTest suite
+        run: ctest --test-dir build/fullstack --output-on-failure -j"$(nproc)"
+
+  headless-sim-benchmark-smoke:
+    name: Headless AutoSim (Fake) + Benchmark Smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install autosim and benchmark
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e "autosim[dev]"
+          python3 -m pip install -e "benchmark[dev,dashboard]"
+
+      - name: Validate autosim fake backend configuration
+        run: |
+          python3 autosim/scripts/run.py -b fake -m nav -s empty -r turtlebot3 --check-config
+
+      - name: Run benchmark end-to-end smoke check
+        working-directory: benchmark
+        run: |
+          benchmark list
+          benchmark doctor
+          bash scripts/smoke_e2e.sh

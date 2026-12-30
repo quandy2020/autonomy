@@ -2,7 +2,7 @@
 
 Autonomy 原生 3D 机器人可视化工具，**零 ROS 依赖**，直接接入 **Autolink** 通信层，**跨平台**：Linux / **macOS** / Windows 独立部署。
 
-> 文档：[Autoviz 指南](../docs/source/08_autoviz/00_guide.md) · macOS：[deploy/macos/README.md](deploy/macos/README.md)
+> 文档：[Autoviz 指南](../docs/source/08_autoviz/00_guide.md) · macOS：[deploy/macos/README.md](deploy/macos/README.md) · English quickstart: [Standalone Components Guide](../docs/STANDALONE_COMPONENTS.md#2-autoviz--cross-platform-native-3d-robot-visualizer)
 
 ## 定位
 

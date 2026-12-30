@@ -1,0 +1,37 @@
+---
+# Root clang-tidy configuration for Autonomy C++20 code.
+# Focuses on real bugprone / performance / C++20 modernization checks with low
+# noise; third-party and generated protobuf files are excluded via HeaderFilterRegex.
+
+Checks: >-
+  -*,
+  bugprone-assert-side-effect,
+  bugprone-bool-pointer-implicit-conversion,
+  bugprone-copy-constructor-init,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-macro-parentheses,
+  bugprone-misplaced-widening-cast,
+  bugprone-move-forwarding-reference,
+  bugprone-redundant-branch-condition,
+  bugprone-string-constructor,
+  bugprone-suspicious-include,
+  bugprone-suspicious-memset-usage,
+  bugprone-use-after-move,
+  misc-unused-using-decls,
+  modernize-deprecated-headers,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-for-range-copy,
+  performance-implicit-conversion-in-loop,
+  performance-inefficient-string-concatenation,
+  performance-move-const-arg,
+  performance-unnecessary-copy-initialization,
+  readability-delete-null-pointer
+
+WarningsAsErrors: ''
+HeaderFilterRegex: '^(autonomy|autolink|autodriver|automanip|autoviz|autoloop)/((?!thirdparty|third_party).)*\.(h|hpp)$'
+FormatStyle: file
+CheckOptions:
+  - key: modernize-use-override.AllowOverrideAndFinal
+    value: 'true'

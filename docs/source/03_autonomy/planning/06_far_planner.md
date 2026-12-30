@@ -36,16 +36,16 @@ FarPlanner 由 PlannerServer 持有。探索策略通过同一份 `FarRoutePlann
 
 算法默认值对齐原版 `default.yaml`：`robot_dim=0.8`、`sensor_range=30`、`goal_adjust_radius=2.0`、`path_momentum_thred=3`、`is_static_env=true`。
 
-| 参数 | 默认值 | 作用 |
-|---|---|---|
-| `robot_dim` | 0.8 | FAR 机器人尺寸 |
-| `goal_adjust_radius` | 2.0 | 目标重投影半径 |
-| `momentum_threshold` | 3 | 路径动量复用次数 |
-| `sensor_range` | 30 | 传感器范围 |
-| `is_static_env` | true | 静态环境时跳过扫描与局部地形 |
-| `terrain_cloud_channel` | `/terrain_cloud` | surround terrain |
-| `odom_channel` | `/odom` | 里程计 |
-| `allow_unknown` | 部署 true | occupancy 回退时是否把未知格当作可通行 |
+| 参数 | 默认值 | 作用 | 调错的后果 |
+|---|---|---|---|
+| `robot_dim` | 0.8 | FAR 机器人尺寸 | 过小易擦碰障碍边缘，过大导致窄通道不可通行 |
+| `goal_adjust_radius` | 2.0 | 目标重投影半径 | 过小在障碍边缘易规划失败，过大偏离原始目标点 |
+| `momentum_threshold` | 3 | 路径动量复用次数 | 过小路径易抖动，过大对动态障碍响应变慢 |
+| `sensor_range` | 30 | 传感器范围 | 过小过早截断远距可见边，过大引入远端噪声点 |
+| `is_static_env` | true | 静态环境时跳过扫描与局部地形 | 动态场景下保持 true 会忽略移动障碍更新 |
+| `terrain_cloud_channel` | `/terrain_cloud` | surround terrain 话题 | 话题名不匹配时只能回退到 Costmap 占据栅格 |
+| `odom_channel` | `/odom` | 里程计话题 | 缺失里程计时无法维护机器人当前位置与图更新 |
+| `allow_unknown` | 部署 true | occupancy 回退时是否把未知格当作可通行 | 设为 false 在未探索区域可能无法生成初始全局路径 |
 
 `maximum_nodes`、`edge_confirmation_votes`、`terrain_corridor_radius` 等历史字段仍留在 proto 中，当前不驱动调度器。
 

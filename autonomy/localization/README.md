@@ -2,9 +2,9 @@
 
 `autonomy.localization` 提供三种后端：
 
-- **Atlas**：单目、双目、RGB-D 视觉 SLAM，以及对应的视觉惯性模式。
-- **Argus**：激光–惯性 Voxel-SLAM（当前 launch 为纯 LIO）。
-- **Cartographer**：AutoSim 2D 激光定位与建图。
+- **Atlas**（可选 GPLv3）：单目、双目、RGB-D 视觉 SLAM，以及对应的视觉惯性模式。默认构建关闭，需 `-DAUTONOMY_ENABLE_GPL_SLAM=ON` 开启（见根目录 [THIRD_PARTY.md](../../THIRD_PARTY.md)）。
+- **Argus**：激光–惯性 Voxel-SLAM（Apache-2.0，默认启用；可选 ORB 视觉前端同样由 `-DAUTONOMY_ENABLE_GPL_SLAM=ON` 控制）。
+- **Cartographer**：AutoSim 2D 激光定位与建图（Apache-2.0，默认启用）。
 
 ## 使用
 

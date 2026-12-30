@@ -200,3 +200,40 @@ jobs:
 
       - name: Run autoloop CTest suite
         run: ctest --test-dir build/autoloop --output-on-failure -j"$(nproc)"
+
+  cpp-static-analysis:
+    name: C++ · Static Analysis (PR diff)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Install cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cppcheck
+
+      - name: Run cppcheck on modified C++ sources
+        run: |
+          mapfile -t changed_cpp < <(
+            git diff --name-only --diff-filter=ACMR \
+              "origin/${GITHUB_BASE_REF}...HEAD" \
+              -- '*.cpp' '*.cc' '*.cxx' \
+              | grep -Ev '(thirdparty|third_party)/' || true
+          )
+          if [ "${#changed_cpp[@]}" -eq 0 ]; then
+            echo "No modified C++ sources in this PR."
+            exit 0
+          fi
+          echo "Checking ${#changed_cpp[@]} modified C++ file(s)..."
+          cppcheck --std=c++20 --language=c++ \
+            --enable=warning,performance,portability \
+            --suppress=missingIncludeSystem \
+            --suppress=missingInclude \
+            --suppress=unmatchedSuppression \
+            --error-exitcode=1 \
+            "${changed_cpp[@]}"

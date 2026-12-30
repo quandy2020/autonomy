@@ -89,7 +89,11 @@ TEST(MiniCpmTokenizer, MatchesHuggingFace) {
     Fixture f;
     const std::string fixture =
         Env("MINICPM_FIXTURE", "minicpm_tracker/testdata/fixture.bin");
-    if (!LoadFixture(fixture, &f)) GTEST_SKIP() << "fixture missing";
+    if (!LoadFixture(fixture, &f)) {
+        GTEST_SKIP()
+            << "fixture missing: " << fixture
+            << " (run: python3 scripts/manage_large_assets.py fetch --category test-fixture)";
+    }
     minicpm::MiniCpmTokenizer tokenizer;
     std::string error;
     ASSERT_TRUE(tokenizer.Load(
@@ -114,7 +118,8 @@ TEST(MiniCpmNative, PoolMatchesReference) {
     if (!LoadFixture(Env("MINICPM_FIXTURE",
                          "minicpm_tracker/testdata/fixture.bin"),
                      &f)) {
-        GTEST_SKIP() << "fixture missing";
+        GTEST_SKIP()
+            << "fixture missing (run: python3 scripts/manage_large_assets.py fetch --category test-fixture)";
     }
     std::vector<float> fused(576 * 1536);
     for (int t = 0; t < 576; ++t) {
@@ -149,7 +154,11 @@ TEST(MiniCpmNative, EndToEndMatchesFixture) {
     Fixture f;
     const std::string fixture =
         Env("MINICPM_FIXTURE", "minicpm_tracker/testdata/fixture.bin");
-    if (!LoadFixture(fixture, &f)) GTEST_SKIP() << "fixture missing";
+    if (!LoadFixture(fixture, &f)) {
+        GTEST_SKIP()
+            << "fixture missing: " << fixture
+            << " (run: python3 scripts/manage_large_assets.py fetch --category test-fixture)";
+    }
     cv::Mat scene(f.height, f.width, CV_8UC3, f.scene.data());
     cv::Mat bgr = scene.clone();
 

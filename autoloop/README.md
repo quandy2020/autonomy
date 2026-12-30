@@ -1,5 +1,7 @@
 # Autoloop
 
+> English quickstart: [Standalone Components Guide](../docs/STANDALONE_COMPONENTS.md#3-autoloop--edge-to-cloud-robot-data-closed-loop)
+
 机器人端云数据闭环基础设施（C++20 / `autolink` 原生），贯通 **端侧旁路采集 → 云端清洗转换 → 治理构集 → 离线训练 → 闭环评估与签名 OTA** 完整迭代链路。
 
 面向自主导航与策略学习机器人的**长尾故障归因、确定性回放验证、LeRobot 数据资产沉淀、策略防回归迭代与机队安全发版**；端侧以独立进程旁路运行，控制零侵入、安全失效安全（Fail-Closed）。

@@ -105,7 +105,7 @@ public:
      */
     template <typename F, typename... Args>
     auto Enqueue(F&& f, Args&&... args)
-        -> std::future<typename std::result_of<F(Args...)>::type> {
+        -> std::future<std::invoke_result_t<F, Args...>> {
         return pool_->Enqueue(std::forward<F>(f), std::forward<Args>(args)...);
     }
 

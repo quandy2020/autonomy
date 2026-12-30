@@ -1,0 +1,200 @@
+name: Release
+
+# Builds standalone distributable artifacts on version tags (vX.Y.Z) or manual
+# dispatch: Python wheels for autosim & autonomy-benchmark, plus cross-platform
+# Autoviz desktop bundles with SHA-256 checksums.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.4.0); leave blank for dry-run artifacts only"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  python-packages:
+    name: Build Python Wheels (autosim & benchmark)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel packages
+        run: |
+          python3 -m pip install --upgrade pip build twine
+          mkdir -p dist-release
+          python3 -m build autosim --outdir dist-release
+          python3 -m build benchmark --outdir dist-release
+          twine check dist-release/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-packages
+          path: dist-release/*
+
+  autoviz-macos:
+    name: Build Autoviz Bundle (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule
+        run: git submodule update --init --depth 1 autolink
+
+      - name: Install Qt6 and build dependencies
+        run: |
+          brew update
+          brew install cmake ninja qt@6 protobuf glog gflags assimp eigen pkg-config
+
+      - name: Build autoviz_app
+        run: |
+          QT6_PREFIX="$(brew --prefix qt@6)"
+          cmake -S . -B build/autoviz-macos -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${QT6_PREFIX}" \
+            -DBUILD_TEST=OFF \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_AUTOVIZ=ON \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autoviz"
+          cmake --build build/autoviz-macos --target autoviz_app -j"$(sysctl -n hw.ncpu)"
+
+      - name: Package macOS tarball
+        run: |
+          mkdir -p dist-autoviz-macos/autoviz-macos-arm64
+          cp -R build/autoviz-macos/bin dist-autoviz-macos/autoviz-macos-arm64/
+          cp -R build/autoviz-macos/lib dist-autoviz-macos/autoviz-macos-arm64/
+          cp LICENSE THIRD_PARTY.md autoviz/README.md dist-autoviz-macos/autoviz-macos-arm64/
+          tar -czf dist-autoviz-macos/autoviz-macos-arm64.tar.gz \
+            -C dist-autoviz-macos autoviz-macos-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autoviz-macos
+          path: dist-autoviz-macos/autoviz-macos-arm64.tar.gz
+
+  autoviz-linux:
+    name: Build Autoviz Bundle (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout autolink submodule
+        run: git submodule update --init --depth 1 autolink
+
+      - name: Install Qt6 and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            libassimp-dev \
+            libeigen3-dev \
+            libgflags-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libgoogle-glog-dev \
+            libprotobuf-dev \
+            libqt6svg6-dev \
+            libqt6websockets6-dev \
+            libssl-dev \
+            libx11-dev \
+            libxaw7-dev \
+            libxrandr-dev \
+            libzzip-dev \
+            ninja-build \
+            pkg-config \
+            protobuf-compiler \
+            qt6-base-dev \
+            uuid-dev
+
+      - name: Build autoviz_app
+        run: |
+          cmake -S . -B build/autoviz-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TEST=OFF \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_AUTOVIZ=ON \
+            -DAUTOLINK_BUILD_PYTHON=OFF \
+            -DAUTONOMY_ENABLE_GPL_SLAM=OFF \
+            -DAUTONOMY_BUILD_MODULES="automsgs;autolink;autoviz"
+          cmake --build build/autoviz-linux --target autoviz_app -j"$(nproc)"
+
+      - name: Package Linux tarball
+        run: |
+          mkdir -p dist-autoviz-linux/autoviz-linux-x86_64
+          cp -R build/autoviz-linux/bin dist-autoviz-linux/autoviz-linux-x86_64/
+          cp -R build/autoviz-linux/lib dist-autoviz-linux/autoviz-linux-x86_64/
+          cp LICENSE THIRD_PARTY.md autoviz/README.md dist-autoviz-linux/autoviz-linux-x86_64/
+          tar -czf dist-autoviz-linux/autoviz-linux-x86_64.tar.gz \
+            -C dist-autoviz-linux autoviz-linux-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autoviz-linux
+          path: dist-autoviz-linux/autoviz-linux-x86_64.tar.gz
+
+  publish-release:
+    name: Publish Draft GitHub Release
+    needs: [python-packages, autoviz-macos, autoviz-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-artifacts
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-artifacts/* \
+            --draft \
+            --generate-notes \
+            --title "Autonomy ${GITHUB_REF_NAME}"
+
+  publish-pypi:
+    name: Publish Python Wheels to PyPI (Opt-in)
+    needs: [python-packages]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/autosim
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-packages
+          path: dist-release
+
+      - name: Publish distributions via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-release/

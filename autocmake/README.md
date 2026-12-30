@@ -4,7 +4,7 @@
 
 本仓库的 `cmake/` 仍是 autonomy 专用（模块图、proto、特性依赖）。`autocmake` 提供其中可复用的那一层，后续工程改为 `find_package(autocmake)`，不再复制一套 `*_configure_project`。
 
-完整用法见 [autocmake 构建工具](../docs/source/01_Build/11_autocmake.md)。
+完整用法见 [构建与部署指南](../docs/source/01_Build/02_build_deploy.md)。
 
 ## 安装
 

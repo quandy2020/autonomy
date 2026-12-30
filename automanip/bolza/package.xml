@@ -6,9 +6,12 @@
     Bolza-form optimal control library (libbolza): DDP, SQP, IPM, SLP, MPC.
     Standalone CMake package; no autonomy / autocmake / autolink dependency.
   </description>
-  <maintainer email="quandy2020@126.com">duyongquan</maintainer>
+  <maintainer email="quandy2020@126.com">Du Yongquan</maintainer>
   <license>Apache-2.0</license>
   <license>BSD-3-Clause</license>
+  <url type="website">https://github.com/quandy2020/autonomy</url>
+  <url type="repository">https://github.com/quandy2020/autonomy.git</url>
+  <url type="bugtracker">https://github.com/quandy2020/autonomy/issues</url>
 
   <buildtool_depend>cmake</buildtool_depend>
 
