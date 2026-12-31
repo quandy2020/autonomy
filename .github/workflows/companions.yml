@@ -482,6 +482,7 @@ jobs:
             ccache-nav-stack-${{ runner.os }}-
 
       - name: Install task & system dependencies
+        timeout-minutes: 15
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
