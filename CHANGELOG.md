@@ -7,6 +7,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+---
+
+## [0.6.0] - 2026-12-31
+
+### Added
+- **Full-stack CI coverage:** all 13 Apache-2.0 core `autonomy/` domains and all companion projects (`autoloop`, `autodriver`, `automanip`, `autoviz`) are now built and tested in CI.
+  - `CI`: new `Navigation Stack (Map / Planning / Control / Perception)` job.
+  - `Companions CI`: new `Localization Stack (Apache-2.0, No GPL)` and `Task, BehaviorTree & System Stack` (BehaviorTree.CPP 4.7.2, 39 CTests) jobs.
+- [scripts/run_ctest_annotated.py](scripts/run_ctest_annotated.py): runs CTest with JUnit output, emits GitHub Actions error annotations and captures `gdb` backtraces on crashes.
+
+### Fixed
+- `autonomy/sensor`: argument-order use-after-move UB in `SensorCollator` and `Make*Data()` helpers (crash on GCC 13); idempotent `Flush()`; signed overflow in `TimeFromHeader`.
+- `autonomy/control`: restored stale-feedback rejection in `NativeSplineTracker::ValidateFeedback`.
+- `autonomy/planning` (FAR planner): null `odometry_node_` dereference, missing traversability update in `Scheduler::UpdateGraph`, empty-cloud PCL 1.14 KdTree crashes, `RouteEncoder::Encode` `attempted`/zero-length route handling, synthetic border ring overwriting valid cells, narrow-door grid fallback.
+- `autonomy/task` tests: float tolerance in `route_lookahead_selector`, `motion_dispatch` cancellation contract, input-prefix poll window on slow runners.
+- Build hygiene: out-of-source builds no longer rewrite `version.json` in the source tree; removed 19 unused protobuf imports (0 `protoc` warnings).
+- CI robustness: bounded, retried, non-interactive `apt-get` in `Companions CI`.
+
+### Changed
+- Project version aligned to `0.6.0` (`CMakeLists.txt`, `version.json`).
+
+## [0.5.0] - earlier
+
 ### Added
 - **GPLv3 visual SLAM isolation (`AUTONOMY_ENABLE_GPL_SLAM=OFF` by default):**
   - Default CMake builds exclude ORB-SLAM3-derived `autonomy/localization/atlas` and `argus` visual SLAM (`ARGUS_BUILD_VISUAL_SLAM=OFF`), keeping compiled core artifacts Apache-2.0 clean and removing the hard `FBow` dependency from default builds.
@@ -36,6 +59,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ### Removed
 - Untracked `.superpowers/` runtime state files (`.pid`, `.last-token`, `.last-port`).
 - Removed **131.5 MB** of unreferenced/duplicate binary assets (`matterport_pointcloud.ply`, duplicate `conf/atlas/orb_vocab.fbow`, `argus_mid25.mp4`) and 19 duplicate nested Franka mesh files (`franka/meshes/meshes/`).
+
+---
 
 ---
 

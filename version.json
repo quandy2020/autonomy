@@ -1,9 +1,9 @@
 {
-  "version": "0.4.0",
+  "version": "0.6.0",
   "major": 0,
-  "minor": 4,
+  "minor": 6,
   "patch": 0,
   "name": "Autonomy",
   "description": "Autonomous Robot Development Framework",
-  "build_date": "2026-11-13"
+  "build_date": "2026-12-31"
 }

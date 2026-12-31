@@ -18,7 +18,7 @@ Verify all gates are green on the target release branch (`main` or `feature/libr
    - `autosim/pyproject.toml` and `benchmark/pyproject.toml`
    - `CHANGELOG.md` updated with release date and highlights.
 3. **Community labels & milestone (one-time per milestone)**
-   - In GitHub Actions, trigger **Sync Community Labels & Milestones** (`.github/workflows/sync-community.yml`) with `milestone_title=v0.4.0`.
+   - In GitHub Actions, trigger **Sync Community Labels & Milestones** (`.github/workflows/sync-community.yml`) with `milestone_title=v0.6.0`.
 
 ---
 
@@ -43,8 +43,8 @@ Before pushing a release tag if you want `.github/workflows/release.yml` to publ
 python3 scripts/check_repo_hygiene.py
 
 # 2. Create annotated tag and push
-git tag -a v0.4.0 -m "Release v0.4.0 — Open-Source Readiness & Modular Core"
-git push origin v0.4.0
+git tag -a v0.6.0 -m "Release v0.6.0 — Open-Source Readiness & Modular Core"
+git push origin v0.6.0
 ```
 
 Pushing `v*` automatically triggers `.github/workflows/release.yml`, which:
@@ -65,10 +65,10 @@ Trigger `.github/workflows/fullstack-docker.yml` via GitHub Actions **Run workfl
 
 The 13 legacy ≥ 5 MiB binary files are cataloged with verified SHA-256 digests in `scripts/large_assets_manifest.json`.
 
-### Step A — Bundle & Upload to GitHub Release `assets-v0.4.0`
+### Step A — Bundle & Upload to GitHub Release `assets-v0.6.0`
 
 **Option 1 (Recommended — One Click in GitHub Actions):**
-In GitHub Actions, run **Publish Large Binary Assets** (`.github/workflows/publish-large-assets.yml`) with the default tag `assets-v0.4.0`. It verifies all 13 SHA-256 digests, bundles the assets + `SHA256SUMS.txt`, and publishes the release using `GITHUB_TOKEN`.
+In GitHub Actions, run **Publish Large Binary Assets** (`.github/workflows/publish-large-assets.yml`) with the default tag `assets-v0.6.0`. It verifies all 13 SHA-256 digests, bundles the assets + `SHA256SUMS.txt`, and publishes the release using `GITHUB_TOKEN`.
 
 **Option 2 (Local CLI):**
 
@@ -76,12 +76,12 @@ In GitHub Actions, run **Publish Large Binary Assets** (`.github/workflows/publi
 # 1. Verify current working tree assets against manifest SHA-256 digests
 python3 scripts/manage_large_assets.py verify
 
-# 2. Package assets into dist/assets-v0.4.0/
-python3 scripts/manage_large_assets.py export-bundle --out dist/assets-v0.4.0
+# 2. Package assets into dist/assets-v0.6.0/
+python3 scripts/manage_large_assets.py export-bundle --out dist/assets-v0.6.0
 
 # 3. Create GitHub Release and upload all bundled files (requires gh auth login)
-gh release create assets-v0.4.0 dist/assets-v0.4.0/* \
-  --title "Autonomy Large Binary Assets (v0.4.0)" \
+gh release create assets-v0.6.0 dist/assets-v0.6.0/* \
+  --title "Autonomy Large Binary Assets (v0.6.0)" \
   --notes "External binary weights, SLAM vocabularies, and fixtures indexed by scripts/large_assets_manifest.json."
 ```
 
