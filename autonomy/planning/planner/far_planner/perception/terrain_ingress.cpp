@@ -100,13 +100,15 @@ pcl::PointCloud<pcl::PointXYZI>::Ptr TerrainIngress::GridToTerrainCloud(
             point.intensity = 1.0f;
             cloud->points.push_back(point);
         };
-        for (int x = -1; x <= width; ++x) {
-            add_border(x, -1);
-            add_border(x, height);
+        // Place synthetic border ring 2 cells outside the grid so ContourDetector's
+        // 1-voxel dilation stays strictly outside valid free boundary cells.
+        for (int x = -2; x <= width + 1; ++x) {
+            add_border(x, -2);
+            add_border(x, height + 1);
         }
-        for (int y = 0; y < height; ++y) {
-            add_border(-1, y);
-            add_border(width, y);
+        for (int y = -1; y <= height; ++y) {
+            add_border(-2, y);
+            add_border(width + 1, y);
         }
     }
     FinishCloud(cloud);
