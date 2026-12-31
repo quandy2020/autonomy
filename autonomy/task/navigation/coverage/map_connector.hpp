@@ -125,11 +125,13 @@ class MapConnector {
    *
    * @param[in] from Start point in the map frame.
    * @param[in] to Goal point in the map frame.
+   * @param[in] cancel Cooperative cancellation during tiled A* expansion.
    * @return Waypoints including both ends; @c points is empty when no route
    *         connects the snapped start and goal cells.
    */
   Visit Connect(const std::pair<double, double>& from,
-                const std::pair<double, double>& to) const;
+                const std::pair<double, double>& to,
+                const CancelChecker& cancel = {}) const;
 
   /**
    * @brief Shortest traversable distance between two world points.
@@ -149,12 +151,17 @@ class MapConnector {
    *
    * @param[in] from Start point in the map frame.
    * @param[in] targets Goal points, indexed by the caller.
+   * @param[in,out] workspace Optional exclusively owned distance buffer, reset
+   *            on each flood. Its capacity can be reused across matrix rows.
+   * @param[in] cancel Cooperative cancellation during queue expansion.
    * @return One distance per entry of @p targets in metres; infinity marks a
    *         target that cannot be reached from @p from.
    */
   std::vector<double> Distances(
       const std::pair<double, double>& from,
-      const std::vector<std::pair<double, double>>& targets) const;
+      const std::vector<std::pair<double, double>>& targets,
+      std::vector<double>* workspace = nullptr,
+      const CancelChecker& cancel = {}) const;
 
   /**
    * @brief Closest traversable point to @p point.

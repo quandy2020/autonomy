@@ -135,6 +135,10 @@ struct Configuration {
   /// Paired longitudinal limits in m/s². Both zero disables propagation.
   double max_linear_accel{0.0};
   double max_linear_decel{0.0};
+  /// Limit increasing yaw-rate magnitude [rad/s²]. Zero disables the cap.
+  double max_angular_accel{0.0};
+  /// Coalesce contiguous speed changes using the lowest speed in each chunk.
+  bool merge_speed_segments{false};
 
   /// Angular speed limit for moving segments [rad/s]. Zero disables it.
   double max_angular_speed{0.0};

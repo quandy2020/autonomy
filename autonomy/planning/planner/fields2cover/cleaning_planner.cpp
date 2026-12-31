@@ -411,36 +411,47 @@ void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
     }
   }
   vel.front() = std::min(vel.front(), v_turn);
-  if (path->back().len == 0.0) {
-    vel.back() = 0.0;
-  } else {
-    vel.back() = std::min(vel.back(), std::sqrt(2.0 * max_decel * path->back().len));
-  }
+  if (path->back().len == 0.0) vel.back() = 0.0;
 
-  // Forward acceleration pass.
-  for (size_t i = 1; i < n; ++i) {
-    if ((*path)[i].type == types::PathSectionType::SPIN) {
-      vel[i] = 0.0;
+  // A reversal or explicit stop separates independent speed profiles. A
+  // zero-length marker with a positive speed is only a geometric join.
+  const auto stop = [](const F2CPathState& state) {
+    return state.type == types::PathSectionType::SPIN ||
+           (state.len == 0.0 && state.velocity == 0.0);
+  };
+  size_t previous = n;
+  bool restart = false;
+  for (size_t i = 0; i < n; ++i) {
+    const auto& current = (*path)[i];
+    if (stop(current)) {
+      restart = true;
       continue;
     }
-    // A spin has no travel distance. Accelerate along the outgoing segment.
-    const double ds = (*path)[i - 1].type == types::PathSectionType::SPIN
-                          ? (*path)[i].len
-                          : (*path)[i - 1].len;
-    const double v_reach = std::sqrt(vel[i - 1] * vel[i - 1] + 2.0 * max_accel * ds);
-    vel[i] = std::min(vel[i], v_reach);
+    if (current.len == 0.0) continue;
+    if (restart || (previous != n && (*path)[previous].dir != current.dir)) {
+      vel[i] = std::min(vel[i], std::sqrt(2.0 * max_accel * current.len));
+    } else if (previous != n) {
+      const double reachable = std::sqrt(vel[previous] * vel[previous] +
+                                         2.0 * max_accel * (*path)[previous].len);
+      vel[i] = std::min(vel[i], reachable);
+    }
+    restart = false;
+    previous = i;
   }
 
-  // Backward deceleration pass.
-  for (size_t i = n - 1; i > 0; --i) {
-    const size_t prev = i - 1;
-    if ((*path)[prev].type == types::PathSectionType::SPIN) {
-      vel[prev] = 0.0;
+  // Brake to rest at the end, at explicit stops and before each reversal.
+  size_t next = n;
+  for (size_t i = n; i-- > 0;) {
+    const auto& current = (*path)[i];
+    if (stop(current)) {
+      next = n;
       continue;
     }
-    const double ds = std::max(0.0, (*path)[prev].len);
-    const double v_allow = std::sqrt(vel[i] * vel[i] + 2.0 * max_decel * ds);
-    vel[prev] = std::min(vel[prev], v_allow);
+    if (current.len == 0.0) continue;
+    const double target = next != n && current.dir == (*path)[next].dir ? vel[next] : 0.0;
+    const double allowed = std::sqrt(target * target + 2.0 * max_decel * current.len);
+    vel[i] = std::min(vel[i], allowed);
+    next = i;
   }
 
   for (size_t i = 0; i < n; ++i) {

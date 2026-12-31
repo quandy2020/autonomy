@@ -779,11 +779,16 @@ bool FollowPathLimits::Valid() const {
     const auto valid = [](const std::optional<double>& value) {
         return !value || (std::isfinite(*value) && *value > 0.0);
     };
-    return valid(linear_speed) && valid(angular_speed) && valid(lateral_accel);
+    return valid(linear_speed) && valid(angular_speed) && valid(lateral_accel) &&
+           valid(linear_accel) && valid(angular_accel);
 }
 
-void FollowPathLimits::Apply(automsgs::msgs::geometry_msgs::TwistStamped& command) const {
-    if (!linear_speed && !angular_speed && !lateral_accel) return;
+void FollowPathLimits::Apply(
+    automsgs::msgs::geometry_msgs::TwistStamped& command,
+    const automsgs::msgs::geometry_msgs::TwistStamped& previous,
+    double period_seconds) const {
+    if (!linear_speed && !angular_speed && !lateral_accel &&
+        !linear_accel && !angular_accel) return;
     const auto& twist = command.twist();
     const double speed = std::hypot(twist.linear().x(), twist.linear().y());
     const double yaw = std::abs(twist.angular().z());
@@ -800,6 +805,27 @@ void FollowPathLimits::Apply(automsgs::msgs::geometry_msgs::TwistStamped& comman
     if (lateral_accel && lateral > *lateral_accel) {
         scale = std::min(scale, std::sqrt(*lateral_accel / lateral));
     }
+    if (linear_accel || angular_accel) {
+        const auto& last = previous.twist();
+        if (!std::isfinite(period_seconds) || period_seconds <= 0.0 ||
+            !std::isfinite(last.linear().x()) || !std::isfinite(last.linear().y()) ||
+            !std::isfinite(last.angular().z())) {
+            throw common::ControllerException("Invalid FollowPath ramp input");
+        }
+        if (linear_accel && speed > 0.0) {
+            // Only velocity along the requested direction carries over.
+            const double projected = last.linear().x() * (twist.linear().x() / speed) +
+                                     last.linear().y() * (twist.linear().y() / speed);
+            const double cap = std::max(0.0, projected) + *linear_accel * period_seconds;
+            scale = std::min(scale, cap / speed);
+        }
+        if (angular_accel && yaw > 0.0) {
+            const double aligned = twist.angular().z() < 0.0
+                ? -last.angular().z() : last.angular().z();
+            const double cap = std::max(0.0, aligned) + *angular_accel * period_seconds;
+            scale = std::min(scale, cap / yaw);
+        }
+    }
     if (scale >= 1.0) return;
     auto* linear = command.mutable_twist()->mutable_linear();
     linear->set_x(linear->x() * scale);
@@ -807,7 +833,8 @@ void FollowPathLimits::Apply(automsgs::msgs::geometry_msgs::TwistStamped& comman
     command.mutable_twist()->mutable_angular()->set_z(twist.angular().z() * scale);
 }
 
-void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits) {
+void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits,
+                                                  double period_seconds) {
     if (!follow_path_active_) {
         return;
     }
@@ -963,7 +990,7 @@ void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits)
         cmd_vel.header().stamp().nanosec() == 0) {
         *cmd_vel.mutable_header()->mutable_stamp() = NowTime();
     }
-    limits.Apply(cmd_vel);
+    limits.Apply(cmd_vel, last_cmd_vel_, period_seconds);
     PublishVelocity(cmd_vel);
 }
 

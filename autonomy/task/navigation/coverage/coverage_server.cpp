@@ -1520,19 +1520,33 @@ ComputeAction::Result PlanMapRegions(
   std::vector<std::vector<double>> costs(
       rooms.size(), std::vector<double>(rooms.size(), kUnreachable));
   std::vector<double> from_start(rooms.size(), kUnreachable);
-  // One grid flood per room fills a whole row of the cost matrix; a Dijkstra
-  // per pair made large maps (30+ rooms) take minutes.
-  for (std::size_t from = 0; from < rooms.size(); ++from) {
-    CheckCanceled(cancel);
-    const auto row = connector.Distances(anchors[from], anchors);
-    for (std::size_t to = 0; to < rooms.size(); ++to) {
-      costs[from][to] = (from == to) ? 0.0 : row[to];
+  // This raster uses symmetric step costs and corner checks. Only flood
+  // toward unfilled entries. Directed caller-supplied matrices remain intact.
+  {
+    std::vector<double> workspace;
+    std::vector<std::pair<double, double>> targets;
+    targets.reserve(anchors.size());
+    for (std::size_t from = 0; from < anchors.size(); ++from) {
+      CheckCanceled(cancel);
+      costs[from][from] = 0.0;
+      if (from + 1 == anchors.size()) break;
+      targets.assign(anchors.begin() + from + 1, anchors.end());
+      const auto row = connector.Distances(anchors[from], targets, &workspace, cancel);
+      for (std::size_t offset = 0; offset < row.size(); ++offset) {
+        const auto to = from + 1 + offset;
+        costs[from][to] = costs[to][from] = row[offset];
+      }
     }
-  }
-  if (have_start) {
-    from_start = connector.Distances(start, anchors);
-  } else {
-    from_start[0] = 0.0;
+    if (have_start) {
+      const auto match = std::find(anchors.begin(), anchors.end(), start);
+      if (match != anchors.end()) {
+        from_start = costs[static_cast<std::size_t>(match - anchors.begin())];
+      } else {
+        from_start = connector.Distances(start, anchors, &workspace, cancel);
+      }
+    } else {
+      from_start[0] = 0.0;
+    }
   }
 
   // Rooms are grouped by navigable connectivity. Only the group reachable
@@ -1618,20 +1632,21 @@ ComputeAction::Result PlanMapRegions(
 
   // Preserve the same ordering for execution states, sampled poses and
   // per-pose speeds. A transfer ends at the next room's first pose.
-  const auto append_path = [&](const ComputeAction::Result& part,
+  // Consume temporary messages after retaining the per-region copy.
+  const auto append_path = [&](ComputeAction::Result& part,
                                bool omit_last_pose) {
-    const auto& path = part.nav_path();
-    const auto& source = part.coverage_path();
+    auto& path = *part.mutable_nav_path();
+    auto& source = *part.mutable_coverage_path();
     const int count = path.poses_size() - (omit_last_pose ? 1 : 0);
     if (count < 0 || source.velocities_size() != path.poses_size() ||
         source.is_backward_size() != path.poses_size()) {
       throw RequestException("Inconsistent coverage path sample metadata");
     }
-    for (const auto& state : source.states()) {
-      *components->add_states() = state;
+    for (int i = 0; i < source.states_size(); ++i) {
+      components->add_states()->Swap(source.mutable_states(i));
     }
     for (int i = 0; i < count; ++i) {
-      *nav->add_poses() = path.poses(i);
+      nav->add_poses()->Swap(path.mutable_poses(i));
       components->add_velocities(source.velocities(i));
       components->add_is_backward(source.is_backward(i));
     }
@@ -1784,8 +1799,8 @@ ComputeAction::Result PlanMapRegions(
       ExportSwaths(room.swaths, room_field, frame, true, true,
                    *planned_room.mutable_coverage_path());
     }
-    for (const auto& swath : planned_room.coverage_path().swaths()) {
-      *components->add_swaths() = swath;
+    for (auto& swath : *planned_room.mutable_coverage_path()->mutable_swaths()) {
+      components->add_swaths()->Swap(&swath);
     }
     *region->mutable_nav_path() = planned_room.nav_path();
     for (const auto& state : planned_room.coverage_path().states()) {
@@ -1803,7 +1818,7 @@ ComputeAction::Result PlanMapRegions(
         // Room-to-room travel is always an A* route over the occupancy grid:
         // the same distance function that orders the TSP tour also draws the
         // leg, so the tour never cuts through a wall.
-        const auto link = connector.Connect(cursor, entry);
+        const auto link = connector.Connect(cursor, entry, cancel);
         if (!link.points.empty()) {
           F2CPath transfer;
           for (std::size_t point = 1; point < link.points.size(); ++point) {

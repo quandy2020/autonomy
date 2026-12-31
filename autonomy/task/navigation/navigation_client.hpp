@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -129,13 +130,15 @@ public:
      * @param[out] path Planned path, empty when planning failed.
      * @param[out] error_code Optional planner error code (0 on success).
      * @param[out] error_message Optional planner error text.
+     * @param[in] canceled Optional request-local stop check during planner waits.
      * @return true when a non-empty path was returned.
      */
     bool ComputePathToPose(const automsgs::msgs::geometry_msgs::PoseStamped& goal,
                            const std::string& planner_id,
                            automsgs::msgs::nav_msgs::Path& path,
                            int* error_code = nullptr,
-                           std::string* error_message = nullptr);
+                           std::string* error_message = nullptr,
+                           const std::function<bool()>& canceled = {});
 
     /**
      * @brief Plans a path that visits several goals in the given order.

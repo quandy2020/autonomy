@@ -74,6 +74,8 @@ message FollowPathAction {
     optional double max_linear_speed = 5;  // Planar speed magnitude, m/s.
     optional double max_angular_speed = 6;  // Absolute yaw rate, rad/s.
     optional double max_lateral_accel = 7;  // Planar speed times yaw rate, m/s².
+    optional double max_linear_accel = 8;   // Command speed increase, m/s².
+    optional double max_angular_accel = 9;  // Command yaw-rate increase, rad/s².
   }
 
   message Feedback {

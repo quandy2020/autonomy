@@ -28,6 +28,18 @@
 #include "autonomy/task/navigation/coverage/segment.hpp"
 namespace autonomy::task::coverage {
 /**
+ * @brief Convert a matching planner response to bounded tool-off segments.
+ * @param[in] path Planner response in the destination frame.
+ * @param[in] target Requested endpoint, with a 0.10 metre position tolerance.
+ * @param[in] max_poses Maximum poses per segment, including the shared boundary.
+ * @param[in] canceled Optional stop predicate checked before each chunk.
+ * @return Empty on cancellation or invalid geometry. Never returns a partial route.
+ */
+std::vector<Segment> BuildTransferSegments(
+    const NavPath& path, const automsgs::msgs::geometry_msgs::PoseStamped& target,
+    size_t max_poses, const CancelChecker& canceled = {});
+
+/**
  * @brief Splits a planned result into bounded, exact geometry chunks.
  *
  * Splitting never drops a state and never reorders a segment: the concatenation
@@ -35,15 +47,18 @@ namespace autonomy::task::coverage {
  * same geometry the planner validated.
  *
  * @param[in] result Planned coverage result to split.
- * @param[in] max_poses Upper bound of poses per segment (at least one).
+ * @param[in] max_poses Upper bound of poses per segment (2 to 500).
  * @param[in] allow_reverse Whether segments may drive backwards; when false a
  *            reverse segment is rejected instead of being flattened.
+ * @param[in] merge_speed_segments Keep adjacent speed changes in one action
+ *            using the minimum applicable cap. Explicit stops remain boundaries.
  * @return Segments in path order, each with its tool state and direction.
  * @throws CoverageException when a reverse segment is present and reverse
  *         driving is not allowed.
  */
 std::vector<Segment> BuildSegments(const ComputeAction::Result& result,
-                                   std::size_t max_poses, bool allow_reverse);
+                                   std::size_t max_poses, bool allow_reverse,
+                                   bool merge_speed_segments = false);
 
 /**
  * @brief Select a straight forward work prefix before a blocked sample.

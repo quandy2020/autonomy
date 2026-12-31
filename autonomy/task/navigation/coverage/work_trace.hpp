@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/task/navigation/coverage/types.hpp"
 
 namespace autonomy::task::coverage {
@@ -36,18 +37,29 @@ namespace autonomy::task::coverage {
  */
 class WorkTrace {
  public:
+  /** @brief Initialize live area tracking before the first work sample. */
+  void InitializeGrid(const F2CCells& target, double tool_width) {
+    grid_.emplace(target, tool_width);
+  }
+
+  /// Live coverage from raw observations, or nullptr when tracking is disabled.
+  const f2c::CoverageGrid* Grid() const { return grid_ ? &*grid_ : nullptr; }
+
   /**
    * @brief Reject transforms acquired before confirmed work began.
    * @param[in] start_ns Earliest admissible timestamp in the transform clock.
    */
   void BeginInterval(int64_t start_ns) {
-    previous_.reset();
+    EndInterval();
     interval_start_ns_ = start_ns;
     missing_ = false;
   }
 
   /** @brief End a work interval without inventing a final pose. */
-  void EndInterval() { previous_.reset(); }
+  void EndInterval() {
+    previous_.reset();
+    can_extend_ = false;
+  }
 
   /** @brief Mark a missing observation and prevent bridging across the gap. */
   void MissingPose();
@@ -71,7 +83,9 @@ class WorkTrace {
   std::optional<F2CPoint> previous_;
   int64_t interval_start_ns_{0};
   int64_t previous_ns_{0};
+  std::optional<f2c::CoverageGrid> grid_;
   F2CPath path_;
+  bool can_extend_{false};
   double distance_{0.0};
   uint32_t breaks_{0};
   bool missing_{false};

@@ -543,6 +543,37 @@ void DiffDriveTurnPlansSpinTransitAndRoutesAroundHole() {
     }
 }
 
+void IndexedRingsPreserveBoundaryAndHoleChecks() {
+    const auto dense = [](const types::LinearRing& source) {
+        types::LinearRing ring;
+        for (size_t i = 1; i < source.size(); ++i) {
+            for (int j = 0; j < 32; ++j) {
+                ring.AddPoint(source[i - 1] + (source[i] - source[i - 1]) * (j / 32.0));
+            }
+        }
+        ring.CloseRing();
+        return ring;
+    };
+    const auto original = WithHole();
+    types::Cell detailed(dense(original.GetExteriorRing()));
+    detailed.AddRing(dense(original.GetInteriorRing(0)));
+    const pp::detail::FreeSpace indexed{types::Cells(detailed)};
+    const pp::detail::FreeSpace reference{types::Cells(original)};
+    for (int y = -1; y <= 101; ++y) {
+        for (int x = -1; x <= 101; ++x) {
+            Require(indexed.Contains(x / 10.0, y / 10.0) ==
+                        reference.Contains(x / 10.0, y / 10.0),
+                    "Edge indexing must preserve outer and hole boundary semantics");
+        }
+    }
+    Require(!indexed.Segment({0.1, 5.03}, {6.9, 5.03}),
+            "Free endpoints and midpoint cannot hide a crossing through a hole");
+    Require(indexed.Segment({9, 3.5}, {1, 3.5}),
+            "Index filtering must preserve a clear segment in reverse");
+    Require(!indexed.Contains(std::numeric_limits<double>::quiet_NaN(), 0.0),
+            "Invalid coordinates cannot enter an index query");
+}
+
 void FreeSpaceWithClearanceEnforcesFootprint() {
     const types::Cells field(Square());
     const auto cspace = pp::detail::FreeSpace::WithClearance(field, 0.5);
@@ -732,6 +763,22 @@ void CurvatureLimitsRespectHeadingWrapAndLowerSpeeds() {
     Near(path[0].velocity, 0.2, 1e-8, "Lateral acceleration alone limits speed");
 }
 
+void VelocityProfileRestartsAfterStopsAndReversals() {
+    using types::PathDirection;
+    using types::PathSectionType;
+    F2CPath path;
+    path.AddState({0, 0}, 0, 0.1, PathDirection::FORWARD, PathSectionType::SWATH, 1.0);
+    path.AddState({0.1, 0}, 0, 0.1, PathDirection::BACKWARD, PathSectionType::TRANSIT, 1.0);
+    path.AddState({0, 0}, 0, 0.0, PathDirection::BACKWARD, PathSectionType::TURN, 0.0);
+    path.AddState({0, 0}, 0, 0.2, PathDirection::FORWARD, PathSectionType::SWATH, 1.0);
+    ApplyTrapezoidalVelocityProfile(&path, 1.0, 1.0, 0.25, 0.5);
+    Near(path[0].velocity, std::sqrt(0.1), 1e-8, "Brake before changing direction");
+    Near(path[1].velocity, std::sqrt(0.05), 1e-8, "Reverse must accelerate from rest");
+    Near(path[2].velocity, 0.0, 1e-8, "Preserve the stop marker");
+    Near(path[3].velocity, std::sqrt(0.1), 1e-8, "Restart over the outgoing distance");
+    Require(std::isfinite(path.GetTaskTime()), "A stop cannot freeze subsequent work");
+}
+
 void CurvatureLimitsPropagateBrakingBeforeBends() {
     F2CPath path;
     for (double angle : {0.0, 0.0, 0.0, 0.2}) {
@@ -902,6 +949,8 @@ int RunTests() {
          BalancedObjectivePenalizesGapsAndFragmentation},
         {"CurvatureLimitsRespectHeadingWrapAndLowerSpeeds",
          CurvatureLimitsRespectHeadingWrapAndLowerSpeeds},
+        {"VelocityProfileRestartsAfterStopsAndReversals",
+         VelocityProfileRestartsAfterStopsAndReversals},
         {"CurvatureLimitsPropagateBrakingBeforeBends",
          CurvatureLimitsPropagateBrakingBeforeBends},
         {"RecoveryImprovesCoverageAndKeepsResumeIndices",
@@ -958,6 +1007,8 @@ int RunTests() {
          PathSerializeUsesDotDecimalAndRoundTrips},
         {"DiffDriveTurnPlansSpinTransitAndRoutesAroundHole",
          DiffDriveTurnPlansSpinTransitAndRoutesAroundHole},
+        {"IndexedRingsPreserveBoundaryAndHoleChecks",
+         IndexedRingsPreserveBoundaryAndHoleChecks},
         {"FreeSpaceWithClearanceEnforcesFootprint",
          FreeSpaceWithClearanceEnforcesFootprint},
         {"GraphDijkstraAndNegativeFallbackMatch",

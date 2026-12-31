@@ -66,6 +66,10 @@ message WorkObservationChunk {
   repeated PathState states = 2;
   // Exclusive ends of contiguous dispatches eligible for prefix replay.
   repeated uint64 prefix_ends = 3;
+  // Exclusive block end in a block file, or frozen prefix size in pending.pb.
+  uint64 frozen_states = 4;
+  // A blocked snapshot leaves states empty so older readers reject partial data.
+  repeated PathState pending_tail = 5;
 }
 message PathComponents {
   string frame_id = 1; repeated Swath swaths = 2; repeated automsgs.msgs.nav_msgs.Path turns = 3;

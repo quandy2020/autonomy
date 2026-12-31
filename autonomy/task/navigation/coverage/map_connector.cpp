@@ -22,8 +22,12 @@
 #include "autonomy/task/navigation/coverage/map_connector.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <memory>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <queue>
 #include <unordered_map>
@@ -38,6 +42,37 @@ constexpr double kInfinity = std::numeric_limits<double>::max() / 4.0;
  */
 constexpr int kSteps[8][2] = {{1, 0},  {-1, 0}, {0, 1},  {0, -1},
                               {1, 1},  {1, -1}, {-1, 1}, {-1, -1}};
+
+/// Sparse, query-local search state. Only tiles touched by A* own cells.
+class SearchTiles {
+ public:
+  static constexpr int kSide = 32;
+  struct Tile {
+    std::array<double, kSide * kSide> cost;
+    // Incoming step index. Only read for successfully relaxed cells.
+    std::array<std::uint8_t, kSide * kSide> parent;
+    Tile() { cost.fill(kInfinity); }
+  };
+
+  SearchTiles(int width, int height)
+      : columns_(1 + (width - 1) / kSide),
+        tiles_(columns_ * (1 + (height - 1) / kSide)) {}
+
+  /// Coordinates must already have passed the raster bounds check.
+  Tile& At(int column, int row) {
+    auto& tile = tiles_[(row / kSide) * columns_ + column / kSide];
+    if (!tile) tile = std::make_unique<Tile>();
+    return *tile;
+  }
+
+  static int Offset(int column, int row) {
+    return (row % kSide) * kSide + column % kSide;
+  }
+
+ private:
+  int columns_;
+  std::vector<std::unique_ptr<Tile>> tiles_;
+};
 
 }  // namespace
 
@@ -201,14 +236,21 @@ std::pair<double, double> MapConnector::NearestFree(
   }
   const auto start = Cell(point.first, point.second);
   const int limit = std::max(width_, height_);
+  // Visit only the new perimeter, in the same row-major tie order as
+  // the square scan. Interior cells were already tested at smaller radii.
   for (int radius = 1; radius <= limit; ++radius) {
     for (int dy = -radius; dy <= radius; ++dy) {
-      for (int dx = -radius; dx <= radius; ++dx) {
-        if (std::max(std::abs(dx), std::abs(dy)) != radius) {
-          continue;
+      const int row = start.second + dy;
+      if (row < 0 || row >= height_) continue;
+      if (dy == -radius || dy == radius) {
+        const int left = std::max(0, start.first - radius);
+        const int right = std::min(width_ - 1, start.first + radius);
+        for (int column = left; column <= right; ++column) {
+          if (CellFree(column, row)) return World(column, row);
         }
-        if (CellFree(start.first + dx, start.second + dy)) {
-          return World(start.first + dx, start.second + dy);
+      } else {
+        for (int column : {start.first - radius, start.first + radius}) {
+          if (CellFree(column, row)) return World(column, row);
         }
       }
     }
@@ -218,7 +260,8 @@ std::pair<double, double> MapConnector::NearestFree(
 
 MapConnector::Visit MapConnector::Connect(
     const std::pair<double, double>& from,
-    const std::pair<double, double>& to) const {
+    const std::pair<double, double>& to, const CancelChecker& cancel) const {
+  CheckCanceled(cancel);
   Visit visit;
   if (!Valid()) {
     return visit;
@@ -231,80 +274,66 @@ MapConnector::Visit MapConnector::Connect(
       !CellFree(goal.first, goal.second)) {
     return visit;
   }
-  const std::size_t total = free_.size();
-  std::vector<double> best(total, kInfinity);
-  std::vector<int> parent(total, -1);
-  const auto start_index =
-      static_cast<std::size_t>(start.second * width_ + start.first);
-  const auto goal_index =
-      static_cast<std::size_t>(goal.second * width_ + goal.first);
-  best[start_index] = 0.0;
-  using Entry = std::pair<double, std::size_t>;
+  // Octile distance is a lower bound for this eight-connected raster.
+  const double diagonal = resolution_ * std::sqrt(2.0);
+  const auto estimate = [&](int column, int row) {
+    const int dx = std::abs(column - goal.first);
+    const int dy = std::abs(row - goal.second);
+    return resolution_ * std::abs(dx - dy) + diagonal * std::min(dx, dy);
+  };
+  SearchTiles tiles(width_, height_);
+  tiles.At(start.first, start.second).cost[SearchTiles::Offset(start.first, start.second)] = 0.0;
+  using Entry = std::pair<double, int>;
   std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
-  queue.emplace(0.0, start_index);
+  queue.emplace(estimate(start.first, start.second), start.second * width_ + start.first);
+  std::size_t popped = 0;
   while (!queue.empty()) {
-    const auto [cost, index] = queue.top();
+    if (++popped % 1024 == 0) CheckCanceled(cancel);
+    const auto [priority, index] = queue.top();
     queue.pop();
-    if (cost > best[index] + 1e-12) {
-      continue;
-    }
-    if (index == goal_index) {
-      break;
-    }
-    const int row = static_cast<int>(index) / width_;
-    const int column = static_cast<int>(index) % width_;
-    for (const auto& step : kSteps) {
-      const int next_column = column + step[0];
-      const int next_row = row + step[1];
-      if (!StepFree(column, row, next_column, next_row)) {
-        continue;
-      }
-      const auto next = static_cast<std::size_t>(next_row * width_ + next_column);
-      const bool diagonal = step[0] != 0 && step[1] != 0;
-      const double candidate =
-          cost + (diagonal ? resolution_ * std::sqrt(2.0) : resolution_);
-      if (candidate + 1e-12 < best[next]) {
-        best[next] = candidate;
-        parent[next] = static_cast<int>(index);
-        queue.emplace(candidate, next);
+    const int row = index / width_;
+    const int column = index % width_;
+    const double cost = tiles.At(column, row).cost[SearchTiles::Offset(column, row)];
+    if (priority > cost + estimate(column, row) + 1e-12) continue;
+    if (column == goal.first && row == goal.second) break;
+    for (std::uint8_t direction = 0; direction < std::size(kSteps); ++direction) {
+      const auto& step = kSteps[direction];
+      const int x = column + step[0];
+      const int y = row + step[1];
+      if (!StepFree(column, row, x, y)) continue;
+      auto& tile = tiles.At(x, y);
+      const int offset = SearchTiles::Offset(x, y);
+      const double candidate = cost + (step[0] && step[1] ? diagonal : resolution_);
+      if (candidate + 1e-12 < tile.cost[offset]) {
+        tile.cost[offset] = candidate;
+        tile.parent[offset] = direction;
+        queue.emplace(candidate + estimate(x, y), y * width_ + x);
       }
     }
   }
-  if (best[goal_index] >= kInfinity) {
-    return visit;
-  }
-  std::vector<std::pair<double, double>> reversed;
-  for (int index = static_cast<int>(goal_index); index >= 0;
-       index = parent[static_cast<std::size_t>(index)]) {
-    reversed.push_back(
-        World(index % width_, index / width_));
-    if (static_cast<std::size_t>(index) == start_index) {
-      break;
-    }
-  }
-  std::reverse(reversed.begin(), reversed.end());
-  // Collapse collinear runs so the exported path stays compact.
-  visit.points.push_back(snapped_from);
-  // Off-centre endpoints can shift a long diagonal into a blocked cell.
-  if (reversed.size() > 1 && snapped_from != reversed.front()) {
-    visit.points.push_back(reversed.front());
-  }
-  for (std::size_t index = 1; index + 1 < reversed.size(); ++index) {
-    const auto& previous = reversed[index - 1];
-    const auto& current = reversed[index];
-    const auto& next = reversed[index + 1];
-    const double cross = (current.first - previous.first) *
-                             (next.second - current.second) -
-                         (current.second - previous.second) *
-                             (next.first - current.first);
-    if (std::abs(cross) > 1e-9) {
-      visit.points.push_back(current);
-    }
-  }
-  if (reversed.size() > 1 && snapped_to != reversed.back()) {
-    visit.points.push_back(reversed.back());
-  }
+  int x = goal.first;
+  int y = goal.second;
+  if (tiles.At(x, y).cost[SearchTiles::Offset(x, y)] >= kInfinity) return visit;
+
+  // Trace directly into the result in reverse order, retaining only bends
+  // and the grid centres needed to connect off-centre endpoints safely.
   visit.points.push_back(snapped_to);
+  if (start != goal) {
+    const auto end_center = World(x, y);
+    if (snapped_to != end_center) visit.points.push_back(end_center);
+    int previous = -1;
+    while (x != start.first || y != start.second) {
+      const int direction = tiles.At(x, y).parent[SearchTiles::Offset(x, y)];
+      if (previous >= 0 && previous != direction) visit.points.push_back(World(x, y));
+      previous = direction;
+      x -= kSteps[direction][0];
+      y -= kSteps[direction][1];
+    }
+    const auto start_center = World(x, y);
+    if (snapped_from != start_center) visit.points.push_back(start_center);
+  }
+  visit.points.push_back(snapped_from);
+  std::reverse(visit.points.begin(), visit.points.end());
   for (std::size_t index = 1; index < visit.points.size(); ++index) {
     visit.distance +=
         std::hypot(visit.points[index].first - visit.points[index - 1].first,
@@ -315,7 +344,10 @@ MapConnector::Visit MapConnector::Connect(
 
 std::vector<double> MapConnector::Distances(
     const std::pair<double, double>& from,
-    const std::vector<std::pair<double, double>>& targets) const {
+    const std::vector<std::pair<double, double>>& targets,
+    std::vector<double>* workspace, const CancelChecker& cancel) const {
+  CheckCanceled(cancel);
+  if (targets.empty()) return {};
   std::vector<double> result(targets.size(), kInfinity);
   if (!Valid()) {
     for (std::size_t i = 0; i < targets.size(); ++i) {
@@ -340,7 +372,10 @@ std::vector<double> MapConnector::Distances(
     }
     wanted.emplace(static_cast<std::size_t>(cell.second * width_ + cell.first), i);
   }
-  std::vector<double> best(total, kInfinity);
+  if (wanted.empty()) return result;
+  std::vector<double> local;
+  auto& best = workspace ? *workspace : local;
+  best.assign(total, kInfinity);
   const std::size_t start_index =
       static_cast<std::size_t>(start.second * width_ + start.first);
   best[start_index] = 0.0;
@@ -348,7 +383,9 @@ std::vector<double> MapConnector::Distances(
   std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
   queue.emplace(0.0, start_index);
   std::size_t remaining = wanted.size();
+  std::size_t popped = 0;
   while (!queue.empty() && remaining > 0) {
+    if (++popped % 1024 == 0) CheckCanceled(cancel);
     const auto [cost, index] = queue.top();
     queue.pop();
     if (cost > best[index] + 1e-12) {
@@ -359,6 +396,7 @@ std::vector<double> MapConnector::Distances(
       result[hit->second] = cost;
       --remaining;
     }
+    if (remaining == 0) break;
     const int row = static_cast<int>(index) / width_;
     const int column = static_cast<int>(index) % width_;
     for (const auto& step : kSteps) {

@@ -87,15 +87,23 @@ struct FollowPathLimits {
     std::optional<double> angular_speed;  ///< Absolute yaw rate [rad/s].
     std::optional<double> lateral_accel;  ///< Speed times absolute yaw rate [m/s²].
 
+    std::optional<double> linear_accel;  ///< Maximum speed increase [m/s²].
+    std::optional<double> angular_accel;  ///< Maximum yaw-rate increase [rad/s²].
+
     /// Every supplied magnitude must be finite and strictly positive.
     bool Valid() const;
 
     /**
      * @brief Scale planar twist components together to preserve turning radius.
      * @param[in,out] command Controller proposal before publication.
-     * @throws common::ControllerException If a bounded proposal is nonfinite.
+     * @param[in] previous Last published command, zero after a stop.
+     * @param[in] period_seconds Nominal controller period in seconds.
+     * @throws common::ControllerException If a bounded proposal is invalid.
+     * @note Reductions and stops are never delayed by the increase limits.
      */
-    void Apply(automsgs::msgs::geometry_msgs::TwistStamped& command) const;
+    void Apply(automsgs::msgs::geometry_msgs::TwistStamped& command,
+               const automsgs::msgs::geometry_msgs::TwistStamped& previous,
+               double period_seconds) const;
 };
 
 class ControllerServer
@@ -220,7 +228,7 @@ protected:
     /**
      * @brief Calculates velocity and publishes to "cmd_vel" topic
      */
-    void ComputeAndPublishVelocity(const FollowPathLimits& limits);
+    void ComputeAndPublishVelocity(const FollowPathLimits& limits, double period_seconds);
 
     /**
      * @brief Calls setPlannerPath method with an updated path received from

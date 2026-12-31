@@ -30,20 +30,38 @@ void FollowPathLimitContract() {
     twist->mutable_angular()->set_z(-2.0);
     const auto original = command.SerializeAsString();
     c::FollowPathLimits limits;
-    limits.Apply(command);
+    limits.Apply(command, Twist{}, 0.1);
     Require(command.SerializeAsString() == original, "Unset limits must preserve the proposal");
     limits.linear_speed = 0.8;
     limits.angular_speed = 1.5;
     limits.lateral_accel = 0.5;
-    limits.Apply(command);
+    limits.Apply(command, Twist{}, 0.1);
     Require(std::abs(twist->linear().x() + 0.3) < 1e-9 &&
             std::abs(twist->linear().y() - 0.4) < 1e-9 &&
             std::abs(twist->angular().z() + 1.0) < 1e-9,
             "Lateral cap must scale translation and yaw together");
     twist->mutable_linear()->Clear();
     twist->mutable_angular()->set_z(3.0);
-    limits.Apply(command);
+    limits.Apply(command, Twist{}, 0.1);
     Require(twist->angular().z() == 1.5, "A pure spin still obeys the yaw limit");
+    limits.linear_accel = 0.5;
+    limits.angular_accel = 0.4;
+    twist->mutable_linear()->set_x(1.0);
+    twist->mutable_angular()->set_z(1.0);
+    limits.Apply(command, Twist{}, 0.1);
+    Require(std::abs(twist->linear().x() - 0.04) < 1e-9 &&
+            std::abs(twist->angular().z() - 0.04) < 1e-9,
+            "The stricter ramp must scale both components from rest");
+    const Twist previous = command;
+    twist->mutable_linear()->set_x(-1.0);
+    twist->mutable_angular()->set_z(0.0);
+    limits.Apply(command, previous, 0.1);
+    Require(std::abs(twist->linear().x() + 0.05) < 1e-9,
+            "Reverse acceleration cannot inherit the preceding forward speed");
+    command.Clear();
+    limits.Apply(command, previous, 0.1);
+    Require(command.twist().linear().x() == 0.0 && command.twist().angular().z() == 0.0,
+            "A requested stop cannot be delayed by command ramps");
     limits.linear_speed = std::numeric_limits<double>::quiet_NaN();
     Require(!limits.Valid(), "Nonfinite goal caps must fail before motion");
 }

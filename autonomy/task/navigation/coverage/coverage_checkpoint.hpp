@@ -69,7 +69,7 @@ class CoverageCheckpoint {
 
   /**
    * @brief Save observations without advancing the primary route cursor.
-   * @param[in] trace Current invocation work path.
+   * @param[in] trace Append-only invocation path. Only its last state may grow.
    * @param[in] first_state Start of observations outside committed chunks.
    * @param[in] continuous True only for one uninterrupted original dispatch.
    * @param[in] flush Wait for durable completion at a stop or recovery boundary.
@@ -95,7 +95,9 @@ class CoverageCheckpoint {
   bool track_work_{false};
   size_t segment_count_{0};
   proto::WorkObservationChunk restored_pending_;
-  std::future<void> pending_write_;
+  /// Number of immutable states referenced by the last published snapshot.
+  size_t frozen_states_{0};
+  std::future<size_t> pending_write_;
 };
 
 }  // namespace autonomy::task::coverage

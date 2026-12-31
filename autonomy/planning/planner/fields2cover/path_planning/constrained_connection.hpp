@@ -7,10 +7,17 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <utility>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
+
+#include <boost/geometry/geometries/box.hpp>
+#include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/index/rtree.hpp>
+
 #include "autonomy/planning/planner/fields2cover/path_planning/turning_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp::detail {
@@ -22,10 +29,9 @@ namespace autonomy::planning::planner::fields2cover::pp::detail {
  * @class FreeSpace
  * @brief Polygon free space used by the steering search and link checks.
  *
- * The constructor copies every ring into plain doubles, so the hot
- * Contains() path performs no native geometry calls and no allocation. Each
- * ring keeps a bounding box that rejects far-away candidates with two
- * comparisons, which keeps the point test cheap on maps with many polygons.
+ * Ring bounds reject distant polygons. Long rings use a packed R-tree
+ * over edge envelopes. Short rings scan cached coordinates directly.
+ * Both paths use the same exact boundary and segment predicates.
  */
 class FreeSpace {
  public:
@@ -66,6 +72,7 @@ class FreeSpace {
    * @return True when the point is inside a cell and outside every hole.
    */
   bool Contains(double x, double y) const {
+    if (!std::isfinite(x) || !std::isfinite(y)) return false;
     if (x < min_x - 1e-8 || x > max_x + 1e-8 || y < min_y - 1e-8 ||
         y > max_y + 1e-8) {
       return false;
@@ -95,13 +102,14 @@ class FreeSpace {
    * @return True when the open segment stays inside the free space.
    */
   bool Segment(const F2CPoint& a, const F2CPoint& b) const {
-    if (!Contains(a) || !Contains(b) || !Contains((a + b) * .5)) {
-      return false;
-    }
     const double ax = a.GetX();
     const double ay = a.GetY();
     const double bx = b.GetX();
     const double by = b.GetY();
+    if (!Contains(ax, ay) || !Contains(bx, by) ||
+        !Contains((ax + bx) * 0.5, (ay + by) * 0.5)) {
+      return false;
+    }
     const double seg_min_x = std::min(ax, bx) - 1e-8;
     const double seg_max_x = std::max(ax, bx) + 1e-8;
     const double seg_min_y = std::min(ay, by) - 1e-8;
@@ -118,20 +126,16 @@ class FreeSpace {
             seg_max_y < box.min_y || seg_min_y > box.max_y) {
           continue;
         }
-        for (size_t i = 0, j = ring.points.size() - 1; i < ring.points.size();
-             j = i++) {
-          const double xj = ring.points[j][0];
-          const double yj = ring.points[j][1];
-          const double xi = ring.points[i][0];
-          const double yi = ring.points[i][1];
-          const double a1 = Cross(ax, ay, bx, by, xj, yj);
-          const double a2 = Cross(ax, ay, bx, by, xi, yi);
-          const double b1 = Cross(xj, yj, xi, yi, ax, ay);
-          const double b2 = Cross(xj, yj, xi, yi, bx, by);
-          if (((a1 > 1e-9 && a2 < -1e-9) || (a1 < -1e-9 && a2 > 1e-9)) &&
-              ((b1 > 1e-9 && b2 < -1e-9) || (b1 < -1e-9 && b2 > 1e-9))) {
-            return false;
-          }
+        const Box query{seg_min_x, seg_min_y, seg_max_x, seg_max_y};
+        if (ring.AnyEdge(query, [&](const auto& from, const auto& to) {
+              const double a1 = Cross(ax, ay, bx, by, from[0], from[1]);
+              const double a2 = Cross(ax, ay, bx, by, to[0], to[1]);
+              const double b1 = Cross(from[0], from[1], to[0], to[1], ax, ay);
+              const double b2 = Cross(from[0], from[1], to[0], to[1], bx, by);
+              return ((a1 > 1e-9 && a2 < -1e-9) || (a1 < -1e-9 && a2 > 1e-9)) &&
+                     ((b1 > 1e-9 && b2 < -1e-9) || (b1 < -1e-9 && b2 > 1e-9));
+            })) {
+          return false;
         }
       }
     return true;
@@ -143,13 +147,16 @@ class FreeSpace {
       std::vector<Ring> rings;
       for (const auto& ring : cell) {
         Ring cached;
+        cached.points.reserve(ring.size());
         for (size_t i = 0; i < ring.size(); ++i) {
-          cached.points.push_back({ring[i].GetX(), ring[i].GetY()});
+          const auto point = ring[i];
+          cached.points.push_back({point.GetX(), point.GetY()});
         }
         if (cached.points.size() <= 2) {
           continue;
         }
         cached.box = BoxOf(cached.points);
+        cached.BuildIndex();
         rings.push_back(std::move(cached));
       }
       if (!rings.empty()) {
@@ -168,6 +175,47 @@ class FreeSpace {
   struct Ring {
     std::vector<std::array<double, 2>> points;
     Box box{0.0, 0.0, 0.0, 0.0};
+    using Point = boost::geometry::model::d2::point_xy<double>;
+    using Envelope = boost::geometry::model::box<Point>;
+    using Entry = std::pair<Envelope, size_t>;
+    using Index = boost::geometry::index::rtree<
+        Entry, boost::geometry::index::quadratic<16>>;
+    std::shared_ptr<const Index> index;
+
+    /// Store end-vertex indices, never pointers into movable coordinate arrays.
+    void BuildIndex() {
+      constexpr size_t kMinIndexedPoints = 64;
+      if (points.size() < kMinIndexedPoints) return;
+      std::vector<Entry> edges;
+      edges.reserve(points.size());
+      for (size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
+        const auto& a = points[j];
+        const auto& b = points[i];
+        const Point low(std::min(a[0], b[0]), std::min(a[1], b[1]));
+        const Point high(std::max(a[0], b[0]), std::max(a[1], b[1]));
+        edges.emplace_back(Envelope(low, high), i);
+      }
+      index = std::make_shared<Index>(edges.begin(), edges.end());
+    }
+
+    /// Visit candidate edges until the exact predicate reports a hit.
+    template <typename Predicate>
+    bool AnyEdge(const Box& query, const Predicate& hit) const {
+      if (!index) {
+        for (size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
+          if (hit(points[j], points[i])) return true;
+        }
+        return false;
+      }
+      const Envelope bounds(Point(query.min_x, query.min_y),
+                            Point(query.max_x, query.max_y));
+      const auto filter = boost::geometry::index::intersects(bounds);
+      for (auto it = index->qbegin(filter); it != index->qend(); ++it) {
+        const size_t i = it->second;
+        if (hit(points[i == 0 ? points.size() - 1 : i - 1], points[i])) return true;
+      }
+      return false;
+    }
   };
 
   static Box BoxOf(const std::vector<std::array<double, 2>>& points) {
@@ -201,12 +249,13 @@ class FreeSpace {
       return false;
     }
     bool inside = false;
-    const auto& points = ring.points;
-    for (size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
-      const double ax = points[j][0];
-      const double ay = points[j][1];
-      const double bx = points[i][0];
-      const double by = points[i][1];
+    // Include the boundary tolerance on both sides of the horizontal ray.
+    const Box ray{x - 1e-8, y - 1e-8, box.max_x + 1e-8, y + 1e-8};
+    const bool boundary = ring.AnyEdge(ray, [&](const auto& a, const auto& b) {
+      const double ax = a[0];
+      const double ay = a[1];
+      const double bx = b[0];
+      const double by = b[1];
       if (std::fabs(Cross(ax, ay, bx, by, x, y)) < 1e-8 &&
           x >= std::min(ax, bx) - 1e-8 && x <= std::max(ax, bx) + 1e-8 &&
           y >= std::min(ay, by) - 1e-8 && y <= std::max(ay, by) + 1e-8) {
@@ -216,8 +265,9 @@ class FreeSpace {
           x < (bx - ax) * (y - ay) / (by - ay) + ax) {
         inside = !inside;
       }
-    }
-    return inside;
+      return false;
+    });
+    return boundary || inside;
   }
 
   std::vector<std::vector<Ring>> cells_;

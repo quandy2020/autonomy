@@ -36,6 +36,8 @@ Configuration LoadConfiguration(const std::string& filename) {
   LOAD_COVERAGE_VALUE(swath_type);
   LOAD_COVERAGE_VALUE(max_linear_accel);
   LOAD_COVERAGE_VALUE(max_linear_decel);
+  LOAD_COVERAGE_VALUE(max_angular_accel);
+  LOAD_COVERAGE_VALUE(merge_speed_segments);
   LOAD_COVERAGE_VALUE(max_angular_speed);
   LOAD_COVERAGE_VALUE(max_lateral_accel);
   LOAD_COVERAGE_VALUE(headland_width);LOAD_COVERAGE_VALUE(headland_passes);

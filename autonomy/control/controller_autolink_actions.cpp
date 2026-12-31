@@ -540,6 +540,8 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
 
             const auto path = PathFromGoal(*goal);
             FollowPathLimits limits;
+            if (goal->has_max_linear_accel()) limits.linear_accel = goal->max_linear_accel();
+            if (goal->has_max_angular_accel()) limits.angular_accel = goal->max_angular_accel();
             if (goal->has_max_linear_speed()) limits.linear_speed = goal->max_linear_speed();
             if (goal->has_max_angular_speed()) limits.angular_speed = goal->max_angular_speed();
             if (goal->has_max_lateral_accel()) limits.lateral_accel = goal->max_lateral_accel();
@@ -573,6 +575,7 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
             }
 
             const auto period = ControlPeriod(self->controller_frequency_);
+            const double period_seconds = std::chrono::duration<double>(period).count();
             auto should_stop = [&]() {
                 return server->IsCancelRequested() ||
                        server->IsPreemptRequested();
@@ -607,7 +610,7 @@ bool ControllerServer::AttachAutolinkNode(std::shared_ptr<autolink::Node> node) 
                 }
 
                 try {
-                    self->ComputeAndPublishVelocity(limits);
+                    self->ComputeAndPublishVelocity(limits, period_seconds);
                 } catch (const common::FailedToMakeProgress& ex) {
                     AWARN << "FollowPath progress failure: " << ex.what();
                     auto result =

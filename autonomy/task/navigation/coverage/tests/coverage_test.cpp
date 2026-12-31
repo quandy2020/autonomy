@@ -112,6 +112,72 @@ int main(int argc,char** argv) {
   std::vector<std::pair<std::string,std::function<void()>>> tests;
   auto add=[&](std::string name,std::function<void()> test){tests.emplace_back(std::move(name),std::move(test));};
   CoverageServer server;
+  add("nearest_free_keeps_row_major_ties_on_a_clipped_ring", [] {
+    proto::OccupancyMap map;
+    map.set_width(7);
+    map.set_height(5);
+    map.set_resolution(1.0);
+    for (int i = 0; i < 35; ++i) map.add_data(i == 3 || i == 17 ? 0 : 100);
+    MapConnector connector(map);
+    Require(connector.NearestFree({0.5, 2.5}) == std::make_pair(3.5, 0.5),
+            "The first free cell on the same search ring must still win");
+  });
+  add("tiled_route_matches_flood_through_a_single_opening", [] {
+    proto::OccupancyMap map;
+    map.set_width(70);
+    map.set_height(66);
+    map.set_resolution(1.0);
+    for (int row = 0; row < 66; ++row) {
+      for (int column = 0; column < 70; ++column) {
+        map.add_data(column == 32 && row != 50 ? 100 : 0);
+      }
+    }
+    MapConnector connector(map);
+    const auto start = std::make_pair(0.5, 1.5);
+    const auto goal = std::make_pair(68.5, 1.5);
+    const auto route = connector.Connect(start, goal);
+    Require(!route.points.empty() && route.points.front() == start &&
+                route.points.back() == goal &&
+                std::abs(route.distance - connector.Distances(start, {goal}).front()) < 1e-8,
+            "The executable detour must match the room ordering cost");
+    for (size_t i = 1; i < route.points.size(); ++i) {
+      Require(connector.SegmentFree(route.points[i - 1], route.points[i]),
+              "Dropping collinear cells must preserve wall clearance");
+    }
+    Require(connector.Connect({0.5, 50.5}, {69.5, 50.5}).points.size() == 2,
+            "Tile boundaries must not add waypoints to a straight passage");
+    int checks = 0;
+    bool canceled = false;
+    try {
+      connector.Connect(start, goal, [&checks] { return ++checks == 2; });
+    } catch (const CanceledException&) {
+      canceled = true;
+    }
+    Require(canceled, "A long detour must allow cancellation during search");
+  });
+  add("room_flood_cancellation_and_workspace_reuse", [] {
+    proto::OccupancyMap map;
+    map.set_width(48);
+    map.set_height(48);
+    map.set_resolution(1.0);
+    for (int i = 0; i < 48 * 48; ++i) map.add_data(0);
+    MapConnector connector(map);
+    std::vector<double> workspace;
+    int checks = 0;
+    bool canceled = false;
+    try {
+      connector.Distances({0.5, 0.5}, {{47.5, 47.5}}, &workspace,
+                          [&checks] { return ++checks == 2; });
+    } catch (const CanceledException&) {
+      canceled = true;
+    }
+    Require(canceled, "A large flood must observe cancellation during expansion");
+    const auto row = connector.Distances({47.5, 47.5}, {{0.5, 0.5}}, &workspace);
+    Require(std::abs(row.front() - 47.0 * std::sqrt(2.0)) < 1e-8,
+            "Canceled distances must not leak into the next matrix row");
+    Require(connector.Distances({0.5, 0.5}, {}, &workspace).empty(),
+            "No targets should require no raster search");
+  });
   add("blocked_diagonal_is_not_a_door", [] {
     proto::OccupancyMap map;
     map.set_width(2);
@@ -233,6 +299,26 @@ int main(int argc,char** argv) {
               "Tool activation must agree with the physical section role");
     }
   });
+  add("straight_trace_retains_area_and_interval_boundaries", [] {
+    F2CCells target;
+    target.ImportFromWkt("MULTIPOLYGON (((0 0,4 0,4 2,0 2,0 0)))");
+    WorkTrace trace;
+    trace.InitializeGrid(target, 1.0);
+    trace.BeginInterval(1000000000);
+    for (int i = 0; i <= 100; ++i) {
+      trace.Observe({0.01 * i, 1}, 1000000000LL + i * 10000000LL, 1.0);
+    }
+    Require(trace.Path().size() == 1 && trace.Grid() &&
+                std::abs(trace.Grid()->CoveredArea() - 1.0) < 1e-8,
+            "Every raw pair must update area even when the tail is extended");
+    trace.BeginInterval(2100000000LL);
+    trace.Observe({1, 1}, 2100000000LL, 1.0);
+    trace.Observe({1.1, 1}, 2200000000LL, 1.0);
+    trace.Observe({1, 1}, 2300000000LL, 1.0);
+    Require(trace.Path().size() == 3 && std::abs(trace.Path()[0].len - 1.0) < 1e-8 &&
+                std::abs(trace.Distance() - 1.2) < 1e-8,
+            "Restart and reversal must preserve the saved prefix and return trip");
+  });
   add("work_trace_rejects_cached_pre_activation_pose", [] {
     WorkTrace trace;
     trace.BeginInterval(1100000000);
@@ -262,6 +348,42 @@ int main(int argc,char** argv) {
     MapConnector connector(ApplyObstaclePolygons(*map, request));
     Require(!connector.Free(-0.5, 0.5) && connector.Free(-0.5, 1.5),
             "A detour must respect the obstacle in the rotated map frame");
+  });
+  add("transfer_requires_a_complete_matching_planner_reply", [] {
+    NavPath path;
+    path.mutable_header()->set_frame_id("map");
+    for (int i = 0; i < 6; ++i) {
+      auto* pose = path.add_poses();
+      *pose->mutable_header() = path.header();
+      pose->mutable_pose()->mutable_position()->set_x(i);
+    }
+    auto target = path.poses(5);
+    const auto parts = BuildTransferSegments(path, target, 3);
+    Require(parts.size() == 3 && parts.back().path.poses_size() == 2,
+            "A short final connector still needs both endpoints");
+    double distance = 0.0;
+    for (const auto& part : parts) {
+      Require(!part.work && part.path.poses_size() <= 3 &&
+                  part.path.poses(0).pose().position().x() == distance,
+              "An approach must share each boundary while keeping the tool off");
+      distance += part.length;
+    }
+    Require(distance == 5.0, "Splitting must preserve the complete detour");
+    int checks = 0;
+    Require(BuildTransferSegments(path, target, 3, [&] { return ++checks == 2; }).empty() &&
+                checks == 2,
+            "Cancellation after the first chunk must discard the entire response");
+    target.mutable_header()->set_frame_id("odom");
+    Require(BuildTransferSegments(path, target, 3).empty(),
+            "A goal in another frame cannot authorize the returned path");
+    target = path.poses(5);
+    target.mutable_pose()->mutable_position()->set_x(5.2);
+    Require(BuildTransferSegments(path, target, 3).empty(),
+            "A reply for a different endpoint must not move the work cursor");
+    path.mutable_poses(2)->mutable_pose()->mutable_position()->set_x(
+        std::numeric_limits<double>::quiet_NaN());
+    Require(BuildTransferSegments(path, path.poses(5), 3).empty(),
+            "A finite endpoint cannot hide a nonfinite intermediate leg");
   });
   add("bypass_requires_stable_observations_and_retries_after_cooldown", [] {
     using Decision = WorkObstruction::Decision;
@@ -436,6 +558,16 @@ int main(int argc,char** argv) {
     Require(rejected, "A skipped segment cannot be confirmed");
     goal.set_save_progress(false);
     goal.set_resume_from_checkpoint(true);
+    Configuration merged_config = config;
+    merged_config.merge_speed_segments = true;
+    rejected = false;
+    try {
+      CoverageCheckpoint incompatible;
+      incompatible.Open(merged_config, goal, plan, 3);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "Matching counts cannot authorize a different segmentation policy");
     CoverageCheckpoint resumed;
     Require(resumed.Open(config, goal, plan, 3) == 1,
             "A restart must retry the first unfinished transport segment");
@@ -582,6 +714,46 @@ int main(int argc,char** argv) {
       rejected = true;
     }
     Require(rejected, "Corrupt pending work cannot authorize prefix trimming");
+
+    goal.set_task_id("blocked-snapshot");
+    goal.set_save_progress(true);
+    goal.set_resume_from_checkpoint(false);
+    CoverageCheckpoint writer;
+    writer.Open(config, goal, plan, 3);
+    F2CPath long_trace;
+    for (int i = 0; i < 513; ++i) {
+      long_trace.AppendStraight({0.01 * i, 1}, {0.01 * (i + 1), 1}, 1.0, work);
+    }
+    writer.Snapshot(long_trace, 0, true, false);
+    long_trace.GetStates().back().len = 0.08;
+    writer.Snapshot(long_trace, 0, true, true);
+    const auto directory = root / goal.task_id();
+    Require(fs::file_size(directory / "pending.pb") <
+                fs::file_size(directory / "pending-256.pb"),
+            "The published tail must not repeat the frozen prefix");
+    goal.set_save_progress(false);
+    goal.set_resume_from_checkpoint(true);
+    const auto block = directory / "pending-512.pb";
+    fs::rename(block, directory / "withheld.pb");
+    Require(rejects(), "A missing published block cannot authorize a shorter resume");
+    fs::rename(directory / "withheld.pb", block);
+    std::ofstream(directory / "pending-768.pb") << "unpublished";
+    CoverageCheckpoint restarted;
+    Require(restarted.Open(config, goal, plan, 3) == 0 &&
+                restarted.LoadPriorWork().size() == 513 &&
+                restarted.LoadPriorWork().AtEnd().Distance(F2CPoint(5.2, 1)) < 1e-8,
+            "Replay only published blocks and the latest mutable tail");
+    restarted.Snapshot(continuation, 0, true, true);
+    CoverageCheckpoint replay;
+    replay.Open(config, goal, plan, 3);
+    const auto prefixes = replay.RestoredPrefixes();
+    Require(prefixes.size() == 2 && prefixes[0].size() == 513 && prefixes[1].size() == 1,
+            "Dispatch boundaries are absolute across blocks and restarts");
+    replay.Commit(1, &finish);
+    CoverageCheckpoint committed;
+    Require(committed.Open(config, goal, plan, 3) == 1 &&
+                committed.LoadPriorWork().size() == 515 && committed.RestoredPrefixes().empty(),
+            "A committed segment supersedes all of its pending blocks");
     fs::remove_all(root);
   });
   add("balanced_requires_opposite_entry_and_exit_on_middle_strip", [] {
@@ -647,6 +819,49 @@ int main(int argc,char** argv) {
     mode->set_objective("BALANCED");
     mode->set_step_angle(M_PI / 2.0);
     Success(server.Compute(request));
+  });
+  add("merged_speed_changes_keep_each_transport_cap_local", [] {
+    ComputeAction::Result plan;
+    double x = 0.0;
+    for (double speed : {0.8, 0.6, 0.2, 0.4}) {
+      auto* state = plan.mutable_coverage_path()->add_states();
+      state->set_x(x);
+      state->set_len(0.25);
+      state->set_direction(1);
+      state->set_type(static_cast<int>(f2c::types::PathSectionType::SWATH));
+      state->set_velocity(speed);
+      x += 0.25;
+    }
+    Require(BuildSegments(plan, 3, false).size() == 4,
+            "Existing goals keep their speed boundaries by default");
+    const auto merged = BuildSegments(plan, 3, false, true);
+    Require(merged.size() == 2 && merged[0].velocity == 0.6 &&
+                merged[1].velocity == 0.2 && merged[0].length == 0.5 &&
+                merged[1].length == 0.5,
+            "A full chunk must not inherit a cap from the following chunk");
+    Require(merged[0].path.poses(2).pose().position().x() ==
+                merged[1].path.poses(0).pose().position().x(),
+            "Speed coalescing must retain the common boundary");
+    plan.mutable_coverage_path()->mutable_states(2)->set_direction(-1);
+    const auto reverse = BuildSegments(plan, 40, true, true);
+    Require(reverse.size() == 3 && reverse[1].backward,
+            "Direction changes must survive speed coalescing");
+  });
+  add("transport_preserves_explicit_stop_between_equal_speed_runs", [] {
+    ComputeAction::Result plan;
+    double x = 0.0;
+    for (double length : {1.0, 0.0, 1.0}) {
+      auto* state = plan.mutable_coverage_path()->add_states();
+      state->set_x(x);
+      state->set_len(length);
+      state->set_direction(1);
+      state->set_type(static_cast<int>(f2c::types::PathSectionType::SWATH));
+      state->set_velocity(length > 0.0 ? 0.4 : 0.0);
+      x += length;
+    }
+    const auto segments = BuildSegments(plan, 40, false, true);
+    Require(segments.size() == 2 && segments[1].path.poses(0).pose().position().x() == 1.0,
+            "Equal speeds cannot erase an intentional stop at the shared pose");
   });
   add("motion_profile_preserves_tool_caps_and_brakes_before_slow_work", [] {
     Configuration config;

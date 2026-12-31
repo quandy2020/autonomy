@@ -27,6 +27,7 @@
 #include <utility>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <string>
 
 namespace autonomy::task::coverage {
@@ -65,6 +66,76 @@ void ReplaceFile(const fs::path& target, const std::string& payload) {
   SyncPath(target.parent_path());
 }
 
+// Keep the last observation mutable even on an exact block boundary.
+constexpr int kBlockSize = 256;
+
+/// Reuse block slots across segments. Only pending.pb publishes a slot.
+fs::path BlockPath(const fs::path& directory, size_t end) {
+  return directory / ("pending-" + std::to_string(end) + ".pb");
+}
+
+void PublishChunk(const fs::path& path, const proto::WorkObservationChunk& chunk) {
+  std::string payload;
+  if (!chunk.SerializeToString(&payload)) {
+    throw RequestException("Cannot encode work observations");
+  }
+  ReplaceFile(path, payload);
+}
+
+/// Publish immutable blocks before atomically replacing the tail and its index.
+size_t PublishSnapshot(const fs::path& directory, size_t frozen,
+                       proto::WorkObservationChunk& chunk) {
+  int offset = 0;
+  while (chunk.states_size() - offset > kBlockSize) {
+    proto::WorkObservationChunk block;
+    block.set_completed_segments(chunk.completed_segments());
+    frozen += kBlockSize;
+    block.set_frozen_states(frozen);
+    for (int i = 0; i < kBlockSize; ++i) {
+      block.add_states()->Swap(chunk.mutable_states(offset++));
+    }
+    PublishChunk(BlockPath(directory, frozen), block);
+  }
+  if (frozen > 0) {
+    chunk.set_frozen_states(frozen);
+    while (offset < chunk.states_size()) {
+      chunk.add_pending_tail()->Swap(chunk.mutable_states(offset++));
+    }
+    chunk.clear_states();
+  }
+  PublishChunk(directory / "pending.pb", chunk);
+  return frozen;
+}
+
+/// Reassemble a published prefix before validating global dispatch boundaries.
+size_t RestoreBlocks(const fs::path& directory, proto::WorkObservationChunk& chunk) {
+  const auto frozen = chunk.frozen_states();
+  if (frozen == 0 && chunk.pending_tail_size() == 0 && chunk.states_size() > 0) {
+    return 0;  // Single-file v2 snapshot.
+  }
+  if (frozen == 0 || frozen % kBlockSize != 0 ||
+      frozen > static_cast<uint64_t>(std::numeric_limits<int>::max() - chunk.pending_tail_size()) ||
+      chunk.states_size() != 0 || chunk.pending_tail_size() == 0 ||
+      chunk.pending_tail_size() > kBlockSize) {
+    throw RequestException("Invalid pending coverage block index");
+  }
+  for (size_t end = kBlockSize; end <= frozen; end += kBlockSize) {
+    std::ifstream file(BlockPath(directory, end), std::ios::binary);
+    proto::WorkObservationChunk block;
+    if (!file || !block.ParseFromIstream(&file) ||
+        block.completed_segments() != chunk.completed_segments() ||
+        block.frozen_states() != end || block.states_size() != kBlockSize ||
+        block.pending_tail_size() != 0 || block.prefix_ends_size() != 0) {
+      throw RequestException("Missing or invalid pending coverage block");
+    }
+    for (auto& state : *block.mutable_states()) chunk.add_states()->Swap(&state);
+  }
+  for (auto& state : *chunk.mutable_pending_tail()) chunk.add_states()->Swap(&state);
+  chunk.clear_pending_tail();
+  chunk.clear_frozen_states();
+  return frozen;
+}
+
 /// Store only observed geometry, never controller commands.
 void AppendObservations(const F2CPath& trace, size_t first,
                         proto::WorkObservationChunk* chunk) {
@@ -78,12 +149,16 @@ void AppendObservations(const F2CPath& trace, size_t first,
   }
 }
 
-void AppendChecked(const proto::PathState& state, F2CPath* path) {
+void ValidateObservation(const proto::PathState& state) {
   if (!std::isfinite(state.x()) || !std::isfinite(state.y()) ||
       !std::isfinite(state.angle()) || !std::isfinite(state.len()) ||
       state.len() <= 0.0) {
     throw RequestException("Invalid saved work geometry");
   }
+}
+
+void AppendChecked(const proto::PathState& state, F2CPath* path) {
+  ValidateObservation(state);
   path->AddState({state.x(), state.y()}, state.angle(), state.len());
 }
 
@@ -112,7 +187,8 @@ std::string PlanIdentity(const Configuration& config,
   const double width = goal.request().has_robot_radius()
                            ? 2.0 * goal.request().robot_radius()
                            : config.operation_width;
-  return "coverage-v2\n" + std::to_string(width) + "\n" +
+  const char* format = config.merge_speed_segments ? "coverage-v2-merged\n" : "coverage-v2\n";
+  return format + std::to_string(width) + "\n" +
          std::to_string(config.max_transport_poses) + "\n" +
          std::to_string(count) + "\n" + std::to_string(request.size()) + "\n" +
          request + states;
@@ -184,27 +260,30 @@ size_t CoverageCheckpoint::Open(const Configuration& config,
   if (cursor.get() != '\n' || cursor.peek() != std::char_traits<char>::eof()) {
     throw RequestException("Unexpected data in coverage cursor");
   }
-  segment_count_ = segment_count;
   const auto pending = directory_ / "pending.pb";
   if (track_work_ && fs::exists(pending)) {
     std::ifstream file(pending, std::ios::binary);
     if (!file || !restored_pending_.ParseFromIstream(&file) ||
-        restored_pending_.states_size() == 0 ||
+        (restored_pending_.states_size() == 0 && restored_pending_.pending_tail_size() == 0) ||
         restored_pending_.completed_segments() > completed) {
       throw RequestException("Invalid pending coverage observations");
     }
     // A newer cursor already incorporates the old snapshot in its work chunk.
-    if (restored_pending_.completed_segments() < completed) restored_pending_.Clear();
-    F2CPath checked;
-    for (const auto& state : restored_pending_.states()) AppendChecked(state, &checked);
+    if (restored_pending_.completed_segments() < completed) {
+      restored_pending_.Clear();
+    } else {
+      frozen_states_ = RestoreBlocks(directory_, restored_pending_);
+    }
+    for (const auto& state : restored_pending_.states()) ValidateObservation(state);
     size_t previous = 0;
     for (const auto end : restored_pending_.prefix_ends()) {
-      if (end <= previous || end > checked.size()) {
+      if (end <= previous || end > static_cast<uint64_t>(restored_pending_.states_size())) {
         throw RequestException("Invalid pending work interval");
       }
       previous = end;
     }
   }
+  segment_count_ = segment_count;
   restored_count_ = completed;
   completed_ = completed;
   return completed_;
@@ -252,33 +331,43 @@ std::vector<F2CPath> CoverageCheckpoint::RestoredPrefixes() const {
 void CoverageCheckpoint::Snapshot(const F2CPath& trace, size_t first_state,
                                   bool continuous, bool flush) {
   if (!track_work_) return;
+  if (segment_count_ == 0) throw RequestException("Coverage checkpoint is not open");
   if (pending_write_.valid()) {
     if (!flush && pending_write_.wait_for(std::chrono::seconds(0)) !=
                       std::future_status::ready) return;
-    pending_write_.get();
+    frozen_states_ = pending_write_.get();
   }
   if (first_state >= trace.size()) return;
   proto::WorkObservationChunk chunk;
-  if (completed_ == restored_count_) chunk = restored_pending_;
   chunk.set_completed_segments(completed_);
-  const int previous = chunk.states_size();
-  AppendObservations(trace, first_state, &chunk);
+  const size_t previous =
+      completed_ == restored_count_ ? restored_pending_.states_size() : 0;
+  if (trace.size() - first_state > std::numeric_limits<int>::max() - previous) {
+    throw RequestException("Too many observations for a coverage checkpoint");
+  }
+  if (frozen_states_ >= previous + (trace.size() - first_state)) {
+    throw RequestException("Pending work trace shrank below its saved prefix");
+  }
+  if (previous > 0) {
+    *chunk.mutable_prefix_ends() = restored_pending_.prefix_ends();
+    for (size_t i = frozen_states_; i < previous; ++i) {
+      *chunk.add_states() = restored_pending_.states(static_cast<int>(i));
+    }
+  }
+  const size_t skip = frozen_states_ > previous ? frozen_states_ - previous : 0;
+  AppendObservations(trace, first_state + skip, &chunk);
   const int intervals = chunk.prefix_ends_size();
   const bool contiguous = previous == 0 ||
       (intervals > 0 && chunk.prefix_ends(intervals - 1) == static_cast<uint64_t>(previous));
   if (continuous && completed_ < segment_count_ && contiguous) {
-    chunk.add_prefix_ends(chunk.states_size());
+    chunk.add_prefix_ends(frozen_states_ + chunk.states_size());
   }
-  const auto path = directory_ / "pending.pb";
-  auto write = [path, data = std::move(chunk)] {
-    std::string payload;
-    if (!data.SerializeToString(&payload)) {
-      throw RequestException("Cannot encode pending coverage observations");
-    }
-    ReplaceFile(path, payload);
+  auto write = [directory = directory_, frozen = frozen_states_,
+                data = std::move(chunk)]() mutable {
+    return PublishSnapshot(directory, frozen, data);
   };
   if (flush) {
-    write();
+    frozen_states_ = write();
   } else {
     pending_write_ = std::async(std::launch::async, std::move(write));
   }
@@ -311,17 +400,14 @@ void CoverageCheckpoint::Commit(size_t completed_count, const F2CPath* trace,
     }
     chunk.set_completed_segments(completed_count);
     AppendObservations(*trace, first_state, &chunk);
-    std::string payload;
-    if (!chunk.SerializeToString(&payload)) {
-      throw RequestException("Cannot encode work observations");
-    }
     // An interruption before cursor replacement leaves an uncommitted file.
-    ReplaceFile(directory_ / ("work-" + std::to_string(completed_count) + ".pb"),
-                payload);
+    PublishChunk(directory_ / ("work-" + std::to_string(completed_count) + ".pb"),
+                 chunk);
   }
   WriteCursor(completed_count, segment_count_, deferred);
   deferred_ = deferred;
   completed_ = completed_count;
+  frozen_states_ = 0;
 }
 
 }  // namespace autonomy::task::coverage

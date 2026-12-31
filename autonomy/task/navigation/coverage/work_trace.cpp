@@ -55,6 +55,26 @@ void WorkTrace::Observe(const F2CPoint& pose, int64_t time_ns,
       path_.AppendStraight(*previous_, pose, speed_limit,
                            f2c::types::PathSectionType::SWATH);
       distance_ += distance;
+      auto& states = path_.GetStates();
+      const auto& sample = states.back();
+      // Rasterize the original pair exactly once, even when the stored
+      // tail grows without changing the number of states.
+      if (grid_) grid_->Observe(sample);
+      if (can_extend_) {
+        auto& tail = states[states.size() - 2];
+        constexpr double kAngleTolerance = 1e-10;
+        constexpr double kEndpointTolerance = 1e-8;
+        const double length = tail.len + sample.len;
+        if (tail.velocity == sample.velocity &&
+            F2CPoint::GetAngleDiffAbs(tail.angle, sample.angle) <= kAngleTolerance &&
+            tail.AtEnd().Distance(sample.point) <= kEndpointTolerance &&
+            tail.point.GetPointFromAngle(tail.angle, length).Distance(pose) <=
+                kEndpointTolerance) {
+          tail.len = length;
+          states.pop_back();
+        }
+      }
+      can_extend_ = true;
     }
   }
   previous_ = pose;

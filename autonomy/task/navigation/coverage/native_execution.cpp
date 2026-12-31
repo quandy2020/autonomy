@@ -31,29 +31,6 @@ namespace {
 constexpr std::chrono::milliseconds kMonitorInterval{250};
 constexpr std::chrono::seconds kValidationTimeout{1};
 
-/// Split a planner path into tool-off chunks sharing each boundary pose.
-std::vector<Segment> SplitTransfer(const NavPath& path, size_t max_poses) {
-  std::vector<Segment> parts;
-  Segment segment;
-  segment.path.mutable_header()->CopyFrom(path.header());
-  for (int i = 0; i < path.poses_size(); ++i) {
-    *segment.path.add_poses() = path.poses(i);
-    if (i > 0) {
-      const auto& a = path.poses(i - 1).pose().position();
-      const auto& b = path.poses(i).pose().position();
-      segment.length += std::hypot(b.x() - a.x(), b.y() - a.y());
-    }
-    if (segment.path.poses_size() == static_cast<int>(max_poses) ||
-        i + 1 == path.poses_size()) {
-      if (segment.path.poses_size() > 1) parts.push_back(segment);
-      segment = Segment();
-      segment.path.mutable_header()->CopyFrom(path.header());
-      *segment.path.add_poses() = path.poses(i);
-    }
-  }
-  return parts;
-}
-
 }  // namespace
 
 NativeExecution::NativeExecution(
@@ -114,14 +91,14 @@ BT::NodeStatus NativeExecution::Compute() {
     return Fail(plan_.error_code(), plan_.error_msg());
   try {
     segments_ = BuildSegments(plan_, config_.max_transport_poses,
-                              config_.controller_supports_reverse);
+                              config_.controller_supports_reverse, config_.merge_speed_segments);
     if (goal_.track_work()) {
       F2CCells target;
       target.ImportFromWkt(plan_.field_wkt());
       const double width = goal_.request().has_robot_radius()
                                ? 2.0 * goal_.request().robot_radius()
                                : config_.operation_width;
-      coverage_grid_.emplace(target, width);
+      trace_.InitializeGrid(target, width);
     }
     if (goal_.save_progress() || goal_.resume_from_checkpoint()) {
       checkpoint_.emplace();
@@ -171,24 +148,21 @@ BT::NodeStatus NativeExecution::Compute() {
 }
 
 const f2c::CoverageGrid* NativeExecution::UpdateCoverageGrid() {
-  if (!coverage_grid_) return nullptr;
+  if (!trace_.Grid()) return nullptr;
   const auto& path = trace_.Path();
-  while (rasterized_states_ < path.size()) {
-    coverage_grid_->Observe(path[rasterized_states_]);
-    ++rasterized_states_;
-  }
   constexpr double kSnapshotIntervalMeters = 1.0;
   if (checkpoint_ && trace_.Distance() - snapshot_distance_ >= kSnapshotIntervalMeters) {
     checkpoint_->Snapshot(path, saved_states_, CanRestorePrefix(), false);
     snapshot_distance_ = trace_.Distance();
   }
-  return &*coverage_grid_;
+  return trace_.Grid();
 }
 
 bool NativeExecution::CanRestorePrefix() const {
   return checkpoint_ && !recovering_ && !suffix_dispatch_ && index_ < segments_.size() &&
          deferred_ == checkpoint_->Deferred() && CurrentSegment().work &&
-         dispatch_trace_start_ == saved_states_ && trace_.Breaks() == dispatch_breaks_;
+         trace_.EndInterval();
+    dispatch_trace_start_ == saved_states_ && trace_.Breaks() == dispatch_breaks_;
 }
 
 void NativeExecution::FlushObservations() {
@@ -198,9 +172,10 @@ void NativeExecution::FlushObservations() {
 }
 
 bool NativeExecution::PrepareDetour(const Segment& segment) {
-  if (segment.backward || !detour_.empty()) return false;
+  if (!approached_ || segment.backward || !detour_.empty()) return false;
   if (segment.transit && !segment.work) {
-    return PlanTransfer(segment.path.poses(segment.path.poses_size() - 1));
+    return StartTransfer(segment.path.poses(segment.path.poses_size() - 1),
+                         TransferPurpose::kTransit);
   }
   const size_t original = index_ + deferred_.size();
   if (recovering_ || !goal_.defer_blocked_work() || !segment.work ||
@@ -209,11 +184,8 @@ bool NativeExecution::PrepareDetour(const Segment& segment) {
   }
   // A work bypass is never completed work. Keep the original entry in the
   // retry queue and validate the next primary segment after repositioning.
-  if (!PlanTransfer(segments_[original + 1].path.poses(0))) return false;
-  deferred_.push_back(original);
-  blocked_ = false;
-  repositioning_ = true;
-  return true;
+  return StartTransfer(segments_[original + 1].path.poses(0),
+                       TransferPurpose::kDefer);
 }
 
 const MapConnector& NativeExecution::ExecutionMap() {
@@ -240,25 +212,102 @@ bool NativeExecution::PathWithinMap(const NavPath& path) {
   return true;
 }
 
-bool NativeExecution::PlanTransfer(
-    const automsgs::msgs::geometry_msgs::PoseStamped& target) {
+bool NativeExecution::StartTransfer(
+    const automsgs::msgs::geometry_msgs::PoseStamped& target,
+    TransferPurpose purpose) {
   const auto& request = goal_.request();
-  if (!request.generate_regions() || !request.has_map() ||
-      !navigation_->IsPlanningReady()) {
+  if (transfer_.valid() || canceled_->load() || !navigation_->IsPlanningReady() ||
+      (purpose != TransferPurpose::kApproach &&
+       (!request.generate_regions() || !request.has_map()))) {
     return false;
   }
-  NavPath path;
-  if (!navigation_->ComputePathToPose(target, config_.planner_id, path) ||
-      path.poses_size() < 2 || path.header().frame_id() != target.header().frame_id()) {
-    return false;
+  transfer_index_ = CurrentIndex();
+  transfer_purpose_ = purpose;
+  // Allow the client's 3 s acceptance and 1.5 s result windows plus scheduling.
+  transfer_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  transfer_ = std::async(std::launch::async,
+      [client = navigation_, target, planner = config_.planner_id,
+       canceled = canceled_, deadline = transfer_deadline_,
+       max_poses = config_.max_transport_poses] {
+        TransferResult result;
+        const auto stopped = [&] {
+          return canceled->load() || std::chrono::steady_clock::now() >= deadline;
+        };
+        NavPath path;
+        result.success = client->ComputePathToPose(
+            target, planner, path, nullptr, &result.error, stopped);
+        if (result.success) {
+          result.parts = BuildTransferSegments(path, target, max_poses, stopped);
+        }
+        return result;
+      });
+  return true;
+}
+
+BT::NodeStatus NativeExecution::PollTransfer() {
+  using namespace std::chrono;
+  if (canceled_->load() || !gate_->PermitValid() || gate_->HasFault() ||
+      index_ >= segments_.size() || transfer_index_ != CurrentIndex()) {
+    return Fail(proto::CANCELED, "Coverage transfer no longer authorized");
   }
-  const auto& end = path.poses(path.poses_size() - 1).pose().position();
-  const auto& goal = target.pose().position();
-  if (std::hypot(end.x() - goal.x(), end.y() - goal.y()) > 0.10) return false;
-  if (!PathWithinMap(path)) return false;
-  detour_ = SplitTransfer(path, config_.max_transport_poses);
+  if (steady_clock::now() >= transfer_deadline_) {
+    return Fail(proto::TIMEOUT, "Coverage transfer planning timed out");
+  }
+  if (transfer_.wait_for(seconds(0)) != std::future_status::ready) {
+    return BT::NodeStatus::RUNNING;
+  }
+  auto result = transfer_.get();
+  const bool approach = transfer_purpose_ == TransferPurpose::kApproach;
+  bool valid = !result.parts.empty();
+  for (const auto& part : result.parts) {
+    if (steady_clock::now() >= transfer_deadline_) {
+      return Fail(proto::TIMEOUT, "Coverage transfer expired during map validation");
+    }
+    if (!PathWithinMap(part.path)) {
+      valid = false;
+      break;
+    }
+  }
+  if (!valid) {
+    if (approach) {
+      return result.success
+                 ? Fail(proto::INVALID_REQUEST, "Invalid coverage approach path")
+                 : Fail(proto::SEND_GOAL_FAILURE, "Cannot reach coverage start: " + result.error);
+    }
+    if (transfer_purpose_ == TransferPurpose::kSuffix) {
+      pending_suffix_.reset();
+      obstruction_.Failed(steady_clock::now());
+      if (PrepareDetour(CurrentSegment())) return BT::NodeStatus::RUNNING;
+    }
+    ScheduleBlockedRetry();
+    return BT::NodeStatus::RUNNING;
+  }
+
+  if (steady_clock::now() >= transfer_deadline_) {
+    return Fail(proto::TIMEOUT, "Coverage transfer expired during validation");
+  }
+  if (canceled_->load() || !gate_->PermitValid() || gate_->HasFault()) {
+    return Fail(proto::CANCELED, "Coverage transfer permit revoked");
+  }
+  if (approach) {
+    approach_ = std::move(result.parts);
+    approach_planned_ = true;
+    return BT::NodeStatus::RUNNING;
+  }
+  // The regular Follow path still requires fresh dynamic validation per chunk.
+  if (transfer_purpose_ == TransferPurpose::kDefer) {
+    deferred_.push_back(transfer_index_);
+  } else if (transfer_purpose_ == TransferPurpose::kSuffix) {
+    work_suffix_ = std::move(pending_suffix_);
+    pending_suffix_.reset();
+  } else if (transfer_purpose_ == TransferPurpose::kReturn) {
+    need_return_ = false;
+  }
+  detour_ = std::move(result.parts);
   detour_index_ = 0;
-  return !detour_.empty();
+  repositioning_ = transfer_purpose_ != TransferPurpose::kTransit;
+  blocked_ = false;
+  return BT::NodeStatus::RUNNING;
 }
 
 void NativeExecution::AbandonSuffix() {
@@ -350,10 +399,8 @@ BT::NodeStatus NativeExecution::ValidateSegment(const Segment& segment) {
         }
         if (decision == WorkObstruction::Decision::kTryBypass) {
           auto suffix = ClearWorkSuffix(segment, last, clearance);
-          if (suffix && PlanTransfer(suffix->path.poses(0))) {
-            work_suffix_ = std::move(suffix);
-            repositioning_ = true;
-            blocked_ = false;
+          if (suffix && StartTransfer(suffix->path.poses(0), TransferPurpose::kSuffix)) {
+            pending_suffix_ = std::move(suffix);
             return BT::NodeStatus::RUNNING;
           }
           if (suffix) obstruction_.Failed(steady_clock::now());
@@ -406,6 +453,12 @@ BT::NodeStatus NativeExecution::Follow(const Segment& segment) {
     request.set_max_linear_speed(segment.velocity > 0.0
                                      ? std::min(segment.velocity, config_.cruise_speed)
                                      : config_.cruise_speed);
+    if (config_.max_linear_accel > 0.0) {
+      request.set_max_linear_accel(config_.max_linear_accel);
+    }
+    if (config_.max_angular_accel > 0.0) {
+      request.set_max_angular_accel(config_.max_angular_accel);
+    }
     if (config_.max_angular_speed > 0.0) {
       request.set_max_angular_speed(config_.max_angular_speed);
     }
@@ -443,12 +496,16 @@ BT::NodeStatus NativeExecution::Follow(const Segment& segment) {
   return status;
 }
 BT::NodeStatus NativeExecution::NavigateToStart() {
+  if (canceled_->load() || !gate_->PermitValid()) {
+    return Fail(proto::CANCELED, "Coverage approach canceled");
+  }
   if (approached_) return BT::NodeStatus::SUCCESS;
   if (index_ >= segments_.size() ||
       (!goal_.navigate_to_start() && !goal_.resume_from_checkpoint())) {
     approached_ = true;
     return BT::NodeStatus::SUCCESS;
   }
+  if (transfer_.valid()) return PollTransfer();
   if (!approach_planned_) {
     // A retained request pose describes the original task. Always use live
     // localization or a newly planned approach to the first unfinished chunk.
@@ -457,30 +514,8 @@ BT::NodeStatus NativeExecution::NavigateToStart() {
       approached_ = true;
       return BT::NodeStatus::SUCCESS;
     }
-    if (!navigation_->IsPlanningReady()) return BT::NodeStatus::RUNNING;
-    NavPath path;
-    int error = 0;
-    std::string message;
-    if (!navigation_->ComputePathToPose(target, config_.planner_id, path,
-                                        &error, &message)) {
-      return Fail(proto::SEND_GOAL_FAILURE,
-                  "Cannot reach coverage start: " + message);
-    }
-    if (path.poses_size() < 2 ||
-        path.header().frame_id() != target.header().frame_id()) {
-      return Fail(proto::INVALID_REQUEST, "Invalid coverage approach path");
-    }
-    const auto& end = path.poses(path.poses_size() - 1).pose().position();
-    const auto& start = target.pose().position();
-    const double gap = std::hypot(end.x() - start.x(), end.y() - start.y());
-    if (!std::isfinite(gap) || gap > 0.10) {
-      return Fail(proto::INVALID_REQUEST, "Approach misses coverage start");
-    }
-    if (!PathWithinMap(path)) {
-      return Fail(proto::INVALID_REQUEST, "Approach crosses a map exclusion");
-    }
-    approach_ = SplitTransfer(path, config_.max_transport_poses);
-    approach_planned_ = true;
+    StartTransfer(target, TransferPurpose::kApproach);
+    return BT::NodeStatus::RUNNING;
   }
   if (approach_index_ >= approach_.size()) {
     approached_ = true;
@@ -573,6 +608,7 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
   if (!computed_ || error_ != proto::NONE) {
     return Fail(proto::INVALID_REQUEST, "Coverage plan is not ready");
   }
+  if (transfer_.valid()) return PollTransfer();
   if (index_ >= segments_.size()) return FinishPass();
   if (goal_.resume_from_checkpoint() && !approached_) {
     return Fail(proto::INVALID_REQUEST, "Resume requires a validated approach");
@@ -612,13 +648,11 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
     if (!navigation_->IsGoalReached(target, 0.10, 0.10)) {
       // A suffix already had one complete transfer. If it missed its target,
       // fall back to the original work instead of looping between approaches.
-      if (work_suffix_ || !PlanTransfer(target)) {
+      if (work_suffix_ || !StartTransfer(target, TransferPurpose::kReturn)) {
         if (work_suffix_) AbandonSuffix();
         ScheduleBlockedRetry();
-        return BT::NodeStatus::RUNNING;
       }
-      repositioning_ = true;
-      blocked_ = false;
+      return BT::NodeStatus::RUNNING;
     }
     need_return_ = false;
   }
@@ -691,6 +725,7 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
           FlushObservations();
         } else {
           checkpoint_->Commit(index_ + 1, &trace_.Path(), saved_states_, deferred_);
+          trace_.EndInterval();
           saved_states_ = trace_.Path().size();
         }
       } catch (const std::exception& error) {
@@ -712,6 +747,7 @@ BT::NodeStatus NativeExecution::FollowCoverage() {
   return status;
 }
 void NativeExecution::Cancel() {
+  canceled_->store(true);
   if (gate_) gate_->Revoke();
   if (navigation_) motion_.Cancel(navigation_->follow_path_client());
   if (tool_) tool_(false, 0);

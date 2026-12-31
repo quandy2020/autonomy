@@ -42,8 +42,46 @@ void AppendPose(NavPath& path, double x, double y, double z, double yaw) {
   p->mutable_pose()->mutable_orientation()->set_w(std::cos(yaw / 2));
 }
 }  // namespace
+
+std::vector<Segment> BuildTransferSegments(
+    const NavPath& path, const automsgs::msgs::geometry_msgs::PoseStamped& target,
+    size_t max_poses, const CancelChecker& canceled) {
+  if (max_poses < 2 || path.poses_size() < 2 ||
+      path.header().frame_id() != target.header().frame_id()) {
+    return {};
+  }
+  const auto& last = path.poses(path.poses_size() - 1).pose().position();
+  const auto& goal = target.pose().position();
+  const double gap = std::hypot(last.x() - goal.x(), last.y() - goal.y());
+  if (!std::isfinite(gap) || gap > 0.10) return {};
+
+  std::vector<Segment> parts;
+  const size_t count = path.poses_size();
+  const size_t stride = std::min(max_poses, count) - 1;
+  parts.reserve(1 + (count - 2) / stride);
+  for (size_t first = 0; first < count - 1; first += stride) {
+    if (canceled && canceled()) return {};
+    auto& part = parts.emplace_back();
+    *part.path.mutable_header() = path.header();
+    const size_t end = std::min(first + stride + 1, count);
+    part.path.mutable_poses()->Reserve(static_cast<int>(end - first));
+    for (size_t i = first; i < end; ++i) {
+      const auto& pose = path.poses(static_cast<int>(i));
+      if (i > first) {
+        const auto& a = path.poses(static_cast<int>(i - 1)).pose().position();
+        const auto& b = pose.pose().position();
+        part.length += std::hypot(b.x() - a.x(), b.y() - a.y());
+        if (!std::isfinite(part.length)) return {};
+      }
+      *part.path.add_poses() = pose;
+    }
+  }
+  return parts;
+}
+
 std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
-                                   size_t max_poses, bool reverse_supported) {
+                                   size_t max_poses, bool reverse_supported,
+                                   bool merge_speed_segments) {
   if (max_poses < 2 || max_poses > 500)
     throw RequestException("Transport segment pose budget must be 2..500");
   if (plan.error_code() != proto::NONE || plan.coverage_path().states().empty())
@@ -60,7 +98,14 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
         plan.nav_path().header().frame_id());
   };
   for (const auto& state : plan.coverage_path().states()) {
-    if (state.len() >= 0.0 && state.len() < 1e-8) continue;
+    if (state.len() >= 0.0 && state.len() < 1e-8) {
+      // Do not merge equal-speed runs across an explicit stop or spin.
+      if (state.velocity() == 0.0 ||
+          state.type() == static_cast<int>(f2c::types::PathSectionType::SPIN)) {
+        flush();
+      }
+      continue;
+    }
     if (!std::isfinite(state.x()) || !std::isfinite(state.y()) ||
         !std::isfinite(state.angle()) || !std::isfinite(state.len()) ||
         !std::isfinite(state.velocity()) || state.velocity() <= 0.0 ||
@@ -74,15 +119,18 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
     if (backwards && !reverse_supported)
       throw CoverageException(
           "Configured controller has no reverse execution contract");
-    if (current.path.poses_size() > 0 &&
-        (current.work != work || current.transit != transit ||
-         current.backward != backwards ||
-         std::fabs(current.velocity - state.velocity()) > 1e-6))
-      flush();
+    if (current.path.poses_size() > 0) {
+      const auto& end = current.path.poses(current.path.poses_size() - 1).pose().position();
+      const bool speed_change = std::abs(current.velocity - state.velocity()) > 1e-6;
+      if (current.work != work || current.transit != transit ||
+          current.backward != backwards || (!merge_speed_segments && speed_change) ||
+          (merge_speed_segments && std::hypot(end.x() - state.x(), end.y() - state.y()) > 1e-6)) {
+        flush();
+      }
+    }
     current.transit = transit;
     current.work = work;
     current.backward = backwards;
-    current.velocity = state.velocity();
     if (current.path.poses_size() == 0)
       AppendPose(current.path, state.x(), state.y(), state.z(), state.angle());
     // Keep every state dense enough for lookahead control and for the
@@ -102,9 +150,13 @@ std::vector<Segment> BuildSegments(const ComputeAction::Result& plan,
         current.transit = transit;
         current.work = work;
         current.backward = backwards;
-        current.velocity = state.velocity();
         *current.path.add_poses() = carry;
       }
+      // Apply the cap only after the pose budget check. A state starting
+      // on a full chunk belongs exclusively to the following chunk.
+      current.velocity = current.path.poses_size() == 1
+                             ? state.velocity()
+                             : std::min(current.velocity, state.velocity());
       const double travelled =
           state.len() * static_cast<double>(step) / static_cast<double>(steps);
       AppendPose(current.path, state.x() + direction_x * travelled,
@@ -283,7 +335,8 @@ std::vector<Segment> BuildRecoverySegments(F2CSwaths strips, F2CPoint cursor,
     ApplyMotionLimits(path, config);
     ComputeAction::Result plan;
     ExportPath(path, field, frame, true, config.turn_point_distance, plan);
-    auto chunks = BuildSegments(plan, config.max_transport_poses, false);
+    auto chunks = BuildSegments(plan, config.max_transport_poses, false,
+                                config.merge_speed_segments);
     chunks.front().requires_approach = true;
     for (auto& chunk : chunks) result.push_back(std::move(chunk));
     cursor = strip.EndPoint();

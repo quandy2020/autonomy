@@ -196,7 +196,8 @@ bool NavigationClient::IsControlReady() const
 bool NavigationClient::ComputePathToPose(
     const automsgs::msgs::geometry_msgs::PoseStamped& goal,
     const std::string& planner_id, automsgs::msgs::nav_msgs::Path& path,
-    int* error_code, std::string* error_message)
+    int* error_code, std::string* error_message,
+    const std::function<bool()>& canceled)
 {
     if (!compute_path_client_ || !compute_path_client_->ActionServerIsReady()) {
         SetError(error_code, error_message, kErrorNoServer,
@@ -215,6 +216,14 @@ bool NavigationClient::ComputePathToPose(
     // before SucceededCurrent. Failed plans abort immediately and never
     // publish /plan — do not wait 10s for that.
     const uint64_t generation = plan_wait_generation_.load();
+    const auto stopped = [&] {
+        return plan_wait_generation_.load() != generation || (canceled && canceled());
+    };
+    if (stopped()) {
+        SetError(error_code, error_message, kErrorRemoteCallFailed,
+                 "compute_path_to_pose canceled before send");
+        return false;
+    }
     const auto request_id = NewPlanRequestId();
     remote_goal.set_request_id(request_id);
     const auto sent_at = std::chrono::steady_clock::now();
@@ -230,7 +239,7 @@ bool NavigationClient::ComputePathToPose(
         std::chrono::steady_clock::now() + std::chrono::seconds(3);
     while (accept_future.wait_for(std::chrono::milliseconds(20)) !=
            std::future_status::ready) {
-        if (plan_wait_generation_.load() != generation) {
+        if (stopped()) {
             SetError(error_code, error_message, kErrorRemoteCallFailed,
                      "compute_path_to_pose superseded");
             return false;
@@ -252,7 +261,7 @@ bool NavigationClient::ComputePathToPose(
     const auto plan_deadline = std::chrono::steady_clock::now() +
                                std::chrono::milliseconds(1500);
     while (std::chrono::steady_clock::now() < plan_deadline) {
-        if (plan_wait_generation_.load() != generation) {
+        if (stopped()) {
             SetError(error_code, error_message, kErrorRemoteCallFailed,
                      "compute_path_to_pose superseded");
             return false;
@@ -260,7 +269,7 @@ bool NavigationClient::ComputePathToPose(
         if (TryTakePublishedPlan(goal, sent_at, path, request_id)) {
             AINFO_EVERY(10) << "ComputePathToPose: using /plan_result ("
                             << path.poses_size() << " poses)";
-            return plan_wait_generation_.load() == generation;
+            return !stopped();
         }
         if (result_future.wait_for(std::chrono::milliseconds(0)) ==
             std::future_status::ready) {
@@ -275,14 +284,14 @@ bool NavigationClient::ComputePathToPose(
                                  goal, 0.25, 0.10) &&
                     IsPathValid(wrapped.result->path(), 254, false)) {
                     path = wrapped.result->path();
-                    return plan_wait_generation_.load() == generation;
+                    return !stopped();
                 }
                 // Abort/collision: keep polling /plan until the deadline so a
                 // PublishPlan that raced TerminateCurrent is not dropped.
                 if (TryTakePublishedPlan(goal, sent_at, path, request_id)) {
                     AINFO_EVERY(10) << "ComputePathToPose: using /plan_result ("
                                     << path.poses_size() << " poses)";
-                    return plan_wait_generation_.load() == generation;
+                    return !stopped();
                 }
                 if (wrapped.result && !wrapped.result->error_msg().empty()) {
                     SetError(error_code, error_message, kErrorRemoteCallFailed,

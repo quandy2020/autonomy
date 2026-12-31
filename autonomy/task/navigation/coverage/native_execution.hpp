@@ -22,6 +22,7 @@
 #ifndef AUTONOMY_TASK_NAVIGATION_COVERAGE_NATIVE_EXECUTION_HPP_
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_NATIVE_EXECUTION_HPP_
 
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <optional>
@@ -140,7 +141,7 @@ class NativeExecution : public Execution {
   WorkTrace& Trace() { return trace_; }
 
   /**
-   * @brief Rasterize only newly acknowledged samples on the navigator thread.
+   * @brief Schedule a distance-based snapshot and return live coverage.
    * @return Current invocation estimate, or nullptr before tracked planning.
    */
   const f2c::CoverageGrid* UpdateCoverageGrid();
@@ -182,8 +183,33 @@ class NativeExecution : public Execution {
   /// Plan a tool-off route to the transfer endpoint within the original map.
   bool PrepareDetour(const Segment& segment);
 
-  /// Plan tool-off travel to a new starting pose without crediting any work.
-  bool PlanTransfer(const automsgs::msgs::geometry_msgs::PoseStamped& target);
+  /// Route changes are applied only on the navigator thread after validation.
+  enum class TransferPurpose { kApproach, kTransit, kDefer, kSuffix, kReturn };
+
+  /** @brief Start one planner request without waiting for the remote action.
+   * @param[in] target Destination in the coverage frame.
+   * @param[in] purpose Route transition to apply on success.
+   * @return False if the planner or required map is unavailable.
+   */
+  bool StartTransfer(const automsgs::msgs::geometry_msgs::PoseStamped& target,
+                     TransferPurpose purpose);
+
+  /// Poll once, discarding expired or superseded plans before changing the route.
+  BT::NodeStatus PollTransfer();
+
+  struct TransferResult {
+    std::vector<Segment> parts;
+    std::string error;
+    bool success{false};
+  };
+  std::future<TransferResult> transfer_;
+  std::shared_ptr<std::atomic<bool>> canceled_{
+      std::make_shared<std::atomic<bool>>(false)};
+  std::chrono::steady_clock::time_point transfer_deadline_{};
+  TransferPurpose transfer_purpose_{TransferPurpose::kApproach};
+  size_t transfer_index_{0};
+  std::optional<Segment> pending_suffix_;
+
   /// Resolve the successful segment count to the next original route entry.
   /// During the first pass, all deferred IDs precede the current original ID.
   /// The final pass visits these IDs once, in their original order.
@@ -252,8 +278,6 @@ class NativeExecution : public Execution {
   std::string message_;
   std::optional<CoverageCheckpoint> checkpoint_;
   WorkTrace trace_;
-  std::optional<f2c::CoverageGrid> coverage_grid_;
-  size_t rasterized_states_{0};
   size_t saved_states_{0};
   double snapshot_distance_{0.0};
   /// Only the original cursor and a single uninterrupted dispatch can trim.
