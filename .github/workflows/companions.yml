@@ -598,7 +598,7 @@ jobs:
         env:
           LD_LIBRARY_PATH: /home/runner/.local/btcpp/lib
         run: |
-          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task \
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-task -j2 \
             -R "^autonomy\\.exploration\\.(visit_order_optimizer|goal_pose_adapter|multisensor_exploration|exploration_session|exploration_phase|native_exploration_bt|navigation_dispatcher|exploration_owner|hierarchical_coverage_strategy|exploration_input_prefix|exploration_loss_recovery)$"
 
       - name: Run Exploration Observation & Session CTest suites

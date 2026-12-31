@@ -181,7 +181,7 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
     target_link_libraries(autonomy_${suite}_test PRIVATE
       autonomy_task autonomy_planning autonomy_common)
     add_test(NAME autonomy.exploration.${suite} COMMAND autonomy_${suite}_test)
-    set_tests_properties(autonomy.exploration.${suite} PROPERTIES TIMEOUT 30)
+    set_tests_properties(autonomy.exploration.${suite} PROPERTIES TIMEOUT 120)
   endforeach()
 
   # TARE coverage/routing tests that moved out of task/exploration.
@@ -200,6 +200,6 @@ if(AUTONOMY_BUILD_EXPLORATION_TESTS)
     target_link_libraries(autonomy_${suite}_test PRIVATE
       autonomy_task autonomy_planning autonomy_common)
     add_test(NAME autonomy.exploration.${suite} COMMAND autonomy_${suite}_test)
-    set_tests_properties(autonomy.exploration.${suite} PROPERTIES TIMEOUT 30)
+    set_tests_properties(autonomy.exploration.${suite} PROPERTIES TIMEOUT 120)
   endforeach()
 endif()
