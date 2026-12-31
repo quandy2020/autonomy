@@ -20,6 +20,7 @@
 #include <limits>
 #include <queue>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -129,6 +130,56 @@ automsgs::msgs::visualization_msgs::PolygonArray MakePolygons(const std::string&
     return polygons;
 }
 
+struct CachedRouteState {
+    std::shared_ptr<const autonomy::navigation::GridMap> grid;
+    double robot_radius = 0.0;
+    double horizontal_margin = 0.0;
+    double robot_height = 0.0;
+    double vertical_margin = 0.0;
+    double max_floor_step = 0.0;
+    bool allow_unknown = false;
+    std::shared_ptr<autonomy::navigation::GeometrySafety> safety;
+    std::optional<autonomy::navigation::Pose2d> last_refresh_start;
+    std::uint64_t last_refresh_rev = 0;
+};
+
+std::mutex& RouteCacheMutex() {
+    static std::mutex m;
+    return m;
+}
+
+std::unordered_map<const FarRoutePlanner*, CachedRouteState>& RouteCaches() {
+    static std::unordered_map<const FarRoutePlanner*, CachedRouteState> caches;
+    return caches;
+}
+
+std::shared_ptr<autonomy::navigation::GeometrySafety> GetCachedSafety(
+    const FarRoutePlanner* owner,
+    const std::shared_ptr<const autonomy::navigation::GridMap>& grid,
+    const autonomy::navigation::SafetyOptions& opts) {
+    if (!grid) return nullptr;
+    std::lock_guard<std::mutex> lock(RouteCacheMutex());
+    auto& entry = RouteCaches()[owner];
+    if (entry.safety && entry.grid == grid &&
+        entry.robot_radius == opts.robot_radius &&
+        entry.horizontal_margin == opts.horizontal_margin &&
+        entry.robot_height == opts.robot_height &&
+        entry.vertical_margin == opts.vertical_margin &&
+        entry.max_floor_step == opts.max_floor_step &&
+        entry.allow_unknown == opts.allow_unknown) {
+        return entry.safety;
+    }
+    entry.grid = grid;
+    entry.robot_radius = opts.robot_radius;
+    entry.horizontal_margin = opts.horizontal_margin;
+    entry.robot_height = opts.robot_height;
+    entry.vertical_margin = opts.vertical_margin;
+    entry.max_floor_step = opts.max_floor_step;
+    entry.allow_unknown = opts.allow_unknown;
+    entry.safety = std::make_shared<autonomy::navigation::GeometrySafety>(grid, opts);
+    return entry.safety;
+}
+
 std::optional<FarRoute> BuildSafeGridFallbackRoute(
     const perception::MapReadView& map,
     const autonomy::navigation::GeometrySafety& safety,
@@ -192,10 +243,7 @@ std::optional<FarRoute> BuildSafeGridFallbackRoute(
                 if (closed[n_idx]) continue;
                 const auto n_pose = grid.CellCenter(nx, ny);
                 if (n_idx != goal_idx && !safety.VerifyPose(n_pose).safe) continue;
-                if (kDx[d] != 0 && kDy[d] != 0 &&
-                    !safety.VerifySegment(c_pose, n_pose).safe) {
-                    continue;
-                }
+                if (!safety.VerifySegment(c_pose, n_pose).safe) continue;
                 const double step = std::hypot(static_cast<double>(kDx[d]),
                                                static_cast<double>(kDy[d])) *
                                     grid.resolution();
@@ -280,7 +328,10 @@ FarRoutePlanner::FarRoutePlanner(RoutePlannerOptions options)
 FarRoutePlanner::FarRoutePlanner(autonomy::navigation::SafetyOptions safety)
     : FarRoutePlanner(RoutePlannerOptions{std::move(safety)}) {}
 
-FarRoutePlanner::~FarRoutePlanner() = default;
+FarRoutePlanner::~FarRoutePlanner() {
+    std::lock_guard<std::mutex> lock(RouteCacheMutex());
+    RouteCaches().erase(this);
+}
 
 SchedulerOptions FarRoutePlanner::MakeSchedulerOptions() const {
     SchedulerOptions params;
@@ -712,8 +763,23 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
     result.goal_pose = RouteProtocol::RoutePose(goal, map_->frame_id);
     result.observation_revision = observation_revision_;
 
-    IngestRobot(start, start_z);
-    RefreshGraph();
+    const bool need_refresh = [&] {
+        std::lock_guard<std::mutex> cache_lock(RouteCacheMutex());
+        const auto it = RouteCaches().find(this);
+        if (it == RouteCaches().end() || !it->second.last_refresh_start ||
+            it->second.last_refresh_rev != observation_revision_) {
+            return true;
+        }
+        return autonomy::navigation::Distance(*it->second.last_refresh_start, start) > 1e-4;
+    }();
+    if (need_refresh) {
+        IngestRobot(start, start_z);
+        RefreshGraph();
+        std::lock_guard<std::mutex> cache_lock(RouteCacheMutex());
+        auto& entry = RouteCaches()[this];
+        entry.last_refresh_start = start;
+        entry.last_refresh_rev = observation_revision_;
+    }
     result.evidence = RouteProtocol::MakeGraphEvidence(*map_);
     result.observation_revision = observation_revision_;
     scheduler_.SetGoal(Point3D(static_cast<float>(goal.x), static_cast<float>(goal.y),
@@ -727,14 +793,17 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
         plan.goal_node = scheduler_.graph_planner().goal_node();
         plan.used_momentum = scheduler_.UsedLastMomentum();
     }
+    auto get_safety = [&]() -> std::shared_ptr<autonomy::navigation::GeometrySafety> {
+        if (!map_ || !map_->grid) return nullptr;
+        auto safety_opts = options_.safety;
+        safety_opts.allow_unknown = allow_unknown_;
+        return GetCachedSafety(this, map_->grid, safety_opts);
+    };
     if (!planned || plan.path.size() < 2) {
-        if (map_ && map_->grid) {
-            auto safety_opts = options_.safety;
-            safety_opts.allow_unknown = allow_unknown_;
-            autonomy::navigation::GeometrySafety safety(map_->grid, safety_opts);
-            if (safety.VerifyPose(start).safe && safety.VerifyPose(goal).safe) {
+        if (auto safety = get_safety()) {
+            if (safety->VerifyPose(start).safe && safety->VerifyPose(goal).safe) {
                 if (auto fallback = BuildSafeGridFallbackRoute(
-                        *map_, safety, start, goal, canceled, observation_revision_)) {
+                        *map_, *safety, start, goal, canceled, observation_revision_)) {
                     result = std::move(*fallback);
                     return finish();
                 }
@@ -748,14 +817,11 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
     result.reach_goal = plan.reach_goal;
     result.map_epoch = map_->map_epoch;
     result.geometry_revision = map_->geometry_revision;
-    if (map_ && map_->grid) {
-        auto safety_opts = options_.safety;
-        safety_opts.allow_unknown = allow_unknown_;
-        autonomy::navigation::GeometrySafety safety(map_->grid, safety_opts);
-        if (safety.VerifyPose(start).safe && safety.VerifyPose(goal).safe &&
-            !safety.VerifyPath(RouteProtocol::ToNavigationPath(result.path)).safe) {
+    if (auto safety = get_safety()) {
+        if (safety->VerifyPose(start).safe && safety->VerifyPose(goal).safe &&
+            !safety->VerifyPath(RouteProtocol::ToNavigationPath(result.path)).safe) {
             if (auto fallback = BuildSafeGridFallbackRoute(
-                    *map_, safety, start, goal, canceled, observation_revision_)) {
+                    *map_, *safety, start, goal, canceled, observation_revision_)) {
                 result = std::move(*fallback);
                 return finish();
             }
@@ -769,6 +835,10 @@ FarRoute FarRoutePlanner::CreateRoute(const autonomy::navigation::Pose2d& start,
         PublishSnapshot(*map_);
         result.evidence = RouteProtocol::MakeGraphEvidence(*map_);
         result.observation_revision = observation_revision_;
+        std::lock_guard<std::mutex> cache_lock(RouteCacheMutex());
+        auto& entry = RouteCaches()[this];
+        entry.last_refresh_start = start;
+        entry.last_refresh_rev = observation_revision_;
     }
     return finish();
 }

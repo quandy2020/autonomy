@@ -440,9 +440,8 @@ jobs:
 
       - name: Run localization CTest suites
         run: |
-          ctest --test-dir build/autonomy-localization \
-            -R "^localization\\." \
-            --output-on-failure -j"$(nproc)"
+          python3 scripts/run_ctest_annotated.py --test-dir build/autonomy-localization \
+            -R "^localization\\."
 
   cpp-task-system:
     name: C++20 · Task, BehaviorTree & System Stack
