@@ -13,7 +13,7 @@ authors = [{ name = "Openbot Authors" }]
 dependencies = [
   "numpy>=1.24",
   "PyYAML>=6.0.5",
-  "protobuf>=4.21",
+  "protobuf>=7.37.1",
 ]
 
 [project.optional-dependencies]
