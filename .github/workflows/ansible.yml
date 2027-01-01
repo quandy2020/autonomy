@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: ansible
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision || github.sha }}
       - name: Checkout autolink submodule for ELF relocation test
@@ -76,7 +76,7 @@ jobs:
       run:
         working-directory: ansible
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision || github.sha }}
       - name: Checkout autolink submodule for ELF relocation test
