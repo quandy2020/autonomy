@@ -183,7 +183,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: autonomy-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}-${{ inputs.revision }}
           path: ${{ runner.temp }}/autonomy-artifacts
@@ -191,7 +191,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Download staging acceptance evidence for production
         if: inputs.deploy_environment == 'production'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: deployment-accepted-staging-${{ inputs.revision }}
           path: ${{ runner.temp }}/autonomy-staging-evidence
