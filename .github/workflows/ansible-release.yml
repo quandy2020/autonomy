@@ -84,7 +84,7 @@ jobs:
     runs-on: [self-hosted, linux, "${{ inputs.cross_profile != 'native' && format('autonomy-cross-{0}', inputs.cross_profile) || format('autonomy-build-{0}', inputs.architecture) }}"]
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
           submodules: recursive
@@ -176,7 +176,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
