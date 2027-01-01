@@ -25,10 +25,10 @@ viewer = ["opencv-python-headless>=5.1.0.95"]
 # Isaac Sim is typically provided by the Omniverse / Isaac Kit Python env.
 # The extra documents the intended install; omni.* packages are not on PyPI.
 isaac = []
-dataset = ["pyarrow>=14.0", "opencv-python-headless>=5.1.0.95"]
+dataset = ["pyarrow>=25.0.1", "opencv-python-headless>=5.1.0.95"]
 dev = [
   "pytest>=7.0",
-  "pyarrow>=14.0",
+  "pyarrow>=25.0.1",
   "tomli>=2.0; python_version < '3.11'",
 ]
 
