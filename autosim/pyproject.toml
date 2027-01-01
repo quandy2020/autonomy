@@ -21,11 +21,11 @@ habitat = ["habitat-sim>=0.3.0"]
 mujoco = ["mujoco>=3.1.0"]
 # Gazebo Sim is provided by the system (ignition-fortress / gz-fortress).
 gzsim = []
-viewer = ["opencv-python-headless>=4.8"]
+viewer = ["opencv-python-headless>=5.1.0.95"]
 # Isaac Sim is typically provided by the Omniverse / Isaac Kit Python env.
 # The extra documents the intended install; omni.* packages are not on PyPI.
 isaac = []
-dataset = ["pyarrow>=14.0", "opencv-python-headless>=4.8"]
+dataset = ["pyarrow>=14.0", "opencv-python-headless>=5.1.0.95"]
 dev = [
   "pytest>=7.0",
   "pyarrow>=14.0",
