@@ -81,7 +81,7 @@ jobs:
         run: git submodule update --init --recursive autolink
 
       - name: Cache ccache for autodriver build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
           key: ccache-autodriver-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autodriver/**/*.cpp', 'autodriver/**/*.hpp', 'autodriver/**/CMakeLists.txt') }}
@@ -163,7 +163,7 @@ jobs:
         run: git submodule update --init --recursive autolink
 
       - name: Cache ccache for automanip build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
           key: ccache-automanip-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'automanip/**/*.cpp', 'automanip/**/*.hpp', 'automanip/**/CMakeLists.txt') }}
@@ -242,7 +242,7 @@ jobs:
 
       - name: Restore ccache for autoviz build
         id: ccache-autoviz
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
           key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
@@ -337,7 +337,7 @@ jobs:
 
       - name: Save ccache for autoviz build
         if: always() && steps.ccache-autoviz.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/ccache
           key: ccache-autoviz-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autoviz/**/*.cpp', 'autoviz/**/*.hpp', 'autoviz/**/CMakeLists.txt') }}
@@ -372,7 +372,7 @@ jobs:
 
       - name: Restore ccache for localization build
         id: ccache-localization
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
           key: ccache-localization-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autonomy/localization/**/*.cpp', 'autonomy/localization/**/*.hpp', 'autonomy/localization/**/CMakeLists.txt') }}
@@ -441,7 +441,7 @@ jobs:
 
       - name: Save ccache for localization build
         if: always() && steps.ccache-localization.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/ccache
           key: ccache-localization-${{ runner.os }}-${{ hashFiles('automsgs/proto/**/*.proto', 'autonomy/localization/**/*.cpp', 'autonomy/localization/**/*.hpp', 'autonomy/localization/**/CMakeLists.txt') }}
@@ -466,14 +466,14 @@ jobs:
 
       - name: Restore BehaviorTree.CPP 4.7.2 installation
         id: cache-btcpp
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.local/btcpp
           key: btcpp-4.7.2-${{ runner.os }}-x86_64
 
       - name: Restore ccache for task & system build
         id: ccache-task
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
           key: ccache-task-system-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/ExplorationTests.cmake', 'automsgs/proto/**/*.proto', 'autonomy/task/**/*.cpp', 'autonomy/system/**/*.cpp') }}
@@ -532,7 +532,7 @@ jobs:
 
       - name: Save BehaviorTree.CPP 4.7.2 installation
         if: always() && steps.cache-btcpp.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.local/btcpp
           key: btcpp-4.7.2-${{ runner.os }}-x86_64
@@ -567,7 +567,7 @@ jobs:
 
       - name: Save ccache for task & system build
         if: always() && steps.ccache-task.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/ccache
           key: ccache-task-system-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/ExplorationTests.cmake', 'automsgs/proto/**/*.proto', 'autonomy/task/**/*.cpp', 'autonomy/system/**/*.cpp') }}
