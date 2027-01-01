@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 habitat = ["habitat-sim>=0.3.0"]
-mujoco = ["mujoco>=3.1.0"]
+mujoco = ["mujoco>=3.17.0"]
 # Gazebo Sim is provided by the system (ignition-fortress / gz-fortress).
 gzsim = []
 viewer = ["opencv-python-headless>=5.1.0.95"]
