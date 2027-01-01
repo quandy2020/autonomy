@@ -683,7 +683,8 @@ void AppSettingsDialog::syncAccentSwatchSelection() {
     return;
   }
   const QColor selected(accent_color_);
-  for (AccentSwatch* swatch : accent_host_->findChildren<AccentSwatch*>()) {
+  for (QWidget* child : accent_host_->findChildren<QWidget*>()) {
+    auto* swatch = dynamic_cast<AccentSwatch*>(child);
     if (swatch == nullptr) {
       continue;
     }

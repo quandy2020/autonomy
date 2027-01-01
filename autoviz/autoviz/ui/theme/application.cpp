@@ -350,8 +350,12 @@ void ApplyAppTheme(QApplication& app) {
   proxy->setMenuShortcutColor(theme.secondary_text);
   app.setStyle(proxy);
   app.setPalette(BuildPaletteFromShell(theme));
-  if (app.findChild<ShellPaletteGuard*>() == nullptr) {
-    app.installEventFilter(new ShellPaletteGuard(&app));
+  constexpr auto kShellPaletteGuardName = "AutovizShellPaletteGuard";
+  if (app.findChild<QObject*>(QLatin1String(kShellPaletteGuardName)) ==
+      nullptr) {
+    auto* guard = new ShellPaletteGuard(&app);
+    guard->setObjectName(QLatin1String(kShellPaletteGuardName));
+    app.installEventFilter(guard);
   }
   widget::InvalidateThemeTokens();
   // Do not install the full theme.qss on QApplication. Under Qt 6.2 +

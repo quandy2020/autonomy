@@ -45,12 +45,15 @@ jobs:
         env:
           GIT_LFS_SKIP_SMUDGE: "1"
         run: |
+          git config --global --add safe.directory '*'
           git submodule update --init --recursive autolink
-          git submodule update --init --depth 1 \
+          git submodule update --init \
             autonomy/localization/argus/thirdparty/gtsam \
             autonomy/localization/argus/thirdparty/3d_bbs \
             automanip/bolza/thirdparty/coal \
-            automanip/bolza/thirdparty/hpipm
+            automanip/bolza/thirdparty/hpipm \
+            autoloop/thirdparty/civetweb \
+            autoloop/thirdparty/mcap
 
       - name: Configure full stack (Apache-2.0 default unless opted in)
         run: |

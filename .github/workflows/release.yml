@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.4.0); leave blank for dry-run artifacts only"
+        description: "Release tag (e.g. v0.6.0); leave blank for dry-run artifacts only"
         type: string
         default: ""
 
@@ -103,9 +103,11 @@ jobs:
         run: git submodule update --init --recursive autolink
 
       - name: Install Qt6 and build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
             build-essential \
             cmake \
             libassimp-dev \

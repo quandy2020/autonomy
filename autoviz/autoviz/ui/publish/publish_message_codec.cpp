@@ -57,7 +57,7 @@ std::unique_ptr<google::protobuf::Message> CreateFromGeneratedPool(
 bool AppendDescriptor(const google::protobuf::FileDescriptor& file,
                       std::unordered_set<std::string>& visited,
                       google::protobuf::FileDescriptorSet& descriptors) {
-  if (!visited.insert(file.name()).second) return true;
+  if (!visited.insert(std::string(file.name())).second) return true;
   if (visited.size() > 64) return false;
   for (int i = 0; i < file.dependency_count(); ++i) {
     if (!AppendDescriptor(*file.dependency(i), visited, descriptors)) return false;
