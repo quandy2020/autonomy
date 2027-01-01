@@ -151,12 +151,12 @@ jobs:
           PY
       - name: Upload build style diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: autonomy-style-report
           path: ${{ runner.temp }}/autonomy-style.log
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: autonomy-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}-${{ inputs.revision }}
           path: |
@@ -267,7 +267,7 @@ jobs:
             -e "autonomy_expected_git_sha=$RELEASE_REVISION"
       - name: Preserve accepted staging bytes for later production promotion
         if: inputs.deploy_environment == 'staging' && inputs.artifact_run_id != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: autonomy-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}-${{ inputs.revision }}
           path: |
@@ -281,7 +281,7 @@ jobs:
           python3 ansible/scripts/release_evidence.py record "$RUNNER_TEMP/deployment-audit.json" "$RUNNER_TEMP/accepted.json"
       - name: Upload staging acceptance evidence
         if: inputs.deploy_environment == 'staging'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deployment-accepted-staging-${{ inputs.revision }}
           path: ${{ runner.temp }}/accepted.json
@@ -289,7 +289,7 @@ jobs:
           retention-days: 30
       - name: Keep the deployment audit even when rollout fails
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deployment-audit-${{ inputs.deploy_environment }}-${{ inputs.revision }}
           path: ${{ runner.temp }}/deployment-audit.json
