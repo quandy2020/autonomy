@@ -374,7 +374,15 @@ def setup_runtime(backend: str) -> Path:
 
     tag = py_tag(python)
     autolink_dir = find_autolink_python_dir(tag)
-    if autolink_dir is None:
+    if autolink_dir is None and "--check-config" in sys.argv[1:]:
+        # Configuration validation does not talk to the autolink runtime, so it
+        # must work on machines (e.g. CI smoke jobs) without compiled bindings.
+        print(
+            f"[autosim] autolink Python bindings for {tag} not found; "
+            "continuing because --check-config does not need them.",
+            file=sys.stderr,
+        )
+    elif autolink_dir is None:
         print(f"error: autolink Python bindings for {tag} were not found.", file=sys.stderr)
         if backend == "isaac":
             print(
@@ -389,7 +397,8 @@ def setup_runtime(backend: str) -> Path:
                 file=sys.stderr,
             )
         sys.exit(1)
-    os.environ["AUTOLINK_PYTHON_DIR"] = str(autolink_dir)
+    if autolink_dir is not None:
+        os.environ["AUTOLINK_PYTHON_DIR"] = str(autolink_dir)
 
     with_hunav: list[Path] = []
     other: list[Path] = []
@@ -406,7 +415,7 @@ def setup_runtime(backend: str) -> Path:
         else:
             other.append(candidate)
 
-    prepend_path("PYTHONPATH", [AUTOSIM, autolink_dir, *with_hunav, *other])
+    prepend_path("PYTHONPATH", [AUTOSIM, *([autolink_dir] if autolink_dir else []), *with_hunav, *other])
     build_dir = Path(os.environ.get("AUTONOMY_BUILD_DIR", ""))
     prepend_path(
         "LD_LIBRARY_PATH",

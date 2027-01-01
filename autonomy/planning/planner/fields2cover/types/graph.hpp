@@ -18,11 +18,10 @@
 
 /**
  * @file graph.hpp
- * @brief Fields2Cover Graph.
+ * @brief Represent weighted connections and compute shortest paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <cstdint>
 #include <vector>
@@ -102,6 +101,10 @@ class Graph {
   short_path_container_t shortest_paths_;       // sequence of nodes
   std::vector<std::vector<int64_t>> distance_;  // costs of shortest paths
   std::vector<std::vector<int64_t>> next_;
+
+ private:
+  /// Discard all materialized paths and costs after an edge change.
+  void InvalidatePaths();
 };
 
 }  // namespace autonomy::planning::planner::fields2cover::types

@@ -1,4 +1,9 @@
 /* Copyright 2026 Autodriver contributors. Licensed under Apache-2.0. */
+/**
+ * @file fields2cover_test.cpp
+ * @brief Regression tests for coverage geometry, routing and robot motion.
+ */
+
 #include <cmath>
 #include <memory>
 #include <limits>
@@ -12,35 +17,19 @@
 #include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/planning/planner/fields2cover/fields2cover.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/constrained_connection.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/steering_path.hpp"
+#include "autonomy/planning/planner/fields2cover/types/native_geometry.hpp"
+
+#include "autonomy/planning/planner/fields2cover/cleaning_test.hpp"
+#include "autonomy/planning/planner/fields2cover/test_support.hpp"
 
 namespace autonomy::planning::planner::fields2cover {
 namespace {
-void Require(bool condition, const std::string& message) {
-    if (!condition)
-        throw std::runtime_error(message);
-}
-void Near(double actual, double expected, double tolerance,
-          const std::string& message) {
-    Require(std::isfinite(actual) && std::fabs(actual - expected) <= tolerance,
-            message + ": actual=" + std::to_string(actual) +
-                ", expected=" + std::to_string(expected));
-}
-
-types::LinearRing Ring(std::initializer_list<types::Point> points) {
-    types::LinearRing ring;
-    for (const auto& p : points)
-        ring.AddPoint(p);
-    ring.CloseRing();
-    return ring;
-}
-types::Cell Square(double x = 0) {
-    return types::Cell(Ring({{x, 0}, {x + 10, 0}, {x + 10, 10}, {x, 10}}));
-}
-types::Cell WithHole() {
-    auto cell = Square();
-    cell.AddRing(Ring({{4, 4}, {4, 6}, {6, 6}, {6, 4}}));
-    return cell;
-}
+using test::Near;
+using test::Require;
+using test::Ring;
+using test::Square;
+using test::WithHole;
 
 void InsetHasRequestedEdgeClearance() {
     auto inset = hg::ConstHL().GenerateHeadlands(types::Cells(Square()), 1);
@@ -430,6 +419,69 @@ void PlanCovRouteHandlesZeroHeadlandSwaths() {
     Require(route.GetField().has_value(), "route keeps field domain");
 }
 
+void SharedBoundsPreserveClippingAndConvexHull() {
+    const auto empty = types::Cells().GetEnvelope();
+    Require(empty.Width() == 0 && empty.Height() == 0, "Empty geometry has zero bounds");
+    const auto cell = WithHole();
+    types::Cells cells(cell);
+    cells.AddGeometry(Square(-20));
+    const auto bounds = cells.GetEnvelope();
+    Near(bounds.MinX, -20, 1e-9, "Bounds must include the second cell");
+    Near(bounds.MaxX, 10, 1e-9, "Bounds must retain the first cell");
+    Near(bounds.MinSafeLength(), 40, 1e-9, "Full field clipping reach");
+    Near(cells.ConvexHull().Area(), 300, 1e-6, "The hull must bridge both cells");
+    Near(cell.ConvexHull().Area(), 100, 1e-6, "Holes do not reduce hull area");
+    const types::Point origin(1, 5);
+    const auto ray = cell.CreateSemiLongLine(origin, 0);
+    Require(ray.StartPoint() == origin, "A ray must start at its anchor");
+    Near(ray.Length(), 20, 1e-9, "Single cell ray reach");
+    const auto line = cells.CreateStraightLongLine(origin, 0);
+    Near(line.Length(), 80, 1e-9, "Full lines must extend in both directions");
+    Near(cells.GetLinesInside(line).Length(), 18, 1e-6,
+         "Clipping must retain both rooms and exclude the hole");
+}
+
+void GraphEndpointsAndCachedRoutesStayConsistent() {
+    const types::Point a(0, 0), b(1, 0), c(2, 0), missing(3, 0);
+    types::Graph2D graph;
+    graph.AddEdge(a, b, 2).AddEdge(b, c, 3).AddDirectedEdge(a, c, 1);
+    Require(graph.NodeToIndex(a) == 0 && graph.NodeToIndex(c) == 2 &&
+                graph.GetPaths().at(0).at(2) == std::vector<size_t>({0, 2}),
+            "The directed shortcut must be cached in insertion order");
+    graph.RemoveDirectedEdge(a, c);
+    Require(graph.GetPaths().at(0).at(2) == std::vector<size_t>({0, 1, 2}) &&
+                graph.ShortestPath(a, c) == std::vector<types::Point>({a, b, c}),
+            "Cached and coordinate paths must agree after removing the shortcut");
+    graph.RemoveEdge(a, missing);
+    Require(graph.NumNodes() == 3 && graph.ShortestPathCost(a, missing, 77) == 77 &&
+                graph.AllPathsBetween(missing, b).empty(),
+            "Queries and removals must not create missing endpoints");
+    graph.RemoveEdge(b, c);
+    Require(graph.ShortestPath(a, c).empty() && graph.ShortestPath(c, a).empty(),
+            "Undirected removal must invalidate both directions");
+    graph.AddDirectedEdge(c, a, 4);
+    Require(graph.ShortestPathCost(c, a) == 4 && graph.ShortestPath(a, c).empty(),
+            "Adding a one-way edge must not restore the reverse route");
+}
+
+void RecoveryChecksBothDirectionsOnlyWhenNeeded() {
+    types::Swath strip(types::LineString({{0, 0}, {4, 0}}), 1.0);
+    std::vector<double> starts;
+    const bool accepted = TryGapDirections(strip, {3, 0}, [&](const auto& trial) {
+        starts.push_back(trial.StartPoint().GetX());
+        return starts.size() == 2;
+    });
+    Require(accepted && starts == std::vector<double>({4, 0}),
+            "An infeasible near approach must allow a single reverse attempt");
+    starts.clear();
+    TryGapDirections(strip, {2, 0}, [&](const auto& trial) {
+        starts.push_back(trial.StartPoint().GetX());
+        return true;
+    });
+    Require(starts == std::vector<double>({0}),
+            "Equal distances preserve orientation and success stops the search");
+}
+
 void GraphRemoveEdgeInvalidatesCacheAndChecksBounds() {
     types::Graph g;
     g.AddDirectedEdge(0, 1, 5);
@@ -743,227 +795,124 @@ void BalancedObjectivePenalizesGapsAndFragmentation() {
             "An empty heading must never win over a feasible one");
 }
 
-void CurvatureLimitsRespectHeadingWrapAndLowerSpeeds() {
-    using types::PathDirection;
-    using types::PathSectionType;
-    F2CPath path;
-    path.AddState({0, 0}, 2.0 * M_PI - 0.1, 0.1, PathDirection::FORWARD,
-                  PathSectionType::TURN, 1.0);
-    path.AddState(path.AtEnd(), 0.1, 0.1, PathDirection::FORWARD,
-                  PathSectionType::TURN, 0.15);
-    path.AddState(path.AtEnd(), 0.1, 1.0, PathDirection::FORWARD,
-                  PathSectionType::SWATH, 1.0);
-    ApplyCurvatureSpeedLimits(&path, 0.0, 0.0);
-    Near(path[0].velocity, 1.0, 1e-9, "Limits are opt-in");
-    ApplyCurvatureSpeedLimits(&path, 0.8, 0.5);
-    Near(path[0].velocity, 0.4, 1e-8, "Wrapped yaw rate bounds the bend");
-    Near(path[1].velocity, 0.15, 1e-9, "Preserve a slower tool speed");
-    Near(path[2].velocity, 1.0, 1e-9, "Do not propagate a bend down a straight");
-    ApplyCurvatureSpeedLimits(&path, 0.0, 0.08);
-    Near(path[0].velocity, 0.2, 1e-8, "Lateral acceleration alone limits speed");
-}
-
-void VelocityProfileRestartsAfterStopsAndReversals() {
-    using types::PathDirection;
-    using types::PathSectionType;
-    F2CPath path;
-    path.AddState({0, 0}, 0, 0.1, PathDirection::FORWARD, PathSectionType::SWATH, 1.0);
-    path.AddState({0.1, 0}, 0, 0.1, PathDirection::BACKWARD, PathSectionType::TRANSIT, 1.0);
-    path.AddState({0, 0}, 0, 0.0, PathDirection::BACKWARD, PathSectionType::TURN, 0.0);
-    path.AddState({0, 0}, 0, 0.2, PathDirection::FORWARD, PathSectionType::SWATH, 1.0);
-    ApplyTrapezoidalVelocityProfile(&path, 1.0, 1.0, 0.25, 0.5);
-    Near(path[0].velocity, std::sqrt(0.1), 1e-8, "Brake before changing direction");
-    Near(path[1].velocity, std::sqrt(0.05), 1e-8, "Reverse must accelerate from rest");
-    Near(path[2].velocity, 0.0, 1e-8, "Preserve the stop marker");
-    Near(path[3].velocity, std::sqrt(0.1), 1e-8, "Restart over the outgoing distance");
-    Require(std::isfinite(path.GetTaskTime()), "A stop cannot freeze subsequent work");
-}
-
-void CurvatureLimitsPropagateBrakingBeforeBends() {
-    F2CPath path;
-    for (double angle : {0.0, 0.0, 0.0, 0.2}) {
-        const auto start = path.size() ? path.AtEnd() : F2CPoint(0.0, 0.0);
-        path.AddState(start, angle, 0.1, types::PathDirection::FORWARD,
-                      types::PathSectionType::TURN, 1.0);
-    }
-    ApplyTrapezoidalVelocityProfile(&path, 1.0, 1.0, 1.0, 0.5, 0.4, 0.0);
-    Near(path[2].velocity, 0.2, 1e-8, "Curve entry must obey the yaw-rate cap");
-    Near(path[1].velocity, std::sqrt(0.14), 1e-8,
-         "The preceding segment must provide enough distance to brake");
-}
-
-void RecoveryImprovesCoverageAndKeepsResumeIndices() {
-    F2CRobot robot(0.4, 0.4);
-    robot.SetMinTurningRadius(0.2);
-    CleaningOptions options;
-    options.enable_edge_clean = false;
-    options.evaluate_coverage = true;
-    options.planner_options.pp_alg = PPAlg::DIFF_DRIVE;
-    options.planner_options.sg_alg = SGAlg::GIVEN_ANGLE;
-    options.planner_options.hg_swaths = 2;
-    options.planner_options.robot_clearance = 0.2;
-    const F2CCells field(Square());
-    const auto primary = PlanCleaningTask(robot, field, options);
-    Require(primary.ok && primary.coverage && primary.supplemental_swaths == 0,
-            "The primary route leaves a headland without enabling recovery");
-    options.enable_supplemental_pass = true;
-    const auto extended = PlanCleaningTask(robot, field, options);
-    Require(extended.ok && extended.coverage && extended.supplemental_swaths > 0,
-            "A reachable headland must receive additional work");
-    Require(extended.coverage->covered_area > primary.coverage->covered_area,
-            "Extra travel alone cannot improve the reported footprint");
-    Require(extended.swath_spans.size() ==
-                primary.swath_spans.size() + extended.supplemental_swaths,
-            "All accepted strips must be represented in the resume table");
-    const auto& last = extended.swath_spans.back();
-    const auto& start = extended.path[last.start_state];
-    const auto resumed = PlanResumeFromSwath(robot, extended, last.swath_index,
-                                            start.point, start.angle, options);
-    Require(resumed.ok && resumed.swath_spans.size() == 1 &&
-                resumed.swath_spans.front().swath_index == last.swath_index,
-            "Resuming the last patch must not generate a second recovery pass");
-}
-
-void RecoveryFollowsRotatedNarrowBand() {
-    const F2CCells target(F2CCell(Ring({{1, 1}, {7, 7}, {6.9, 7.1}, {0.9, 1.1}})));
-    const auto strips = GenerateGapSwaths(target, F2CCells(Square()), 0.5, 0.01);
-    Require(strips.size() == 1, "Avoid fragmenting a diagonal gap into short crosscuts");
-    F2CPath work;
-    work.AppendSwath(strips[0], 1.0);
-    Near(EvaluateCoverage(target, work, 0.5).coverage_ratio, 1.0, 1e-5,
-         "The long-axis pass must cover both ends of the narrow gap");
-}
-
-void RecoveryCoversNarrowBandsWithoutCrossingHoles() {
-    const F2CCells centers(WithHole());
-    const F2CCells band(F2CCell(Ring({{1, 4.95}, {9, 4.95},
-                                       {9, 5.05}, {1, 5.05}})));
-    const auto strips = GenerateGapSwaths(band, centers, 0.5, 0.01);
-    Require(strips.size() == 2, "The hole must split the narrow residual band");
-    F2CPath work;
-    for (const auto& strip : strips) {
-        Near(strip.StartPoint().GetY(), 5.0, 1e-6, "Centre the narrow pass");
-        Near(strip.Length(), 3.0, 1e-6, "Do not bridge the excluded centre");
-        work.AppendSwath(strip, 1.0);
-    }
-    const auto report = EvaluateCoverage(band, work, 0.5);
-    Near(report.uncovered.Area(), 0.2, 1e-6,
-         "Unreachable area remains in the target denominator");
-    Require(GenerateGapSwaths(band, centers, 0.5, 0.4).size() == 0,
-            "Apply the area threshold to each clipped fragment individually");
-}
-
-void WorkFootprintExcludesTravelAndDuplicates() {
-    using types::PathSectionType;
-    F2CPath path;
-    path.AppendStraight({1, 2}, {9, 2}, 1.0, PathSectionType::SWATH);
-    path.AppendStraight({9, 2}, {1, 2}, 1.0, PathSectionType::SWATH);
-    path.AppendStraight({1, 2}, {1, 8}, 1.0, PathSectionType::TRANSIT);
-    path.AppendStraight({1, 8}, {9, 8}, 1.0, PathSectionType::EDGE);
-    const auto report = EvaluateCoverage(F2CCells(Square()), path, 2.0);
-    Near(report.covered_area, 32.0, 1e-6, "Two distinct flat-ended strips");
-    Near(report.uncovered.Area(), 68.0, 1e-6, "Remaining area for recovery");
-    Near(report.coverage_ratio, 0.32, 1e-7, "Transit must not count as work");
-}
-
-void PartialResumeUsesAbsolutePolylineDistance() {
-    CleaningPlan original;
-    original.ok = true;
-    original.navigable_area = F2CCells(Square());
-    original.route.AddSwath(F2CSwath(F2CLineString({{1, 2}, {4, 2}, {9, 2}}), 0.4));
-    CleaningOptions options;
-    options.planner_options.pp_alg = PPAlg::DIFF_DRIVE;
-    const F2CRobot robot(0.4, 0.4);
-    const auto first = PlanResumeWithinSwath(robot, original, 0, 3.0,
-                                             {4, 2}, 0.0, options);
-    Require(first.ok && first.swath_spans.size() == 1,
-            "Resume exactly at a vertex without a zero-length prefix");
-    Near(first.path[first.swath_spans[0].start_state].len, 5.0, 1e-8,
-         "Only the second leg remains");
-    const auto second = PlanResumeWithinSwath(robot, first, 0, 5.5,
-                                              {6.5, 2}, 0.0, options);
-    Require(second.ok && second.swath_spans.size() == 1,
-            "A second resume must retain the original strip coordinates");
-    Near(second.path[second.swath_spans[0].start_state].len, 2.5, 1e-8,
-         "Absolute distance must not be applied twice");
-    for (double invalid : {-1.0, 8.0, std::numeric_limits<double>::quiet_NaN()}) {
-        const auto rejected = PlanResumeWithinSwath(robot, original, 0, invalid,
-                                                    {1, 2}, 0.0, options);
-        Require(!rejected.ok && rejected.path.size() == 0,
-                "Invalid work offsets cannot skip a strip");
-    }
-}
-
-void ResumeRejectsNewExclusions() {
-    CleaningPlan previous;
-    previous.ok = true;
-    previous.navigable_area = F2CCells(Square());
-    previous.route.AddSwath(F2CSwath(F2CLineString({{1, 5}, {9, 5}}), 0.4));
-    CleaningOptions options;
-    options.planner_options.pp_alg = PPAlg::DIFF_DRIVE;
-    options.no_go_zones = F2CCells(F2CCell(Ring({{4, 4}, {6, 4}, {6, 6}, {4, 6}})));
-    const auto plan = PlanResumeFromSwath(F2CRobot(0.4, 0.4), previous, 0,
-                                          {1, 5}, 0.0, options);
-    Require(!plan.ok && plan.path.size() == 0 && !plan.error.empty(),
-            "A saved strip crossing a new exclusion must not be executable");
-}
-
-void ResumeNeverRelaxesClearance() {
-    CleaningPlan previous;
-    previous.ok = true;
-    previous.navigable_area = F2CCells(Square());
-    previous.route.AddSwath(F2CSwath(F2CLineString({{1, 5}, {9, 5}}), 0.4));
-    CleaningOptions options;
-    options.planner_options.pp_alg = PPAlg::DIFF_DRIVE;
-    options.planner_options.robot_clearance = 0.25;
-    const F2CRobot robot(0.4, 0.4);
-    const auto blocked = PlanResumeFromSwath(robot, previous, 0, {0.1, 5}, 0, options);
-    Require(!blocked.ok && blocked.path.size() == 0,
-            "A raw field connection cannot bypass the requested inset");
-    const auto valid = PlanResumeFromSwath(robot, previous, 0, {1, 5}, 0, options);
-    Require(valid.ok && valid.swath_spans.size() == 1,
-            "A valid pose at the strip start should resume without a detour");
-    Require(std::isfinite(valid.path.GetTaskTime()),
-            "A positive-length terminal strip must have a finite duration");
-}
-
-void EdgeRingsHaveTraversableLinks() {
-    const F2CCells field(WithHole());
-    F2CRobot robot(0.4, 0.4);
-    robot.SetMinTurningRadius(0.2);
-    const auto path = BuildEdgeCleanPath(field, robot);
-    const pp::detail::FreeSpace free_space(field);
-    Require(pp::detail::ValidPath(path, robot, &free_space),
-            "Hole and exterior must form one continuous drivable route");
-    bool linked = false;
-    for (const auto& state : path) {
-        linked |= state.type == types::PathSectionType::TRANSIT && state.len > 0;
-    }
-    Require(linked, "Travel to a separate ring is not cleaning work");
-}
-
 int RunTests() {
-    const std::vector<std::pair<std::string, std::function<void()>>> tests = {
+    test::TestCases tests = {
+        {"SteeringSamplesPreserveReverseAndTerminalPose", [] {
+            const auto path = pp::SteerStatesToPath(
+                {{3, 4, 0.2, 0, -1}, {0, 0, 0.3, 0, 1}}, 0.6);
+            Require(path.size() == 2 && path[0].dir == types::PathDirection::BACKWARD &&
+                        path[1].type == types::PathSectionType::TURN,
+                    "Reverse motion and the final turn pose must survive conversion");
+            Near(path[0].len, 5.0, 1e-9, "Distance to next sample");
+            Near(path[1].len, 0.0, 1e-9, "Terminal pose adds no travel");
+            Near(path[1].angle, 0.3, 1e-9, "Terminal heading");
+            Near(path[0].velocity, 0.6, 1e-9, "Turn speed");
+        }},
+        {"TurnCacheRespectsSpeedAndSampling", [] {
+            pp::DiffDriveTurn planner;
+            types::Robot robot;
+            robot.SetCruiseVel(0.5);
+            planner.SetDiscretization(0.5);
+            const auto turn = [&] {
+                return planner.CreateTurnIfNotCached(robot, 2.0, 0.0, 0.0);
+            };
+            const auto original = turn();
+            robot.SetCruiseVel(0.25);
+            const auto slower = turn();
+            Require(slower.size() > 0, "Expected straight transit");
+            Near(slower[0].velocity, 0.25, 1e-9, "Do not reuse stale cruise speed");
+            planner.SetDiscretization(0.25);
+            Require(turn().size() > original.size(), "Resample after spacing changes");
+            const auto spin = [&] {
+                return planner.CreateTurnIfNotCached(robot, 0.0, 0.0, 1.0);
+            };
+            planner.SetAngleStep(0.5);
+            const auto coarse = spin();
+            planner.SetAngleStep(0.1);
+            Require(spin().size() > coarse.size(), "Resample after spin step changes");
+        }},
+        {"RequiredHeadlandRetainsFixedOffsets", [] {
+            const types::Cells field(Square());
+            hg::ReqHL required;
+            Near(required.GenerateHeadlands(field, 1.0).Area(), 64.0, 1e-6,
+                 "The fixed-width overload must inset every edge equally");
+            const auto rings = required.GenerateHeadlandSwaths(field, 1.0, 2);
+            Require(rings.size() == 2, "Fixed-width passes must keep both rings");
+            Near(rings.front().Area(), 81.0, 1e-6, "Outer pass must come first");
+            Near(rings.back().Area(), 49.0, 1e-6, "Inner pass must come last");
+        }},
+        {"NearestProjectionPreservesOrderAndHandlesDegeneracy", [] {
+            types::LineString line;
+            bool rejected = false;
+            try {
+                line.ClosestPointTo({1, 1});
+            } catch (const std::out_of_range&) {
+                rejected = true;
+            }
+            Require(rejected, "Empty lines have no nearest point");
+            line.AddPoint(0, 0);
+            Require(line.ClosestPointTo({1, 1}) == types::Point(0, 0),
+                    "A singleton projects to its only vertex");
+            line.AddPoint(0, 0);
+            line.AddPoint(2, 0);
+            line.AddPoint(2, 2);
+            Require(line.ClosestPointTo({1, 1}) == types::Point(1, 0),
+                    "Repeated vertices must not displace the first equally near edge");
+            const types::Cells cells(WithHole());
+            Near(cells.ClosestPointOnBorderTo({5, 5}).Distance(types::Point(5, 5)),
+                 1.0, 1e-9, "Projection must include interior rings");
+        }},
+        {"FlatSwathLookupSkipsEmptyCells", [] {
+            types::Swaths strips;
+            strips.emplace_back(types::LineString({{0, 0}, {2, 0}}), 1.0, 7);
+            types::SwathsByCells groups;
+            groups.push_back(types::Swaths{});
+            groups.push_back(strips);
+            groups.GetSwath(0).SetId(42);
+            Require(std::as_const(groups).GetSwath(0).GetId() == 42,
+                    "Both overloads must reference the same stored strip");
+            bool rejected = false;
+            try {
+                groups.GetSwath(1);
+            } catch (const std::out_of_range&) {
+                rejected = true;
+            }
+            Require(rejected, "An empty group must not count as a strip");
+        }},
+        {"SplineRejectsDuplicateFirstKnotBeforeReplacingData", [] {
+            CubicSpline spline({0, 1, 2}, {0, 2, 4});
+            bool rejected = false;
+            try {
+                spline.SetPoints({0, 0, 1}, {0, 1, 2});
+            } catch (const std::out_of_range&) {
+                rejected = true;
+            }
+            Require(rejected, "The first interval also needs a positive width");
+            Near(spline(1), 2, 1e-9, "Rejected knots must preserve the prior spline");
+            Near(spline(2), 4, 1e-9, "The last knot belongs to the final interval");
+        }},
+        {"WrappedHeadingAndSouthernUtmRoundTrip", [] {
+            Near(types::Point::GetAngleDiffAbs(2.0 * M_PI - 0.1, 0.1), 0.2,
+                 1e-12, "Headings straddling zero must take the short turn");
+            Near(types::Point::GetAngleDiffAbs(0.0, -M_PI), M_PI, 1e-12,
+                 "Opposite headings must keep a half turn");
+            double x = 9.0;
+            double y = -10.0;
+            const types::CoordTransform forward("epsg:4326", "utm:32s");
+            const types::CoordTransform reverse("UTM:32S", "EPSG:4326");
+            Require(forward.Transform(&x, &y, nullptr), "Southern UTM conversion failed");
+            Near(x, 500000.0, 1e-5, "Central meridian must preserve false easting");
+            Require(y > 0.0, "Southern projection needs false northing");
+            Require(reverse.Transform(&x, &y, nullptr), "Inverse UTM conversion failed");
+            Near(x, 9.0, 1e-7, "Longitude round trip");
+            Near(y, -10.0, 1e-7, "Latitude round trip");
+        }},
         {"AngleSearchRejectsInvalidSteps", AngleSearchRejectsInvalidSteps},
         {"BalancedObjectivePenalizesGapsAndFragmentation",
          BalancedObjectivePenalizesGapsAndFragmentation},
-        {"CurvatureLimitsRespectHeadingWrapAndLowerSpeeds",
-         CurvatureLimitsRespectHeadingWrapAndLowerSpeeds},
-        {"VelocityProfileRestartsAfterStopsAndReversals",
-         VelocityProfileRestartsAfterStopsAndReversals},
-        {"CurvatureLimitsPropagateBrakingBeforeBends",
-         CurvatureLimitsPropagateBrakingBeforeBends},
-        {"RecoveryImprovesCoverageAndKeepsResumeIndices",
-         RecoveryImprovesCoverageAndKeepsResumeIndices},
-        {"RecoveryFollowsRotatedNarrowBand", RecoveryFollowsRotatedNarrowBand},
-        {"RecoveryCoversNarrowBandsWithoutCrossingHoles",
-         RecoveryCoversNarrowBandsWithoutCrossingHoles},
-        {"WorkFootprintExcludesTravelAndDuplicates", WorkFootprintExcludesTravelAndDuplicates},
-        {"PartialResumeUsesAbsolutePolylineDistance",
-         PartialResumeUsesAbsolutePolylineDistance},
-        {"ResumeRejectsNewExclusions", ResumeRejectsNewExclusions},
-        {"ResumeNeverRelaxesClearance", ResumeNeverRelaxesClearance},
-        {"EdgeRingsHaveTraversableLinks", EdgeRingsHaveTraversableLinks},
+    };
+    test::AppendCleaningTests(tests);
+    tests.insert(tests.end(), {
         {"InsetHasRequestedEdgeClearance", InsetHasRequestedEdgeClearance},
         {"SlopingInsetPreservesPrecision", SlopingInsetPreservesPrecision},
         {"InsetPreservesAndExpandsHoles", InsetPreservesAndExpandsHoles},
@@ -997,6 +946,12 @@ int RunTests() {
          OverlapsObjectiveHandlesMultipleAndEmptyInputs},
         {"PlanCovRouteHandlesZeroHeadlandSwaths",
          PlanCovRouteHandlesZeroHeadlandSwaths},
+        {"SharedBoundsPreserveClippingAndConvexHull",
+         SharedBoundsPreserveClippingAndConvexHull},
+        {"GraphEndpointsAndCachedRoutesStayConsistent",
+         GraphEndpointsAndCachedRoutesStayConsistent},
+        {"RecoveryChecksBothDirectionsOnlyWhenNeeded",
+         RecoveryChecksBothDirectionsOnlyWhenNeeded},
         {"GraphRemoveEdgeInvalidatesCacheAndChecksBounds",
          GraphRemoveEdgeInvalidatesCacheAndChecksBounds},
         {"RoutePlannerPreservesSwathTriplesAndHandlesShortIds",
@@ -1027,7 +982,7 @@ int RunTests() {
         {"scenario_trapezoid", [] { VerifyScenario("trapezoid"); }},
         {"scenario_concave", [] { VerifyScenario("concave"); }},
         {"scenario_obstacle", [] { VerifyScenario("obstacle"); }},
-    };
+    });
     int failures = 0;
     for (const auto& test : tests) {
         try {

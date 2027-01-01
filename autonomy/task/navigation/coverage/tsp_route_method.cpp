@@ -45,21 +45,14 @@ F2CRoute TspRouteMethod::Plan(const F2CCells& travel_cells,
 
   // Multi-cell: solve each cell alone to avoid interleaving and the all-pairs
   // path matrix.
-  std::vector<F2CRoute> cell_routes(swath_cells.size());
-  for (size_t i = 0; i < swath_cells.size() && i < swaths_by_cells.size();
-       ++i) {
-    if (swaths_by_cells.at(i).size() == 0) {
-      continue;
-    }
-    F2CCells cell(swath_cells.GetGeometry(i));
-    F2CSwathsByCells cell_swaths;
-    cell_swaths.emplace_back(swaths_by_cells.at(i));
-    f2c::rp::RoutePlannerBase rp;
-    cell_routes[i] =
-        rp.GenRoute(cell, cell_swaths, false, d_tol, redirect_swaths,
-                    time_limit, search_for_optimum);
-  }
-
+  const auto cell_routes = PlanCellRoutes(
+      swath_cells, swaths_by_cells, [&](const F2CCell& cell, const F2CSwaths& swaths) {
+        F2CSwathsByCells group;
+        group.emplace_back(swaths);
+        f2c::rp::RoutePlannerBase planner;
+        return planner.GenRoute(F2CCells(cell), group, false, d_tol, redirect_swaths,
+                                time_limit, search_for_optimum);
+      });
   return StitchCellRoutes(travel_cells, cell_routes, start_end, d_tol, logger_);
 }
 

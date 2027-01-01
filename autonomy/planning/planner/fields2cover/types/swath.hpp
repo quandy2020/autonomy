@@ -18,12 +18,10 @@
 
 /**
  * @file swath.hpp
- * @brief Fields2Cover Swath.
+ * @brief Represent one directed coverage pass and its working width.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <memory>

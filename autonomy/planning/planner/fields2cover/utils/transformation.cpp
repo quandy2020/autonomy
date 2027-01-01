@@ -16,12 +16,10 @@
 
 /**
  * @file transformation.cpp
- * @brief Fields2Cover transformation implementation.
+ * @brief Transform field coordinates between spatial references.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/utils/transformation.hpp"
 #include <boost/algorithm/string/predicate.hpp>
@@ -176,15 +174,16 @@ F2CPath Transform::TransformPath(const F2CPath& path,
 }
 
 void Transform::TransformToUTM(F2CField& field, bool IsEtrs89Opt) {
+  const auto use_etrs89 = [&field, IsEtrs89Opt] {
+    const auto& reference = field.GetRefPoint();
+    return IsEtrs89Opt && reference.GetX() < 32.88 && reference.GetX() > -16.1 &&
+           reference.GetY() < 84.73 && reference.GetY() > 40.18;
+  };
   std::string field_crs = field.GetCRS();
   if (!field_crs.empty() && \
       field_crs != "EPSG:4258" && field_crs != "EPSG:4326") {
     transform(field, "EPSG:4326");
-    if (IsEtrs89Opt && \
-        (field.GetRefPoint().GetX() <  32.88 && \
-         field.GetRefPoint().GetX() > -16.1 && \
-         field.GetRefPoint().GetY() <  84.73 && \
-         field.GetRefPoint().GetY() >  40.18) ) {
+    if (use_etrs89()) {
       transform(field, "EPSG:4258");
     }
   } else if (field_crs.empty()) {
@@ -195,11 +194,7 @@ void Transform::TransformToUTM(F2CField& field, bool IsEtrs89Opt) {
       throw std::out_of_range(
         "Error on TransformToUTM: Coordinates are in a local system");
     }
-    if (IsEtrs89Opt && \
-        (field.GetRefPoint().GetX() <  32.88 && \
-         field.GetRefPoint().GetX() > -16.1 && \
-         field.GetRefPoint().GetY() <  84.73 && \
-         field.GetRefPoint().GetY() >  40.18) ) {
+    if (use_etrs89()) {
       field.SetCRS("EPSG:4258");
     } else if (field.GetRefPoint().GetX() <  180. && \
                field.GetRefPoint().GetX() > -180. && \

@@ -20,6 +20,7 @@
  */
 
 #include "autonomy/task/navigation/coverage/path_segments.hpp"
+#include "autonomy/task/navigation/coverage/route_geometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,15 +33,6 @@ namespace {
  * @brief Maximum longitudinal spacing between transport poses.
  */
 constexpr double kMaxPoseSpacing = 0.25;
-void AppendPose(NavPath& path, double x, double y, double z, double yaw) {
-  auto* p = path.add_poses();
-  p->mutable_header()->CopyFrom(path.header());
-  p->mutable_pose()->mutable_position()->set_x(x);
-  p->mutable_pose()->mutable_position()->set_y(y);
-  p->mutable_pose()->mutable_position()->set_z(z);
-  p->mutable_pose()->mutable_orientation()->set_z(std::sin(yaw / 2));
-  p->mutable_pose()->mutable_orientation()->set_w(std::cos(yaw / 2));
-}
 }  // namespace
 
 std::vector<Segment> BuildTransferSegments(

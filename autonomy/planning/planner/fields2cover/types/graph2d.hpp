@@ -18,12 +18,13 @@
 
 /**
  * @file graph2d.hpp
- * @brief Fields2Cover Graph2D.
+ * @brief Connect planar points for route searches.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
+#include <optional>
+#include <utility>
 #include <vector>
 #include <unordered_map>
 #include "autonomy/planning/planner/fields2cover/types/graph.hpp"
@@ -89,6 +90,14 @@ class Graph2D : public Graph {
   std::unordered_map<size_t, Point> index_to_nodes_;
 
  private:
+  /// Assign an index once, preserving the first point stored for that index.
+  size_t EnsureNode(const Point& point);
+  /// Look up both endpoints without inserting missing nodes during a query.
+  std::optional<std::pair<size_t, size_t>> FindEndpoints(
+      const Point& from, const Point& to) const;
+  /// Convert a graph path to coordinates without changing node order.
+  std::vector<Point> PathPoints(const std::vector<size_t>& indices) const;
+
   double scale_ {1e3};
 };
 

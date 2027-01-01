@@ -18,11 +18,10 @@
 
 /**
  * @file cell.hpp
- * @brief Fields2Cover Cell.
+ * @brief Represent a polygonal work area with optional interior holes.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <sstream>
 #include <string>
@@ -139,10 +138,7 @@ struct Cell : public Geometries<Cell, NativeGeom, WkbKind::kPolygon, LinearRing>
 
 template <class T, WkbKind R>
 Cell Cell::ConvexHull(const Geometry<T, R>& geom) {
-  NativeGeom* c_hull = geom->ConvexHull();
-  Cell cell {c_hull};
-  GeomFactory::destroyGeometry(c_hull);
-  return cell;
+  return DestroyResGeom<Cell>(geom->ConvexHull());
 }
 
 

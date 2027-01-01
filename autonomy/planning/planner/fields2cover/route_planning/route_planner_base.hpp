@@ -18,11 +18,10 @@
 
 /**
  * @file route_planner_base.hpp
- * @brief Fields2Cover route planner base.
+ * @brief Order coverage work and connect swath groups.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include <map>
@@ -32,7 +31,7 @@
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/route_planning/route_planning_objective.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/route_planning/direct_distance_path_objective.hpp"
-#include "autonomy/planning/planner/fields2cover/route_planning/single_cell_swaths_order_base.hpp"
+#include "autonomy/planning/planner/fields2cover/route_planning/cell_swath_order_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::rp {
 

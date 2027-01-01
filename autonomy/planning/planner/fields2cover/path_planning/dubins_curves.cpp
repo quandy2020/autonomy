@@ -16,44 +16,26 @@
 
 /**
  * @file dubins_curves.cpp
- * @brief Fields2Cover dubins curves implementation.
+ * @brief Forward-only Dubins turns.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
-#include "autonomy/common/math/steering/dubins.hpp"
-#include "autonomy/planning/planner/fields2cover/path_planning/steer_to_path.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/dubins_curves.hpp"
+#include "autonomy/common/math/steering/dubins.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/steering_path.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp {
 
 F2CPath DubinsCurves::CreateSimpleTurn(const F2CRobot& robot,
-    double dist_start_pos, double start_angle, double end_angle) {
-  using autonomy::common::math::steering::DubinsStateSpace;
-  using autonomy::common::math::steering::State;
-  State start{};
-  State end{};
-
-  start.x = 0.0;
-  start.y = 0.0;
-  start.theta = start_angle;
-  start.kappa = 0.0;
-  start.d = 0;
-
-  end.x = dist_start_pos;
-  end.y = 0.0;
-  end.theta = end_angle;
-  end.kappa = 0.0;
-  end.d = 0;
-
-  DubinsStateSpace ss(
-      robot.GetMaxCurv(),
-      discretization,
-      true);
-  return SteerStatesToPath(ss.GetPath(start, end), robot.GetTurnVel());
+                                       double endpoint_distance,
+                                       double start_angle, double end_angle) {
+    steer::DubinsStateSpace state_space(robot.GetMaxCurv(), discretization_,
+                                        true);
+    return SteerStatesToPath(
+        state_space.GetPath({0.0, 0.0, start_angle, 0.0, 0.0},
+                            {endpoint_distance, 0.0, end_angle, 0.0, 0.0}),
+        robot.GetTurnVel());
 }
 
 }  // namespace autonomy::planning::planner::fields2cover::pp
-

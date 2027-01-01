@@ -18,11 +18,10 @@
 
 /**
  * @file field.hpp
- * @brief Fields2Cover Field.
+ * @brief Store field boundaries and their spatial reference.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <string>
 #include <memory>

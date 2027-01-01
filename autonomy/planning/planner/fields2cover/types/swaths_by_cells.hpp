@@ -18,11 +18,10 @@
 
 /**
  * @file swaths_by_cells.hpp
- * @brief Fields2Cover SwathsByCells.
+ * @brief Group work passes by their source field cells.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/swath.hpp"

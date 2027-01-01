@@ -18,11 +18,10 @@
 
 /**
  * @file corridor_headland.hpp
- * @brief Fields2Cover corridor headland.
+ * @brief Generate headlands for narrow corridors.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

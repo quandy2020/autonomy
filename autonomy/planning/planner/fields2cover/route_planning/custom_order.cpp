@@ -16,11 +16,10 @@
 
 /**
  * @file custom_order.cpp
- * @brief Fields2Cover custom order implementation.
+ * @brief Traverse swaths in a caller-supplied order.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/route_planning/custom_order.hpp"
 

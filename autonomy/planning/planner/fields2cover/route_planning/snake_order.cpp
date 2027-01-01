@@ -16,12 +16,10 @@
 
 /**
  * @file snake_order.cpp
- * @brief Fields2Cover snake order implementation.
+ * @brief Arrange swaths for a snake traversal of one cell.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/route_planning/snake_order.hpp"
 

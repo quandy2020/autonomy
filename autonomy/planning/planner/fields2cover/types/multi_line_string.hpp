@@ -18,11 +18,10 @@
 
 /**
  * @file multi_line_string.hpp
- * @brief Fields2Cover MultiLineString.
+ * @brief Group polylines produced by clipping and splitting operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <utility>
 #include "autonomy/planning/planner/fields2cover/types/geometries.hpp"

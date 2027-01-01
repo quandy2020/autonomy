@@ -16,12 +16,10 @@
 
 /**
  * @file corridor_headland.cpp
- * @brief Fields2Cover corridor headland implementation.
+ * @brief Generate headlands for narrow corridors.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <cmath>
@@ -41,7 +39,7 @@ std::vector<CorridorShare> CorridorHL::CorridorShares(
     F2CLinearRing ring;
     double perimeter{0.0};
     F2CCells inflated;
-    double min_x{0.0}, max_x{0.0}, min_y{0.0}, max_y{0.0};
+    types::Envelope bounds;
   };
   std::vector<CellCache> cache;
   cache.reserve(n);
@@ -51,10 +49,7 @@ std::vector<CorridorShare> CorridorHL::CorridorShares(
     entry.ring = field.GetCellBorder(i);
     entry.perimeter = entry.ring.Length();
     entry.inflated = F2CCells::buffer(cell, tol_);
-    entry.min_x = entry.inflated.GetDimMinX();
-    entry.max_x = entry.inflated.GetDimMaxX();
-    entry.min_y = entry.inflated.GetDimMinY();
-    entry.max_y = entry.inflated.GetDimMaxY();
+    entry.bounds = entry.inflated.GetEnvelope();
     cache.push_back(std::move(entry));
   }
 
@@ -66,8 +61,8 @@ std::vector<CorridorShare> CorridorHL::CorridorShares(
         continue;
       }
       const CellCache& ck = cache[k];
-      if (ci.max_x < ck.min_x || ci.min_x > ck.max_x ||
-          ci.max_y < ck.min_y || ci.min_y > ck.max_y) {
+      if (ci.bounds.MaxX < ck.bounds.MinX || ci.bounds.MinX > ck.bounds.MaxX ||
+          ci.bounds.MaxY < ck.bounds.MinY || ci.bounds.MinY > ck.bounds.MaxY) {
         continue;
       }
       CorridorShare share;

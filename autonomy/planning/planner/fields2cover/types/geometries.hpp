@@ -18,13 +18,13 @@
 
 /**
  * @file geometries.hpp
- * @brief Fields2Cover Geometries.
+ * @brief Provide indexed access to collections of geometric primitives.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
 #include <memory>
+#include <vector>
 #include <type_traits>
 #include <iterator>
 #include <cstddef>
@@ -118,6 +118,19 @@ struct Geometries : public Geometry<T, R> {
 
   SAMETYPE& Append(const SAMETYPE& other);
 
+
+ protected:
+  /// Collect owned children in geometry order using the value-returning accessor.
+  std::vector<CHILDRENTYPE> CollectChildren() const {
+    const auto& geometry = static_cast<const SAMETYPE&>(*this);
+    const size_t count = geometry.size();
+    std::vector<CHILDRENTYPE> children;
+    children.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      children.emplace_back(geometry.GetGeometry(i));
+    }
+    return children;
+  }
   #endif
 };
 

@@ -23,14 +23,17 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdint>
-#include <memory>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <queue>
 #include <unordered_map>
+
+#include "autonomy/common/math/grid_traversal.hpp"
 
 namespace autonomy::task::coverage {
 namespace {
@@ -40,41 +43,43 @@ constexpr double kInfinity = std::numeric_limits<double>::max() / 4.0;
 /**
  * @brief Eight-connected neighbourhood used for metric grid searches.
  */
-constexpr int kSteps[8][2] = {{1, 0},  {-1, 0}, {0, 1},  {0, -1},
-                              {1, 1},  {1, -1}, {-1, 1}, {-1, -1}};
+constexpr int kSteps[8][2] = {{1, 0}, {-1, 0}, {0, 1},  {0, -1},
+                              {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
-/// Sparse, query-local search state. Only tiles touched by A* own cells.
-class SearchTiles {
- public:
-  static constexpr int kSide = 32;
-  struct Tile {
-    std::array<double, kSide * kSide> cost;
-    // Incoming step index. Only read for successfully relaxed cells.
-    std::array<std::uint8_t, kSide * kSide> parent;
-    Tile() { cost.fill(kInfinity); }
-  };
+constexpr int kTileSide = 32;
 
-  SearchTiles(int width, int height)
-      : columns_(1 + (width - 1) / kSide),
-        tiles_(columns_ * (1 + (height - 1) / kSide)) {}
-
-  /// Coordinates must already have passed the raster bounds check.
-  Tile& At(int column, int row) {
-    auto& tile = tiles_[(row / kSide) * columns_ + column / kSide];
-    if (!tile) tile = std::make_unique<Tile>();
-    return *tile;
-  }
-
-  static int Offset(int column, int row) {
-    return (row % kSide) * kSide + column % kSide;
-  }
-
- private:
-  int columns_;
-  std::vector<std::unique_ptr<Tile>> tiles_;
-};
+int TileOffset(int column, int row) {
+  return (row % kTileSide) * kTileSide + column % kTileSide;
+}
 
 }  // namespace
+
+struct MapConnector::SearchWorkspace::Tile {
+  std::array<double, kTileSide * kTileSide> cost;
+  // Only a relaxation from a finite cost makes a parent readable.
+  std::array<std::uint8_t, kTileSide * kTileSide> parent;
+};
+
+MapConnector::SearchWorkspace::SearchWorkspace() = default;
+MapConnector::SearchWorkspace::~SearchWorkspace() = default;
+
+void MapConnector::SearchWorkspace::Reset(int width, int height) {
+  columns_ = 1 + (width - 1) / kTileSide;
+  tiles_.assign(columns_ * (1 + (height - 1) / kTileSide), nullptr);
+  used_ = 0;
+  frontier_.clear();
+}
+
+MapConnector::SearchWorkspace::Tile& MapConnector::SearchWorkspace::At(
+    int column, int row) {
+  auto& tile = tiles_[(row / kTileSide) * columns_ + column / kTileSide];
+  if (!tile) {
+    if (used_ == pool_.size()) pool_.push_back(std::make_unique<Tile>());
+    tile = pool_[used_++].get();
+    tile->cost.fill(kInfinity);
+  }
+  return *tile;
+}
 
 MapConnector::MapConnector(const proto::OccupancyMap& map,
                            const Options& options) {
@@ -115,9 +120,9 @@ bool MapConnector::CellFree(int column, int row) const {
 
 bool MapConnector::StepFree(int column, int row, int next_column,
                             int next_row) const {
-  return CellFree(next_column, next_row) &&
-         (column == next_column || row == next_row ||
-          (CellFree(next_column, row) && CellFree(column, next_row)));
+  return ::autonomy::common::math::GridStepFree(
+      column, row, next_column, next_row,
+      [this](int x, int y) { return CellFree(x, y); });
 }
 
 std::pair<double, double> MapConnector::GridPoint(double x, double y) const {
@@ -150,81 +155,59 @@ bool MapConnector::SegmentFree(const std::pair<double, double>& from,
   if (!Valid()) {
     return false;
   }
-  const auto [x, y] = GridPoint(from.first, from.second);
-  const auto [end_x, end_y] = GridPoint(to.first, to.second);
-  const auto inside = [this](double u, double v) {
-    return u >= 0.0 && v >= 0.0 && u < width_ && v < height_;
-  };
-  if (!inside(x, y) || !inside(end_x, end_y)) {
-    return false;
+  return GridSegmentFree(GridPoint(from.first, from.second),
+                         GridPoint(to.first, to.second));
+}
+
+std::optional<int> MapConnector::FirstBlockedPose(
+    const NavPath& path, const CancelChecker& cancel) const {
+  if (path.poses_size() == 0) return std::nullopt;
+  if (!Valid()) return 0;
+  std::pair<double, double> previous;
+  for (int i = 0; i < path.poses_size(); ++i) {
+    if (i % 256 == 0) CheckCanceled(cancel);
+    const auto& point = path.poses(i).pose().position();
+    const auto current = GridPoint(point.x(), point.y());
+    if (!GridSegmentFree(i == 0 ? current : previous, current)) return i;
+    previous = current;
   }
-  int column = static_cast<int>(x);
-  int row = static_cast<int>(y);
-  const int goal_column = static_cast<int>(end_x);
-  const int goal_row = static_cast<int>(end_y);
-  if (!CellFree(column, row)) {
-    return false;
-  }
-  const int dx = end_x > x ? 1 : -1;
-  const int dy = end_y > y ? 1 : -1;
-  // Compare crossing parameters by cross multiplication. Once one axis
-  // reaches its goal cell, only the other axis may advance.
-  while (column != goal_column || row != goal_row) {
-    const double tx = std::abs(column + (dx > 0) - x) * std::abs(end_y - y);
-    const double ty = std::abs(row + (dy > 0) - y) * std::abs(end_x - x);
-    const bool move_x = column != goal_column &&
-                        (row == goal_row || tx <= ty + 1e-12);
-    const bool move_y = row != goal_row &&
-                        (column == goal_column || ty <= tx + 1e-12);
-    const int next_column = move_x ? column + dx : column;
-    const int next_row = move_y ? row + dy : row;
-    if (!StepFree(column, row, next_column, next_row)) {
-      return false;
-    }
-    column = next_column;
-    row = next_row;
-  }
-  return true;
+  return std::nullopt;
+}
+
+bool MapConnector::GridSegmentFree(const std::pair<double, double>& from,
+                                   const std::pair<double, double>& to) const {
+  return ::autonomy::common::math::GridSegmentFree(
+      from, to, width_, height_,
+      [this](int x, int y) { return CellFree(x, y); });
 }
 
 void MapConnector::Inflate(double clearance) {
   if (clearance <= 0.0 || free_.empty()) {
     return;
   }
-  const int radius = static_cast<int>(std::ceil(clearance / resolution_));
-  if (radius <= 0) {
-    return;
-  }
-  std::vector<int> distance(free_.size(), radius + 1);
+  if (clearance < resolution_) return;
   std::queue<int> frontier;
   for (std::size_t index = 0; index < free_.size(); ++index) {
-    if (free_[index] == 0) {
-      distance[index] = 0;
-      frontier.push(static_cast<int>(index));
-    }
+    if (!free_[index]) frontier.push(static_cast<int>(index));
   }
-  while (!frontier.empty()) {
-    const int index = frontier.front();
-    frontier.pop();
-    const int row = index / width_;
-    const int column = index % width_;
-    for (const auto& step : kSteps) {
-      const int next_column = column + step[0];
-      const int next_row = row + step[1];
-      if (next_column < 0 || next_row < 0 || next_column >= width_ ||
-          next_row >= height_) {
-        continue;
+  // Eight-connected BFS advances exactly one raster layer per iteration.
+  // Mark on enqueue so free_ doubles as the visited mask.
+  for (std::size_t layer = 1;
+       !frontier.empty() && layer * resolution_ <= clearance; ++layer) {
+    const bool expand_next = (layer + 1) * resolution_ <= clearance;
+    for (std::size_t remaining = frontier.size(); remaining > 0; --remaining) {
+      const int index = frontier.front();
+      frontier.pop();
+      const int row = index / width_;
+      const int column = index % width_;
+      for (const auto& step : kSteps) {
+        const int x = column + step[0];
+        const int y = row + step[1];
+        if (!CellFree(x, y)) continue;
+        const int next = y * width_ + x;
+        free_[next] = 0;
+        if (expand_next) frontier.push(next);
       }
-      const int next = next_row * width_ + next_column;
-      if (distance[next] > distance[index] + 1) {
-        distance[next] = distance[index] + 1;
-        frontier.push(next);
-      }
-    }
-  }
-  for (std::size_t index = 0; index < free_.size(); ++index) {
-    if (static_cast<double>(distance[index]) * resolution_ <= clearance) {
-      free_[index] = 0;
     }
   }
 }
@@ -258,9 +241,17 @@ std::pair<double, double> MapConnector::NearestFree(
   return point;
 }
 
-MapConnector::Visit MapConnector::Connect(
-    const std::pair<double, double>& from,
-    const std::pair<double, double>& to, const CancelChecker& cancel) const {
+MapConnector::Visit MapConnector::Connect(const std::pair<double, double>& from,
+                                          const std::pair<double, double>& to,
+                                          const CancelChecker& cancel) const {
+  SearchWorkspace workspace;
+  return Connect(from, to, workspace, cancel);
+}
+
+MapConnector::Visit MapConnector::Connect(const std::pair<double, double>& from,
+                                          const std::pair<double, double>& to,
+                                          SearchWorkspace& workspace,
+                                          const CancelChecker& cancel) const {
   CheckCanceled(cancel);
   Visit visit;
   if (!Valid()) {
@@ -281,39 +272,49 @@ MapConnector::Visit MapConnector::Connect(
     const int dy = std::abs(row - goal.second);
     return resolution_ * std::abs(dx - dy) + diagonal * std::min(dx, dy);
   };
-  SearchTiles tiles(width_, height_);
-  tiles.At(start.first, start.second).cost[SearchTiles::Offset(start.first, start.second)] = 0.0;
-  using Entry = std::pair<double, int>;
-  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
-  queue.emplace(estimate(start.first, start.second), start.second * width_ + start.first);
+  workspace.Reset(width_, height_);
+  workspace.At(start.first, start.second)
+      .cost[TileOffset(start.first, start.second)] = 0.0;
+  // Keep the priority queue's backing storage between links. The index
+  // remains the secondary key for deterministic equal-cost expansion.
+  auto& frontier = workspace.frontier_;
+  const auto push = [&](double priority, int index) {
+    frontier.emplace_back(priority, index);
+    std::push_heap(frontier.begin(), frontier.end(), std::greater<>{});
+  };
+  push(estimate(start.first, start.second),
+       start.second * width_ + start.first);
   std::size_t popped = 0;
-  while (!queue.empty()) {
+  while (!frontier.empty()) {
     if (++popped % 1024 == 0) CheckCanceled(cancel);
-    const auto [priority, index] = queue.top();
-    queue.pop();
+    std::pop_heap(frontier.begin(), frontier.end(), std::greater<>{});
+    const auto [priority, index] = frontier.back();
+    frontier.pop_back();
     const int row = index / width_;
     const int column = index % width_;
-    const double cost = tiles.At(column, row).cost[SearchTiles::Offset(column, row)];
+    const double cost = workspace.At(column, row).cost[TileOffset(column, row)];
     if (priority > cost + estimate(column, row) + 1e-12) continue;
     if (column == goal.first && row == goal.second) break;
-    for (std::uint8_t direction = 0; direction < std::size(kSteps); ++direction) {
+    for (std::uint8_t direction = 0; direction < std::size(kSteps);
+         ++direction) {
       const auto& step = kSteps[direction];
       const int x = column + step[0];
       const int y = row + step[1];
       if (!StepFree(column, row, x, y)) continue;
-      auto& tile = tiles.At(x, y);
-      const int offset = SearchTiles::Offset(x, y);
-      const double candidate = cost + (step[0] && step[1] ? diagonal : resolution_);
+      auto& tile = workspace.At(x, y);
+      const int offset = TileOffset(x, y);
+      const double candidate =
+          cost + (step[0] && step[1] ? diagonal : resolution_);
       if (candidate + 1e-12 < tile.cost[offset]) {
         tile.cost[offset] = candidate;
         tile.parent[offset] = direction;
-        queue.emplace(candidate + estimate(x, y), y * width_ + x);
+        push(candidate + estimate(x, y), y * width_ + x);
       }
     }
   }
   int x = goal.first;
   int y = goal.second;
-  if (tiles.At(x, y).cost[SearchTiles::Offset(x, y)] >= kInfinity) return visit;
+  if (workspace.At(x, y).cost[TileOffset(x, y)] >= kInfinity) return visit;
 
   // Trace directly into the result in reverse order, retaining only bends
   // and the grid centres needed to connect off-centre endpoints safely.
@@ -323,8 +324,9 @@ MapConnector::Visit MapConnector::Connect(
     if (snapped_to != end_center) visit.points.push_back(end_center);
     int previous = -1;
     while (x != start.first || y != start.second) {
-      const int direction = tiles.At(x, y).parent[SearchTiles::Offset(x, y)];
-      if (previous >= 0 && previous != direction) visit.points.push_back(World(x, y));
+      const int direction = workspace.At(x, y).parent[TileOffset(x, y)];
+      if (previous >= 0 && previous != direction)
+        visit.points.push_back(World(x, y));
       previous = direction;
       x -= kSteps[direction][0];
       y -= kSteps[direction][1];

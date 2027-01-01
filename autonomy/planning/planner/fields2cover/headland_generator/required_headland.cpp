@@ -16,12 +16,10 @@
 
 /**
  * @file required_headland.cpp
- * @brief Fields2Cover required headland implementation.
+ * @brief Generate headlands subject to required offsets.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/headland_generator/required_headland.hpp"
@@ -71,32 +69,6 @@ F2CCells ReqHL::GenerateHeadlands(
     }
   }
   return cells;
-}
-
-F2CCells ReqHL::GenerateHeadlands(
-    const F2CCells& field, double dist_headland) {
-  return field.buffer(-dist_headland);
-}
-
-F2CCells ReqHL::GenerateHeadlandArea(
-    const F2CCells& field, double swath_width, int n_swaths) {
-  return field.buffer(-swath_width * n_swaths);
-}
-
-std::vector<F2CCells> ReqHL::GenerateHeadlandSwaths(
-    const F2CCells& field, double swath_width, int n_swaths, bool dir_out2in) {
-  std::vector<F2CCells> hl;
-  if (dir_out2in) {
-    for (int i = 0; i < n_swaths; ++i) {
-      hl.emplace_back(field.buffer(-swath_width * (i + 0.5)));
-    }
-  } else {
-    hl.emplace_back(field.buffer(-swath_width * (n_swaths - 0.5)));
-    for (int i = 1; i < n_swaths; ++i) {
-      hl.emplace_back(hl.back().buffer(swath_width));
-    }
-  }
-  return hl;
 }
 
 std::vector<double> ReqHL::RequiredHeadlandDist(const F2CRobot& robot,

@@ -18,11 +18,10 @@
 
 /**
  * @file geometry_impl.hpp
- * @brief Fields2Cover Geometry impl.
+ * @brief Implement spatial predicates and measurements for typed geometry.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <cstdlib>
 #include <memory>
@@ -93,53 +92,45 @@ bool Geometry<T, R>::operator==(const Geometry<T, R>& geom2) const {
 
 
 template <class T, WkbKind R>
-double Geometry<T, R>::GetDimMinX() const {
+Envelope Geometry<T, R>::GetEnvelope() const {
   Envelope envelope;
   data_->getEnvelope(&envelope);
-  return envelope.MinX;
+  return envelope;
+}
+
+template <class T, WkbKind R>
+double Geometry<T, R>::GetDimMinX() const {
+  return GetEnvelope().MinX;
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetDimMaxX() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return envelope.MaxX;
+  return GetEnvelope().MaxX;
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetDimMinY() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return envelope.MinY;
+  return GetEnvelope().MinY;
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetDimMaxY() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return envelope.MaxY;
+  return GetEnvelope().MaxY;
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetHeight() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return envelope.MaxY - envelope.MinY;
+  return GetEnvelope().Height();
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetWidth() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return envelope.MaxX - envelope.MinX;
+  return GetEnvelope().Width();
 }
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetMinSafeLength() const {
-  Envelope envelope;
-  data_->getEnvelope(&envelope);
-  return (envelope.MaxX - envelope.MinX) +
-    (envelope.MaxY - envelope.MinY);
+  return GetEnvelope().MinSafeLength();
 }
 
 template <class T, WkbKind R>
@@ -216,8 +207,7 @@ std::vector<double> Geometry<T, R>::GetAngContinuity(
 
 template <class T, WkbKind R>
 double Geometry<T, R>::GetAngleDiffAbs(double a, double b) {
-  const auto pi = boost::math::constants::pi<double>();
-  return pi - fabs(Mod2pi(b - a) - pi);
+  return std::abs(autonomy::common::math::AngleDiff(a, b));
 }
 
 template <class T, WkbKind R>

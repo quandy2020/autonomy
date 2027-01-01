@@ -18,11 +18,10 @@
 
 /**
  * @file fields2cover.hpp
- * @brief Fields2Cover fields2cover.
+ * @brief Plan field coverage from boundary geometry to ordered paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 
@@ -57,8 +56,8 @@
 
 
 #include "autonomy/planning/planner/fields2cover/decomposition/decomposition_base.hpp"
-#include "autonomy/planning/planner/fields2cover/decomposition/trapezoidal_decomp.hpp"
-#include "autonomy/planning/planner/fields2cover/decomposition/boustrophedon_decomp.hpp"
+#include "autonomy/planning/planner/fields2cover/decomposition/trapezoidal_decomposition.hpp"
+#include "autonomy/planning/planner/fields2cover/decomposition/boustrophedon_decomposition.hpp"
 
 #include "autonomy/planning/planner/fields2cover/headland_generator/headland_generator_base.hpp"
 #include "autonomy/planning/planner/fields2cover/headland_generator/constant_headland.hpp"
@@ -69,7 +68,7 @@
 #include "autonomy/planning/planner/fields2cover/swath_generator/brute_force.hpp"
 
 
-#include "autonomy/planning/planner/fields2cover/route_planning/single_cell_swaths_order_base.hpp"
+#include "autonomy/planning/planner/fields2cover/route_planning/cell_swath_order_base.hpp"
 #include "autonomy/planning/planner/fields2cover/route_planning/boustrophedon_order.hpp"
 #include "autonomy/planning/planner/fields2cover/route_planning/snake_order.hpp"
 #include "autonomy/planning/planner/fields2cover/route_planning/spiral_order.hpp"
@@ -79,10 +78,10 @@
 
 #include "autonomy/planning/planner/fields2cover/path_planning/turning_base.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/dubins_curves.hpp"
-#include "autonomy/planning/planner/fields2cover/path_planning/dubins_curves_cc.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/dubins_continuous_curvature.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves.hpp"
-#include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves_hc.hpp"
-#include "autonomy/planning/planner/fields2cover/path_planning/diff_drive_turn.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_hybrid_curvature.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/differential_drive_turn.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/path_planning.hpp"
 
 

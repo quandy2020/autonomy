@@ -23,6 +23,12 @@
 namespace autonomy {
 namespace common {
 
+TEST(StringUtilTest, UppercasePreservesEmbeddedNullAndTrailingText) {
+    std::string text("utm:32s\0epsg", 12);
+    StringToUpper(&text);
+    EXPECT_EQ(std::string("UTM:32S\0EPSG", 12), text);
+}
+
 TEST(StringUtilTest, EncodeBase64) {
     EXPECT_EQ("", EncodeBase64(""));
     EXPECT_EQ("Zg==", EncodeBase64("f"));

@@ -56,6 +56,10 @@ add_library(autonomy::planning ALIAS autonomy_planning)
 
 if(BUILD_TEST)
   enable_testing()
+  add_executable(planning.path_validation_test common/path_validation_test.cpp)
+  target_link_libraries(planning.path_validation_test PRIVATE autonomy_planning)
+  add_test(NAME planning.path_validation_test COMMAND planning.path_validation_test)
+
   add_executable(planning.tare_planner_test
     planner/tare_planner/tare_planner_test.cpp)
   target_link_libraries(planning.tare_planner_test PRIVATE autonomy_planning)
@@ -77,7 +81,9 @@ if(AUTONOMY_BUILD_FIELDS2COVER)
   option(AUTONOMY_BUILD_FIELDS2COVER_TESTS "Build Fields2Cover regression tests" ${BUILD_TEST})
   if(AUTONOMY_BUILD_FIELDS2COVER_TESTS)
     enable_testing()
-    add_executable(planning.fields2cover_test planner/fields2cover/fields2cover_test.cpp)
+    add_executable(planning.fields2cover_test
+        planner/fields2cover/fields2cover_test.cpp
+        planner/fields2cover/cleaning_test.cpp)
     target_link_libraries(planning.fields2cover_test PRIVATE autonomy_planning)
     add_test(NAME planning.fields2cover_test COMMAND planning.fields2cover_test)
     set_tests_properties(planning.fields2cover_test PROPERTIES TIMEOUT 60)

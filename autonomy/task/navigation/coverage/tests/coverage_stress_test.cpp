@@ -24,7 +24,18 @@
  */
 
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
+#include "autonomy/task/navigation/coverage/map_connector.hpp"
 
+#include <sys/resource.h>
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#endif
+
+#include <algorithm>
+#include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -33,14 +44,144 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
 using autonomy::task::coverage::CoverageServer;
 namespace proto = autonomy::task::coverage::proto;
 
-// Optional case name from argv: lets a developer rerun one map.
-std::string g_case_filter;
+using autonomy::task::coverage::MapConnector;
+
+/// Read cumulative process counters, including planner worker threads.
+rusage ProcessUsage() {
+  rusage usage{};
+  if (getrusage(RUSAGE_SELF, &usage) != 0) {
+    throw std::system_error(errno, std::generic_category(), "getrusage");
+  }
+  return usage;
+}
+
+/// User and kernel time share the same microsecond scale on both platforms.
+int64_t CpuMicroseconds(const rusage& usage) {
+  return (static_cast<int64_t>(usage.ru_utime.tv_sec) + usage.ru_stime.tv_sec) *
+             1000000 +
+         usage.ru_utime.tv_usec + usage.ru_stime.tv_usec;
+}
+
+constexpr double kBytesPerMebibyte = 1024.0 * 1024.0;
+
+/// Report current resident memory after releasing the previous planner result.
+void ReportMemory(const std::string& name, int completed) {
+  std::cout << name << " completed=" << completed;
+#if defined(__APPLE__)
+  mach_task_basic_info_data_t info{};
+  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+  if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
+    std::cout << " rss_mib=" << info.resident_size / kBytesPerMebibyte << std::endl;
+    return;
+  }
+#elif defined(__linux__)
+  std::ifstream statm("/proc/self/statm");
+  uint64_t total_pages = 0;
+  uint64_t resident_pages = 0;
+  const long page_size = sysconf(_SC_PAGESIZE);
+  if (page_size > 0 && statm >> total_pages >> resident_pages) {
+    std::cout << " rss_mib=" << static_cast<double>(resident_pages) * page_size /
+                                   kBytesPerMebibyte << std::endl;
+    return;
+  }
+#endif
+  std::cout << " rss_mib=unavailable" << std::endl;
+}
+
+/// Time only the operation. Validate every result, including the optional warm-up.
+template <typename Operation, typename Validate>
+void Measure(const std::string& name, int samples, Operation operation, Validate validate) {
+  using Clock = std::chrono::steady_clock;
+  std::vector<double> milliseconds;
+  milliseconds.reserve(samples);
+  int64_t cpu_microseconds = 0;
+  double wall_ms = 0.0;
+  if (samples > 1) validate(operation(), false);
+  const int interval = (samples + 9) / 10;
+  for (int i = 0; i < samples; ++i) {
+    if (samples > 1 && i % interval == 0) ReportMemory(name, i);
+    const auto before = ProcessUsage();
+    const auto started = Clock::now();
+    const auto result = operation();
+    const auto elapsed = Clock::now() - started;
+    const auto after = ProcessUsage();
+    validate(result, i == samples - 1);
+    cpu_microseconds += CpuMicroseconds(after) - CpuMicroseconds(before);
+    milliseconds.push_back(std::chrono::duration<double, std::milli>(elapsed).count());
+    wall_ms += milliseconds.back();
+  }
+  ReportMemory(name, samples);
+  const auto usage = ProcessUsage();
+#if defined(__APPLE__)
+  const double peak_mib = usage.ru_maxrss / kBytesPerMebibyte;
+#else
+  const double peak_mib = usage.ru_maxrss / 1024.0;
+#endif
+  std::sort(milliseconds.begin(), milliseconds.end());
+  // Nearest rank, including the single-sample smoke test.
+  const auto percentile = [&](int percent) {
+    return milliseconds[(samples * percent + 99) / 100 - 1];
+  };
+  std::cout << name << " samples=" << samples << " p50_ms=" << percentile(50)
+            << " p95_ms=" << percentile(95) << " max_ms=" << milliseconds.back()
+            << " mean_cpu_ms=" << cpu_microseconds / (1000.0 * samples)
+            << " peak_rss_mib=" << peak_mib;
+  if (wall_ms > 0.0) std::cout << " cpu_cores=" << cpu_microseconds / (1000.0 * wall_ms);
+  std::cout << '\n';
+}
+
+/// Exercise tiled search across a wall with a single distant opening.
+void MeasureLargeConnector(int samples) {
+  constexpr int kSide = 1024;
+  proto::OccupancyMap map;
+  map.set_width(kSide);
+  map.set_height(kSide);
+  map.set_resolution(0.125);
+  map.mutable_data()->Resize(kSide * kSide, 0);
+  for (int row = 0; row < kSide; ++row) {
+    if (row != 768) map.set_data(row * kSide + 512, 100);
+  }
+  const MapConnector connector(map);
+  const auto center = [&map](int column, int row) {
+    return std::make_pair((column + 0.5) * map.resolution(),
+                          (row + 0.5) * map.resolution());
+  };
+  const auto start = center(32, 256);
+  const auto goal = center(992, 256);
+  const double reference = connector.Distances(start, {goal}).front();
+  // No corner cutting: enter and leave the opening horizontally. Each
+  // half outside the wall needs 479 diagonal and 33 vertical steps.
+  const double expected = (2.0 + 2.0 * (479.0 * std::sqrt(2.0) + 33.0)) * map.resolution();
+  if (!std::isfinite(reference) || std::abs(reference - expected) > 1e-7) {
+    throw std::runtime_error("Distance flood disagrees with the single opening geometry");
+  }
+  Measure("large_connector", samples, [&] { return connector.Connect(start, goal); },
+          [&](const MapConnector::Visit& route, bool last) {
+    if (route.points.size() < 3 || route.points.front() != start ||
+        route.points.back() != goal ||
+        !std::isfinite(route.distance) || std::abs(route.distance - reference) > 1e-7) {
+      throw std::runtime_error("Large detour disagrees with the distance flood");
+    }
+    for (size_t i = 1; i < route.points.size(); ++i) {
+      if (!connector.SegmentFree(route.points[i - 1], route.points[i])) {
+        throw std::runtime_error("Large detour crosses the wall");
+      }
+    }
+    if (last) {
+      std::cout << "large_connector distance_m=" << route.distance
+                << " waypoints=" << route.points.size() << '\n';
+    }
+  });
+}
 
 constexpr int kCells = 82;
 constexpr double kResolution = 0.2;
@@ -144,12 +285,14 @@ int PosesOnObstacles(const proto::OccupancyMap& map,
   for (const auto& pose : result.nav_path().poses()) {
     const double x = pose.pose().position().x();
     const double y = pose.pose().position().y();
-    const int column = static_cast<int>((x - map.origin_x()) / map.resolution());
-    const int row = static_cast<int>((y - map.origin_y()) / map.resolution());
-    if (column < 0 || row < 0 || column >= map.width() || row >= map.height()) {
+    const double u = (x - map.origin_x()) / map.resolution();
+    const double v = (y - map.origin_y()) / map.resolution();
+    if (!(u >= 0 && v >= 0 && u < map.width() && v < map.height())) {
       ++bad;
       continue;
     }
+    const int column = static_cast<int>(u);
+    const int row = static_cast<int>(v);
     if (map.data(row * map.width() + column) >= 50) {
       ++bad;
     }
@@ -206,17 +349,15 @@ autonomy::task::coverage::Configuration ServerConfiguration() {
   return config;
 }
 
-/** @brief Runs one case and checks acceptance, coverage and clearance. */
-void RunCase(const std::string& name, const Grid& grid, double minimum,
-             double start_x, double start_y, unsigned passes = 0) {
-  CoverageServer server(ServerConfiguration());
-  const auto request = MapRequest(grid, start_x, start_y, passes);
-  const auto result = server.Compute(request);
+/// Enforce quality on every iteration, writing diagnostic files only once.
+void CheckCase(const std::string& name, const proto::OccupancyMap& map,
+               const proto::ComputeCoveragePathAction_Result& result,
+               double minimum, bool last) {
   if (result.error_code() != proto::NONE) {
     throw std::runtime_error(name + ": " + result.error_msg());
   }
   const double coverage = result.core_coverage();
-  const int bad = PosesOnObstacles(request.map(), result);
+  const int bad = PosesOnObstacles(map, result);
   // Regions that stay empty were sealed off by the robot clearance; counting
   // them keeps the log explicit when a case reports less than full coverage.
   int sealed = 0;
@@ -225,7 +366,14 @@ void RunCase(const std::string& name, const Grid& grid, double minimum,
       ++sealed;
     }
   }
-  DumpCase(name, request.map(), result);
+  if (!std::isfinite(coverage) || coverage < minimum || coverage > 1.0 + 1e-8 ||
+      result.nav_path().poses_size() == 0 || bad != 0) {
+    throw std::runtime_error(name + ": coverage=" + std::to_string(coverage) +
+                             " poses=" + std::to_string(result.nav_path().poses_size()) +
+                             " invalid_poses=" + std::to_string(bad));
+  }
+  if (!last) return;
+  DumpCase(name, map, result);
   if (std::getenv("COVERAGE_STRESS_TRACE") != nullptr) {
     for (const auto& warning : result.warnings()) {
       std::cerr << "  " << name << ": " << warning << std::endl;
@@ -235,32 +383,52 @@ void RunCase(const std::string& name, const Grid& grid, double minimum,
             << result.nav_path().poses_size() << " rooms="
             << result.regions_size() << " sealed=" << sealed
             << " on_obstacle=" << bad << std::endl;
-  if (coverage < minimum) {
-    throw std::runtime_error(name + ": coverage below expectation");
-  }
-  if (bad != 0) {
-    throw std::runtime_error(name + ": path enters an occupied cell");
-  }
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc > 1) {
-    g_case_filter = argv[1];
+  const std::string filter = argc > 1 ? argv[1] : "";
+  int samples = 1;
+  if (argc > 3) {
+    std::cerr << "Usage: task.coverage_stress_test [case [samples]]\n";
+    return 2;
+  }
+  if (argc == 3) {
+    const std::string count = argv[2];
+    const auto end = count.data() + count.size();
+    const auto parsed = std::from_chars(count.data(), end, samples);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || samples < 1 || samples > 1000) {
+      std::cerr << "Expected 1 to 1000 samples\n";
+      return 2;
+    }
+  }
+  if (filter == "large_connector") {
+    try {
+      MeasureLargeConnector(samples);
+      return 0;
+    } catch (const std::exception& error) {
+      std::cerr << "FAIL " << error.what() << '\n';
+      return 1;
+    }
   }
   int passed = 0;
   int total = 0;
   const auto run = [&](const std::string& name, const Grid& grid,
                        double minimum, double x = 0.0, double y = 0.0,
                        unsigned passes = 0) {
-    if (!g_case_filter.empty() && g_case_filter != name) {
+    if (!filter.empty() && filter != name) {
       return;
     }
     ++total;
     const auto started = std::chrono::steady_clock::now();
     try {
-      RunCase(name, grid, minimum, x, y, passes);
+      CoverageServer server(ServerConfiguration());
+      const auto request = MapRequest(grid, x, y, passes);
+      Measure(name, samples, [&] { return server.Compute(request); },
+              [&](const auto& result, bool last) {
+                CheckCase(name, request.map(), result, minimum, last);
+              });
       ++passed;
     } catch (const std::exception& error) {
       std::cerr << "FAIL " << error.what() << std::endl;
@@ -374,6 +542,10 @@ int main(int argc, char** argv) {
     run("maze", maze, 0.985);
   }
 
+  if (total == 0) {
+    std::cerr << "Unknown stress case: " << filter << '\n';
+    return 2;
+  }
   std::cout << passed << '/' << total << " stress cases passed\n";
   return passed == total ? 0 : 1;
 }

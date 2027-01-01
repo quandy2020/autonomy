@@ -18,11 +18,10 @@
 
 /**
  * @file strip.hpp
- * @brief Fields2Cover Strip.
+ * @brief Associate a named strip with its polygonal boundary.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <string>
 #include "autonomy/planning/planner/fields2cover/types/cell.hpp"

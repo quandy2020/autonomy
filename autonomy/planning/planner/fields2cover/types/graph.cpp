@@ -16,12 +16,10 @@
 
 /**
  * @file graph.cpp
- * @brief Fields2Cover Graph implementation.
+ * @brief Represent weighted connections and compute shortest paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <numeric>
 #include <algorithm>
@@ -30,13 +28,15 @@
 
 namespace autonomy::planning::planner::fields2cover::types {
 
+void Graph::InvalidatePaths() {
+  next_.clear();
+  distance_.clear();
+  shortest_paths_.clear();
+}
+
 Graph& Graph::AddDirectedEdge(size_t from, size_t to, int64_t cost) {
-  this->edges_[from][to] =  cost;
-  if (!this->next_.empty() || !this->distance_.empty()) {
-    this->next_.clear();
-    this->distance_.clear();
-    this->shortest_paths_.clear();
-  }
+  edges_[from][to] = cost;
+  InvalidatePaths();
   return *this;
 }
 
@@ -46,15 +46,9 @@ Graph& Graph::AddEdge(size_t i, size_t j, int64_t cost) {
 
 
 Graph& Graph::RemoveDirectedEdge(size_t from, size_t to) {
-  if (this->edges_.count(from) == 0 || this->edges_.at(from).count(to) == 0) {
-    return *this;
-  }
-  this->edges_.at(from).erase(to);
-  if (!this->next_.empty() || !this->distance_.empty() ||
-      !this->shortest_paths_.empty()) {
-    this->next_.clear();
-    this->distance_.clear();
-    this->shortest_paths_.clear();
+  const auto source = edges_.find(from);
+  if (source != edges_.end() && source->second.erase(to) != 0) {
+    InvalidatePaths();
   }
   return *this;
 }
@@ -98,31 +92,33 @@ map_to_map_to_int Graph::GetEdges() const {
 }
 
 std::vector<size_t> Graph::GetEdgesFrom(size_t s) const {
-  if (this->edges_.count(s) == 0) {
-    return {};
-  }
+  const auto source = edges_.find(s);
+  if (source == edges_.end()) return {};
   std::vector<size_t> connections;
-  for (auto&& i : this->edges_.at(s)) {
+  connections.reserve(source->second.size());
+  for (const auto& i : source->second) {
     connections.emplace_back(i.first);
   }
   return connections;
 }
 
 int64_t Graph::GetCostFromEdge(size_t from, size_t to, int64_t INF) const {
-  if (this->edges_.count(from) == 0 || this->edges_.at(from).count(to) == 0) {
-    return INF;
-  }
-  return this->edges_.at(from).at(to);
+  const auto source = edges_.find(from);
+  if (source == edges_.end()) return INF;
+  const auto edge = source->second.find(to);
+  return edge == source->second.end() ? INF : edge->second;
 }
 
 std::vector<std::vector<size_t>> Graph::AllPathsBetween(
     size_t from, size_t to) const {
-  std::vector<bool> visited(this->MatrixSize(), false);
+  const size_t count = MatrixSize();
+  if (from >= count || to >= count) return {};
+  std::vector<bool> visited(count, false);
   std::vector<std::vector<size_t>> routes(1);
   int route_index = 0;
   this->DFS(from, to, routes, visited, route_index);
   routes.erase(std::remove_if(routes.begin(), routes.end(),
-      [&to] (const std::vector<size_t> x) {
+      [to](const std::vector<size_t>& x) {
           return (x.size() < 1 || x.back() != to);
       }), routes.end());
   return routes;
@@ -147,7 +143,8 @@ void Graph::DFS(
   }
 }
 
-void  Graph::ShortestPathsAndCosts(int64_t INF) {
+void Graph::ShortestPathsAndCosts(int64_t INF) {
+  shortest_paths_.clear();
   const size_t N = this->MatrixSize();
   this->distance_.assign(N, std::vector<int64_t>(N, INF));
   this->next_.assign(N, std::vector<int64_t>(N, -1));
@@ -260,15 +257,7 @@ short_path_container_t& Graph::GetPaths() {
     shortest_paths_.assign(N, std::vector<std::vector<size_t>>(N));
     for (size_t i = 0; i < N; ++i) {
       for (size_t j = 0; j < N; ++j) {
-        if (i != j && next_[i][j] != -1) {
-          std::vector<size_t> path = {i};
-          size_t current = i;
-          while (current != j) {
-            current = next_[current][j];
-            path.push_back(current);
-          }
-          shortest_paths_[i][j] = path;
-        }
+        shortest_paths_[i][j] = ReconstructPath(i, j, next_);
       }
     }
   }
@@ -282,10 +271,7 @@ std::vector<size_t> Graph::ShortestPath(size_t from, size_t to, int64_t INF) {
   if (this->next_.empty() || this->distance_.empty()) {
     this->ShortestPathsAndCosts(INF);
   }
-  if (from >= this->next_.size() || to >= this->next_.size()) {
-    return {};
-  }
-  return this->ReconstructPath(from, to, next_);
+  return ReconstructPath(from, to, next_);
 }
 
 std::vector<size_t> Graph::ReconstructPath(size_t from,
@@ -306,7 +292,7 @@ std::vector<size_t> Graph::ReconstructPath(size_t from,
       path.push_back(current);
       ++steps;
     }
-    return current == to ? path : std::vector<size_t>{};
+    if (current == to) return path;
   }
   return {};
 }

@@ -16,12 +16,10 @@
 
 /**
  * @file swath.cpp
- * @brief Fields2Cover Swath implementation.
+ * @brief Represent one directed coverage pass and its working width.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/swath.hpp"
 

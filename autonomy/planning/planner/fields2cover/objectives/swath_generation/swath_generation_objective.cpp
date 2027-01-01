@@ -16,31 +16,35 @@
 
 /**
  * @file swath_generation_objective.cpp
- * @brief Fields2Cover swath generation objective implementation.
+ * @brief Evaluate candidate swath layouts and orientations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_generation_objective.hpp"
 
 namespace autonomy::planning::planner::fields2cover::obj {
+
+namespace {
+/// Preserve the objective's virtual overload for each item and optional field.
+template <typename Range, typename... Field>
+double SumCosts(SGObjective& objective, const Range& items, const Field&... field) {
+  double total = 0.0;
+  for (const auto& item : items) total += objective.ComputeCost(field..., item);
+  return total;
+}
+}  // namespace
 
 double SGObjective::ComputeCost(const F2CSwath&) {
   return 0.0;
 }
 
 double SGObjective::ComputeCost(const F2CSwaths& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-      [this] (double init, const auto& s) {
-      return init + this->ComputeCost(s);});
+  return SumCosts(*this, swaths);
 }
 
 double SGObjective::ComputeCost(const F2CSwathsByCells& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-      [this] (double init, const auto& s) {
-      return init + this->ComputeCost(s);});
+  return SumCosts(*this, swaths);
 }
 
 double SGObjective::ComputeCost(const F2CCell& cell) {
@@ -48,9 +52,7 @@ double SGObjective::ComputeCost(const F2CCell& cell) {
 }
 
 double SGObjective::ComputeCost(const F2CCells& cells) {
-  return std::accumulate(cells.begin(), cells.end(), 0.0,
-      [this] (double init, const auto& s) {
-      return init + this->ComputeCost(s);});
+  return SumCosts(*this, cells);
 }
 
 double SGObjective::ComputeCost(
@@ -70,27 +72,23 @@ double SGObjective::ComputeCost(
 
 double SGObjective::ComputeCost(
     const F2CCell& c, const F2CSwaths& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-    [this, &c] (double init, const auto& s) {return init + ComputeCost(c, s);});
+  return SumCosts(*this, swaths, c);
 }
 
 double SGObjective::ComputeCost(const F2CCell& c,
     const F2CSwathsByCells& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-    [this, &c] (double init, const auto& s) {return init + ComputeCost(c, s);});
+  return SumCosts(*this, swaths, c);
 }
 
 
 double SGObjective::ComputeCost(
     const F2CCells& c, const F2CSwaths& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-    [this, &c] (double init, const auto& s) {return init + ComputeCost(c, s);});
+  return SumCosts(*this, swaths, c);
 }
 
 double SGObjective::ComputeCost(const F2CCells& c,
     const F2CSwathsByCells& swaths) {
-  return std::accumulate(swaths.begin(), swaths.end(), 0.0,
-    [this, &c] (double init, const auto& s) {return init + ComputeCost(c, s);});
+  return SumCosts(*this, swaths, c);
 }
 
 

@@ -16,12 +16,10 @@
 
 /**
  * @file headland_generator_base.cpp
- * @brief Fields2Cover headland generator base implementation.
+ * @brief Define how to separate headlands from the working area.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/headland_generator/headland_generator_base.hpp"

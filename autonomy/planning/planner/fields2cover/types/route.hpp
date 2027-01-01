@@ -18,11 +18,10 @@
 
 /**
  * @file route.hpp
- * @brief Fields2Cover Route.
+ * @brief Organize swath groups and their connecting paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <algorithm>
 #include <vector>

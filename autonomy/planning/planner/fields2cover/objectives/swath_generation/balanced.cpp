@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+/**
+ * @file balanced.cpp
+ * @brief Score coverage loss and travel effort for a candidate swath heading.
+ */
+
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/balanced.hpp"
 
 #include <algorithm>

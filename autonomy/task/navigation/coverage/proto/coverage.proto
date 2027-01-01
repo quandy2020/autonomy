@@ -146,6 +146,9 @@ message NavigateCompleteCoverageAction {
     optional double estimated_covered_area = 13;
     // Effective cell side (m), reported with the estimate.
     optional double coverage_grid_resolution = 14;
+    // Zero-based original work chunk indices near the current blocked interval.
+    // Includes completed work if nearby. Candidates only, never completion credit.
+    repeated uint32 affected_work_candidates = 15;
   }
   message Result { ErrorCode error_code = 1; string error_msg = 2; double navigation_time = 3; uint32 completed_segments = 4;
     double completed_work_distance = 5;

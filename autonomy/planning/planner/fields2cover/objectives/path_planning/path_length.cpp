@@ -16,12 +16,10 @@
 
 /**
  * @file path_length.cpp
- * @brief Fields2Cover path length implementation.
+ * @brief Evaluate the travel distance of a planned path.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/path_planning/path_planning_objective.hpp"
 

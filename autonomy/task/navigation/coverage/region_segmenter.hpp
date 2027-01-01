@@ -88,8 +88,8 @@ class RegionSegmenter {
    *
    * @param[in] map Occupancy grid in its own frame.
    * @param[in] options Threshold, passage width, clearance and area limits.
-   * @return Room polygons in the map frame, largest first; empty when the map
-   *         has no traversable area.
+   * @return Room polygons in the map frame, largest first.
+   * @throws RequestException If the grid is invalid or no room survives filtering.
    */
   static std::vector<F2CCells> MapSplit(const proto::OccupancyMap& map,
                                        const MapOptions& options);
@@ -109,6 +109,14 @@ class RegionSegmenter {
    * @return Area in square metres.
    */
   static double Area(const F2CCells& cells);
+
+ private:
+  /**
+   * @brief Validates the grid and grows room seeds within traversable space.
+   * @return Row-major room identifiers, with -1 for unassigned cells.
+   */
+  static std::vector<int> LabelRooms(const proto::OccupancyMap& map,
+                                     const MapOptions& options);
 };
 
 }  // namespace autonomy::task::coverage

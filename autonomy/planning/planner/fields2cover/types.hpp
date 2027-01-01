@@ -18,11 +18,10 @@
 
 /**
  * @file types.hpp
- * @brief Fields2Cover types.
+ * @brief Collect shared geometry and motion types for coverage planning.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 

@@ -18,11 +18,10 @@
 
 /**
  * @file multi_point.hpp
- * @brief Fields2Cover MultiPoint.
+ * @brief Store and traverse collections of planar points.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/geometries.hpp"

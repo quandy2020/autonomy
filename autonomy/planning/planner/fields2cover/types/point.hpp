@@ -18,17 +18,17 @@
 
 /**
  * @file point.hpp
- * @brief Fields2Cover Point.
+ * @brief Represent positions and perform planar vector operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/geometry.hpp"
@@ -113,6 +113,38 @@ struct Point : public Geometry<NativeGeom, WkbKind::kPoint> {
       const Point& l2_s, const Point& l2_e);
 
   Point ClosestPointInSegment(const Point& seg_s, const Point& seg_e) const;
+
+  /**
+   * @brief Select the first nearest projection without storing all candidates.
+   * @param[in] count Number of segments, rings or cells to inspect.
+   * @param[in] project Return the projected point at a zero-based index.
+   * @throws std::out_of_range When there is no geometry to project onto.
+   */
+  template <typename Projection>
+  Point ClosestProjection(size_t count, Projection project) const {
+    if (count == 0) throw std::out_of_range("Cannot project onto empty geometry");
+    Point best = project(0);
+    double minimum = best.Distance(*this);
+    for (size_t i = 1; i < count; ++i) {
+      Point candidate = project(i);
+      const double distance = candidate.Distance(*this);
+      if (distance < minimum) {
+        minimum = distance;
+        best = std::move(candidate);
+      }
+    }
+    return best;
+  }
+
+  /// Project onto consecutive vertices, including an explicitly closed ring.
+  template <typename Curve>
+  Point ClosestPointOnCurve(const Curve& curve) const {
+    const size_t count = curve.size();
+    if (count == 1) return curve.GetGeometry(0);
+    return ClosestProjection(count == 0 ? 0 : count - 1, [&](size_t i) {
+      return ClosestPointInSegment(curve.GetGeometry(i), curve.GetGeometry(i + 1));
+    });
+  }
 
   template <class T>
   std::vector<T> RotateFromPoint(double angle, const std::vector<T>& t) const;

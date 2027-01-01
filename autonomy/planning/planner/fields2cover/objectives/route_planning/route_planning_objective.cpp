@@ -16,12 +16,10 @@
 
 /**
  * @file route_planning_objective.cpp
- * @brief Fields2Cover route planning objective implementation.
+ * @brief Score travel between route elements.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/route_planning/route_planning_objective.hpp"
 

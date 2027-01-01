@@ -102,6 +102,16 @@ def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
                 break
 
 
+_WINDOWS_INVALID_PATH_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')
+
+
+def check_portable_paths(files: list[str], errors: list[str]) -> None:
+    """Reject paths that cannot be checked out on Windows runners (e.g. ``:``)."""
+    for rel in files:
+        if _WINDOWS_INVALID_PATH_CHARS.search(rel):
+            errors.append(f"Path is not portable to Windows checkouts: {rel}")
+
+
 def check_gpl_isolation(files: list[str], errors: list[str]) -> None:
     for rel in files:
         if rel == "scripts/check_repo_hygiene.py":
@@ -223,6 +233,7 @@ def main() -> int:
 
     check_gpl_cmake_defaults(errors)
     check_forbidden_paths(files, errors)
+    check_portable_paths(files, errors)
     check_gpl_isolation(files, errors)
     check_cpp20_compat(files, errors)
     check_large_files(files, errors)

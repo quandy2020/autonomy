@@ -22,8 +22,10 @@
 #ifndef AUTONOMY_TASK_NAVIGATION_COVERAGE_COVERAGE_SERVER_HPP_
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_COVERAGE_SERVER_HPP_
 
+#include "autonomy/task/navigation/coverage/coverage_export.hpp"
 #include "autonomy/task/navigation/coverage/decomp_generator.hpp"
 #include "autonomy/task/navigation/coverage/headland_generator.hpp"
+#include "autonomy/task/navigation/coverage/obstacle_overlay.hpp"
 #include "autonomy/task/navigation/coverage/path_generator.hpp"
 #include "autonomy/task/navigation/coverage/robot_params.hpp"
 #include "autonomy/task/navigation/coverage/route_generator.hpp"
@@ -77,48 +79,6 @@ class CoverageServer {
   // Configuration snapshot used when a request leaves values empty.
   Configuration config_;
 };
-
-/**
- * @brief Exports every path state as sampled poses with its direction.
- *
- * Conversion preserves the metric segment length, the vehicle heading, the
- * travel direction and the work semantics (swath versus turn), so a consumer
- * can rebuild the original path.
- *
- * @param[in] path Path to export.
- * @param[in] field Field providing the output reference point.
- * @param[in] frame Frame id written into every message header.
- * @param[in] cartesian Whether the output stays in the Cartesian frame.
- * @param[in] step Sample distance along each state, metres.
- * @param[out] output Result receiving poses, states and turn metadata.
- */
-void ExportPath(const F2CPath& path, const F2CField& field,
-                const std::string& frame, bool cartesian, double step,
-                ComputeAction::Result& output);
-
-/**
- * @brief Exports the coverage swaths in the requested coordinate frame.
- * @param[in] swaths Swaths to export.
- * @param[in] field Field providing the output reference point.
- * @param[in] frame Frame id written into every message header.
- * @param[in] cartesian Whether the output stays in the Cartesian frame.
- * @param[in] ordered Whether @p swaths already follow the route order.
- * @param[out] output Path components receiving the swath geometry.
- */
-void ExportSwaths(const F2CSwaths& swaths, const F2CField& field,
-                  const std::string& frame, bool cartesian, bool ordered,
-                  proto::PathComponents& output);
-
-/**
- * @brief Apply configured curvature limits and optional longitudinal passes.
- * @param[in,out] path Planned work or transfer states in execution order.
- * @param[in] config Validated paired acceleration and braking limits.
- */
-void ApplyMotionLimits(F2CPath& path, const Configuration& config);
-
-/// Rasterize operator exclusions before checking an execution-time detour.
-proto::OccupancyMap ApplyObstaclePolygons(const proto::OccupancyMap& map,
-                                          const proto::CoverageRequest& goal);
 
 }  // namespace autonomy::task::coverage
 

@@ -34,51 +34,11 @@
 #include "autonomy/task/navigation/coverage/coverage_server.hpp"
 #include "autonomy/task/navigation/coverage/execution.hpp"
 #include "autonomy/task/navigation/coverage/segment.hpp"
+#include "autonomy/task/navigation/coverage/work_obstruction.hpp"
+#include "autonomy/task/navigation/coverage/work_spatial_index.hpp"
 #include "autonomy/task/navigation/coverage/work_trace.hpp"
 #include "autonomy/task/navigation/navigation_client.hpp"
 namespace autonomy::task::coverage {
-/**
- * @brief Track repeated costmap observations of one unsent work interval.
- *
- * Indices are local to an unchanged segment. A different interval needs
- * independent confirmation. A failed bypass expires only on a fresh check.
- */
-class WorkObstruction {
- public:
-  using Clock = std::chrono::steady_clock;
-  enum class Decision { kConfirm, kTryBypass, kCoolingDown };
-
-  /**
-   * @param[in] segment Original route index, including deferred work.
-   * @param[in] first First blocked pose in the current chunk.
-   * @param[in] last Last blocked pose in the current chunk.
-   * @param[in] now Monotonic arrival time of the validation result.
-   * @return Whether to wait, plan a bypass, or use ordinary deferral.
-   */
-  Decision Observe(size_t segment, int first, int last, Clock::time_point now) {
-    if (!segment_ || *segment_ != segment || first_ != first || last_ != last) {
-      segment_ = segment;
-      first_ = first;
-      last_ = last;
-      retry_after_ = Clock::time_point{};
-      return Decision::kConfirm;
-    }
-    return now < retry_after_ ? Decision::kCoolingDown : Decision::kTryBypass;
-  }
-
-  /// Allow two maximum backoff periods before retrying the same bypass.
-  void Failed(Clock::time_point now) { retry_after_ = now + std::chrono::seconds(8); }
-
-  /// Forget the index range after clearance or a change in segment geometry.
-  void Clear() { segment_.reset(); }
-
- private:
-  std::optional<size_t> segment_;
-  int first_{0};
-  int last_{0};
-  Clock::time_point retry_after_{};
-};
-
 /**
  * @brief NativeExecution execution lifecycle and task actions.
  */
@@ -160,6 +120,10 @@ class NativeExecution : public Execution {
   }
   /// True while waiting for a blocked segment to become traversable.
   bool WaitingForClearance() const { return blocked_; }
+  /// Advisory route positions from the latest blocked primary path check.
+  const std::vector<std::size_t>& AffectedWorkCandidates() const {
+    return affected_work_;
+  }
   /// Successful work-segment length in metres, excluding approach and transit.
   double CompletedWorkDistance() const { return completed_work_distance_; }
   /**
@@ -184,7 +148,13 @@ class NativeExecution : public Execution {
   bool PrepareDetour(const Segment& segment);
 
   /// Route changes are applied only on the navigator thread after validation.
-  enum class TransferPurpose { kApproach, kTransit, kDefer, kSuffix, kReturn };
+  enum class TransferPurpose {
+    kApproach,
+    kTransit,
+    kDefer,
+    kSuffix,
+    kReturn
+  };
 
   /** @brief Start one planner request without waiting for the remote action.
    * @param[in] target Destination in the coverage frame.
@@ -193,6 +163,18 @@ class NativeExecution : public Execution {
    */
   bool StartTransfer(const automsgs::msgs::geometry_msgs::PoseStamped& target,
                      TransferPurpose purpose);
+
+  /// Probe one adjacent candidate within the shared lookahead deadline.
+  bool ProbeNextWork();
+  /// Request a transfer past confirmed work without committing the queue.
+  bool StartDeferral(std::size_t count);
+  /// Resolve an advisory lookahead without changing the completion cursor.
+  BT::NodeStatus PollWorkLookahead();
+  navigation::NavigationClient::PathValidationFuture lookahead_;
+  std::chrono::steady_clock::time_point lookahead_deadline_{};
+  std::size_t lookahead_index_{0};
+  /// Confirmed contiguous work chunks, including the original blocked chunk.
+  std::size_t pending_deferrals_{0};
 
   /// Poll once, discarding expired or superseded plans before changing the route.
   BT::NodeStatus PollTransfer();
@@ -214,6 +196,7 @@ class NativeExecution : public Execution {
   /// During the first pass, all deferred IDs precede the current original ID.
   /// The final pass visits these IDs once, in their original order.
   size_t CurrentIndex() const {
+    if (resuming_deferred_) return deferred_.front();
     const size_t primary_count = segments_.size() - deferred_.size();
     return index_ < primary_count ? index_ + deferred_.size()
                                   : deferred_.at(index_ - primary_count);
@@ -221,6 +204,15 @@ class NativeExecution : public Execution {
   const Segment& CurrentSegment() const {
     return segments_[CurrentIndex()];
   }
+  /// Probe the oldest deferred chunk only at a completed primary boundary.
+  void ProbeDeferredWork();
+  /// A clear probe permits a tool-off return, never direct motion dispatch.
+  BT::NodeStatus PollDeferredWork();
+  /// Retain the queued chunk and return to the unchanged primary cursor.
+  void ResumePrimaryRoute();
+  navigation::NavigationClient::PathValidationFuture deferred_check_;
+  std::chrono::steady_clock::time_point deferred_deadline_{};
+  bool resuming_deferred_{false};
   std::vector<size_t> deferred_;
   bool repositioning_{false};
   bool need_return_{false};
@@ -234,9 +226,11 @@ class NativeExecution : public Execution {
   std::optional<Segment> work_suffix_;
   /// Cancel an unsent or drained suffix attempt without crediting its gap.
   void AbandonSuffix();
-  /// Suffix observations count toward area but never justify prefix trimming.
-  bool suffix_dispatch_{false};
+  /// Suffix and deferred observations cannot trim the primary checkpoint.
+  bool nonprefix_dispatch_{false};
   WorkObstruction obstruction_;
+  std::optional<WorkSpatialIndex> work_index_;
+  std::vector<std::size_t> affected_work_;
   /// Back off repeated failed checks until physical progress resumes.
   void ScheduleBlockedRetry();
   int retry_seconds_{1};

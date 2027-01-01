@@ -18,11 +18,10 @@
 
 /**
  * @file direct_distance_path_objective.hpp
- * @brief Fields2Cover direct distance path objective.
+ * @brief Estimate route connections by endpoint distance.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/route_planning/route_planning_objective.hpp"

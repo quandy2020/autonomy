@@ -18,11 +18,10 @@
 
 /**
  * @file geometry.hpp
- * @brief Fields2Cover Geometry.
+ * @brief Wrap native geometry operations for typed field primitives.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <functional>
 #include <memory>
@@ -32,7 +31,7 @@
 #include <iostream>
 #include <boost/math/constants/constants.hpp>
 #include "autonomy/common/math/math_utils.hpp"
-#include "autonomy/planning/planner/fields2cover/types/native_geom.hpp"
+#include "autonomy/planning/planner/fields2cover/types/native_geometry.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
 
@@ -70,6 +69,9 @@ struct Geometry {
 
   bool operator !=(const Geometry<T, R>& geom2) const;
   bool operator ==(const Geometry<T, R>& geom2) const;
+
+  /// Obtain all bounds in a single traversal. Empty geometries have zero bounds.
+  Envelope GetEnvelope() const;
 
   /**
    * @brief Get the minimum x value of the geometry.

@@ -23,9 +23,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
+#include <memory>
 #include <stdexcept>
-#include <utility>
 
 #include "autonomy/planning/planner/fields2cover/path_planning/constrained_connection.hpp"
 
@@ -144,170 +143,6 @@ F2CPath ConnectRings(const F2CCells& rings, const F2CRobot& robot,
 
 }  // namespace
 
-CoverageGrid::CoverageGrid(const F2CCells& target, double tool_width)
-    : target_(target), half_width_(0.5 * tool_width) {
-  if (target.IsEmpty() || !std::isfinite(tool_width) || half_width_ <= 0.0) {
-    throw std::invalid_argument("Invalid coverage grid target or tool width");
-  }
-  origin_x_ = target.GetDimMinX();
-  origin_y_ = target.GetDimMinY();
-  const double width = target.GetDimMaxX() - origin_x_;
-  const double height = target.GetDimMaxY() - origin_y_;
-  if (!std::isfinite(width) || !std::isfinite(height) ||
-      width <= 0.0 || height <= 0.0) {
-    throw std::invalid_argument("Invalid coverage grid bounds");
-  }
-  // At most 4096 x 4096 bytes, even for sparse, large maps.
-  constexpr int kMaxSide = 4096;
-  resolution_ = std::max({0.05, width / kMaxSide, height / kMaxSide});
-  columns_ = static_cast<int>(std::ceil(width / resolution_));
-  rows_ = static_cast<int>(std::ceil(height / resolution_));
-  visited_.resize(columns_ * rows_);
-}
-
-void CoverageGrid::Observe(const F2CPathState& state) {
-  if (!types::IsWorkSection(state.type) || !std::isfinite(state.len) ||
-      state.len <= 0.0 || !std::isfinite(state.angle)) {
-    return;
-  }
-  const double x = state.point.GetX();
-  const double y = state.point.GetY();
-  const auto end = state.AtEnd();
-  if (!std::isfinite(x) || !std::isfinite(y) ||
-      !std::isfinite(end.GetX()) || !std::isfinite(end.GetY())) {
-    return;
-  }
-  const double dx = (end.GetX() - x) / state.len;
-  const double dy = (end.GetY() - y) / state.len;
-  const auto index = [this](double offset, int limit) {
-    return static_cast<int>(std::clamp(offset / resolution_, 0.0,
-                                       static_cast<double>(limit - 1)));
-  };
-  const double margin_x = half_width_ * std::abs(dy);
-  const double margin_y = half_width_ * std::abs(dx);
-  const int left = index(std::min(x, end.GetX()) - margin_x - origin_x_, columns_);
-  const int right = index(std::max(x, end.GetX()) + margin_x - origin_x_, columns_);
-  const int bottom = index(std::min(y, end.GetY()) - margin_y - origin_y_, rows_);
-  const int top = index(std::max(y, end.GetY()) + margin_y - origin_y_, rows_);
-  for (int row = bottom; row <= top; ++row) {
-    const double cy = origin_y_ + (row + 0.5) * resolution_;
-    for (int column = left; column <= right; ++column) {
-      auto& visited = visited_[row * columns_ + column];
-      if (visited) continue;
-      const double cx = origin_x_ + (column + 0.5) * resolution_;
-      const double along = (cx - x) * dx + (cy - y) * dy;
-      const double lateral = (cy - y) * dx - (cx - x) * dy;
-      if (along < 0.0 || along >= state.len ||
-          lateral < -half_width_ || lateral >= half_width_) {
-        continue;
-      }
-      if (target_.IsPointIn(F2CPoint(cx, cy))) ++covered_;
-      visited = 1;
-    }
-  }
-}
-
-CoverageReport EvaluateCoverage(const F2CCells& target, const F2CPath& path,
-                                double tool_width) {
-  if (!std::isfinite(tool_width) || tool_width <= 0.0) {
-    throw std::invalid_argument("Tool width must be finite and positive");
-  }
-  CoverageReport report;
-  report.target_area = target.Area();
-  report.uncovered = target;
-  if (report.target_area <= 0.0) {
-    return report;
-  }
-  for (size_t i = 0; i < path.size() && !report.uncovered.IsEmpty(); ++i) {
-    const auto& state = path[i];
-    if (state.len <= 0.0 || !types::IsWorkSection(state.type)) {
-      continue;
-    }
-    // Collapse sampled straight runs before expensive polygon operations.
-    auto end = state.AtEnd();
-    while (i + 1 < path.size()) {
-      const auto& next = path[i + 1];
-      if (next.type != state.type || next.dir != state.dir ||
-          std::abs(next.angle - state.angle) > 1e-10 ||
-          end.Distance(next.point) > 1e-8) {
-        break;
-      }
-      end = next.AtEnd();
-      ++i;
-    }
-    const auto sweep = F2CCells::buffer(F2CLineString(state.point, end),
-                                        0.5 * tool_width);
-    report.uncovered = report.uncovered.difference(sweep);
-  }
-  report.covered_area = std::clamp(report.target_area - report.uncovered.Area(),
-                                   0.0, report.target_area);
-  report.coverage_ratio = report.covered_area / report.target_area;
-  return report;
-}
-
-F2CSwaths GenerateGapSwaths(const F2CCells& uncovered, const F2CCells& centers,
-                            double tool_width, double min_gap_area) {
-  if (!std::isfinite(tool_width) || tool_width <= 0.0 ||
-      !std::isfinite(min_gap_area) || min_gap_area < 0.0) {
-    throw std::invalid_argument("Invalid recovery width or area threshold");
-  }
-  F2CSwaths strips;
-  if (uncovered.IsEmpty() || centers.IsEmpty()) {
-    return strips;
-  }
-  const auto gaps = uncovered.intersection(centers);
-  sg::BruteForce generator;
-  for (const auto& gap : gaps) {
-    if (gap.Area() < min_gap_area) {
-      continue;
-    }
-    const double width = gap.GetWidth();
-    const double height = gap.GetHeight();
-    const double angle = width >= height ? 0.0 : 0.5 * M_PI;
-    F2CSwaths best;
-    if (std::min(width, height) <= tool_width) {
-      const F2CPoint center(gap.GetDimMinX() + 0.5 * width,
-                            gap.GetDimMinY() + 0.5 * height);
-      const auto line = gap.CreateStraightLongLine(center, angle);
-      best.Append(gap.GetLinesInside(line), tool_width);
-    } else {
-      best = generator.GenerateSwaths(angle, tool_width, gap);
-    }
-
-    // Axis-aligned rectangles already have a long-axis pass. For concave
-    // corners and rotated slivers, compare actual clipped footprints before
-    // accepting a direction that could fragment one strip into many.
-    if (gap.Area() < width * height * (1.0 - 1e-6)) {
-      obj::FieldCoverage coverage;
-      double best_ratio = coverage.ComputeCost(gap, best);
-      const auto consider = [&](double heading) {
-        auto candidate = generator.GenerateSwaths(heading, tool_width, gap);
-        if (!candidate.size()) return;
-        const double ratio = coverage.ComputeCost(gap, candidate);
-        if (ratio > best_ratio + 1e-6 ||
-            (std::abs(ratio - best_ratio) <= 1e-6 && candidate.size() < best.size())) {
-          best = std::move(candidate);
-          best_ratio = ratio;
-        }
-      };
-      const auto ring = gap.GetExteriorRing();
-      double longest = 0.0;
-      double heading = angle;
-      for (size_t i = 1; i < ring.size(); ++i) {
-        const double length = ring[i].Distance(ring[i - 1]);
-        if (length > longest) {
-          longest = length;
-          heading = (ring[i] - ring[i - 1]).GetAngleFromPoint();
-        }
-      }
-      if (std::abs(std::sin(2.0 * heading)) > 1e-6) consider(heading);
-      if (best_ratio < 0.999) consider(angle + 0.5 * M_PI);
-    }
-    strips.Append(best);
-  }
-  return strips;
-}
-
 F2CCells ApplyExclusionZones(const F2CCells& field,
                              const F2CCells& no_go_zones,
                              const F2CCells& mop_free_zones,
@@ -328,135 +163,6 @@ F2CPath BuildEdgeCleanPath(const F2CCells& rings, const F2CRobot& robot,
   // Hole boundaries are excluded by FreeSpace. Keep the centre just inside.
   return ConnectRings(rings.buffer(-1e-5), robot, step_size, 0.0, turn,
                       FreeSpace(rings));
-}
-
-void ApplyCurvatureSpeedLimits(F2CPath* path, double max_angular_speed,
-                               double max_lateral_accel) {
-  if (!std::isfinite(max_angular_speed) || max_angular_speed < 0.0 ||
-      !std::isfinite(max_lateral_accel) || max_lateral_accel < 0.0) {
-    throw std::invalid_argument("Curvature limits must be finite and nonnegative");
-  }
-  if (!path || (max_angular_speed == 0.0 && max_lateral_accel == 0.0)) {
-    return;
-  }
-  for (size_t i = 1; i < path->size(); ++i) {
-    auto& previous = (*path)[i - 1];
-    auto& current = (*path)[i];
-    if (previous.type == PathSectionType::SPIN ||
-        current.type == PathSectionType::SPIN || previous.dir != current.dir ||
-        previous.len <= 0.0 || current.len <= 0.0) {
-      continue;
-    }
-    const double angle = F2CPoint::GetAngleDiffAbs(previous.angle, current.angle);
-    if (angle <= 1e-12) {
-      continue;
-    }
-    // Each heading describes a straight chord. Use the shorter adjacent
-    // distance so a long work strip cannot mask a tight entry into a turn.
-    const double radius = std::min(previous.len, current.len) / angle;
-    double limit = std::numeric_limits<double>::infinity();
-    if (max_angular_speed > 0.0) {
-      limit = max_angular_speed * radius;
-    }
-    if (max_lateral_accel > 0.0) {
-      limit = std::min(limit, std::sqrt(max_lateral_accel * radius));
-    }
-    previous.velocity = std::min(previous.velocity, limit);
-    current.velocity = std::min(current.velocity, limit);
-  }
-}
-
-void ApplyTrapezoidalVelocityProfile(F2CPath* path, double cruise_vel,
-                                     double turn_vel, double max_accel,
-                                     double max_decel, double max_angular_speed,
-                                     double max_lateral_accel) {
-  if (path == nullptr || path->size() == 0) {
-    return;
-  }
-  const size_t n = path->size();
-  for (double limit : {cruise_vel, turn_vel, max_accel, max_decel}) {
-    if (!std::isfinite(limit) || limit <= 0.0) {
-      throw std::invalid_argument("Motion limits must be finite and positive");
-    }
-  }
-  const double v_cruise = cruise_vel;
-  const double v_turn = std::min(turn_vel, v_cruise);
-
-  ApplyCurvatureSpeedLimits(path, max_angular_speed, max_lateral_accel);
-  std::vector<double> vel(n, v_cruise);
-  for (size_t i = 0; i < n; ++i) {
-    const auto& st = (*path)[i];
-    // A lower tool or manoeuvre speed remains binding even on straight paths.
-    if (!std::isfinite(st.velocity) || st.velocity < 0.0 ||
-        !std::isfinite(st.len) || st.len < 0.0) {
-      throw std::invalid_argument("Invalid velocity profile state");
-    }
-    vel[i] = std::min(vel[i], st.velocity);
-    if (st.type == types::PathSectionType::SPIN) {
-      vel[i] = 0.0;
-      continue;
-    }
-    if (st.type == types::PathSectionType::TURN ||
-        st.type == types::PathSectionType::EDGE ||
-        st.type == types::PathSectionType::DOCK) {
-      vel[i] = std::min(vel[i], v_turn);
-    }
-    if (i + 1 < n) {
-      const auto& next = (*path)[i + 1];
-      if (next.type == types::PathSectionType::SPIN ||
-          next.dir != st.dir ||
-          F2CPoint::GetAngleDiffAbs(st.angle, next.angle) > 0.2) {
-        vel[i] = std::min(vel[i], v_turn);
-      }
-    }
-  }
-  vel.front() = std::min(vel.front(), v_turn);
-  if (path->back().len == 0.0) vel.back() = 0.0;
-
-  // A reversal or explicit stop separates independent speed profiles. A
-  // zero-length marker with a positive speed is only a geometric join.
-  const auto stop = [](const F2CPathState& state) {
-    return state.type == types::PathSectionType::SPIN ||
-           (state.len == 0.0 && state.velocity == 0.0);
-  };
-  size_t previous = n;
-  bool restart = false;
-  for (size_t i = 0; i < n; ++i) {
-    const auto& current = (*path)[i];
-    if (stop(current)) {
-      restart = true;
-      continue;
-    }
-    if (current.len == 0.0) continue;
-    if (restart || (previous != n && (*path)[previous].dir != current.dir)) {
-      vel[i] = std::min(vel[i], std::sqrt(2.0 * max_accel * current.len));
-    } else if (previous != n) {
-      const double reachable = std::sqrt(vel[previous] * vel[previous] +
-                                         2.0 * max_accel * (*path)[previous].len);
-      vel[i] = std::min(vel[i], reachable);
-    }
-    restart = false;
-    previous = i;
-  }
-
-  // Brake to rest at the end, at explicit stops and before each reversal.
-  size_t next = n;
-  for (size_t i = n; i-- > 0;) {
-    const auto& current = (*path)[i];
-    if (stop(current)) {
-      next = n;
-      continue;
-    }
-    if (current.len == 0.0) continue;
-    const double target = next != n && current.dir == (*path)[next].dir ? vel[next] : 0.0;
-    const double allowed = std::sqrt(target * target + 2.0 * max_decel * current.len);
-    vel[i] = std::min(vel[i], allowed);
-    next = i;
-  }
-
-  for (size_t i = 0; i < n; ++i) {
-    (*path)[i].velocity = vel[i];
-  }
 }
 
 namespace {
@@ -499,23 +205,18 @@ void RecoverGaps(CleaningPlan* plan, const F2CRobot& robot,
       continue;
     }
     const auto cursor = plan->path.back().AtEnd();
-    if (cursor.Distance(strip.EndPoint()) < cursor.Distance(strip.StartPoint())) {
-      strip.Reverse();
-    }
-    for (int direction = 0; direction < 2; ++direction) {
-      if (direction == 1) {
-        strip.Reverse();
-      }
-      strip.SetId(static_cast<int>(plan->swath_spans.size()));
-      try {
-        AppendWorkStrip(plan, robot, turn, free_space, strip,
-                        plan->swath_spans.size());
-      } catch (const std::runtime_error&) {
-        // SearchConnection throws before appending an infeasible approach.
-        continue;
-      }
+    strip.SetId(static_cast<int>(plan->swath_spans.size()));
+    if (TryGapDirections(strip, cursor, [&](const F2CSwath& oriented) {
+          try {
+            AppendWorkStrip(plan, robot, turn, free_space, oriented,
+                            plan->swath_spans.size());
+            return true;
+          } catch (const std::runtime_error&) {
+            // SearchConnection fails before appending an infeasible approach.
+            return false;
+          }
+        })) {
       accepted.emplace_back(strip);
-      break;
     }
   }
   if (accepted.size() > 0) {

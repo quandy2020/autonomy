@@ -26,6 +26,7 @@
 
 #include "autonomy/task/navigation/coverage/generator_utils.hpp"
 #include "autonomy/task/navigation/coverage/robot_params.hpp"
+#include "autonomy/task/navigation/coverage/route_geometry.hpp"
 namespace autonomy::task::coverage {
 namespace {
 
@@ -99,39 +100,21 @@ void AppendConnector(F2CPath& path, const F2CPoint& target, double target_angle,
     return;
   }
   const double start_angle = path.back().angle;
-  const double d1x = std::cos(start_angle), d1y = std::sin(start_angle);
-  const double d2x = std::cos(target_angle), d2y = std::sin(target_angle);
-  const double dx = target.GetX() - from.GetX();
-  const double dy = target.GetY() - from.GetY();
-  const double denominator = d1x * d2y - d1y * d2x;
-  bool have_corner = false;
-  F2CPoint corner;
-  if (std::abs(denominator) > 1e-4) {
-    const double along = (dx * d2y - dy * d2x) / denominator;
-    corner = F2CPoint(from.GetX() + d1x * along, from.GetY() + d1y * along);
-    const double behind =
-        (corner.GetX() - target.GetX()) * d2x +
-        (corner.GetY() - target.GetY()) * d2y;
-    have_corner = along > 1e-3 && behind <= 1e-3;
-  }
+  const auto corner = TurnControlPoint(from, start_angle, target, target_angle,
+                                       /*require_forward_arrival=*/true);
   // A quadratic Bezier that is tangent to both edges rounds the corner.  Its
   // endpoint curvature is 1/arm, so a short arm (a short wall segment or a
   // narrow headland band) would break the robot's turning radius.  Sample the
   // curve first and only keep it when the sampled curvature stays feasible.
-  if (have_corner) {
-    const double span = from.Distance(corner) + corner.Distance(target);
+  if (corner) {
+    const double span = from.Distance(*corner) + corner->Distance(target);
     const int steps = std::clamp(
         static_cast<int>(std::ceil(span / config.turn_point_distance)), 2, 256);
     std::vector<F2CPoint> samples;
     samples.reserve(static_cast<std::size_t>(steps));
     for (int i = 1; i <= steps; ++i) {
       const double t = static_cast<double>(i) / steps;
-      const double u = 1.0 - t;
-      samples.emplace_back(
-          u * u * from.GetX() + 2.0 * u * t * corner.GetX() +
-              t * t * target.GetX(),
-          u * u * from.GetY() + 2.0 * u * t * corner.GetY() +
-              t * t * target.GetY());
+      samples.push_back(SampleQuadraticTurn(from, *corner, target, t));
     }
     const double limit =
         1.01 / std::max(1e-6, robot.GetMinTurningRadius());
@@ -170,7 +153,7 @@ void AppendConnector(F2CPath& path, const F2CPoint& target, double target_angle,
   // Tight corner: the band cannot host a radius-limited arc, so pivot in place
   // at the wall corner.  Zero-length states keep the curvature check valid on
   // both sides of the rotation.
-  const F2CPoint pivot = have_corner ? corner : target;
+  const F2CPoint& pivot = corner ? *corner : target;
   if (pivot.Distance(from) > 1e-6) {
     const double heading = (pivot - from).GetAngleFromPoint();
     if (std::abs(F2CPoint::GetAngleDiffAbs(start_angle, heading)) > 1e-9) {

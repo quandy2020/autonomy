@@ -16,12 +16,10 @@
 
 /**
  * @file swath_length.cpp
- * @brief Fields2Cover swath length implementation.
+ * @brief Measure the total length of candidate work passes.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_length.hpp"
 

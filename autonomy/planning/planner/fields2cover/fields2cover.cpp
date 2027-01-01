@@ -16,12 +16,10 @@
 
 /**
  * @file fields2cover.cpp
- * @brief Fields2Cover fields2cover implementation.
+ * @brief Plan field coverage from boundary geometry to ordered paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <cmath>
@@ -131,71 +129,46 @@ F2CRoute PlanCovRoute(const F2CRobot& robot, const F2CCells& cells,
 
   F2CCells mainland;
   F2CCells fast_hl_rings;
+  const auto generate = [&](hg::HeadlandGeneratorBase& generator) {
+    // Required headlands depend on track angles even without explicit rings.
+    if (opt.hg_alg == HGAlg::REQUIRED) {
+      const std::vector<double> angles(work_cells.size(), opt.sg_angle);
+      mainland = generator.GenerateHeadlands(work_cells, robot, angles);
+    } else if (opt.hg_swaths > 0) {
+      mainland = generator.GenerateHeadlandArea(
+          work_cells, robot.GetWidth(), opt.hg_swaths);
+    } else {
+      mainland = work_cells;
+    }
+    if (opt.hg_swaths > 0) {
+      auto rings = generator.GenerateHeadlandSwaths(
+          work_cells, robot.GetWidth(), opt.hg_swaths);
+      if (!rings.empty()) {
+        const auto middle = static_cast<size_t>(opt.hg_swaths / 2);
+        fast_hl_rings = std::move(rings[std::min(middle, rings.size() - 1)]);
+        return;
+      }
+    }
+    fast_hl_rings = work_cells;
+  };
   switch (opt.hg_alg) {
     case HGAlg::NONE:
       mainland = work_cells;
       fast_hl_rings = work_cells;
       break;
     case HGAlg::CONST: {
-      if (opt.hg_swaths <= 0) {
-        mainland = work_cells;
-        fast_hl_rings = work_cells;
-        break;
-      }
-      hg::ConstHL const_hl;
-      mainland = const_hl.GenerateHeadlandArea(
-          work_cells, robot.GetWidth(), opt.hg_swaths);
-      auto hl_swaths = const_hl.GenerateHeadlandSwaths(
-          work_cells, robot.GetWidth(), opt.hg_swaths);
-      if (hl_swaths.empty()) {
-        fast_hl_rings = work_cells;
-      } else {
-        const size_t ring_idx = std::min(
-            static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
-            hl_swaths.size() - 1);
-        fast_hl_rings = hl_swaths[ring_idx];
-      }
+      hg::ConstHL generator;
+      generate(generator);
       break;
     }
     case HGAlg::CORRIDOR: {
-      if (opt.hg_swaths <= 0) {
-        mainland = work_cells;
-        fast_hl_rings = work_cells;
-        break;
-      }
-      hg::CorridorHL corridor_hl;
-      mainland = corridor_hl.GenerateHeadlandArea(
-          work_cells, robot.GetWidth(), opt.hg_swaths);
-      auto hl_swaths = corridor_hl.GenerateHeadlandSwaths(
-          work_cells, robot.GetWidth(), opt.hg_swaths);
-      if (hl_swaths.empty()) {
-        fast_hl_rings = work_cells;
-      } else {
-        const size_t ring_idx = std::min(
-            static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
-            hl_swaths.size() - 1);
-        fast_hl_rings = hl_swaths[ring_idx];
-      }
+      hg::CorridorHL generator;
+      generate(generator);
       break;
     }
     case HGAlg::REQUIRED: {
-      hg::ReqHL req_hl;
-      const std::vector<double> angs(work_cells.size(), opt.sg_angle);
-      mainland = req_hl.GenerateHeadlands(work_cells, robot, angs);
-      if (opt.hg_swaths <= 0) {
-        fast_hl_rings = work_cells;
-      } else {
-        auto hl_swaths = req_hl.GenerateHeadlandSwaths(
-            work_cells, robot.GetWidth(), opt.hg_swaths);
-        if (hl_swaths.empty()) {
-          fast_hl_rings = work_cells;
-        } else {
-          const size_t ring_idx = std::min(
-              static_cast<size_t>(std::floor(0.5 * opt.hg_swaths)),
-              hl_swaths.size() - 1);
-          fast_hl_rings = hl_swaths[ring_idx];
-        }
-      }
+      hg::ReqHL generator;
+      generate(generator);
       break;
     }
   }

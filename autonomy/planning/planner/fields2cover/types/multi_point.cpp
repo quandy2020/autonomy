@@ -16,13 +16,12 @@
 
 /**
  * @file multi_point.cpp
- * @brief Fields2Cover MultiPoint implementation.
+ * @brief Store and traverse collections of planar points.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include "autonomy/planning/planner/fields2cover/types/multi_point.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
@@ -51,20 +50,11 @@ size_t MultiPoint::size() const {
 }
 
 std::vector<Point> MultiPoint::ToVectorPoint() const {
-  std::vector<Point> points;
-  points.reserve(this->size());
-  for (size_t i = 0; i < this->size(); ++i) {
-    points.emplace_back(this->GetGeometry(i));
-  }
-  return points;
+  return CollectChildren();
 }
 
 void MultiPoint::GetGeometry(size_t i, Point& point) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "MultiPoint does not contain point " + std::to_string(i));
-  }
-  point = Point(data_->getGeometryRef(i), EmptyDestructor());
+  std::as_const(*this).GetGeometry(i, point);
 }
 
 void MultiPoint::GetGeometry(size_t i, Point& point) const {
@@ -76,11 +66,7 @@ void MultiPoint::GetGeometry(size_t i, Point& point) const {
 }
 
 Point MultiPoint::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "MultiPoint does not contain point " + std::to_string(i));
-  }
-  return Point(data_->getGeometryRef(i));
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const Point MultiPoint::GetGeometry(size_t i) const {

@@ -16,16 +16,15 @@
 
 /**
  * @file swaths_by_cells.cpp
- * @brief Fields2Cover SwathsByCells implementation.
+ * @brief Group work passes by their source field cells.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
 #include "autonomy/planning/planner/fields2cover/types/swaths_by_cells.hpp"
 #include <algorithm>
 #include <numeric>
+#include <stdexcept>
 
 namespace autonomy::planning::planner::fields2cover::types {
 
@@ -90,26 +89,24 @@ const Swaths& SwathsByCells::at(size_t i) const {
   return this->data_.at(i);
 }
 
-Swath& SwathsByCells::GetSwath(size_t i) {
-  size_t j {0};
-  auto size_s = this->data_.at(j).size();
-  while (i >= size_s) {
-    i -= size_s;
-    ++j;
-    size_s = this->data_.at(j).size();
+namespace {
+/// Resolve a flat index without copying swaths or dropping const qualification.
+template <typename Groups>
+auto& SwathAt(Groups& groups, size_t index) {
+  for (auto& group : groups) {
+    if (index < group.size()) return group.at(index);
+    index -= group.size();
   }
-  return this->data_.at(j).at(i);
+  throw std::out_of_range("Swath index exceeds the flattened route");
+}
+}  // namespace
+
+Swath& SwathsByCells::GetSwath(size_t i) {
+  return SwathAt(data_, i);
 }
 
 const Swath& SwathsByCells::GetSwath(size_t i) const {
-  size_t j {0};
-  auto size_s = this->data_.at(j).size();
-  while (i >= size_s) {
-    i -= size_s;
-    ++j;
-    size_s = this->data_.at(j).size();
-  }
-  return this->data_.at(j).at(i);
+  return SwathAt(data_, i);
 }
 
 size_t SwathsByCells::size() const {

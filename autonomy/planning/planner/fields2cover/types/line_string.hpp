@@ -18,11 +18,10 @@
 
 /**
  * @file line_string.hpp
- * @brief Fields2Cover LineString.
+ * @brief Represent an ordered polyline for swaths and connectors.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/geometries.hpp"
@@ -40,6 +39,16 @@ struct LineString : public Geometries<LineString, NativeGeom, WkbKind::kLineStri
   explicit LineString(const std::vector<Point>& ps);
   explicit LineString(const Point& p1, const Point& p2);
   explicit LineString(const std::initializer_list<Point>& ps);
+
+  /**
+   * @brief Construct a planar clipping line along a heading.
+   * @param[in] origin Anchor point of the ray or full line.
+   * @param[in] angle Forward heading in radians.
+   * @param[in] reach Distance from the anchor to each extended end.
+   * @param[in] bidirectional Extend behind the anchor as well as ahead.
+   */
+  static LineString ThroughPoint(const Point& origin, double angle,
+                                 double reach, bool bidirectional);
 
   void operator*=(double b);
 

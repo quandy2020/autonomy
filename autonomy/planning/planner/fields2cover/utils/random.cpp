@@ -16,12 +16,10 @@
 
 /**
  * @file random.cpp
- * @brief Fields2Cover random implementation.
+ * @brief Generate random samples and field geometry.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/utils/random.hpp"
 

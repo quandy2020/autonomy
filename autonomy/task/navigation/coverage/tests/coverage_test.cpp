@@ -24,9 +24,13 @@
 #include "autonomy/planning/planner/fields2cover/cleaning_planner.hpp"
 #include "autonomy/task/navigation/coverage/work_trace.hpp"
 #include <chrono>
+#include <initializer_list>
 #include <limits>
 #include "autonomy/task/navigation/coverage/map_connector.hpp"
 #include "autonomy/task/navigation/coverage/region_orderer.hpp"
+#include "autonomy/task/navigation/coverage/route_geometry.hpp"
+#include "autonomy/task/navigation/coverage/serpentine_order.hpp"
+#include "autonomy/task/navigation/coverage/sweep_path.hpp"
 #include "autonomy/task/navigation/coverage/region_segmenter.hpp"
 #include "autonomy/task/navigation/coverage/native_execution.hpp"
 #include "autonomy/task/navigation/coverage/path_segments.hpp"
@@ -42,6 +46,15 @@
 
 using namespace autonomy::task::coverage;
 void Require(bool value,const std::string& message){if(!value)throw std::runtime_error(message);}
+/// Build a full-path strict reply with the planner's original pose indices.
+WorkObstruction::Reply BlockedPoses(std::initializer_list<int> indices) {
+  WorkObstruction::Reply reply;
+  reply.set_strict_validation_performed(true);
+  reply.set_is_valid(indices.size() == 0);
+  for (int index : indices) reply.add_invalid_pose_indices(index);
+  return reply;
+}
+
 proto::CoverageRequest Rectangle(bool hole=false) {
   proto::CoverageRequest r;r.set_frame_id("map");
   auto add=[&](std::initializer_list<std::pair<double,double>> points){auto* ring=r.add_polygons();for(auto [x,y]:points){auto* p=ring->add_coordinates();p->set_axis1(x);p->set_axis2(y);}};
@@ -112,6 +125,297 @@ int main(int argc,char** argv) {
   std::vector<std::pair<std::string,std::function<void()>>> tests;
   auto add=[&](std::string name,std::function<void()> test){tests.emplace_back(std::move(name),std::move(test));};
   CoverageServer server;
+  add("room_cancellation_does_not_retry_without_perimeter", [&] {
+    auto request = TwoRoomMap();
+    request.set_generate_headland(true);
+    bool cancel_once = false;
+    const auto result = server.Compute(
+        request, [&] {
+          const bool canceled = cancel_once;
+          cancel_once = false;
+          return canceled;
+        },
+        [&](const std::string& stage, double) {
+          if (stage.find("room ") == 0) cancel_once = true;
+        });
+    Require(result.error_code() == proto::CANCELED &&
+                result.regions_size() == 0 && result.nav_path().poses_size() == 0,
+            "A one-shot cancellation must discard the partial room plan");
+  });
+  add("sampled_path_preserves_reverse_motion_and_stop_metadata", [] {
+    F2CField field;
+    field.SetRefPoint({10, 20, 3});
+    F2CPath path;
+    using Direction = f2c::types::PathDirection;
+    using Section = f2c::types::PathSectionType;
+    path.AddState({2, 1}, 0.0, 1.0, Direction::BACKWARD, Section::SWATH, 0.4);
+    path.AddState({1, 1}, 0.0, 0.0, Direction::FORWARD, Section::TURN, 0.0);
+    ComputeAction::Result result;
+    ExportPath(path, field, "map", true, 0.5, result);
+    const auto& nav = result.nav_path();
+    const auto& components = result.coverage_path();
+    Require(nav.poses_size() == 4 && components.velocities_size() == 4 &&
+                components.is_backward_size() == 4 && components.states_size() == 2,
+            "A pivot and the final stop each require a separate pose");
+    const auto& mid = nav.poses(1).pose().position();
+    Require(mid.x() == 11.5 && mid.y() == 21 && mid.z() == 3 &&
+                components.is_backward(1) && !components.is_backward(2) &&
+                components.velocities(1) == 0.4 && components.velocities(3) == 0,
+            "Reverse samples must follow the field offset and keep their speed");
+  });
+  add("invalid_sampling_leaves_existing_result_unchanged", [] {
+    F2CPath path;
+    using Section = f2c::types::PathSectionType;
+    path.AppendStraight({0, 0}, {1, 0}, 0.5, Section::SWATH);
+    path.AppendStraight({1, 0}, {1000001, 0}, 0.5, Section::SWATH);
+    ComputeAction::Result result;
+    result.mutable_nav_path()->mutable_header()->set_frame_id("original");
+    for (double step : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                        std::numeric_limits<double>::quiet_NaN(), 1.0, 1e-300}) {
+      try {
+        ExportPath(path, F2CField(), "replacement", true, step, result);
+        Require(false, "Invalid spacing or an oversized path must be rejected");
+      } catch (const RequestException&) {
+        Require(result.nav_path().header().frame_id() == "original" &&
+                    result.nav_path().poses_size() == 0 &&
+                    result.coverage_path().states_size() == 0,
+                "Rejected exports must leave no prefix or updated frame");
+      }
+    }
+  });
+  add("corridors_preserve_outer_edges_and_separate_distant_cells", [] {
+    F2CCells cells;
+    cells.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,2 0,2 2,0 2,0 0)),"
+        "((2 0,4 0,4 2,2 2,2 0)),((10 0,12 0,12 2,10 2,10 0)))");
+    const auto original = cells.ExportToWkt();
+    const HeadlandGenerator generator(Configuration{});
+    const auto work = generator.GenerateHeadlandsBetweenCells(cells, 0.2);
+    Require(!work.IsPointIn({1.9, 1}) && !work.IsPointIn({2.1, 1}),
+            "A shared edge must reserve a corridor on both sides");
+    Require(work.IsPointIn({0.1, 1}) && work.IsPointIn({10.1, 1}) &&
+                cells.ExportToWkt() == original,
+            "Corridor clipping must preserve outer edges and input geometry");
+  });
+  add("corridor_index_preserves_tolerance_at_the_search_cutoff", [] {
+    const HeadlandGenerator generator(Configuration{});
+    for (int count : {63, 64, 65}) {
+      F2CCells cells;
+      for (int i = 0; i < count; ++i) {
+        // First pair has a sub-millimetre gap. The next gap exceeds the
+        // matching tolerance. All remaining cells are isolated.
+        const double x = i == 0   ? 0.0
+                         : i == 1 ? 2.0005
+                         : i == 2 ? 4.002
+                                  : 5.0 * i;
+        F2CLinearRing ring;
+        ring.AddPoint(x, 0);
+        ring.AddPoint(x + 2, 0);
+        ring.AddPoint(x + 2, 2);
+        ring.AddPoint(x, 2);
+        ring.CloseRing();
+        cells.AddGeometry(F2CCell(ring));
+      }
+      const auto work = generator.GenerateHeadlandsBetweenCells(cells, 0.2);
+      Require(!work.IsPointIn({1.9, 1}) && !work.IsPointIn({2.1, 1}),
+              "The index must include both sides of a nearly shared border");
+      Require(work.IsPointIn({3.9, 1}) && work.IsPointIn({4.1, 1}) &&
+                  work.IsPointIn({5.0 * (count - 1) + 1, 1}),
+              "Separated cells must retain their original outer boundaries");
+    }
+  });
+  add("unchanged_core_keeps_field_holes_without_a_headland", [&] {
+    auto request = Rectangle(true);
+    request.set_generate_headland(false);
+    request.set_generate_route(false);
+    request.set_generate_path(false);
+    const auto result = server.Compute(request);
+    Success(result);
+    F2CCells core;
+    core.ImportFromWkt(result.core_wkt());
+    Require(result.core_wkt() == result.field_wkt() &&
+                core.IsPointIn({5, 5}) && !core.IsPointIn({19, 14}),
+            "Read-only field reuse must retain the exclusion ring");
+  });
+  add("grid_regions_match_local_states_before_output_translation", [] {
+    F2CCells local;
+    local.ImportFromWkt("MULTIPOLYGON (((0 0,4 0,4 2,0 2,0 0)))");
+    F2CField master(local);
+    master.SetRefPoint(F2CPoint(100, 200));
+    proto::CoverageRequest request;
+    request.set_region_columns(2);
+    request.set_region_rows(1);
+    F2CSwaths passes;
+    passes.emplace_back(F2CLineString({0.5, 1}, {3.5, 1}), 0.5);
+    F2CPath path;
+    using Section = f2c::types::PathSectionType;
+    path.AppendStraight({0.5, 1}, {2.5, 1}, 0.5, Section::SWATH);
+    path.AppendStraight({2.5, 1}, {3.5, 1}, 0.5, Section::SWATH);
+    ComputeAction::Result result;
+    ExportPath(path, master, "map", true, 0.1, result);
+    ExportGridRegions(request, master, local, passes, path, result);
+    Require(result.regions_size() == 2, "Both grid cells must be reported");
+    for (const auto& region : result.regions()) {
+      Require(region.states_size() == 1, "Each cell owns one local state");
+      const auto& state = region.states(0);
+      const double expected_x = region.swath_count() == 1 ? 100.5 : 102.5;
+      Require(std::abs(state.x() - expected_x) < 1e-8 &&
+                  std::abs(state.y() - 201.0) < 1e-8,
+              "Region output must retain the translated state coordinates");
+    }
+  });
+  add("sweep_rejects_disconnected_passes", [] {
+    F2CCells work;
+    work.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,2 0,2 2,0 2,0 0)),((3 0,5 0,5 2,3 2,3 0)))");
+    F2CSwaths passes;
+    passes.emplace_back(F2CLineString({0.5, 1}, {1.5, 1}), 0.5);
+    passes.emplace_back(F2CLineString({3.5, 1}, {4.5, 1}), 0.5);
+    SweepTurns turns;
+    try {
+      BuildSweepPath(passes, work, 0.5, turns);
+    } catch (const RequestException&) {
+      Require(turns.detours == 0, "Failed links must not count as detours");
+      return;
+    }
+    Require(false, "A failed detour must never substitute a blocked chord");
+  });
+  add("sweep_routes_around_a_pillar", [] {
+    F2CCells work;
+    work.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,5 0,5 3,0 3,0 0),"
+        "(2 1,2 2,3 2,3 1,2 1)))");
+    F2CSwaths passes;
+    passes.emplace_back(F2CLineString({0.5, 1.5}, {1.5, 1.5}), 0.5);
+    passes.emplace_back(F2CLineString({3.5, 1.5}, {4.5, 1.5}), 0.5);
+    SweepTurns turns;
+    const auto path = BuildSweepPath(passes, work, 0.5, turns);
+    Require(turns.detours == 1 && path.size() > 2,
+            "A reachable pass across a pillar must use a detour");
+    for (const auto& state : path) {
+      for (int sample = 0; sample <= 100; ++sample) {
+        const auto point = state.point + (state.AtEnd() - state.point) * (sample / 100.0);
+        Require(point.GetX() <= 2.0 + 1e-8 || point.GetX() >= 3.0 - 1e-8 ||
+                    point.GetY() <= 1.0 + 1e-8 || point.GetY() >= 2.0 - 1e-8,
+                "No link may cut through the pillar");
+      }
+    }
+    const auto smoothed = SmoothCorners(path, 0.2, 0.05, 0.5);
+    Require(smoothed.AtStart().Distance(path.AtStart()) < 1e-6 &&
+                smoothed.AtEnd().Distance(path.AtEnd()) < 1e-6,
+            "Smoothing must retain the sweep entry and exit");
+  });
+  add("serpentine_orders_split_rows_without_mutating_input", [] {
+    F2CSwathsByCells groups;
+    groups.emplace_back(F2CSwaths{});
+    F2CSwaths passes;
+    passes.emplace_back(F2CLineString({3, 0}, {5, 0}), 0.5);
+    passes.emplace_back(F2CLineString({2, 0.0005}, {0, 0.0005}), 0.5);
+    passes.emplace_back(F2CLineString({0, 1}, {5, 1}), 0.5);
+    groups.emplace_back(passes);
+    const auto ordered = OrderSerpentineRows(groups, {0, 0});
+    Require(ordered.size() == 3 && ordered[0].StartPoint().GetX() == 0 &&
+                ordered[1].StartPoint().GetX() == 3 &&
+                ordered[2].StartPoint().GetX() == 5 &&
+                ordered[2].EndPoint().GetX() == 0,
+            "Visit split pieces in travel order before reversing the next row");
+    Require(groups.GetSwath(1).StartPoint().GetX() == 2 &&
+                groups.GetSwath(2).StartPoint().GetX() == 0,
+            "Reversing output passes must preserve the input geometry");
+  });
+  add("serpentine_handles_filtered_and_compacted_rows", [] {
+    F2CSwathsByCells groups;
+    F2CSwaths passes;
+    passes.emplace_back(F2CLineString({0, 0}, {0.2, 0}), 0.5);
+    passes.emplace_back(F2CLineString({0, 1}, {0.2, 1}), 0.5);
+    groups.emplace_back(passes);
+    Require(OrderSerpentineRows(groups, {0, 0}).size() == 0,
+            "Filtered passes must not create an entry row");
+    passes.emplace_back(F2CLineString({0, 2}, {0.5, 2}), 0.5);
+    passes.emplace_back(F2CLineString({0, 3}, {0.5, 3}), 0.5);
+    groups.emplace_back(passes);
+    const auto ordered = OrderSerpentineRows(groups, {1, 2.5});
+    Require(ordered.size() == 1 && ordered[0].StartPoint().GetY() == 2.5 &&
+                ordered[0].StartPoint().GetX() == 0.5,
+            "Merge short rows at their center and enter from the nearer end");
+  });
+  add("cell_routes_preserve_empty_and_missing_group_indices", [] {
+    F2CCells cells;
+    cells.ImportFromWkt(
+        "MULTIPOLYGON (((0 0,2 0,2 2,0 2,0 0)),((3 0,5 0,5 2,3 2,3 0)),"
+        "((6 0,8 0,8 2,6 2,6 0)))");
+    F2CSwaths strips;
+    strips.emplace_back(F2CLineString({3, 1}, {5, 1}), 1.0);
+    F2CSwathsByCells groups;
+    groups.emplace_back(F2CSwaths{});
+    groups.emplace_back(strips);
+    int calls = 0;
+    const auto routes = PlanCellRoutes(cells, groups,
+        [&](const F2CCell& cell, const F2CSwaths& swaths) {
+          ++calls;
+          Require(cell.IsPointIn({4, 1}), "Empty groups must not shift the work cell");
+          F2CRoute route;
+          route.AddConnectedSwaths(F2CMultiPoint(), swaths);
+          return route;
+        });
+    Require(calls == 1 && routes.size() == 3 && routes[0].IsEmpty() &&
+                !routes[1].IsEmpty() && routes[2].IsEmpty(),
+            "Only the middle cell has assigned work");
+  });
+  add("room_boundaries_preserve_pillars_and_separate_rooms", [] {
+    auto request = TwoRoomMap();
+    auto* map = request.mutable_map();
+    for (int row = 0; row < 40; ++row) {
+      map->set_data(row * 80 + 40, 100);  // Close the doorway.
+      if (row < 16 || row >= 24) continue;
+      for (int column = 16; column < 24; ++column) {
+        map->set_data(row * 80 + column, 100);
+      }
+    }
+    RegionSegmenter::MapOptions options;
+    options.clearance = 0.0;
+    options.min_passage_width = 0.4;
+    const auto rooms = RegionSegmenter::MapSplit(*map, options);
+    Require(rooms.size() == 2, "The wall must separate the rooms");
+    const auto& left = rooms[0].IsPointIn({1, 2}) ? rooms[0] : rooms[1];
+    Require(left.IsPointIn({1, 2}) && left.IsPointIn({3, 2}) &&
+                !left.IsPointIn({2, 2}) && !left.IsPointIn({6, 2}),
+            "The left room must wrap around the pillar and stop at the wall");
+    Require(rooms[0].IsPointIn({6, 2}) != rooms[1].IsPointIn({6, 2}),
+            "Only the right room may contain the right-hand sweep point");
+  });
+  add("room_distance_buffer_respects_zero_and_positive_clearance", [] {
+    const auto request = TwoRoomMap();
+    for (double clearance : {0.0, 0.25}) {
+      RegionSegmenter::MapOptions options;
+      options.clearance = clearance;
+      const auto rooms = RegionSegmenter::MapSplit(request.map(), options);
+      Require(rooms.size() == 2, "A narrow doorway must keep two room cores");
+      const auto contains_left = [](const F2CCells& room) {
+        return room.IsPointIn({2, 2});
+      };
+      Require(contains_left(rooms[0]) != contains_left(rooms[1]) &&
+                  rooms[0].IsPointIn({6, 2}) != rooms[1].IsPointIn({6, 2}) &&
+                  contains_left(rooms[0]) != rooms[0].IsPointIn({6, 2}),
+              "Each room must retain its own interior after label growth");
+    }
+  });
+  add("turn_control_preserves_arrival_policy", [] {
+    const F2CPoint start(0, 0);
+    const F2CPoint end(2, 2);
+    const auto corner = TurnControlPoint(start, 0, end, M_PI / 2, true);
+    Require(corner && corner->Distance(F2CPoint(2, 0)) < 1e-9,
+            "Forward tangents must meet at the wall corner");
+    Require(SampleQuadraticTurn(start, *corner, end, 0.5).Distance(
+                F2CPoint(1.5, 0.5)) < 1e-9,
+            "Both planners must sample the same quadratic turn");
+    Require(!TurnControlPoint(start, 0, end, 0, false) &&
+                !TurnControlPoint(start, M_PI, end, M_PI / 2, false),
+            "Parallel and rearward intersections cannot form forward turns");
+    Require(!TurnControlPoint(start, 0, end, -M_PI / 2, true) &&
+                TurnControlPoint(start, 0, end, -M_PI / 2, false),
+            "Only the room link may use a control point beyond the destination");
+  });
   add("nearest_free_keeps_row_major_ties_on_a_clipped_ring", [] {
     proto::OccupancyMap map;
     map.set_width(7);
@@ -121,6 +425,24 @@ int main(int argc,char** argv) {
     MapConnector connector(map);
     Require(connector.NearestFree({0.5, 2.5}) == std::make_pair(3.5, 0.5),
             "The first free cell on the same search ring must still win");
+  });
+  add("inflation_respects_whole_layers_and_diagonal_clearance", [] {
+    proto::OccupancyMap map;
+    map.set_width(7);
+    map.set_height(7);
+    map.set_resolution(0.5);
+    for (int i = 0; i < 49; ++i) map.add_data(i == 24 ? 100 : 0);
+    for (double clearance : {0.0, 0.49, 0.5, 0.99, 1.0, 2.0}) {
+      MapConnector connector(map, MapConnector::Options(65, clearance));
+      for (int row = 0; row < 7; ++row) {
+        for (int column = 0; column < 7; ++column) {
+          const int layer = std::max(std::abs(row - 3), std::abs(column - 3));
+          Require(connector.Free((column + 0.5) * 0.5, (row + 0.5) * 0.5) ==
+                      (layer * 0.5 > clearance),
+                  "Only complete eight-connected layers may be blocked");
+        }
+      }
+    }
   });
   add("tiled_route_matches_flood_through_a_single_opening", [] {
     proto::OccupancyMap map;
@@ -146,14 +468,32 @@ int main(int argc,char** argv) {
     }
     Require(connector.Connect({0.5, 50.5}, {69.5, 50.5}).points.size() == 2,
             "Tile boundaries must not add waypoints to a straight passage");
+    MapConnector::SearchWorkspace workspace;
     int checks = 0;
     bool canceled = false;
     try {
-      connector.Connect(start, goal, [&checks] { return ++checks == 2; });
+      connector.Connect(start, goal, workspace,
+                        [&checks] { return ++checks == 2; });
     } catch (const CanceledException&) {
       canceled = true;
     }
     Require(canceled, "A long detour must allow cancellation during search");
+    const auto retry = connector.Connect(start, goal, workspace);
+    Require(retry.points == route.points && retry.distance == route.distance,
+            "A canceled search must not change equal-cost route selection");
+    proto::OccupancyMap split;
+    split.set_width(3);
+    split.set_height(1);
+    split.set_resolution(1.0);
+    for (int value : {0, 100, 0}) split.add_data(value);
+    MapConnector disconnected(split);
+    Require(disconnected.Connect({0.5, 0.5}, {2.5, 0.5}, workspace).points.empty(),
+            "Changing maps must discard stale costs and parent directions");
+    const auto reverse = connector.Connect(goal, start, workspace);
+    Require(!reverse.points.empty() && reverse.points.front() == goal &&
+                reverse.points.back() == start &&
+                std::abs(reverse.distance - route.distance) < 1e-8,
+            "After an unreachable goal the workspace must support a new route");
   });
   add("room_flood_cancellation_and_workspace_reuse", [] {
     proto::OccupancyMap map;
@@ -328,6 +668,49 @@ int main(int argc,char** argv) {
     Require(trace.Path().size() == 1 && std::abs(trace.Distance() - 0.1) < 1e-8,
             "A recent transform can still precede tool activation");
   });
+  add("indexed_exclusions_preserve_half_open_cell_boundaries", [] {
+    proto::CoverageRequest request;
+    auto* map = request.mutable_map();
+    map->set_width(3);
+    map->set_height(1);
+    map->set_resolution(1.0);
+    for (int i = 0; i < 3; ++i) map->add_data(0);
+    request.add_polygons();
+    for (int i = 0; i < 65; ++i) {
+      auto* ring = request.add_polygons();
+      const double left = i == 0 ? 0.5 : 10.0 + i;
+      for (const auto& point : {std::pair{left, 0.0}, std::pair{left + 1, 0.0},
+                                std::pair{left + 1, 1.0}, std::pair{left, 1.0}}) {
+        auto* vertex = ring->add_coordinates();
+        vertex->set_axis1(point.first);
+        vertex->set_axis2(point.second);
+      }
+      if (i < 62) continue;
+      const auto overlay = BuildObstacleOverlay(request);
+      Require(overlay && overlay->data(0) == 100 && overlay->data(1) == 0 &&
+                  overlay->data(2) == 0 && map->data(0) == 0,
+              "Both query modes must include the left edge and exclude the right");
+    }
+  });
+  add("path_validation_checks_first_pose_and_crossed_cells", [] {
+    proto::OccupancyMap map;
+    map.set_width(4);
+    map.set_height(1);
+    map.set_resolution(1.0);
+    for (int value : {0, 0, 100, 0}) map.add_data(value);
+    MapConnector connector(map);
+    NavPath path;
+    AppendPose(path, 2.5, 0.5, 0, 0);
+    Require(connector.FirstBlockedPose(path) == 0,
+            "A single blocked start must not bypass path validation");
+    path.Clear();
+    AppendPose(path, 0.5, 0.5, 0, 0);
+    AppendPose(path, 1.5, 0.5, 0, 0);
+    Require(!connector.FirstBlockedPose(path), "The prefix must be traversable");
+    AppendPose(path, 3.5, 0.5, 0, 0);
+    Require(connector.FirstBlockedPose(path) == 2,
+            "Free endpoints cannot hide a blocked intermediate cell");
+  });
   add("rotated_map_preserves_operator_exclusions", [] {
     proto::CoverageRequest request;
     request.add_polygons();
@@ -345,7 +728,17 @@ int main(int argc,char** argv) {
     map->set_origin_yaw(M_PI / 2.0);
     map->add_data(0);
     map->add_data(0);
+    const auto overlay = BuildObstacleOverlay(request);
+    Require(overlay && overlay->data(0) == 100 && overlay->data(1) == 0 &&
+                map->data(0) == 0,
+            "Only the overlay may change the excluded cell");
     MapConnector connector(ApplyObstaclePolygons(*map, request));
+    map->set_data(0, 100);
+    Require(!BuildObstacleOverlay(request),
+            "An already occupied exclusion must reuse the original map");
+    request.clear_polygons();
+    Require(!BuildObstacleOverlay(request),
+            "Without exclusions the grid must remain borrowed");
     Require(!connector.Free(-0.5, 0.5) && connector.Free(-0.5, 1.5),
             "A detour must respect the obstacle in the rotated map frame");
   });
@@ -385,24 +778,158 @@ int main(int argc,char** argv) {
     Require(BuildTransferSegments(path, path.poses(5), 3).empty(),
             "A finite endpoint cannot hide a nonfinite intermediate leg");
   });
+  add("lookahead_stops_at_first_unconfirmed_work", [] {
+    std::vector<Segment> segments(6);
+    for (auto& segment : segments) {
+      segment.work = true;
+      AppendPose(segment.path, 0, 0, 0, 0);
+      AppendPose(segment.path, 1, 0, 0, 0);
+    }
+    const std::vector<std::size_t> candidates{0, 1, 2, 3, 4, 5};
+    std::size_t count = 1;
+    for (const auto& reply : {BlockedPoses({0}), BlockedPoses({0, 1}),
+                              BlockedPoses({1}), BlockedPoses({0})}) {
+      if (!WorkSpatialIndex::CanProbeNext(segments, count - 1, candidates) ||
+          !WorkSpatialIndex::EntryBlocked(reply, 2)) break;
+      ++count;
+    }
+    Require(count == 3, "A clear entry must terminate the contiguous bypass");
+  });
+  add("lookahead_only_groups_confirmed_adjacent_work", [] {
+    std::vector<Segment> segments(4);
+    for (auto& segment : segments) {
+      segment.work = true;
+      AppendPose(segment.path, 0, 0, 0, 0);
+      AppendPose(segment.path, 1, 0, 0, 0);
+    }
+    Require(WorkSpatialIndex::CanProbeNext(segments, 0, {0, 1}) &&
+                !WorkSpatialIndex::CanProbeNext(segments, 0, {0, 2}) &&
+                !WorkSpatialIndex::CanProbeNext(segments, 2, {3}),
+            "Never leap over an unrelated chunk or defer the final target");
+    segments[1].backward = true;
+    Require(!WorkSpatialIndex::CanProbeNext(segments, 0, {1}),
+            "Reverse passes require their original approach");
+    segments[1].backward = false;
+    segments[1].transit = true;
+    Require(!WorkSpatialIndex::CanProbeNext(segments, 0, {1}),
+            "A transit is not deferred work");
+    Require(WorkSpatialIndex::EntryBlocked(BlockedPoses({0, 1}), 2) &&
+                !WorkSpatialIndex::EntryBlocked(BlockedPoses({}), 2) &&
+                !WorkSpatialIndex::EntryBlocked(BlockedPoses({1}), 2) &&
+                !WorkSpatialIndex::EntryBlocked(BlockedPoses({0, 2}), 2),
+            "A clear prefix or malformed reply must preserve single deferral");
+  });
+  add("work_index_keeps_disjoint_hits_separate_and_resets_candidates", [] {
+    std::vector<Segment> segments(5);
+    for (int i = 0; i < 5; ++i) {
+      auto& segment = segments[i];
+      segment.work = i != 3;
+      segment.transit = i == 3;
+      const double x = i == 3 ? 0.0 : i;
+      AppendPose(segment.path, x, -1, 0, 0);
+      AppendPose(segment.path, x, 1, 0, 0);
+    }
+    WorkSpatialIndex index(segments);
+    NavPath path;
+    for (int i = 0; i <= 4; ++i) AppendPose(path, i, 0, 0, 0);
+    std::vector<std::size_t> matches;
+    index.Query(path, BlockedPoses({0, 4}), 0.25, matches);
+    Require(matches == std::vector<std::size_t>({0, 4}),
+            "Disjoint hits must not flag intervening work or travel segments");
+    index.Query(path, BlockedPoses({0, 2}), 1.0, matches);
+    Require(matches == std::vector<std::size_t>({0, 1, 2}),
+            "Overlapping margins must report each original work index once");
+    index.Query(path, BlockedPoses({}), 1.0, matches);
+    Require(matches.empty(), "Clearance must remove all earlier candidates");
+  });
+  add("strict_validation_rejects_inconsistent_obstacle_indices", [] {
+    Require(
+        WorkObstruction::IsConsistent(BlockedPoses({}), 8) &&
+            WorkObstruction::IsConsistent(BlockedPoses({0, 3, 7}), 8),
+        "A clear path and several separated obstacles are both valid replies");
+    for (const auto& reply :
+         {BlockedPoses({-1}), BlockedPoses({1, 2, 2, 7}),
+          BlockedPoses({1, 5, 3, 7}), BlockedPoses({1, 8})}) {
+      Require(!WorkObstruction::IsConsistent(reply, 8),
+              "Malformed interior indices cannot define a safe bypass");
+    }
+    auto reply = BlockedPoses({2});
+    reply.set_is_valid(true);
+    Require(!WorkObstruction::IsConsistent(reply, 8),
+            "A clear flag cannot override reported obstacle hits");
+    reply.clear_invalid_pose_indices();
+    reply.set_is_valid(false);
+    Require(!WorkObstruction::IsConsistent(reply, 8),
+            "A blocked reply needs at least one blocked sample");
+    reply.set_is_valid(true);
+    reply.set_strict_validation_performed(false);
+    Require(!WorkObstruction::IsConsistent(reply, 8),
+            "Legacy replies cannot authorize coverage motion");
+  });
+  add("moving_interior_obstacles_require_fresh_confirmation", [] {
+    WorkObstruction obstacle;
+    using Decision = WorkObstruction::Decision;
+    const auto now = WorkObstruction::Clock::time_point{};
+    const auto original = BlockedPoses({1, 2, 6, 7});
+    const auto moved = BlockedPoses({1, 3, 6, 7});
+    Require(obstacle.Observe(3, original, now) == Decision::kConfirm &&
+                obstacle.Observe(3, moved, now) == Decision::kConfirm &&
+                obstacle.Observe(3, moved, now) == Decision::kTryBypass,
+            "Unchanged endpoints must not hide a moving obstacle in the gap");
+    obstacle.Failed(now);
+    Require(obstacle.Observe(3, original, now) == Decision::kConfirm,
+            "A different blocked set needs independent confirmation");
+    obstacle.Clear();
+    Require(obstacle.Observe(3, original, now) == Decision::kConfirm,
+            "A replacement route may reuse a segment ID without inheriting "
+            "evidence");
+  });
   add("bypass_requires_stable_observations_and_retries_after_cooldown", [] {
     using Decision = WorkObstruction::Decision;
     using std::chrono::seconds;
     WorkObstruction obstacle;
     const auto start = WorkObstruction::Clock::time_point{};
-    Require(obstacle.Observe(3, 2, 5, start) == Decision::kConfirm &&
-                obstacle.Observe(3, 3, 6, start + seconds(1)) == Decision::kConfirm,
+    Require(obstacle.Observe(3, BlockedPoses({2, 5}), start) ==
+                    Decision::kConfirm &&
+                obstacle.Observe(3, BlockedPoses({3, 6}), start + seconds(1)) ==
+                    Decision::kConfirm,
             "A moving interval cannot confirm the previous obstruction");
-    Require(obstacle.Observe(3, 3, 6, start + seconds(2)) == Decision::kTryBypass,
+    Require(obstacle.Observe(3, BlockedPoses({3, 6}), start + seconds(2)) ==
+                Decision::kTryBypass,
             "A repeated observation should permit a checked bypass");
     obstacle.Failed(start + seconds(2));
-    Require(obstacle.Observe(3, 3, 6, start + seconds(9)) == Decision::kCoolingDown &&
-                obstacle.Observe(3, 3, 6, start + seconds(10)) == Decision::kTryBypass,
-            "Failure must suppress immediate retries without blacklisting the strip");
+    Require(obstacle.Observe(3, BlockedPoses({3, 6}), start + seconds(9)) ==
+                    Decision::kCoolingDown &&
+                obstacle.Observe(3, BlockedPoses({3, 6}),
+                                 start + seconds(10)) == Decision::kTryBypass,
+            "Failure must suppress immediate retries without blacklisting the "
+            "strip");
     obstacle.Clear();
-    Require(obstacle.Observe(3, 3, 6, start + seconds(11)) == Decision::kConfirm &&
-                obstacle.Observe(4, 3, 6, start + seconds(12)) == Decision::kConfirm,
+    Require(obstacle.Observe(3, BlockedPoses({3, 6}), start + seconds(11)) ==
+                    Decision::kConfirm &&
+                obstacle.Observe(4, BlockedPoses({3, 6}),
+                                 start + seconds(12)) == Decision::kConfirm,
             "Clearance and a changed segment must invalidate old evidence");
+  });
+  add("intermittent_obstacles_cannot_accumulate_bypass_evidence", [] {
+    WorkObstruction obstacle;
+    using Decision = WorkObstruction::Decision;
+    auto now = WorkObstruction::Clock::time_point{};
+    for (int cycle = 0; cycle < 100; ++cycle) {
+      now += std::chrono::seconds(1);
+      Require(
+          obstacle.Observe(7, BlockedPoses({2, 6}), now) == Decision::kConfirm,
+          "A clear validation must invalidate the previous blocked sample");
+      obstacle.Clear();
+    }
+    Require(
+        obstacle.Observe(7, BlockedPoses({2, 6}),
+                         now + std::chrono::seconds(1)) == Decision::kConfirm &&
+            obstacle.Observe(7, BlockedPoses({2, 6}),
+                             now + std::chrono::seconds(2)) ==
+                Decision::kTryBypass,
+        "A persistent obstacle still needs a bypass after intermittent "
+        "clearance");
   });
   add("blocked_work_prefix_preserves_clearance_and_original_cursor", [] {
     ComputeAction::Result plan;
@@ -640,6 +1167,41 @@ int main(int argc,char** argv) {
       rejected = true;
     }
     Require(rejected, "Duplicate deferred indices must not displace real work");
+    delayed.set_task_id("early-deferred-work");
+    delayed.set_save_progress(true);
+    delayed.set_resume_from_checkpoint(false);
+    CoverageCheckpoint early;
+    early.Open(config, delayed, plan, 5);
+    early.Commit(1, nullptr, 0, {0, 1});
+    rejected = false;
+    try {
+      early.Commit(2, nullptr, 0, {0}, true);
+    } catch (const RequestException&) {
+      rejected = true;
+    }
+    Require(rejected, "Early completion cannot remove a later queued chunk");
+    early.Commit(2, nullptr, 0, {1}, true);
+    delayed.set_save_progress(false);
+    delayed.set_resume_from_checkpoint(true);
+    CoverageCheckpoint restored_early;
+    const auto completed = restored_early.Open(config, delayed, plan, 5);
+    Require(
+        completed == 2 &&
+            restored_early.Deferred() == std::vector<size_t>({1}) &&
+            completed + restored_early.Deferred().size() == 3,
+        "Early recovery must preserve the next primary segment across restart");
+    delayed.set_task_id("adjacent-deferred-work");
+    delayed.set_save_progress(true);
+    delayed.set_resume_from_checkpoint(false);
+    CoverageCheckpoint adjacent;
+    adjacent.Open(config, delayed, plan, 5);
+    adjacent.Commit(1, nullptr, 0, {0, 1, 2, 3});
+    delayed.set_save_progress(false);
+    delayed.set_resume_from_checkpoint(true);
+    CoverageCheckpoint restored_run;
+    Require(restored_run.Open(config, delayed, plan, 5) == 1 &&
+                restored_run.Deferred() == std::vector<size_t>({0, 1, 2, 3}),
+            "One completed segment must leave all four bypassed chunks pending");
     goal.set_task_id("tracked-task");
     goal.set_track_work(true);
     goal.set_tool_required(true);
@@ -673,6 +1235,27 @@ int main(int argc,char** argv) {
     constexpr auto work = f2c::types::PathSectionType::SWATH;
     F2CPath partial;
     partial.AppendStraight({3, 1}, {4, 1}, 1.0, work);
+    // A stopped early retry contributes coverage but belongs to another strip.
+    delayed.set_task_id("interrupted-early-work");
+    delayed.set_track_work(true);
+    delayed.set_tool_required(true);
+    delayed.set_save_progress(true);
+    delayed.set_resume_from_checkpoint(false);
+    CoverageCheckpoint early_writer;
+    early_writer.Open(config, delayed, plan, 5);
+    early_writer.Commit(1, &trace, 0, {0});
+    early_writer.Snapshot(partial, 0, false, true);
+    delayed.set_save_progress(false);
+    delayed.set_resume_from_checkpoint(true);
+    CoverageCheckpoint early_reader;
+    Require(early_reader.Open(config, delayed, plan, 5) == 1 &&
+                early_reader.Deferred() == std::vector<size_t>({0}) &&
+                early_reader.RestoredPrefixes().empty() &&
+                early_reader.LoadPriorWork().size() ==
+                    trace.size() + partial.size(),
+            "Interrupted retry must preserve observations without trimming "
+            "primary work");
+
     restored.Snapshot(partial, 0, true, false);
     restored.Snapshot(partial, 0, true, true);
     CoverageCheckpoint interrupted;
@@ -749,6 +1332,31 @@ int main(int argc,char** argv) {
     const auto prefixes = replay.RestoredPrefixes();
     Require(prefixes.size() == 2 && prefixes[0].size() == 513 && prefixes[1].size() == 1,
             "Dispatch boundaries are absolute across blocks and restarts");
+    // A directory at the staging path reliably rejects an output stream,
+    // including when tests run with permission to write read-only files.
+    const auto reject_write = [&](const char* staging_name, const auto& write) {
+      const auto staging = directory / staging_name;
+      Require(fs::create_directory(staging), "Cannot inject checkpoint write failure");
+      bool failed = false;
+      try {
+        write();
+      } catch (const std::ios_base::failure&) {
+        failed = true;
+      }
+      Require(fs::remove(staging) && failed, "Storage failure must reach the caller");
+    };
+    reject_write("pending.pb.tmp", [&] { replay.Snapshot(finish, 0, true, true); });
+    CoverageCheckpoint after_snapshot_failure;
+    Require(after_snapshot_failure.Open(config, goal, plan, 3) == 0 &&
+                after_snapshot_failure.LoadPriorWork().size() == 514 &&
+                after_snapshot_failure.RestoredPrefixes().size() == 2,
+            "A failed publication must retain the previous tail and both intervals");
+    reject_write("progress.tmp", [&] { replay.Commit(1, &finish); });
+    CoverageCheckpoint after_cursor_failure;
+    Require(fs::is_regular_file(directory / "work-1.pb") &&
+                after_cursor_failure.Open(config, goal, plan, 3) == 0 &&
+                after_cursor_failure.LoadPriorWork().size() == 514,
+            "An orphan work file cannot advance the cursor or duplicate pending work");
     replay.Commit(1, &finish);
     CoverageCheckpoint committed;
     Require(committed.Open(config, goal, plan, 3) == 1 &&
@@ -1031,6 +1639,10 @@ int main(int argc,char** argv) {
   add("bt_failure_stops_motion",[]{BT::BehaviorTreeFactory factory;RegisterCoverageNodes(factory);auto board=BT::Blackboard::create();auto ctx=std::make_shared<FakeExecution>();ctx->fail=true;board->set<std::shared_ptr<Execution>>(kExecutionBlackboard,ctx);auto tree=factory.createTreeFromText("<root BTCPP_format='4'><BehaviorTree ID='Coverage'><Sequence><ComputeCoveragePath/><FollowCoveragePath/></Sequence></BehaviorTree></root>",board);Require(tree.tickOnce()==BT::NodeStatus::FAILURE&&ctx->follow==0,"Motion ran after failed plan");});
   add("bt_halt_cancels",[]{BT::BehaviorTreeFactory factory;RegisterCoverageNodes(factory);auto board=BT::Blackboard::create();auto ctx=std::make_shared<FakeExecution>();board->set<std::shared_ptr<Execution>>(kExecutionBlackboard,ctx);auto tree=factory.createTreeFromText("<root BTCPP_format='4'><BehaviorTree ID='Coverage'><FollowCoveragePath/></BehaviorTree></root>",board);Require(tree.tickOnce()==BT::NodeStatus::RUNNING,"Expected running");tree.haltTree();Require(ctx->cancel==1,"Halt did not cancel");});
   size_t passed=0;size_t selected=0;for(const auto& [name,test]:tests){const char* filter=std::getenv("COVERAGE_TEST_FILTER");if(filter&&name.find(filter)==std::string::npos)continue;++selected;try{test();++passed;std::cout<<"PASS "<<name<<'\n';}catch(const std::exception& e){std::cerr<<"FAIL "<<name<<": "<<e.what()<<'\n';}}
+  if (selected == 0) {
+    std::cerr << "No coverage checks matched COVERAGE_TEST_FILTER\n";
+    return 2;
+  }
   std::cout<<passed<<'/'<<selected<<" coverage checks passed\n";
   if(argc>1){auto out=server.Compute(Rectangle(true));std::ofstream(argv[1])<<out.DebugString();}
   return passed==selected?0:1;

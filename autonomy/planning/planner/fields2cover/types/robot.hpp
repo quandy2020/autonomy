@@ -18,11 +18,10 @@
 
 /**
  * @file robot.hpp
- * @brief Fields2Cover Robot.
+ * @brief Describe working width, motion limits and operating speeds.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <utility>
 #include <string>

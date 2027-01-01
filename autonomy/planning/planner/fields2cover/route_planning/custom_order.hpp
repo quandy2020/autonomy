@@ -18,18 +18,17 @@
 
 /**
  * @file custom_order.hpp
- * @brief Fields2Cover custom order.
+ * @brief Traverse swaths in a caller-supplied order.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include <set>
 #include <string>
 #include <stdexcept>
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/route_planning/single_cell_swaths_order_base.hpp"
+#include "autonomy/planning/planner/fields2cover/route_planning/cell_swath_order_base.hpp"
 
 
 namespace autonomy::planning::planner::fields2cover::rp {

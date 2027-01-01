@@ -16,12 +16,10 @@
 
 /**
  * @file boustrophedon_order.cpp
- * @brief Fields2Cover boustrophedon order implementation.
+ * @brief Traverse adjacent swaths in alternating directions.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/route_planning/boustrophedon_order.hpp"
 

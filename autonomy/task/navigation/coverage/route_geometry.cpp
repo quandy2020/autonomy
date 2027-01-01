@@ -24,7 +24,31 @@
 #include <array>
 #include <cmath>
 #include <limits>
+
+#include "autonomy/common/math/vec2d.hpp"
+
 namespace autonomy::task::coverage {
+std::optional<F2CPoint> TurnControlPoint(const F2CPoint& from, double from_angle,
+                                         const F2CPoint& to, double to_angle,
+                                         bool require_forward_arrival) {
+  using ::autonomy::common::math::Vec2d;
+  const auto departure = Vec2d::CreateUnitVec2d(from_angle);
+  const auto arrival = Vec2d::CreateUnitVec2d(to_angle);
+  const double determinant = departure.CrossProd(arrival);
+  if (std::abs(determinant) <= 1e-4) return std::nullopt;
+  const Vec2d offset(to.GetX() - from.GetX(), to.GetY() - from.GetY());
+  const double distance = offset.CrossProd(arrival) / determinant;
+  constexpr double kToleranceMeters = 1e-3;
+  if (!std::isfinite(distance) || distance <= kToleranceMeters) return std::nullopt;
+  F2CPoint control(from.GetX() + departure.x() * distance,
+                   from.GetY() + departure.y() * distance);
+  if (require_forward_arrival) {
+    const Vec2d beyond(control.GetX() - to.GetX(), control.GetY() - to.GetY());
+    if (beyond.InnerProd(arrival) > kToleranceMeters) return std::nullopt;
+  }
+  return control;
+}
+
 F2CMultiPoint ReversedConnection(const F2CMultiPoint &mp) {
   std::vector<F2CPoint> pts;
   pts.reserve(mp.size());
@@ -104,11 +128,6 @@ F2CRoute RouteThroughCell(const Field &cell_geom, const Swaths &ordered,
 F2CRoute StitchCellRoutes(const F2CCells &travel_cells,
                           const std::vector<F2CRoute> &cell_routes,
                           const std::optional<F2CPoint> &start_end,
-                          double d_tol, const int &logger);
-
-F2CRoute StitchCellRoutes(const F2CCells &travel_cells,
-                          const std::vector<F2CRoute> &cell_routes,
-                          const std::optional<F2CPoint> &start_end,
                           double d_tol, const int &logger) {
   const double tol = d_tol > 0.0 ? d_tol : kDefaultDTol;
 
@@ -124,10 +143,7 @@ F2CRoute StitchCellRoutes(const F2CCells &travel_cells,
 
   // Nearest-neighbor cell order; entry cost also penalizes heading mismatch to
   // avoid S-maneuvers.
-  const auto angle_difference = [](double a, double b) {
-    return std::fabs(std::atan2(std::sin(a - b), std::cos(a - b)));
-  };
-  const auto pick_nearest = [&cell_routes, &remaining, &angle_difference](
+  const auto pick_nearest = [&cell_routes, &remaining](
                                 const F2CPoint &from,
                                 const std::optional<double> &from_angle,
                                 bool &reversed) {
@@ -148,8 +164,8 @@ F2CRoute StitchCellRoutes(const F2CCells &travel_cells,
         if (from_angle && dist > 1e-6) {
           const double bearing = (entries[e].first - from).GetAngleFromPoint();
           cost += first_swath.GetWidth() *
-                  (angle_difference(*from_angle, bearing) +
-                   angle_difference(bearing, entries[e].second));
+                  (F2CPoint::GetAngleDiffAbs(*from_angle, bearing) +
+                   F2CPoint::GetAngleDiffAbs(bearing, entries[e].second));
         }
         if (cost < best_cost) {
           best_cost = cost;
@@ -253,6 +269,141 @@ F2CRoute StitchCellRoutes(const F2CCells &travel_cells,
         current_reversed);
   }
   return merged;
+}
+
+F2CPath SmoothCorners(const F2CPath& path, double radius, double step,
+                      double velocity) {
+  if (path.size() < 3 || radius <= 1e-3) {
+    return path;
+  }
+  const F2CPoint endpoint = path.AtEnd();
+  F2CPath out;
+  F2CPoint previous = path[0].point;
+  for (std::size_t i = 1; i < path.size(); ++i) {
+    const auto& a = path[i - 1].point;
+    const auto& b = path[i].point;
+    const auto& c = i + 1 < path.size() ? path[i + 1].point : endpoint;
+    const double ab = a.Distance(b);
+    const double bc = b.Distance(c);
+    if (ab < 1e-6 || bc < 1e-6) {
+      continue;
+    }
+    const F2CPoint d1((b.GetX() - a.GetX()) / ab, (b.GetY() - a.GetY()) / ab);
+    const F2CPoint d2((c.GetX() - b.GetX()) / bc, (c.GetY() - b.GetY()) / bc);
+    const double turn = F2CPoint::GetAngleDiffAbs(
+        std::atan2(d1.GetY(), d1.GetX()), std::atan2(d2.GetY(), d2.GetX()));
+    if (turn < 0.05) {
+      if (previous.Distance(b) > 1e-6) {
+        out.AddState(previous, (b - previous).GetAngleFromPoint(),
+                     previous.Distance(b), f2c::types::PathDirection::FORWARD,
+                     f2c::types::PathSectionType::SWATH, velocity);
+        previous = b;
+      }
+      continue;
+    }
+    const double cut = std::min({radius, 0.45 * ab, 0.45 * bc});
+    const F2CPoint entry(b.GetX() - d1.GetX() * cut,
+                         b.GetY() - d1.GetY() * cut);
+    const F2CPoint exit(b.GetX() + d2.GetX() * cut, b.GetY() + d2.GetY() * cut);
+    if (previous.Distance(entry) > 1e-6) {
+      out.AddState(previous, (entry - previous).GetAngleFromPoint(),
+                   previous.Distance(entry), f2c::types::PathDirection::FORWARD,
+                   f2c::types::PathSectionType::SWATH, velocity);
+    }
+    const int steps = std::max(
+        4, static_cast<int>(std::ceil((turn * cut) / std::max(step, 1e-3))));
+    F2CPoint last = entry;
+    for (int k = 1; k <= steps; ++k) {
+      const double t = static_cast<double>(k) / steps;
+      const auto point = SampleQuadraticTurn(entry, b, exit, t);
+      if (last.Distance(point) < 1e-6) {
+        continue;
+      }
+      out.AddState(last, (point - last).GetAngleFromPoint(),
+                   last.Distance(point), f2c::types::PathDirection::FORWARD,
+                   f2c::types::PathSectionType::TURN, velocity);
+      last = point;
+    }
+    previous = exit;
+  }
+  if (previous.Distance(endpoint) > 1e-6) {
+    out.AddState(previous, (endpoint - previous).GetAngleFromPoint(),
+                 previous.Distance(endpoint),
+                 f2c::types::PathDirection::FORWARD,
+                 f2c::types::PathSectionType::SWATH, velocity);
+  }
+  if (out.size() <= 1) return path;
+  return out;
+}
+
+F2CPath BuildRoomLink(const F2CPoint& from, double from_angle,
+                      const F2CPoint& to, double to_angle, double turn_speed) {
+  F2CPath link;
+  const double length = from.Distance(to);
+  if (length < 1e-6) {
+    return link;
+  }
+  const double delta = F2CPoint::GetAngleDiffAbs(from_angle, to_angle);
+  // Wall loop and interior sweep meet at roughly a right angle.  Draw the
+  // quarter circle that turns from one heading into the other: it hugs the
+  // corner like the reference drawing, where a Bezier or a straight chord
+  // would slice diagonally across the room.
+  if (delta > 0.6 * M_PI && delta < 1.4 * M_PI) {
+    const double sign = std::sin(to_angle - from_angle) > 0.0 ? 1.0 : -1.0;
+    const double radius = std::min(0.45, 0.9 * length);
+    const F2CPoint normal(-std::sin(from_angle) * sign,
+                          std::cos(from_angle) * sign);
+    const F2CPoint center(from.GetX() + normal.GetX() * radius,
+                          from.GetY() + normal.GetY() * radius);
+    const double start_angle =
+        std::atan2(from.GetY() - center.GetY(), from.GetX() - center.GetX());
+    const int steps = 18;
+    F2CPoint previous = from;
+    for (int i = 1; i <= steps; ++i) {
+      const double angle = start_angle + sign * M_PI * 0.5 * i / steps;
+      const F2CPoint point(center.GetX() + radius * std::cos(angle),
+                           center.GetY() + radius * std::sin(angle));
+      link.AddState(previous, (point - previous).GetAngleFromPoint(),
+                    previous.Distance(point),
+                    f2c::types::PathDirection::FORWARD,
+                    f2c::types::PathSectionType::TURN, turn_speed);
+      previous = point;
+    }
+    if (previous.Distance(to) < std::max(0.5, 2.0 * radius)) {
+      link.AddState(previous, to_angle, previous.Distance(to),
+                    f2c::types::PathDirection::FORWARD,
+                    f2c::types::PathSectionType::TURN, turn_speed);
+      link.AddState(to, to_angle, 0.0, f2c::types::PathDirection::FORWARD,
+                    f2c::types::PathSectionType::TURN, turn_speed);
+      return link;
+    }
+    link = F2CPath();
+  }
+  const auto control = TurnControlPoint(from, from_angle, to, to_angle,
+                                        /*require_forward_arrival=*/false);
+  if (control) {
+    const int steps = std::max(4, static_cast<int>(std::ceil(length / 0.05)));
+    F2CPoint previous = from;
+    for (int i = 1; i <= steps; ++i) {
+      const double t = static_cast<double>(i) / steps;
+      const auto point = SampleQuadraticTurn(from, *control, to, t);
+      link.AddState(previous, (point - previous).GetAngleFromPoint(),
+                    previous.Distance(point),
+                    f2c::types::PathDirection::FORWARD,
+                    f2c::types::PathSectionType::TURN, turn_speed);
+      previous = point;
+    }
+    link.AddState(to, to_angle, 0.0, f2c::types::PathDirection::FORWARD,
+                  f2c::types::PathSectionType::TURN, turn_speed);
+    return link;
+  }
+  const double heading =
+      std::atan2(to.GetY() - from.GetY(), to.GetX() - from.GetX());
+  link.AddState(from, heading, length, f2c::types::PathDirection::FORWARD,
+                f2c::types::PathSectionType::TURN, turn_speed);
+  link.AddState(to, heading, 0.0, f2c::types::PathDirection::FORWARD,
+                f2c::types::PathSectionType::TURN, turn_speed);
+  return link;
 }
 
 }  // namespace autonomy::task::coverage

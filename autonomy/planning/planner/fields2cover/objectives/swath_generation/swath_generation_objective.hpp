@@ -18,11 +18,10 @@
 
 /**
  * @file swath_generation_objective.hpp
- * @brief Fields2Cover swath generation objective.
+ * @brief Evaluate candidate swath layouts and orientations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/base_objective.hpp"

@@ -16,12 +16,10 @@
 
 /**
  * @file swaths.cpp
- * @brief Fields2Cover Swaths implementation.
+ * @brief Store and reorder directed work passes.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/swaths.hpp"
 #include <algorithm>

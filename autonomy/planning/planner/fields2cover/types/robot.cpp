@@ -16,12 +16,10 @@
 
 /**
  * @file robot.cpp
- * @brief Fields2Cover Robot implementation.
+ * @brief Describe working width, motion limits and operating speeds.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include "autonomy/common/math/steering/utilities.hpp"

@@ -18,11 +18,10 @@
 
 /**
  * @file field_coverage.hpp
- * @brief Fields2Cover field coverage.
+ * @brief Measure the fraction of field area covered by swaths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <utility>
 #include <memory>

@@ -22,6 +22,9 @@
 #ifndef AUTONOMY_TASK_NAVIGATION_COVERAGE_MAP_CONNECTOR_HPP_
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_MAP_CONNECTOR_HPP_
 
+#include <cstddef>
+#include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -81,6 +84,35 @@ class MapConnector {
   };
 
   /**
+   * @brief Reusable A* storage for sequential links in one planning request.
+   *
+   * Capacity follows the largest search, independent of the number of links.
+   * Give concurrent searches separate workspaces. A canceled search may be
+   * retried with the same workspace, including on a differently sized map.
+   */
+  class SearchWorkspace {
+   public:
+    SearchWorkspace();
+    ~SearchWorkspace();
+    SearchWorkspace(const SearchWorkspace&) = delete;
+    SearchWorkspace& operator=(const SearchWorkspace&) = delete;
+
+   private:
+    friend class MapConnector;
+    struct Tile;
+    using Entry = std::pair<double, int>;
+
+    void Reset(int width, int height);
+    Tile& At(int column, int row);
+
+    int columns_{0};
+    std::size_t used_{0};
+    std::vector<Tile*> tiles_;
+    std::vector<std::unique_ptr<Tile>> pool_;
+    std::vector<Entry> frontier_;
+  };
+
+  /**
    * @brief Rasterises @p map with the default interpretation.
    * @param[in] map Occupancy grid to plan on.
    */
@@ -118,6 +150,16 @@ class MapConnector {
                    const std::pair<double, double>& to) const;
 
   /**
+   * @brief Checks the initial pose and every subsequent segment in order.
+   * @param[in] path World-frame poses on this occupancy map.
+   * @param[in] cancel Optional cancellation check during long paths.
+   * @return First blocked segment's arrival index, zero for a blocked start,
+   *         or no index for a clear or empty path.
+   */
+  std::optional<int> FirstBlockedPose(const NavPath& path,
+                                      const CancelChecker& cancel = {}) const;
+
+  /**
    * @brief Shortest traversable link between two world points.
    *
    * Collinear stretches are collapsed, so the returned polyline only carries
@@ -131,6 +173,18 @@ class MapConnector {
    */
   Visit Connect(const std::pair<double, double>& from,
                 const std::pair<double, double>& to,
+                const CancelChecker& cancel = {}) const;
+
+  /**
+   * @brief Finds the same shortest link using caller-owned search buffers.
+   * @param[in] from Departure point in the map frame.
+   * @param[in] to Destination point in the map frame.
+   * @param[in,out] workspace Exclusive storage reset before each expansion.
+   * @param[in] cancel Cooperative cancellation callback.
+   * @return Compacted waypoints, or an empty visit when unreachable.
+   */
+  Visit Connect(const std::pair<double, double>& from,
+                const std::pair<double, double>& to, SearchWorkspace& workspace,
                 const CancelChecker& cancel = {}) const;
 
   /**
@@ -183,6 +237,11 @@ class MapConnector {
   /// Test a neighbouring step, including both side cells of a diagonal.
   bool StepFree(int column, int row, int next_column, int next_row) const;
 
+  /// Traverse a segment whose endpoints are already in fractional grid
+  /// coordinates.
+  bool GridSegmentFree(const std::pair<double, double>& from,
+                       const std::pair<double, double>& to) const;
+
   /// Transform world metres to fractional raster coordinates.
   std::pair<double, double> GridPoint(double x, double y) const;
 
@@ -203,7 +262,7 @@ class MapConnector {
   std::pair<double, double> World(int column, int row) const;
 
   /**
-   * @brief Removes every cell closer than @p clearance to an obstacle.
+   * @brief Blocks eight-connected layers within @p clearance, inclusive.
    * @param[in] clearance Keep-out band in metres.
    */
   void Inflate(double clearance);

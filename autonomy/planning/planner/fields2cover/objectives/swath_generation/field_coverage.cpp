@@ -16,12 +16,10 @@
 
 /**
  * @file field_coverage.cpp
- * @brief Fields2Cover field coverage implementation.
+ * @brief Measure the fraction of field area covered by swaths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <vector>

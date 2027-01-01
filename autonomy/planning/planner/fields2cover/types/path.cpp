@@ -16,12 +16,10 @@
 
 /**
  * @file path.cpp
- * @brief Fields2Cover Path implementation.
+ * @brief Store ordered robot states and measure path geometry.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <numeric>

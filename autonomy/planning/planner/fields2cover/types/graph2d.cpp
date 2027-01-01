@@ -16,32 +16,43 @@
 
 /**
  * @file graph2d.cpp
- * @brief Fields2Cover Graph2D implementation.
+ * @brief Connect planar points for route searches.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <numeric>
 #include "autonomy/planning/planner/fields2cover/types/graph2d.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
 
+size_t Graph2D::EnsureNode(const Point& point) {
+  const auto [node, inserted] =
+      nodes_to_index_.try_emplace(point, nodes_to_index_.size());
+  if (inserted) index_to_nodes_.emplace(node->second, point);
+  return node->second;
+}
+
+std::optional<std::pair<size_t, size_t>> Graph2D::FindEndpoints(
+    const Point& from, const Point& to) const {
+  const auto source = nodes_to_index_.find(from);
+  if (source == nodes_to_index_.end()) return std::nullopt;
+  const auto target = nodes_to_index_.find(to);
+  if (target == nodes_to_index_.end()) return std::nullopt;
+  return std::make_pair(source->second, target->second);
+}
+
 Graph2D& Graph2D::AddDirectedEdge(
     const Point& from, const Point& to, int64_t cost) {
-  size_t p_from = this->nodes_to_index_.insert(
-      std::make_pair(from, nodes_to_index_.size())).first->second;
-  size_t p_to   = this->nodes_to_index_.insert(
-      std::make_pair(to,   nodes_to_index_.size())).first->second;
-  this->index_to_nodes_.insert({{p_from, from}, {p_to, to}});
-  this->AddDirectedEdge(p_from, p_to, cost);
+  const size_t source = EnsureNode(from);
+  Graph::AddDirectedEdge(source, EnsureNode(to), cost);
   return *this;
 }
 
 Graph2D& Graph2D::AddEdge(const Point& i, const Point& j, int64_t cost) {
-  this->AddDirectedEdge(i, j, cost);
-  return this->AddDirectedEdge(j, i, cost);
+  const size_t source = EnsureNode(i);
+  Graph::AddEdge(source, EnsureNode(j), cost);
+  return *this;
 }
 
 Graph2D& Graph2D::AddDirectedEdge(const Point& from, const Point& to) {
@@ -65,15 +76,17 @@ Graph2D& Graph2D::AddEdge(
 
 
 Graph2D& Graph2D::RemoveDirectedEdge(const Point& from, const Point& to) {
-  if (!HasNode(from) || !HasNode(to)) {
-    return *this;
+  if (const auto nodes = FindEndpoints(from, to)) {
+    Graph::RemoveDirectedEdge(nodes->first, nodes->second);
   }
-  this->RemoveDirectedEdge(NodeToIndex(from), NodeToIndex(to));
   return *this;
 }
 
 Graph2D& Graph2D::RemoveEdge(const Point& i, const Point& j) {
-  return this->RemoveDirectedEdge(i, j).RemoveDirectedEdge(j, i);
+  if (const auto nodes = FindEndpoints(i, j)) {
+    Graph::RemoveEdge(nodes->first, nodes->second);
+  }
+  return *this;
 }
 
 size_t Graph2D::NumNodes() const {
@@ -82,6 +95,7 @@ size_t Graph2D::NumNodes() const {
 
 std::vector<Point> Graph2D::GetNodes() const {
   std::vector<Point> nodes;
+  nodes.reserve(NumNodes());
   for (auto&& n : nodes_to_index_) {
     nodes.emplace_back(n.first);
   }
@@ -100,44 +114,36 @@ Point Graph2D::IndexToNode(size_t id) const {
   return this->index_to_nodes_.at(id);
 }
 
+std::vector<Point> Graph2D::PathPoints(const std::vector<size_t>& indices) const {
+  std::vector<Point> points;
+  points.reserve(indices.size());
+  for (const auto index : indices) points.push_back(IndexToNode(index));
+  return points;
+}
+
 std::vector<std::vector<Point>> Graph2D::AllPathsBetween(
     const Point& from, const Point& to) const {
-  if (!HasNode(from) || !HasNode(to)) {
-    return {};
-  }
-  auto int_routes = this->AllPathsBetween(NodeToIndex(from), NodeToIndex(to));
-
+  const auto nodes = FindEndpoints(from, to);
+  if (!nodes) return {};
+  const auto paths = Graph::AllPathsBetween(nodes->first, nodes->second);
   std::vector<std::vector<Point>> routes;
-  for (auto&& i_route : int_routes) {
-    routes.emplace_back();
-    for (auto&& i : i_route) {
-      routes.back().emplace_back(IndexToNode(i));
-    }
-  }
+  routes.reserve(paths.size());
+  for (const auto& path : paths) routes.push_back(PathPoints(path));
   return routes;
 }
 
 std::vector<Point> Graph2D::ShortestPath(
     const Point& from, const Point& to, int64_t INF) {
-  if (!HasNode(from) || !HasNode(to)) {
-    return {};
-  }
-  auto i_path = this->ShortestPath(NodeToIndex(from), NodeToIndex(to), INF);
-  std::vector<Point> path;
-  for (auto&& i : i_path) {
-    path.emplace_back(IndexToNode(i));
-  }
-  return path;
+  const auto nodes = FindEndpoints(from, to);
+  if (!nodes) return {};
+  return PathPoints(Graph::ShortestPath(nodes->first, nodes->second, INF));
 }
 
 int64_t Graph2D::ShortestPathCost(
     const Point& from, const Point& to, int64_t INF) {
-  if (!HasNode(from) || !HasNode(to)) {
-    return INF;
-  }
-  return this->ShortestPathCost(NodeToIndex(from), NodeToIndex(to), INF);
+  const auto nodes = FindEndpoints(from, to);
+  return nodes ? Graph::ShortestPathCost(nodes->first, nodes->second, INF) : INF;
 }
-
 
 }  // namespace autonomy::planning::planner::fields2cover::types
 

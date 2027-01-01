@@ -16,12 +16,10 @@
 
 /**
  * @file point.cpp
- * @brief Fields2Cover Point implementation.
+ * @brief Represent positions and perform planar vector operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/point.hpp"
 
@@ -30,9 +28,7 @@ namespace autonomy::planning::planner::fields2cover::types {
 Point::Point() : Geometry() {}
 
 Point::Point(double _x, double _y, double _z) : Geometry() {
-  this->data_->setX(_x);
-  this->data_->setY(_y);
-  this->data_->setZ(_z);
+  SetPoint(_x, _y, _z);
 }
 
 Point::Point(const Point& p) : Geometry(p.Clone()) {}
@@ -40,16 +36,12 @@ Point::Point(Point&& p) = default;
 Point::~Point() = default;
 
 Point& Point::operator=(Point&& p) {
-  this->SetX(p.X());
-  this->SetY(p.Y());
-  this->SetZ(p.Z());
+  SetPoint(p);
   return *this;
 }
 
 Point& Point::operator=(const Point& p) {
-  this->SetX(p.X());
-  this->SetY(p.Y());
-  this->SetZ(p.Z());
+  SetPoint(p);
   return *this;
 }
 
@@ -108,9 +100,9 @@ Point Point::Clone() const {
   return Point(this->X(), this->Y(), this->Z());
 }
 
-double Point::X() const {return data_->getX();}
-double Point::Y() const {return data_->getY();}
-double Point::Z() const {return data_->getZ();}
+double Point::X() const { return GetX(); }
+double Point::Y() const { return GetY(); }
+double Point::Z() const { return GetZ(); }
 double Point::GetX() const {return data_->getX();}
 double Point::GetY() const {return data_->getY();}
 double Point::GetZ() const {return data_->getZ();}
@@ -126,15 +118,11 @@ void Point::SetPoint(double x, double y, double z) {
 }
 
 void Point::SetPoint(const NativeGeom& p) {
-  data_->setX(p.getX());
-  data_->setY(p.getY());
-  data_->setZ(p.getZ());
+  SetPoint(p.getX(), p.getY(), p.getZ());
 }
 
 void Point::SetPoint(const Point& p) {
-  data_->setX(p.X());
-  data_->setY(p.Y());
-  data_->setZ(p.Z());
+  SetPoint(p.X(), p.Y(), p.Z());
 }
 
 Point Point::RotateFromPoint(double angle, const Point& p_r) const {
@@ -195,8 +183,10 @@ Point Point::IntersectionOfLines(
 Point Point::ClosestPointInSegment(
     const Point& seg_s, const Point& seg_e) const {
   Point v = seg_e - seg_s;
-  Point u = seg_s - *this;
-  double t = -(v * u) / (v * v);
+  const double squared_length = v * v;
+  if (squared_length == 0.0) return seg_s;
+  const Point u = seg_s - *this;
+  const double t = -(v * u) / squared_length;
   return v * std::max(0.0, std::min(1.0, t)) + seg_s;
 }
 

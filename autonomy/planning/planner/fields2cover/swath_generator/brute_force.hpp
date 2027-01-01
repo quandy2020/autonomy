@@ -18,11 +18,10 @@
 
 /**
  * @file brute_force.hpp
- * @brief Fields2Cover brute force.
+ * @brief Compare candidate swath orientations by objective cost.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <limits>
 #include <utility>

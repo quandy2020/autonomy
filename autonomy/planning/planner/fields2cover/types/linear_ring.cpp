@@ -16,13 +16,12 @@
 
 /**
  * @file linear_ring.cpp
- * @brief Fields2Cover LinearRing implementation.
+ * @brief Represent a closed polygon boundary.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/linear_ring.hpp"
 #include "autonomy/planning/planner/fields2cover/types/line_string.hpp"
@@ -77,12 +76,7 @@ size_t LinearRing::size() const {
 }
 
 void LinearRing::GetGeometry(size_t i, Point& point) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Error GetGeometry: LinearRing does not contain point " +
-        std::to_string(i));
-  }
-  data_->getPoint(i, point.get());
+  std::as_const(*this).GetGeometry(i, point);
 }
 
 void LinearRing::GetGeometry(size_t i, Point& point) const {
@@ -95,14 +89,7 @@ void LinearRing::GetGeometry(size_t i, Point& point) const {
 }
 
 Point LinearRing::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Error GetGeometry: LinearRing does not contain point " +
-        std::to_string(i));
-  }
-  NativeGeom point;
-  data_->getPoint(i, &point);
-  return Point(point);
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const Point LinearRing::GetGeometry(size_t i) const {
@@ -154,13 +141,7 @@ LinearRing& LinearRing::CloseRing() {
 }
 
 Point LinearRing::ClosestPointTo(const Point& p) const {
-  std::vector<double> dist;
-  std::vector<Point> ps;
-  for (size_t i = 0; i < this->size() - 1; ++i) {
-    ps.emplace_back(p.ClosestPointInSegment(this->at(i), this->at(i+1)));
-    dist.emplace_back(ps.back().Distance(p));
-  }
-  return ps[std::min_element(dist.begin(), dist.end()) - dist.begin()];
+  return p.ClosestPointOnCurve(*this);
 }
 
 LinearRing& LinearRing::RemovePoint(size_t i) {

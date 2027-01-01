@@ -18,11 +18,10 @@
 
 /**
  * @file remaining_area.hpp
- * @brief Fields2Cover remaining area.
+ * @brief Evaluate the working area remaining after headland generation.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/headland_generation/headland_generation_objective.hpp"

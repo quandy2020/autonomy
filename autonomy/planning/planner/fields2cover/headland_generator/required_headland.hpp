@@ -18,15 +18,14 @@
 
 /**
  * @file required_headland.hpp
- * @brief Fields2Cover required headland.
+ * @brief Generate headlands subject to required offsets.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/headland_generator/headland_generator_base.hpp"
+#include "autonomy/planning/planner/fields2cover/headland_generator/constant_headland.hpp"
 
 namespace autonomy::planning::planner::fields2cover::hg {
 
@@ -38,8 +37,11 @@ namespace autonomy::planning::planner::fields2cover::hg {
  * takes a whole turn. Sizing each one on its own leaves the difference to the
  * mainland instead of giving it up on every border.
  */
-class ReqHL : public HeadlandGeneratorBase {
+class ReqHL : public ConstHL {
  public:
+  // Fixed offsets and swath rings use the same buffering as constant headlands.
+  using ConstHL::GenerateHeadlands;
+
   /**
    * @brief Generate the mainland of a cell covered at a given track angle.
    * @param[in] field Borders of the cell and the obstacles on it.
@@ -61,42 +63,6 @@ class ReqHL : public HeadlandGeneratorBase {
   F2CCells GenerateHeadlands(
     const F2CCells& field, const F2CRobot& robot,
     const std::vector<double>& track_angs) override;
-
-  /**
-   * @brief Generate headland Area of the field at a given Distance from borders.
-   * @param[in] field Borders of the field and the obstacles on it.
-   * @param[in] dist_headland Distance between exterior and interior borders
-   *                      of the headlands.
-   * @return Mainland Area
-   */
-  F2CCells GenerateHeadlands(
-    const F2CCells& field, double dist_headland) override;
-
-  /**
-   * @brief Generate headland Area of the field for a given number of swaths
-   *   with given width.
-   * @param[in] field Borders of the field and the obstacles on it.
-   * @param[in] swath_width Width of each headland swath.
-   * @param[in] n_swaths Number of headland swaths.
-   * @return Headland Area
-   */
-  F2CCells GenerateHeadlandArea(
-    const F2CCells& field, double swath_width, int n_swaths) override;
-
-  /**
-   * @brief Generate headland swaths of the field for a given number of swaths
-   * with given width.
-   * @param[in] field Borders of the field and the obstacles on it.
-   * @param[in] swath_width Width of each headland swath.
-   * @param[in] n_swaths Number of headland swaths.
-   * @param[in] dir_out2in When true, headland swaths are created from
-   *          outer borders to inner borders.
-   *          Otherwise, they are created from inner borders to outers.
-   * @return Vector of size \a n_swaths for each headland swath.
-   */
-  std::vector<F2CCells> GenerateHeadlandSwaths(
-    const F2CCells& field, double swath_width, int n_swaths,
-    bool dir_out2in = true) override;
 
   /**
    * @brief Width of the headland a border needs.

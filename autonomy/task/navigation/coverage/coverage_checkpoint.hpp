@@ -58,11 +58,13 @@ class CoverageCheckpoint {
    * @param[in] trace Current invocation observations when tracking is active.
    * @param[in] first_state First state not yet saved in a previous chunk.
    * @param[in] deferred Original indices moved to the final pass, in order.
+   * @param[in] resumed_front Confirm completion of the oldest deferred chunk
+   * before the final pass.
    * @throws std::exception If the cursor skips work or cannot be replaced.
    */
   void Commit(size_t completed_count, const F2CPath* trace = nullptr,
-              size_t first_state = 0,
-              const std::vector<size_t>& deferred = {});
+              size_t first_state = 0, const std::vector<size_t>& deferred = {},
+              bool resumed_front = false);
 
   /// Original indices moved behind the primary pass at the last commit.
   const std::vector<size_t>& Deferred() const { return deferred_; }

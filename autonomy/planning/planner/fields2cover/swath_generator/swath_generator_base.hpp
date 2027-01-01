@@ -18,11 +18,10 @@
 
 /**
  * @file swath_generator_base.hpp
- * @brief Fields2Cover swath generator base.
+ * @brief Generate parallel work passes within field boundaries.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

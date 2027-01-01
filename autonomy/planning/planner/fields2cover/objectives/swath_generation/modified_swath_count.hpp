@@ -18,11 +18,10 @@
 
 /**
  * @file modified_swath_count.hpp
- * @brief Fields2Cover modified swath count.
+ * @brief Estimate swath count from field geometry and working width.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_count.hpp"

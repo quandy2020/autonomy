@@ -18,18 +18,17 @@
 
 /**
  * @file transformation.hpp
- * @brief Fields2Cover transformation.
+ * @brief Transform field coordinates between spatial references.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <memory>
 #include <utility>
 #include <string>
 #include <algorithm>
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/types/native_geom.hpp"
+#include "autonomy/planning/planner/fields2cover/types/native_geometry.hpp"
 
 namespace autonomy {
 namespace planning {

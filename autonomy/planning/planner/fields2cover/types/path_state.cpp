@@ -16,12 +16,10 @@
 
 /**
  * @file path_state.cpp
- * @brief Fields2Cover PathState implementation.
+ * @brief Describe motion direction, speed and geometry at a path sample.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/path_state.hpp"
 

@@ -16,13 +16,12 @@
 
 /**
  * @file cell.cpp
- * @brief Fields2Cover Cell implementation.
+ * @brief Represent a polygonal work area with optional interior holes.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include "autonomy/planning/planner/fields2cover/types/cell.hpp"
 #include "autonomy/planning/planner/fields2cover/types/cells.hpp"
 
@@ -53,13 +52,7 @@ Cell::Cell(const autonomy::planning::planner::fields2cover::types::LinearRing& r
 }
 
 void Cell::GetGeometry(size_t i, LinearRing& ring) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  ring = LinearRing(((i == 0) ?
-    this->data_->getExteriorRing() :
-    this->data_->getInteriorRing(i-1)), EmptyDestructor());
+  std::as_const(*this).GetGeometry(i, ring);
 }
 
 void Cell::GetGeometry(size_t i, LinearRing& ring) const {
@@ -74,11 +67,7 @@ void Cell::GetGeometry(size_t i, LinearRing& ring) const {
 }
 
 LinearRing Cell::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  return (i == 0) ? this->GetExteriorRing() : this->GetInteriorRing(i-1);
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const LinearRing Cell::GetGeometry(size_t i) const {
@@ -137,7 +126,7 @@ Cell Cell::buffer(const Point& geom, double width) {
 }
 
 Cell Cell::ConvexHull() const {
-  return DestroyResGeom<Cell>(this->data_->ConvexHull());
+  return Cell::ConvexHull(*this);
 }
 
 void Cell::AddRing(const LinearRing& t) {
@@ -182,15 +171,14 @@ bool Cell::IsConvex() const {
 }
 
 LineString Cell::CreateSemiLongLine(const Point& point, double angle) const {
-  return LineString({point,
-    point.GetPointFromAngle(angle, this->GetMinSafeLength())});
+  return LineString::ThroughPoint(point, angle, GetMinSafeLength(),
+                                  /*bidirectional=*/false);
 }
 
 LineString Cell::CreateStraightLongLine(
     const Point& point, double angle) const {
-  return LineString({
-    point.GetPointFromAngle(M_PI + angle, this->GetMinSafeLength()),
-    point.GetPointFromAngle(angle,        this->GetMinSafeLength())});
+  return LineString::ThroughPoint(point, angle, GetMinSafeLength(),
+                                  /*bidirectional=*/true);
 }
 
 MultiLineString Cell::GetLinesInside(const LineString& line) const {
@@ -228,13 +216,11 @@ LineString Cell::CreateLineUntilBorder(
 }
 
 Point Cell::ClosestPointOnBorderTo(const Point& p) const {
-  std::vector<double> dist;
-  std::vector<Point> ps;
-  for (auto&& ring : *this) {
-    ps.emplace_back(ring.ClosestPointTo(p));
-    dist.emplace_back(ps.back().Distance(p));
-  }
-  return ps[std::min_element(dist.begin(), dist.end()) - dist.begin()];
+  LinearRing child;
+  return p.ClosestProjection(size(), [&](size_t i) {
+    GetGeometry(i, child);
+    return child.ClosestPointTo(p);
+  });
 }
 
 

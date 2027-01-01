@@ -18,12 +18,10 @@
 
 /**
  * @file visualizer.hpp
- * @brief Fields2Cover visualizer.
+ * @brief Plot field boundaries, swaths and robot paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <vector>
 #include <string>

@@ -18,11 +18,10 @@
 
 /**
  * @file swath_count.hpp
- * @brief Fields2Cover swath count.
+ * @brief Count the passes in a candidate swath layout.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/swath_generation_objective.hpp"

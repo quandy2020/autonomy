@@ -18,14 +18,13 @@
 
 /**
  * @file boustrophedon_order.hpp
- * @brief Fields2Cover boustrophedon order.
+ * @brief Traverse adjacent swaths in alternating directions.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
 #include "autonomy/planning/planner/fields2cover/types.hpp"
-#include "autonomy/planning/planner/fields2cover/route_planning/single_cell_swaths_order_base.hpp"
+#include "autonomy/planning/planner/fields2cover/route_planning/cell_swath_order_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::rp {
 

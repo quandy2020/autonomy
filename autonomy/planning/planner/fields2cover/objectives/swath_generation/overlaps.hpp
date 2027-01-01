@@ -18,11 +18,10 @@
 
 /**
  * @file overlaps.hpp
- * @brief Fields2Cover overlaps.
+ * @brief Evaluate overlap between swath footprints.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <utility>
 #include <vector>

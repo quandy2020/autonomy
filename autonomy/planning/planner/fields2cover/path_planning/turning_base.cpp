@@ -16,148 +16,153 @@
 
 /**
  * @file turning_base.cpp
- * @brief Fields2Cover turning base implementation.
+ * @brief Normalize, cache and transform robot turns between swaths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/path_planning/turning_base.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp {
 
 std::vector<double> TurningBase::TransformToNormalTurn(
-    const F2CPoint& start_pos, double start_angle,
-    const F2CPoint& end_pos, double end_angle) {
-  double dist_start_end = start_pos.Distance(end_pos);
-  auto dir = end_pos - start_pos;
-  auto angle = F2CPoint::Mod2pi(dir.GetAngleFromPoint());
-  bool inverted {false};
-  start_angle = F2CPoint::Mod2pi(start_angle - angle);
-  end_angle = F2CPoint::Mod2pi(end_angle - angle);
-  if (start_angle > boost::math::constants::pi<double>()) {
-    start_angle = F2CPoint::Mod2pi(-start_angle);
-    end_angle = F2CPoint::Mod2pi(-end_angle);
-    inverted = true;
-  }
-  return {dist_start_end, angle, start_angle, end_angle,
-    static_cast<double>(inverted)};
+    const F2CPoint& start_pos, double start_angle, const F2CPoint& end_pos,
+    double end_angle) {
+    double endpoint_distance = start_pos.Distance(end_pos);
+    auto dir = end_pos - start_pos;
+    auto angle = F2CPoint::Mod2pi(dir.GetAngleFromPoint());
+    bool inverted{false};
+    start_angle = F2CPoint::Mod2pi(start_angle - angle);
+    end_angle = F2CPoint::Mod2pi(end_angle - angle);
+    if (start_angle > boost::math::constants::pi<double>()) {
+        start_angle = F2CPoint::Mod2pi(-start_angle);
+        end_angle = F2CPoint::Mod2pi(-end_angle);
+        inverted = true;
+    }
+    return {endpoint_distance, angle, start_angle, end_angle,
+            static_cast<double>(inverted)};
 }
 
-
 F2CPath TurningBase::CreateTurn(const F2CRobot& robot,
-    const F2CPoint& start_pos, double start_angle,
-    const F2CPoint& end_pos, double end_angle) {
-  auto turn_values =
-    TransformToNormalTurn(start_pos, start_angle, end_pos, end_angle);
-  double dist_start_end = turn_values[0];
-  double rot_angle = turn_values[1];
-  double start_angle_t = turn_values[2];
-  double end_angle_t = turn_values[3];
-  double inverted = turn_values[4];
+                                const F2CPoint& start_pos, double start_angle,
+                                const F2CPoint& end_pos, double end_angle) {
+    const auto turn_values =
+        TransformToNormalTurn(start_pos, start_angle, end_pos, end_angle);
+    const double endpoint_distance = turn_values[0];
+    const double rotation_angle = turn_values[1];
+    const double local_start_angle = turn_values[2];
+    const double local_end_angle = turn_values[3];
+    const bool inverted = turn_values[4] != 0.0;
 
-  F2CPath path;
-  if (using_cache) {
-    path = CreateTurnIfNotCached(robot,
-        dist_start_end, start_angle_t, end_angle_t);
-  } else {
-    path = CreateSimpleTurn(robot,
-        dist_start_end, start_angle_t, end_angle_t);
-  }
-  if (path.size() <= 1) {return F2CPath();}
+    F2CPath path;
+    if (using_cache_) {
+        path = CreateTurnIfNotCached(robot, endpoint_distance,
+                                     local_start_angle, local_end_angle);
+    } else {
+        path = CreateSimpleTurn(robot, endpoint_distance, local_start_angle,
+                                local_end_angle);
+    }
+    if (path.size() <= 1) {
+        return F2CPath();
+    }
 
-  if (inverted) {
-    std::for_each(path.begin(), path.end(), [] (auto& s) {
-        s.point.SetY(-s.point.GetY());
-        s.angle = F2CPoint::Mod2pi(-s.angle);});
-  }
-  for (auto&& s : path) {
-    s.point = F2CPoint(.0, .0).RotateFromPoint(rot_angle, s.point) + start_pos;
-    s.angle = F2CPoint::Mod2pi(s.angle + rot_angle);
-  }
+    const F2CPoint origin(0.0, 0.0);
+    for (auto& state : path) {
+        if (inverted) {
+            state.point.SetY(-state.point.GetY());
+            state.angle = F2CPoint::Mod2pi(-state.angle);
+        }
+        state.point = origin.RotateFromPoint(rotation_angle, state.point) + start_pos;
+        state.angle = F2CPoint::Mod2pi(state.angle + rotation_angle);
+    }
 
-  CorrectPath(path, start_pos, end_pos);
-  return path;
+    CorrectPath(path, start_pos, end_pos);
+    return path;
 }
 
 void TurningBase::CorrectPath(F2CPath& path, const F2CPoint& start_pos,
-    const F2CPoint& end_pos, float max_error_dist) {
-  if (path.size() < 2) {return;}
+                              const F2CPoint& end_pos, float max_error_dist) {
+    if (path.size() < 2) {
+        return;
+    }
 
-  auto IsNear = [max_error_dist](const F2CPoint& a, const F2CPoint& b) {
-      return (a.Distance(b) < max_error_dist);
-  };
-  if (IsNear(path[0].point, start_pos)) {
-    path[0].point = start_pos;
-  }
-  if (IsNear(path.back().point, end_pos)) {
-    path.back().point = end_pos;
-  }
+    auto IsNear = [max_error_dist](const F2CPoint& a, const F2CPoint& b) {
+        return (a.Distance(b) < max_error_dist);
+    };
+    if (IsNear(path[0].point, start_pos)) {
+        path[0].point = start_pos;
+    }
+    if (IsNear(path.back().point, end_pos)) {
+        path.back().point = end_pos;
+    }
 }
-
 
 F2CPath TurningBase::CreateTurnIfNotCached(const F2CRobot& robot,
-    double dist_start_end, double start_angle, double end_angle) {
-  std::vector<int> v_turn {
-        static_cast<int>(1e3 * robot.GetMaxCurv()),
-        static_cast<int>(1e3 * robot.GetMaxDiffCurv()),
-        static_cast<int>(1e3 * dist_start_end),
-        static_cast<int>(1e3 * start_angle),
-        static_cast<int>(1e3 * end_angle)
-  };
-  auto it = path_cache_.find(v_turn);
-  if (it != path_cache_.end()) {
-    return it->second;
-  }
-  auto path = CreateSimpleTurn(robot, dist_start_end, start_angle, end_angle);
-  path_cache_.insert({v_turn, path});
-  return path;
+                                           double endpoint_distance,
+                                           double start_angle,
+                                           double end_angle) {
+    const TurnKey key{static_cast<int>(1e3 * robot.GetMaxCurv()),
+                      static_cast<int>(1e3 * robot.GetMaxDiffCurv()),
+                      static_cast<int>(1e3 * endpoint_distance),
+                      static_cast<int>(1e3 * start_angle),
+                      static_cast<int>(1e3 * end_angle),
+                      robot.GetTurnVel(),
+                      robot.GetCruiseVel()};
+    const auto it = path_cache_.find(key);
+    if (it != path_cache_.end()) {
+        return it->second;
+    }
+    auto path =
+        CreateSimpleTurn(robot, endpoint_distance, start_angle, end_angle);
+    path_cache_.emplace(key, path);
+    return path;
 }
 
-
-bool TurningBase::IsTurnValid(const types::Path& path,
-    double dist_start_end, double end_angle,
-    double max_dist, double max_rot_error) {
-  for (auto&& s : path) {
-    if (s.point.GetY() < -max_dist) {
-      return false;
+bool TurningBase::IsTurnValid(const types::Path& path, double endpoint_distance,
+                              double end_angle, double max_dist,
+                              double max_rot_error) {
+    for (auto&& s : path) {
+        if (s.point.GetY() < -max_dist) {
+            return false;
+        }
     }
-  }
-  F2CPoint p_end = path.AtEnd();
-  return (cos(path.back().angle - end_angle) >= 1 - max_rot_error) &&
-    (fabs(p_end.GetX() - dist_start_end) < max_dist) &&
-    (fabs(p_end.GetY()) < max_dist);
+    F2CPoint end_point = path.AtEnd();
+    return (cos(path.back().angle - end_angle) >= 1 - max_rot_error) &&
+           (fabs(end_point.GetX() - endpoint_distance) < max_dist) &&
+           (fabs(end_point.GetY()) < max_dist);
 }
 
 bool TurningBase::HasContinuousCurvature() const {
-  return false;
+    return false;
 }
 
 bool TurningBase::AllowsReverse() const {
-  return false;
+    return false;
 }
 
 bool TurningBase::AllowsInPlaceTurn() const {
-  return false;
+    return false;
 }
 
 double TurningBase::GetDiscretization() const {
-  return this->discretization;
+    return this->discretization_;
 }
 
-void TurningBase::SetDiscretization(double d) {
-  this->discretization = d;
+void TurningBase::SetDiscretization(double distance) {
+    if (discretization_ == distance)
+        return;
+    path_cache_.clear();
+    discretization_ = distance;
 }
 
 bool TurningBase::GetUsingCache() const {
-  return this->using_cache;
+    return this->using_cache_;
 }
 
-void TurningBase::SetUsingCache(bool c) {
-  this->using_cache = c;
+void TurningBase::SetUsingCache(bool enabled) {
+    if (!enabled)
+        path_cache_.clear();
+    using_cache_ = enabled;
 }
-
 
 }  // namespace autonomy::planning::planner::fields2cover::pp
-

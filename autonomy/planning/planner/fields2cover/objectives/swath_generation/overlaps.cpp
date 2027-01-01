@@ -16,12 +16,10 @@
 
 /**
  * @file overlaps.cpp
- * @brief Fields2Cover overlaps implementation.
+ * @brief Evaluate overlap between swath footprints.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/swath_generation/overlaps.hpp"
 

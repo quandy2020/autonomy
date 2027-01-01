@@ -38,6 +38,8 @@
 
 namespace autonomy::task::coverage {
 namespace {
+using automsgs::msgs::builtin_interfaces::TimeDifferenceNanoseconds;
+using automsgs::msgs::builtin_interfaces::TimeToNanoseconds;
 
 /**
  * @brief Sample only fresh transforms received after work dispatch.
@@ -58,12 +60,13 @@ void SampleWorkPose(const std::string& frame, double speed_limit,
         frame, "base_link", automsgs::msgs::builtin_interfaces::ZeroTime(), 0.0f);
     const auto now = automsgs::msgs::builtin_interfaces::Now();
     const auto& stamp = transform.header().stamp();
-    const double age = static_cast<double>(now.sec()) - stamp.sec() +
-                       (static_cast<double>(now.nanosec()) - stamp.nanosec()) * 1e-9;
+    const int64_t age_ns = TimeDifferenceNanoseconds(now, stamp);
+    constexpr int64_t kFutureToleranceNs = 10'000'000;
+    constexpr int64_t kMaximumAgeNs = 500'000'000;
     const auto& position = transform.transform().translation();
     if (stamp.sec() <= 0 || now.sec() <= 0 || stamp.nanosec() >= 1000000000U ||
-        age < -0.01 || age > 0.5 || !std::isfinite(position.x()) ||
-        !std::isfinite(position.y())) {
+        age_ns < -kFutureToleranceNs || age_ns > kMaximumAgeNs ||
+        !std::isfinite(position.x()) || !std::isfinite(position.y())) {
       trace->MissingPose();
       return;
     }
@@ -72,8 +75,7 @@ void SampleWorkPose(const std::string& frame, double speed_limit,
     pose->mutable_pose()->mutable_position()->set_x(position.x());
     pose->mutable_pose()->mutable_position()->set_y(position.y());
     *pose->mutable_pose()->mutable_orientation() = transform.transform().rotation();
-    const int64_t time_ns = static_cast<int64_t>(stamp.sec()) * 1000000000LL +
-                            stamp.nanosec();
+    const auto time_ns = static_cast<int64_t>(TimeToNanoseconds(stamp));
     trace->Observe({position.x(), position.y()}, time_ns, speed_limit);
   } catch (const std::exception&) {
     trace->MissingPose();
@@ -231,8 +233,7 @@ void CoverageNavigator::Execute(
         if (execution->IsWorking()) {
           if (observed_segment != execution->CompletedSegments()) {
             const auto now = automsgs::msgs::builtin_interfaces::Now();
-            trace.BeginInterval(static_cast<int64_t>(now.sec()) * 1000000000LL +
-                                now.nanosec());
+            trace.BeginInterval(static_cast<int64_t>(TimeToNanoseconds(now)));
             observed_segment = execution->CompletedSegments();
           }
           SampleWorkPose(execution->Plan().nav_path().header().frame_id(),
@@ -259,6 +260,11 @@ void CoverageNavigator::Execute(
       feedback->set_stage(status != BT::NodeStatus::RUNNING ? "terminal" :
                           execution->WaitingForClearance() ? "blocked" :
                           execution->Recovering() ? "recovery" : "coverage");
+      if (status == BT::NodeStatus::RUNNING && execution->WaitingForClearance()) {
+        for (const auto id : execution->AffectedWorkCandidates()) {
+          feedback->add_affected_work_candidates(static_cast<uint32_t>(id));
+        }
+      }
       handle->PublishFeedback(feedback);
       {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -304,9 +310,7 @@ void CoverageNavigator::Execute(
       if (target.IsEmpty()) {
         throw RequestException("Missing observed coverage target");
       }
-      const double width = goal.request().has_robot_radius()
-                               ? 2.0 * goal.request().robot_radius()
-                               : config_.operation_width;
+      const double width = ToolWidth(goal.request(), config_);
       auto report = f2c::EvaluateCoverage(target, trace.Path(), width);
       if (trace.Path().size() > 0) {
         result->set_observed_covered_area(report.covered_area);

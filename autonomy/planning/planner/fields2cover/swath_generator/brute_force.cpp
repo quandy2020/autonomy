@@ -16,12 +16,10 @@
 
 /**
  * @file brute_force.cpp
- * @brief Fields2Cover brute force implementation.
+ * @brief Compare candidate swath orientations by objective cost.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +32,7 @@
 #endif
 #include <vector>
 #include <limits>
+#include "autonomy/common/math/math_utils.hpp"
 #include "autonomy/planning/planner/fields2cover/swath_generator/brute_force.hpp"
 
 namespace autonomy::planning::planner::fields2cover::sg {
@@ -62,8 +61,7 @@ double BruteForce::AdaptiveAngle(obj::SGObjective& objective, double width,
   double best = 0.0;
   double best_cost = std::numeric_limits<double>::infinity();
   const auto evaluate = [&](double angle) {
-    angle = std::fmod(angle, kTurn);
-    if (angle < 0.0) angle += kTurn;
+    angle = ::autonomy::common::math::WrapAngle(angle);
     for (const double previous : tested) {
       const double delta = std::abs(previous - angle);
       if (std::min(delta, kTurn - delta) < 1e-9) return;

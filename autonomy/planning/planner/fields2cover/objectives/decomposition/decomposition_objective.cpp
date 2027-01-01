@@ -16,12 +16,10 @@
 
 /**
  * @file decomposition_objective.cpp
- * @brief Fields2Cover decomposition objective implementation.
+ * @brief Evaluate candidate field partitions.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/decomposition/decomposition_objective.hpp"
 

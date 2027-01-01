@@ -16,12 +16,10 @@
 
 /**
  * @file path_planning_objective.cpp
- * @brief Fields2Cover path planning objective implementation.
+ * @brief Evaluate candidate robot paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/path_planning/path_planning_objective.hpp"
 

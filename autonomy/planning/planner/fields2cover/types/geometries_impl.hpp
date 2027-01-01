@@ -20,7 +20,7 @@
 
 /**
  * @file geometries_impl.hpp
- * @brief Fields2Cover Geometries impl.
+ * @brief Implement traversal and updates for geometry collections.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */

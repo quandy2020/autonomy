@@ -16,13 +16,12 @@
 
 /**
  * @file line_string.cpp
- * @brief Fields2Cover LineString implementation.
+ * @brief Represent an ordered polyline for swaths and connectors.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include "autonomy/planning/planner/fields2cover/types/line_string.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
@@ -57,9 +56,16 @@ LineString::LineString(const std::initializer_list<Point>& ps) {
   }
 }
 
-double LineString::X(size_t i) const {return data_->getX(i);}
-double LineString::Y(size_t i) const {return data_->getY(i);}
-double LineString::Z(size_t i) const {return data_->getZ(i);}
+LineString LineString::ThroughPoint(const Point& origin, double angle,
+                                   double reach, bool bidirectional) {
+  const auto end = origin.GetPointFromAngle(angle, reach);
+  if (!bidirectional) return LineString(origin, end);
+  return LineString(origin.GetPointFromAngle(M_PI + angle, reach), end);
+}
+
+double LineString::X(size_t i) const { return GetX(i); }
+double LineString::Y(size_t i) const { return GetY(i); }
+double LineString::Z(size_t i) const { return GetZ(i); }
 double LineString::GetX(size_t i) const {return data_->getX(i);}
 double LineString::GetY(size_t i) const {return data_->getY(i);}
 double LineString::GetZ(size_t i) const {return data_->getZ(i);}
@@ -70,22 +76,12 @@ size_t LineString::size() const {
 }
 
 std::vector<Point> LineString::ToVectorPoint() const {
-  std::vector<Point> points;
-  points.reserve(this->size());
-  for (size_t i = 0; i < this->size(); ++i) {
-    points.emplace_back(this->GetGeometry(i));
-  }
-  return points;
+  return CollectChildren();
 }
 
 
 void LineString::GetGeometry(size_t i, Point& point) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Error GetGeometry: LinearString does not contain point " +
-        std::to_string(i));
-  }
-  data_->getPoint(i, point.get());
+  std::as_const(*this).GetGeometry(i, point);
 }
 
 void LineString::GetGeometry(size_t i, Point& point) const {
@@ -98,14 +94,7 @@ void LineString::GetGeometry(size_t i, Point& point) const {
 }
 
 Point LineString::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Error GetGeometry: LinearString does not contain point " +
-        std::to_string(i));
-  }
-  NativeGeom point;
-  data_->getPoint(i, &point);
-  return Point(point);
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const Point LineString::GetGeometry(size_t i) const {
@@ -156,13 +145,7 @@ double LineString::EndAngle() const {
 }
 
 Point LineString::ClosestPointTo(const Point& p) const {
-  std::vector<double> dist;
-  std::vector<Point> ps;
-  for (size_t i = 0; i < this->size() - 1; ++i) {
-    ps.emplace_back(p.ClosestPointInSegment(this->at(i), this->at(i+1)));
-    dist.emplace_back(ps.back().Distance(p));
-  }
-  return ps[std::min_element(dist.begin(), dist.end()) - dist.begin()];
+  return p.ClosestPointOnCurve(*this);
 }
 
 

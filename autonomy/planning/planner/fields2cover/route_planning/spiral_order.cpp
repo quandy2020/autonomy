@@ -16,11 +16,10 @@
 
 /**
  * @file spiral_order.cpp
- * @brief Fields2Cover spiral order implementation.
+ * @brief Order swaths in groups for spiral traversal.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/route_planning/spiral_order.hpp"
 

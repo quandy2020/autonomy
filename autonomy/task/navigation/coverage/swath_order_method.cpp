@@ -60,16 +60,10 @@ F2CRoute SwathOrderMethod::Plan(const F2CCells &travel_cells,
   // Multi-cell: order each cell alone. Flattening first would collide the
   // per-cell swath ids that genSortedSwaths sorts on, interleaving the cells.
   const double d_tol = settings.tsp_d_tol() > 0.0 ? settings.tsp_d_tol() : 1e-4;
-  std::vector<F2CRoute> cell_routes(swath_cells.size());
-  for (size_t i = 0; i < swath_cells.size() && i < swaths_by_cells.size();
-       ++i) {
-    if (swaths_by_cells.at(i).size() == 0) {
-      continue;
-    }
-    cell_routes[i] = RouteThroughCell(
-        swath_cells.GetGeometry(i),
-        orderer_->GenSortedSwaths(swaths_by_cells.at(i)), d_tol, logger_);
-  }
+  const auto cell_routes = PlanCellRoutes(
+      swath_cells, swaths_by_cells, [&](const F2CCell& cell, const F2CSwaths& swaths) {
+        return RouteThroughCell(cell, orderer_->GenSortedSwaths(swaths), d_tol, logger_);
+      });
   return StitchCellRoutes(travel_cells, cell_routes, start_end, d_tol, logger_);
 }
 

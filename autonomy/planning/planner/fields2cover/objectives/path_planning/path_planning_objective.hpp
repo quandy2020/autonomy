@@ -18,11 +18,10 @@
 
 /**
  * @file path_planning_objective.hpp
- * @brief Fields2Cover path planning objective.
+ * @brief Evaluate candidate robot paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

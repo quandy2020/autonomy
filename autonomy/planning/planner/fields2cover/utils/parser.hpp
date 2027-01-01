@@ -18,11 +18,10 @@
 
 /**
  * @file parser.hpp
- * @brief Fields2Cover parser.
+ * @brief Read field geometry and coverage data from GML and JSON.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <string>
 #include <algorithm>

@@ -23,7 +23,6 @@
 #define AUTONOMY_TASK_NAVIGATION_COVERAGE_TYPES_HPP_
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -33,6 +32,7 @@
 #include <vector>
 
 #include "autonomy/common/logging.hpp"
+#include "autonomy/common/string_util.hpp"
 #include "autonomy/planning/planner/fields2cover/fields2cover.hpp"
 #include "autonomy/task/navigation/coverage/canceled_exception.hpp"
 #include "autonomy/task/navigation/coverage/configuration.hpp"
@@ -94,13 +94,20 @@ enum class RouteType {
   kTsp
 };
 
+/// Physical sweep width in metres, independent of requested strip spacing.
+inline double ToolWidth(const proto::CoverageRequest& request,
+                        const Configuration& config) {
+  return request.has_robot_radius() ? 2.0 * request.robot_radius()
+                                    : config.operation_width;
+}
+
 /**
  * @brief Upper-cases a mode string for case-insensitive comparison.
  * @param[in] text Mode name as received from the request.
  * @return Upper-cased copy; the input is left untouched.
  */
 inline std::string Upper(std::string text) {
-  for (char& c : text) c = std::toupper(static_cast<unsigned char>(c));
+  ::autonomy::common::StringToUpper(&text);
   return text;
 }
 /**

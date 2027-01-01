@@ -17,6 +17,7 @@
 #include "autonomy/common/string_util.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <fstream>
@@ -214,7 +215,9 @@ void StringToLower(std::string* str) {
 }
 
 void StringToUpper(std::string* str) {
-    std::transform(str->begin(), str->end(), str->begin(), ::toupper);
+    std::transform(str->begin(), str->end(), str->begin(), [](unsigned char byte) {
+        return static_cast<char>(std::toupper(byte));
+    });
 }
 
 bool StringContains(const std::string& str, const std::string& sub_str) {

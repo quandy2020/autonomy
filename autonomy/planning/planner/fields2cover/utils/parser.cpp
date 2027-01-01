@@ -16,12 +16,10 @@
 
 /**
  * @file parser.cpp
- * @brief Fields2Cover parser implementation.
+ * @brief Read field geometry and coverage data from GML and JSON.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <cstring>
 #include <fstream>

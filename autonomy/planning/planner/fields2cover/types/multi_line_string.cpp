@@ -16,13 +16,12 @@
 
 /**
  * @file multi_line_string.cpp
- * @brief Fields2Cover MultiLineString implementation.
+ * @brief Group polylines produced by clipping and splitting operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include "autonomy/planning/planner/fields2cover/types/multi_line_string.hpp"
 
 namespace autonomy::planning::planner::fields2cover::types {
@@ -89,11 +88,7 @@ void MultiLineString::Append(const NativeGeom* geom) {
 }
 
 void MultiLineString::GetGeometry(size_t i, LineString& line) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  line = LineString(this->data_->getGeometryRef(i), EmptyDestructor());
+  std::as_const(*this).GetGeometry(i, line);
 }
 
 void MultiLineString::GetGeometry(size_t i, LineString& line) const {
@@ -105,11 +100,7 @@ void MultiLineString::GetGeometry(size_t i, LineString& line) const {
 }
 
 LineString MultiLineString::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  return LineString(this->data_->getGeometryRef(i));
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const LineString MultiLineString::GetGeometry(size_t i) const {

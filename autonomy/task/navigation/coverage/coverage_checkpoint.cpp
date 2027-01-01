@@ -184,9 +184,7 @@ std::string PlanIdentity(const Configuration& config,
   }
   // Segment roles and chunk boundaries changed in v2. Never reuse a v1
   // cursor whose index can now identify a different work interval.
-  const double width = goal.request().has_robot_radius()
-                           ? 2.0 * goal.request().robot_radius()
-                           : config.operation_width;
+  const double width = ToolWidth(goal.request(), config);
   const char* format = config.merge_speed_segments ? "coverage-v2-merged\n" : "coverage-v2\n";
   return format + std::to_string(width) + "\n" +
          std::to_string(config.max_transport_poses) + "\n" +
@@ -375,18 +373,30 @@ void CoverageCheckpoint::Snapshot(const F2CPath& trace, size_t first_state,
 
 void CoverageCheckpoint::Commit(size_t completed_count, const F2CPath* trace,
                                 size_t first_state,
-                                const std::vector<size_t>& deferred) {
+                                const std::vector<size_t>& deferred,
+                                bool resumed_front) {
   if (completed_count != completed_ + 1 || completed_count > segment_count_) {
     throw RequestException("Nonsequential coverage checkpoint");
   }
-  if ((!allow_deferral_ && !deferred.empty()) ||
-      deferred.size() < deferred_.size() ||
-      !std::equal(deferred_.begin(), deferred_.end(), deferred.begin())) {
-    throw RequestException("Inconsistent deferred work history");
-  }
-  for (size_t i = deferred_.size(); i < deferred.size(); ++i) {
-    if (deferred[i] != completed_ + i || deferred[i] >= segment_count_ - 1) {
-      throw RequestException("Only the next pending segment may be deferred");
+  // Completing a queued chunk advances the count and shortens the queue
+  // together. Their sum (the next primary index) must remain unchanged.
+  if (resumed_front) {
+    if (!allow_deferral_ || deferred_.empty() ||
+        completed_ >= segment_count_ - deferred_.size() ||
+        deferred.size() + 1 != deferred_.size() ||
+        !std::equal(deferred.begin(), deferred.end(), deferred_.begin() + 1)) {
+      throw RequestException("Invalid deferred work completion");
+    }
+  } else {
+    if ((!allow_deferral_ && !deferred.empty()) ||
+        deferred.size() < deferred_.size() ||
+        !std::equal(deferred_.begin(), deferred_.end(), deferred.begin())) {
+      throw RequestException("Inconsistent deferred work history");
+    }
+    for (size_t i = deferred_.size(); i < deferred.size(); ++i) {
+      if (deferred[i] != completed_ + i || deferred[i] >= segment_count_ - 1) {
+        throw RequestException("Only the next pending segment may be deferred");
+      }
     }
   }
   if (track_work_) {

@@ -18,11 +18,10 @@
 
 /**
  * @file spline.hpp
- * @brief Fields2Cover spline.
+ * @brief Interpolate sampled coordinates with splines.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include <string>
@@ -41,6 +40,11 @@ class CubicSpline {
 
   ~CubicSpline();
 
+  /**
+   * @brief Replace the spline after validating all intervals.
+   * @throws std::out_of_range For unequal sizes, fewer than two knots or
+   *         abscissas that are not strictly increasing.
+   */
   void SetPoints(const std::vector<double> &x, const std::vector<double> &y,
       bool monotonic = false);
 
@@ -53,8 +57,6 @@ class CubicSpline {
   std::vector<double> b_vec_, c_vec_, d_vec_;
 
   bool monotonic_{false};
-
-  void SetSpline();
 
   void SetSplineCubic();
 

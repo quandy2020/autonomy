@@ -16,12 +16,10 @@
 
 /**
  * @file field.cpp
- * @brief Fields2Cover Field implementation.
+ * @brief Store field boundaries and their spatial reference.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/field.hpp"
 #include <regex>

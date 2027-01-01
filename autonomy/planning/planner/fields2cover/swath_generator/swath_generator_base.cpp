@@ -16,12 +16,10 @@
 
 /**
  * @file swath_generator_base.cpp
- * @brief Fields2Cover swath generator base implementation.
+ * @brief Generate parallel work passes within field boundaries.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <boost/math/constants/constants.hpp>
 #include <cmath>
@@ -101,9 +99,11 @@ F2CSwaths SwathGeneratorBase::GenerateSwaths(double angle,
   const F2CPoint zero(0.0, 0.0);
   auto rot_poly = zero.RotateFromPoint(-angle, poly - origin);
 
-  double field_height {rot_poly.GetHeight()};
-  F2CPoint min_point(rot_poly.GetDimMinX(), rot_poly.GetDimMinY());
-  auto seed_curve = rot_poly.CreateStraightLongLine(min_point, 0.0);
+  const auto bounds = rot_poly.GetEnvelope();
+  const double field_height = bounds.Height();
+  const F2CPoint min_point(bounds.MinX, bounds.MinY);
+  auto seed_curve = F2CLineString::ThroughPoint(
+      min_point, 0.0, bounds.MinSafeLength(), /*bidirectional=*/true);
 
   // A fixed half-width origin can leave a long uncovered band on a narrow
   // arm, even though every row is exactly one implement width apart. Score a

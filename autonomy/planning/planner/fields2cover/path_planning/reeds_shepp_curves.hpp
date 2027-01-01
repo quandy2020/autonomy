@@ -18,40 +18,38 @@
 
 /**
  * @file reeds_shepp_curves.hpp
- * @brief Fields2Cover reeds shepp curves.
+ * @brief Forward and reverse Reeds-Shepp turns.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-#include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/turning_base.hpp"
+#include "autonomy/planning/planner/fields2cover/types.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp {
 
 /**
- * @class autonomy::planning::planner::fields2cover::pp::ReedsSheppCurves
  * @brief Reeds-Shepp's curves planner.
  */
-class ReedsSheppCurves : public TurningBase {
- public:
-  /**
-   * @brief Plan a Reeds-Shepp turn (forward and reverse).
-   * @param[in] robot Robot kinematic limits.
-   * @param[in] dist_start_pos Distance between start and end points.
-   * @param[in] start_angle Incoming heading.
-   * @param[in] end_angle Outgoing heading.
-   * @return Discretized turn path.
-   */
-  F2CPath CreateSimpleTurn(const F2CRobot& robot,
-      double dist_start_pos, double start_angle, double end_angle) override;
+class ReedsSheppCurves : public TurningBase
+{
+public:
+    /**
+     * @brief Plan a Reeds-Shepp turn (forward and reverse).
+     * @param[in] robot Robot kinematic limits.
+     * @param[in] endpoint_distance Distance between start and end points.
+     * @param[in] start_angle Incoming heading.
+     * @param[in] end_angle Outgoing heading.
+     * @return Discretized turn path.
+     */
+    F2CPath CreateSimpleTurn(const F2CRobot& robot, double endpoint_distance,
+                             double start_angle, double end_angle) override;
 
-  /**
-   * @brief Whether this planner supports reverse motion.
-   * @return Always true.
-   */
-  bool AllowsReverse() const override;
+    /**
+     * @brief Whether this planner supports reverse motion.
+     * @return Always true.
+     */
+    bool AllowsReverse() const override;
 };
 
 }  // namespace autonomy::planning::planner::fields2cover::pp
-

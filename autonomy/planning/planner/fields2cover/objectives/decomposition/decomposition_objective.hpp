@@ -18,11 +18,10 @@
 
 /**
  * @file decomposition_objective.hpp
- * @brief Fields2Cover decomposition objective.
+ * @brief Evaluate candidate field partitions.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

@@ -16,12 +16,10 @@
 
 /**
  * @file headland_generation_objective.cpp
- * @brief Fields2Cover headland generation objective implementation.
+ * @brief Evaluate field geometry after headland generation.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/objectives/headland_generation/headland_generation_objective.hpp"
 

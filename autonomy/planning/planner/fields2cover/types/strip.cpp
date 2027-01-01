@@ -16,12 +16,10 @@
 
 /**
  * @file strip.cpp
- * @brief Fields2Cover Strip implementation.
+ * @brief Associate a named strip with its polygonal boundary.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/strip.hpp"
 

@@ -18,11 +18,10 @@
 
 /**
  * @file swath_length.hpp
- * @brief Fields2Cover swath length.
+ * @brief Measure the total length of candidate work passes.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <numeric>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

@@ -16,12 +16,10 @@
 
 /**
  * @file route.cpp
- * @brief Fields2Cover Route implementation.
+ * @brief Organize swath groups and their connecting paths.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/types/route.hpp"
 

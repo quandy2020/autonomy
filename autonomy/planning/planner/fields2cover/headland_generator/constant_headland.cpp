@@ -16,12 +16,10 @@
 
 /**
  * @file constant_headland.cpp
- * @brief Fields2Cover constant headland implementation.
+ * @brief Inset field boundaries by a fixed headland width.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include <utility>
 #include "autonomy/planning/planner/fields2cover/headland_generator/constant_headland.hpp"

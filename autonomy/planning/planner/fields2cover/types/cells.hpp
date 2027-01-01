@@ -18,11 +18,10 @@
 
 /**
  * @file cells.hpp
- * @brief Fields2Cover Cells.
+ * @brief Group polygonal work areas for coverage operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types/geometry.hpp"

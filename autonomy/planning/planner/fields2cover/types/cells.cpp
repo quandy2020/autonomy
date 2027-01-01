@@ -16,13 +16,12 @@
 
 /**
  * @file cells.cpp
- * @brief Fields2Cover Cells implementation.
+ * @brief Group polygonal work areas for coverage operations.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
+#include <utility>
 #include <algorithm>
 #include "autonomy/planning/planner/fields2cover/types/cells.hpp"
 
@@ -80,11 +79,7 @@ void Cells::operator*=(double b) {
 }
 
 void Cells::GetGeometry(size_t i, Cell& cell) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  cell = Cell(this->data_->getGeometryRef(i), EmptyDestructor());
+  std::as_const(*this).GetGeometry(i, cell);
 }
 
 void Cells::GetGeometry(size_t i, Cell& cell) const {
@@ -96,11 +91,7 @@ void Cells::GetGeometry(size_t i, Cell& cell) const {
 }
 
 Cell Cells::GetGeometry(size_t i) {
-  if (i >= this->size()) {
-    throw std::out_of_range(
-        "Geometry does not contain point " + std::to_string(i));
-  }
-  return Cell(this->data_->getGeometryRef(i));
+  return std::as_const(*this).GetGeometry(i);
 }
 
 const Cell Cells::GetGeometry(size_t i) const {
@@ -175,7 +166,7 @@ bool Cells::IsConvex() const {
 }
 
 Cell Cells::ConvexHull() const {
-  return DestroyResGeom<Cell>(this->data_->ConvexHull());
+  return Cell::ConvexHull(*this);
 }
 
 Cells Cells::intersection(const Cell& cell, const Cell& c) {
@@ -239,15 +230,14 @@ Cells Cells::SplitByLine(const MultiLineString& lines) const {
 }
 
 LineString Cells::CreateSemiLongLine(const Point& point, double angle) const {
-  return LineString({point,
-    point.GetPointFromAngle(angle, this->GetMinSafeLength())});
+  return LineString::ThroughPoint(point, angle, GetMinSafeLength(),
+                                  /*bidirectional=*/false);
 }
 
 LineString Cells::CreateStraightLongLine(
     const Point& point, double angle) const {
-  return LineString({
-    point.GetPointFromAngle(M_PI + angle, this->GetMinSafeLength()),
-    point.GetPointFromAngle(angle,        this->GetMinSafeLength())});
+  return LineString::ThroughPoint(point, angle, GetMinSafeLength(),
+                                  /*bidirectional=*/true);
 }
 
 MultiLineString Cells::GetLinesInside(const LineString& line) const {
@@ -298,13 +288,11 @@ Cells Cells::buffer(double width) const {
 }
 
 Point Cells::ClosestPointOnBorderTo(const Point& p) const {
-  std::vector<double> dist;
-  std::vector<Point> ps;
-  for (auto&& cell : *this) {
-    ps.emplace_back(cell.ClosestPointOnBorderTo(p));
-    dist.emplace_back(ps.back().Distance(p));
-  }
-  return ps[std::min_element(dist.begin(), dist.end()) - dist.begin()];
+  Cell child;
+  return p.ClosestProjection(size(), [&](size_t i) {
+    GetGeometry(i, child);
+    return child.ClosestPointOnBorderTo(p);
+  });
 }
 
 

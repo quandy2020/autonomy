@@ -18,11 +18,10 @@
 
 /**
  * @file base_objective.hpp
- * @brief Fields2Cover base objective.
+ * @brief Define the cost comparison contract for coverage objectives.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

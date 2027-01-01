@@ -20,11 +20,10 @@
 
 /**
  * @file complete_turn_path_objective.hpp
- * @brief Fields2Cover complete turn path objective.
+ * @brief Score route connections using planned turns.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include "autonomy/planning/planner/fields2cover/types.hpp"
 #include "autonomy/planning/planner/fields2cover/objectives/path_planning/path_planning_objective.hpp"

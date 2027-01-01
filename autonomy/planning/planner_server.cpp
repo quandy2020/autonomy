@@ -47,6 +47,7 @@
 #include "autonomy/common/time.hpp"
 #include "autonomy/map/costmap_2d/cost_values.hpp"
 #include "autonomy/map/costmap_2d/costmap_2d.hpp"
+#include "autonomy/planning/common/path_validation.hpp"
 #include "autonomy/planning/common/planner_exceptions.hpp"
 #include "autonomy/planning/common/smoother_exceptions.hpp"
 #include "autonomy/planning/constants.hpp"
@@ -770,45 +771,37 @@ bool PlannerServer::IsPathValid(const automsgs::msgs::nav_msgs::Path& path,
         }
     }
 
-    if (strict_result) strict_result->set_strict_validation_performed(true);
     std::unique_lock<map::costmap_2d::Costmap2D::mutex_t> lock(
         *(costmap_->getMutex()));
 
-    unsigned int mx = 0;
-    unsigned int my = 0;
-    unsigned int cost = map::costmap_2d::FREE_SPACE;
-
-    for (size_t i = closest_point_index; i < path.poses_size(); ++i) {
-        const auto& position = path.poses(i).pose().position();
-        const float dist_from_robot = static_cast<float>(
-            utils::EuclideanDistance(current_point, position));
-        // NavFn forces the start cell free; skip the occupied blob around the
-        // robot so a legal remainder is not rejected.
-        if (!strict_result && dist_from_robot < 1.0f) {
-            continue;
+    const auto cell_free = [&](unsigned int column, unsigned int row) {
+        auto cost = costmap_->getCost(column, row);
+        if (cost == map::costmap_2d::NO_INFORMATION) {
+            cost = consider_unknown_as_obstacle ? map::costmap_2d::LETHAL_OBSTACLE
+                                                : map::costmap_2d::FREE_SPACE;
         }
-        if (!costmap_->worldToMap(position.x(), position.y(), mx, my)) {
-            cost = map::costmap_2d::LETHAL_OBSTACLE;
-        } else {
-            cost = costmap_->getCost(mx, my);
-        }
-
-        if (cost == map::costmap_2d::NO_INFORMATION &&
-            consider_unknown_as_obstacle) {
-            cost = map::costmap_2d::LETHAL_OBSTACLE;
-        } else if (cost == map::costmap_2d::NO_INFORMATION) {
-            cost = map::costmap_2d::FREE_SPACE;
-        }
-
-        if (cost >= max_cost || cost == map::costmap_2d::LETHAL_OBSTACLE) {
-            if (!strict_result) return false;
-            strict_result->add_invalid_pose_indices(static_cast<int>(i));
-            // Only unsent strips need the far boundary for a bypass.
-            if (!check_from_start) return false;
-        }
+        return cost < max_cost && cost != map::costmap_2d::LETHAL_OBSTACLE;
+    };
+    if (strict_result) {
+        return common::ValidateGridPath(
+            path, static_cast<int>(closest_point_index), check_from_start,
+            *costmap_, cell_free, *strict_result);
     }
 
-    return !strict_result || strict_result->invalid_pose_indices_size() == 0;
+    // Legacy NavFn checks ignore the occupied blob around the robot.
+    for (int i = static_cast<int>(closest_point_index); i < path.poses_size(); ++i) {
+        const auto& position = path.poses(i).pose().position();
+        const float distance = static_cast<float>(
+            utils::EuclideanDistance(current_point, position));
+        if (distance < 1.0f) continue;
+        unsigned int column = 0;
+        unsigned int row = 0;
+        if (!costmap_->worldToMap(position.x(), position.y(), column, row) ||
+            !cell_free(column, row)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void PlannerServer::ClearEntireCostmap() {

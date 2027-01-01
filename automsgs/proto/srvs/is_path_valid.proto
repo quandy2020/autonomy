@@ -32,6 +32,9 @@ message IsPathValid {
 
   message Response {
     bool is_valid = 1;
+    // Strict full checks include both endpoints of blocked segments, in
+    // ascending order without duplicates. Monitoring reports the first
+    // blocked arrival index, or the initial index if already occupied.
     repeated int32 invalid_pose_indices = 2;
     // False on legacy servers or if a strict check could not be performed.
     bool strict_validation_performed = 3;

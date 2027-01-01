@@ -88,7 +88,28 @@ jobs:
           python3 -m pip install -e "autosim[dev]"
           python3 -m pip install -e "benchmark[dev,dashboard]"
 
+      - name: Generate automsgs Python protobuf stubs
+        run: |
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess
+          inc_root = pathlib.Path("build/automsgs_proto_inc")
+          inc = inc_root / "automsgs"
+          out = pathlib.Path("build/automsgs_py")
+          shutil.rmtree(inc_root, ignore_errors=True)
+          shutil.rmtree(out, ignore_errors=True)
+          out.mkdir(parents=True, exist_ok=True)
+          for sub in ("msgs", "srvs", "rpcs", "actions", "task"):
+              shutil.copytree(f"automsgs/proto/{sub}", inc / sub)
+          protos = sorted(str(p) for p in inc.rglob("*.proto"))
+          subprocess.run(["protoc", f"-I{inc_root}", f"--python_out={out}", *protos], check=True)
+          for d in [out / "automsgs", *(p for p in (out / "automsgs").rglob("*") if p.is_dir())]:
+              (d / "__init__.py").touch()
+          print(f"Generated {len(protos)} automsgs Python protobuf modules")
+          PY
+
       - name: Validate autosim fake backend configuration
+        env:
+          PYTHONPATH: ${{ github.workspace }}/build/automsgs_py
         run: |
           python3 autosim/scripts/run.py -b fake -m nav -s empty -r turtlebot3 --check-config
 

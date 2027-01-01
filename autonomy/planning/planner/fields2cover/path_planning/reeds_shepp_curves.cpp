@@ -16,48 +16,31 @@
 
 /**
  * @file reeds_shepp_curves.cpp
- * @brief Fields2Cover reeds shepp curves implementation.
+ * @brief Forward and reverse Reeds-Shepp turns.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
 
-
-
-#include "autonomy/common/math/steering/reeds_shepp.hpp"
-#include "autonomy/planning/planner/fields2cover/path_planning/steer_to_path.hpp"
 #include "autonomy/planning/planner/fields2cover/path_planning/reeds_shepp_curves.hpp"
+#include "autonomy/common/math/steering/reeds_shepp.hpp"
+#include "autonomy/planning/planner/fields2cover/path_planning/steering_path.hpp"
 
 namespace autonomy::planning::planner::fields2cover::pp {
 
 F2CPath ReedsSheppCurves::CreateSimpleTurn(const F2CRobot& robot,
-    double dist_start_pos, double start_angle, double end_angle) {
-  using autonomy::common::math::steering::ReedsSheppStateSpace;
-  using autonomy::common::math::steering::State;
-  State start{};
-  State end{};
-
-  start.x = 0.0;
-  start.y = 0.0;
-  start.theta = start_angle;
-  start.kappa = 0.0;
-  start.d = 0;
-
-  end.x = dist_start_pos;
-  end.y = 0.0;
-  end.theta = end_angle;
-  end.kappa = 0.0;
-  end.d = 0;
-
-  ReedsSheppStateSpace ss(
-      robot.GetMaxCurv(),
-      discretization);
-  return SteerStatesToPath(ss.GetPath(start, end),
-      robot.GetTurnVel());
+                                           double endpoint_distance,
+                                           double start_angle,
+                                           double end_angle) {
+    steer::ReedsSheppStateSpace state_space(robot.GetMaxCurv(),
+                                            discretization_);
+    return SteerStatesToPath(
+        state_space.GetPath({0.0, 0.0, start_angle, 0.0, 0.0},
+                            {endpoint_distance, 0.0, end_angle, 0.0, 0.0}),
+        robot.GetTurnVel());
 }
 
 bool ReedsSheppCurves::AllowsReverse() const {
-  return true;
+    return true;
 }
 
 }  // namespace autonomy::planning::planner::fields2cover::pp
-

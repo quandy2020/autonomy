@@ -18,11 +18,10 @@
 
 /**
  * @file path_planning.hpp
- * @brief Fields2Cover path planning.
+ * @brief Connect ordered swaths with feasible robot turns.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <utility>
 #include <vector>

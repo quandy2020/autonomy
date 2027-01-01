@@ -16,12 +16,10 @@
 
 /**
  * @file decomposition_base.cpp
- * @brief Fields2Cover decomposition base implementation.
+ * @brief Define how field boundaries are partitioned into work cells.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
-
 
 #include "autonomy/planning/planner/fields2cover/decomposition/decomposition_base.hpp"
 

@@ -18,11 +18,10 @@
 
 /**
  * @file headland_generator_base.hpp
- * @brief Fields2Cover headland generator base.
+ * @brief Define how to separate headlands from the working area.
  *
  * Ported from Fields2Cover (BSD-3, Wageningen University).
  */
-
 
 #include <vector>
 #include "autonomy/planning/planner/fields2cover/types.hpp"

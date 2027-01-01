@@ -14,6 +14,12 @@
  * limitations under the License.
  */
 
+/**
+ * @file spline.cpp
+ * @brief Fit and evaluate cubic splines through sampled points.
+ */
+
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include <stdexcept>
@@ -32,20 +38,7 @@ CubicSpline::CubicSpline() = default;
 CubicSpline::CubicSpline(
     const std::vector<double> &x, const std::vector<double> &y,
     bool monotonic) {
-  check_error(x.size() == y.size(),
-      "In CubicSpline initialization, x vector size != y vector size\n");
-  check_error(x.size() > 1,
-      "In CubicSpline initialization, array size must be larger than 1\n");
-  size_ = x.size();
-  x_vec_ = x;
-  y_vec_ = y;
-  b_vec_.resize(size_);
-  c_vec_.resize(size_);
-  d_vec_.resize(size_);
-
-  monotonic_ = monotonic;
-
-  SetSpline();
+  SetPoints(x, y, monotonic);
 }
 
 
@@ -58,6 +51,9 @@ void CubicSpline::SetPoints(
       "In CubicSpline SetPoints, x vector size != y vector size\n");
   check_error(x.size() > 1,
       "In CubicSpline initialization, array size must be larger than 1\n");
+  for (size_t i = 1; i < x.size(); ++i) {
+    check_error(x[i] > x[i - 1], "Spline knots must be strictly increasing");
+  }
   size_ = x.size();
   x_vec_ = x;
   y_vec_ = y;
@@ -67,35 +63,19 @@ void CubicSpline::SetPoints(
 
   monotonic_ = monotonic;
 
-  SetSpline();
+  SetSplineCubic();
 }
 
 
 double CubicSpline::operator()(double x) const {
-  const auto xs = static_cast<double>(x);
-
-  int l = 0;
-  int h = size_;
-  while (l < h) {
-    int mid = (l + h) / 2;
-    if (xs <= x_vec_[mid]) {
-      h = mid;
-    } else {
-      l = mid + 1;
-    }
-  }
-
-  size_t idx = l == 0 ? 0 : l - 1;
-
-  double xi = xs - x_vec_[idx];
+  // At a knot use the interval on its left, including the final knot.
+  const auto upper = std::lower_bound(x_vec_.begin(), x_vec_.end(), x);
+  const size_t idx = upper == x_vec_.begin() ? 0 : upper - x_vec_.begin() - 1;
+  const double xi = x - x_vec_[idx];
   double xi2 = xi * xi;
   double xi3 = xi2 * xi;
 
   return y_vec_[idx] + b_vec_[idx] * xi + c_vec_[idx] * xi2 + d_vec_[idx] * xi3;
-}
-
-void CubicSpline::SetSpline() {
-  SetSplineCubic();
 }
 
 void CubicSpline::SetSplineCubic() {
@@ -110,9 +90,6 @@ void CubicSpline::SetSplineCubic() {
   c_vec_[size_ - 1] = 0.;
 
   for (unsigned int i = 1; i < size_ - 1; i++) {
-    check_error(x_vec_[i + 1] > x_vec_[i],
-        "In CubicSpline SetSpline, x array is not sorted"
-        "from smallest to largest\n");
     h[i] = x_vec_[i + 1] - x_vec_[i];
 
     alpha[i] = 3. / h[i] * (y_vec_[i + 1] - y_vec_[i]) - 3. /
