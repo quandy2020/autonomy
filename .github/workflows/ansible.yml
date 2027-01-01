@@ -39,7 +39,7 @@ jobs:
       - name: Checkout autolink submodule for ELF relocation test
         working-directory: .
         run: git submodule update --init autolink
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -82,7 +82,7 @@ jobs:
       - name: Checkout autolink submodule for ELF relocation test
         working-directory: .
         run: git submodule update --init autolink
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
