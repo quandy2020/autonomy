@@ -27,7 +27,7 @@ viewer = ["opencv-python-headless>=5.1.0.95"]
 isaac = []
 dataset = ["pyarrow>=25.0.1", "opencv-python-headless>=5.1.0.95"]
 dev = [
-  "pytest>=7.0",
+  "pytest>=9.2.0",
   "pyarrow>=25.0.1",
   "tomli>=2.0; python_version < '3.11'",
 ]
