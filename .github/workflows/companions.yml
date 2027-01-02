@@ -1,4 +1,4 @@
-name: Companions CI
+name: Companions & Stacks CI
 
 # Optional companion & heavy-stack C++20 matrix covering:
 #   - autodriver   (sensor & chassis HAL + unit tests)

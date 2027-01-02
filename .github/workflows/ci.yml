@@ -1,5 +1,11 @@
 name: CI
 
+# Core repository quality gate on push and pull request:
+#   - Hygiene, license isolation (Apache-2.0 default), and large-asset manifest
+#   - Python packages (autosim & benchmark across 3.10 / 3.12 + wheel checks)
+#   - C++20 Core Minimal, ASan+UBSan sanitizers, Navigation Stack, Autoloop
+#   - PR-diff static analysis (cppcheck + incremental clang-tidy)
+
 on:
   push:
     branches: ["main", "feature/library"]

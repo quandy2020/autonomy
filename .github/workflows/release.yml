@@ -18,9 +18,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   python-packages:
-    name: Build Python Wheels (autosim & benchmark)
+    name: Release · Python Wheels (autosim & benchmark)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -46,7 +50,7 @@ jobs:
           path: dist-release/*
 
   autoviz-macos:
-    name: Build Autoviz Bundle (macOS arm64)
+    name: Release · Autoviz Bundle (macOS arm64)
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -91,7 +95,7 @@ jobs:
           path: dist-autoviz-macos/autoviz-macos-arm64.tar.gz
 
   autoviz-linux:
-    name: Build Autoviz Bundle (Linux x86_64)
+    name: Release · Autoviz Bundle (Linux x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -163,7 +167,7 @@ jobs:
           path: dist-autoviz-linux/autoviz-linux-x86_64.tar.gz
 
   autoviz-windows:
-    name: Build Autoviz Bundle (Windows x86_64)
+    name: Release · Autoviz Bundle (Windows x86_64)
     runs-on: windows-2022
     timeout-minutes: 60
     continue-on-error: true
@@ -218,10 +222,11 @@ jobs:
           path: dist-autoviz-windows/autoviz-windows-x86_64.zip
 
   publish-release:
-    name: Publish Draft GitHub Release
+    name: Release · Publish Draft GitHub Release
     needs: [python-packages, autoviz-macos, autoviz-linux, autoviz-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -242,10 +247,11 @@ jobs:
             --title "Autonomy ${GITHUB_REF_NAME}"
 
   publish-pypi:
-    name: Publish Python Wheels to PyPI (Opt-in)
+    name: Release · Publish Python Wheels to PyPI (Opt-in)
     needs: [python-packages]
     if: startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_PYPI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/p/autosim

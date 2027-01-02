@@ -5,10 +5,10 @@
 Modern C++ · Autolink RT · Behavior trees · No ROS runtime required
 
 [![CI](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml)
-[![Companions CI](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml)
+[![Companions & Stacks CI](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml)
 [![Docs](https://github.com/quandy2020/autonomy/actions/workflows/docs.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/docs.yml)
-[![Ansible](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml)
-[![Version](https://img.shields.io/badge/version-0.4.0-2563EB)![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](version.json)![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-0891B2)](LICENSE)[![Docs](https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white)](https://autonomy.readthedocs.io/en/latest/index.html)
+[![Ansible Ops CI](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ansible.yml)
+[![Version](https://img.shields.io/badge/version-0.6.0-2563EB)![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](version.json)![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20ARM64-334155?logo=linux&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-0891B2)](LICENSE)[![Docs](https://img.shields.io/badge/docs-readthedocs-8CA1AF?logo=readthedocs&logoColor=white)](https://autonomy.readthedocs.io/en/latest/index.html)
 
 [Documentation](https://autonomy.readthedocs.io/en/latest/index.html) · [Quickstart (EN)](docs/QUICKSTART_EN.md) · [Demo](#demo) · [Standalone components](docs/STANDALONE_COMPONENTS.md) · [Roadmap](ROADMAP.md) · [Releasing](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md)
 

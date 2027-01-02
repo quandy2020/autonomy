@@ -69,4 +69,4 @@ autonomy_health_probe_argv:
 
 本地和 CI 都调用 `deploy.sh deploy`。生产阶段直接下载 staging 验收过的制品，核对 run 成功状态与 `accepted.json` 中记录的提交、Profile 和 SHA-256。旧 run 若只有尝试记录 `deployment-audit.json`，须重新执行 staging 验收。部署工具和 inventory 来自当前发布工作流的提交，审计同时记录制品和部署工具的提交。制品及验收记录默认保留 30 天，部署审计保留 90 天。失败时停止后续批次，并按[部署指南](deployment.md#更新应用版本)的条件恢复失败主机。
 
-工作流源码：[质量门禁](../../.github/workflows/ansible.yml) · [发布](../../.github/workflows/ansible-release.yml)。
+工作流源码：[质量门禁](../../.github/workflows/ansible.yml) · [车队发布](../../.github/workflows/fleet-deploy.yml)。

@@ -16,4 +16,4 @@ repos:
         language: system
         entry: bash ansible/scripts/ci.sh
         pass_filenames: false
-        files: ^(ansible/|tools/python/package_install_tarball.py|\.github/workflows/ansible)
+        files: ^(ansible/|tools/python/package_install_tarball.py|\.github/workflows/(ansible|fleet-deploy)\.yml)

@@ -1,19 +1,51 @@
+# Automated dependency update configuration for Autonomy.
+# Groups minor/patch updates weekly and enforces Conventional Commit prefixes.
+
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
     open-pull-requests-limit: 5
+    labels:
+      - "ci/cd"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: "pip"
     directory: "/autosim"
     schedule:
       interval: "weekly"
+      day: "monday"
     open-pull-requests-limit: 5
+    labels:
+      - "area/autosim"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      autosim-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "pip"
     directory: "/benchmark"
     schedule:
       interval: "weekly"
+      day: "monday"
     open-pull-requests-limit: 5
+    labels:
+      - "area/benchmark"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      benchmark-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

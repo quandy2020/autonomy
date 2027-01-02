@@ -1,22 +1,32 @@
-name: docs
+name: Docs
 
-# Documentation gate. Two structural regexes (no handwritten numbers in headings, no
-# hard-coded section references in body text) plus a warning-free Sphinx build, so a
-# broken anchor or an orphan numref fails the pull request instead of shipping.
+# Documentation quality gate: enforces heading-numbering contracts, structural
+# link/reference linting, and a warning-free Sphinx HTML build.
 
 on:
+  push:
+    branches: ["main", "feature/library"]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs/**"
-  push:
-    branches: ["feature/library", "main"]
-    paths:
-      - "docs/**"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  gate:
-    runs-on: ubuntu-latest
+  docs-gate:
+    name: Docs · Sphinx & Structure Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,15 +35,17 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
 
-      - name: Install Sphinx
-        run: pip install -r docs/requirements.txt
+      - name: Install Sphinx dependencies
+        run: python3 -m pip install -r docs/requirements.txt
 
-      - name: Numbering contract
+      - name: Check heading numbering contract
         run: python3 docs/tools/doc_numbering_check.py docs/source
 
-      - name: Structure lint
+      - name: Run documentation structure lint
         run: python3 docs/tools/doc_lint.py docs/source
 
-      - name: Build
+      - name: Build Sphinx HTML (warnings as errors)
         run: python3 -m sphinx -W -b html docs/source docs/_build/html

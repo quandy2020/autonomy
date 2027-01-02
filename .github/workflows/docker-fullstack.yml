@@ -1,8 +1,8 @@
-name: Full-Stack Docker CI
+name: Docker Full-Stack CI
 
-# Nightly / manual / tag verification of the full Apache-2.0 autonomy stack
-# inside the published SpaceHero dependency image, plus headless simulation
-# and benchmark end-to-end smoke checks.
+# Scheduled, tag, and manual verification of the full Apache-2.0 autonomy stack
+# inside the published dependency image, plus headless AutoSim and benchmark
+# end-to-end smoke checks.
 
 on:
   schedule:
@@ -25,12 +25,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: fullstack-docker-${{ github.ref }}
+  group: docker-fullstack-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   fullstack-build-and-test:
-    name: Full-Stack Build & CTest (Docker)
+    name: Docker · Full-Stack Build & CTest
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     container:
@@ -71,7 +71,7 @@ jobs:
         run: ctest --test-dir build/fullstack --output-on-failure -j"$(nproc)"
 
   headless-sim-benchmark-smoke:
-    name: Headless AutoSim (Fake) + Benchmark Smoke
+    name: Docker · Headless AutoSim & Benchmark Smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -84,9 +84,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install autosim and benchmark
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends protobuf-compiler
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends protobuf-compiler
           python3 -m pip install --upgrade pip
           python3 -m pip install -e "autosim[dev]"
           python3 -m pip install -e "benchmark[dev,dashboard]"

@@ -1,5 +1,5 @@
-# Canonical GitHub issue/PR labels for Autonomy.
-# Sync via Actions -> "Sync Community Labels & Milestones" (.github/workflows/sync-community.yml).
+# Canonical GitHub issue and PR labels for Autonomy.
+# Sync via Actions -> "Community · Sync Labels & Milestones" (.github/workflows/community-sync.yml).
 
 - name: "good first issue"
   color: "7057ff"

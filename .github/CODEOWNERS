@@ -1,0 +1,26 @@
+# Default code ownership for Autonomy.
+# See https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Global fallback
+*                              @quandy2020
+
+# Repository governance, CI/CD, and release automation
+/.github/                      @quandy2020
+/cmake/                        @quandy2020
+/autocmake/                    @quandy2020
+/scripts/                      @quandy2020
+/docs/                         @quandy2020
+
+# Core runtime, schemas, and on-robot domains
+/automsgs/                     @quandy2020
+/autolink/                     @quandy2020
+/autonomy/                     @quandy2020
+
+# Companion packages & fleet operations
+/autodriver/                   @quandy2020
+/automanip/                    @quandy2020
+/autoviz/                      @quandy2020
+/autoloop/                     @quandy2020
+/autosim/                      @quandy2020
+/benchmark/                    @quandy2020
+/ansible/                      @quandy2020

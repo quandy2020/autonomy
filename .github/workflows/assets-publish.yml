@@ -1,8 +1,8 @@
-name: Publish Large Binary Assets
+name: Assets · Publish Large Binaries
 
 # One-click manual workflow to verify, bundle, and publish the 13 legacy >= 5 MiB
 # binary assets indexed by scripts/large_assets_manifest.json to a GitHub Release
-# (default tag: assets-v0.4.0) using the built-in GITHUB_TOKEN.
+# using the built-in GITHUB_TOKEN.
 
 on:
   workflow_dispatch:
@@ -10,18 +10,22 @@ on:
       release_tag:
         description: "GitHub Release tag for large binary assets"
         type: string
-        default: "assets-v0.4.0"
+        default: "assets-v0.6.0"
       release_title:
         description: "GitHub Release title"
         type: string
-        default: "Autonomy Large Binary Assets (v0.4.0)"
+        default: "Autonomy Large Binary Assets (v0.6.0)"
 
 permissions:
   contents: write
 
+concurrency:
+  group: assets-publish-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
 jobs:
   publish-assets:
-    name: Verify, Bundle & Publish Large Assets
+    name: Assets · Verify, Bundle & Publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

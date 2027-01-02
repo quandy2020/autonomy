@@ -1,4 +1,8 @@
-name: Autonomy release
+name: Fleet Deploy
+
+# Controlled robot-fleet release pipeline: validates immutable inputs, runs the
+# Ansible Ops quality gate, builds/packages native or cross-compiled tarballs on
+# self-hosted builders, and deploys approved artifacts to staging or production.
 
 on:
   workflow_dispatch:
@@ -47,12 +51,13 @@ env:
   AUTONOMY_CLANG_FORMAT_VERSION: ${{ vars.AUTONOMY_CLANG_FORMAT_VERSION }}
 
 concurrency:
-  group: autonomy-release-${{ inputs.deploy_environment }}-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}
+  group: fleet-deploy-${{ inputs.deploy_environment }}-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}
   cancel-in-progress: false
 
 jobs:
   validate:
-    runs-on: ubuntu-22.04
+    name: Fleet · Validate Inputs
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require immutable inputs and validated staging promotion for production
@@ -72,6 +77,7 @@ jobs:
           fi
 
   quality:
+    name: Fleet · Ansible Quality Gate
     if: inputs.deploy_environment != 'production'
     needs: validate
     uses: ./.github/workflows/ansible.yml
@@ -79,6 +85,7 @@ jobs:
       revision: ${{ inputs.revision }}
 
   build:
+    name: Fleet · Build & Package Artifact
     if: inputs.artifact_run_id == ''
     needs: quality
     runs-on: [self-hosted, linux, "${{ inputs.cross_profile != 'native' && format('autonomy-cross-{0}', inputs.cross_profile) || format('autonomy-build-{0}', inputs.architecture) }}"]
@@ -89,6 +96,7 @@ jobs:
           ref: ${{ inputs.revision }}
           submodules: recursive
           persist-credentials: false
+
       - name: Build and test in the prepared native builder
         if: inputs.cross_profile == 'native'
         env:
@@ -103,16 +111,19 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build "$RUNNER_TEMP/autonomy-release-build" --parallel "$(nproc)"
           ctest --test-dir "$RUNNER_TEMP/autonomy-release-build" --output-on-failure --no-tests=error
+
       - name: Package the tested build without rebuilding
         if: inputs.cross_profile == 'native'
         run: |
           python3 tools/python/package_install_tarball.py --skip-build \
             --build-dir "$RUNNER_TEMP/autonomy-release-build" --output "$RUNNER_TEMP/autonomy-artifacts/autonomy.tar.gz"
           python3 ansible/scripts/inspect_artifact.py "$RUNNER_TEMP/autonomy-artifacts/autonomy.tar.gz" --prefix /opt/autonomy
+
       - uses: actions/setup-python@v7
         if: inputs.cross_profile != 'native'
         with:
           python-version: "3.12"
+
       - name: Build and package for the selected cross profile
         if: inputs.cross_profile != 'native'
         env:
@@ -149,6 +160,7 @@ jobs:
           shutil.copyfile(source, target)
           target.with_suffix('.gz.sha256').write_text(f"{metadata['sha256']}  {target.name}\n")
           PY
+
       - name: Upload build style diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v7
@@ -156,6 +168,7 @@ jobs:
           name: autonomy-style-report
           path: ${{ runner.temp }}/autonomy-style.log
           if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         with:
           name: autonomy-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}-${{ inputs.revision }}
@@ -166,6 +179,7 @@ jobs:
           retention-days: 30
 
   deploy:
+    name: Fleet · Deploy (${{ inputs.deploy_environment }})
     if: >-
       always() && !cancelled() && inputs.deploy_environment != 'none'
       && needs.validate.result == 'success'
@@ -173,22 +187,25 @@ jobs:
         || (needs.quality.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')))
     needs: [validate, quality, build]
     environment: ${{ inputs.deploy_environment }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+
       - uses: actions/download-artifact@v8
         with:
           name: autonomy-${{ inputs.cross_profile != 'native' && inputs.cross_profile || inputs.architecture }}-${{ inputs.revision }}
           path: ${{ runner.temp }}/autonomy-artifacts
           run-id: ${{ inputs.artifact_run_id || github.run_id }}
           github-token: ${{ github.token }}
+
       - name: Download staging acceptance evidence for production
         if: inputs.deploy_environment == 'production'
         uses: actions/download-artifact@v8
@@ -197,6 +214,7 @@ jobs:
           path: ${{ runner.temp }}/autonomy-staging-evidence
           run-id: ${{ inputs.artifact_run_id }}
           github-token: ${{ github.token }}
+
       - name: Require successful staging of these exact artifact bytes
         if: inputs.deploy_environment == 'production'
         env:
@@ -206,18 +224,20 @@ jobs:
           CROSS_PROFILE: ${{ inputs.cross_profile != 'native' && inputs.cross_profile || '' }}
         run: |
           source="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN_ID" --jq '[.conclusion, (.path | split("@")[0]), .head_branch] | join(" ")')"
-          if [[ "$source" != "success .github/workflows/ansible-release.yml $GITHUB_REF_NAME" ]]; then
+          if [[ "$source" != "success .github/workflows/fleet-deploy.yml $GITHUB_REF_NAME" ]]; then
             echo 'Production requires a successful staging run of this release workflow on the same release branch.' >&2
             exit 1
           fi
           python3 ansible/scripts/release_evidence.py verify "$RUNNER_TEMP/autonomy-staging-evidence/accepted.json" \
             --revision "$RELEASE_REVISION" --cross-profile "$CROSS_PROFILE" \
             --sha256 "$(cut -d ' ' -f 1 "$RUNNER_TEMP/autonomy-artifacts/autonomy.tar.gz.sha256")"
+
       - name: Install deploy tooling
         run: |
           python3 -m pip install -r ansible/requirements-ci.txt
           ansible-galaxy collection install -r ansible/requirements.yml
           ansible/scripts/install_collection.sh
+
       - name: Record revision, inventory, public variables and target host list
         env:
           AUTONOMY_ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id || github.run_id }}
@@ -233,6 +253,7 @@ jobs:
             --artifact-sha256 "$(cut -d ' ' -f 1 "$RUNNER_TEMP/autonomy-artifacts/autonomy.tar.gz.sha256")" \
             --cross-profile "$CROSS_PROFILE" \
             --output "$RUNNER_TEMP/deployment-audit.json"
+
       - name: Deploy approved artifact over verified SSH
         env:
           DEPLOY_ENVIRONMENT: ${{ inputs.deploy_environment }}
@@ -265,6 +286,7 @@ jobs:
             -e "autonomy_artifact_sha256=$artifact_sha" \
             -e "autonomy_require_health_probe=true" \
             -e "autonomy_expected_git_sha=$RELEASE_REVISION"
+
       - name: Preserve accepted staging bytes for later production promotion
         if: inputs.deploy_environment == 'staging' && inputs.artifact_run_id != ''
         uses: actions/upload-artifact@v7
@@ -275,10 +297,12 @@ jobs:
             ${{ runner.temp }}/autonomy-artifacts/autonomy.tar.gz.sha256
           if-no-files-found: error
           retention-days: 30
+
       - name: Record acceptance only after the target health gates pass
         if: success() && inputs.deploy_environment == 'staging'
         run: |
           python3 ansible/scripts/release_evidence.py record "$RUNNER_TEMP/deployment-audit.json" "$RUNNER_TEMP/accepted.json"
+
       - name: Upload staging acceptance evidence
         if: inputs.deploy_environment == 'staging'
         uses: actions/upload-artifact@v7
@@ -287,6 +311,7 @@ jobs:
           path: ${{ runner.temp }}/accepted.json
           if-no-files-found: error
           retention-days: 30
+
       - name: Keep the deployment audit even when rollout fails
         if: always()
         uses: actions/upload-artifact@v7

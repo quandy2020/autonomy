@@ -18,7 +18,7 @@ Verify all gates are green on the target release branch (`main` or `feature/libr
    - `autosim/pyproject.toml` and `benchmark/pyproject.toml`
    - `CHANGELOG.md` updated with release date and highlights.
 3. **Community labels & milestone (one-time per milestone)**
-   - In GitHub Actions, trigger **Sync Community Labels & Milestones** (`.github/workflows/sync-community.yml`) with `milestone_title=v0.6.0`.
+   - In GitHub Actions, trigger **Community · Sync Labels & Milestones** (`.github/workflows/community-sync.yml`) with `milestone_title=v0.6.0`.
 
 ---
 
@@ -57,7 +57,7 @@ Pushing `v*` automatically triggers `.github/workflows/release.yml`, which:
 
 ## 4. Publish Full-Stack Docker Image to GHCR
 
-Trigger `.github/workflows/fullstack-docker.yml` via GitHub Actions **Run workflow** (with `push_image=true`) to build and push `ghcr.io/quandy2020/autonomy-fullstack:<tag>`.
+Trigger `.github/workflows/docker-fullstack.yml` via GitHub Actions **Run workflow** (with `push_image=true`) to build and push `ghcr.io/quandy2020/autonomy-fullstack:<tag>`.
 
 ---
 
@@ -68,7 +68,7 @@ The 13 legacy ≥ 5 MiB binary files are cataloged with verified SHA-256 digests
 ### Step A — Bundle & Upload to GitHub Release `assets-v0.6.0`
 
 **Option 1 (Recommended — One Click in GitHub Actions):**
-In GitHub Actions, run **Publish Large Binary Assets** (`.github/workflows/publish-large-assets.yml`) with the default tag `assets-v0.6.0`. It verifies all 13 SHA-256 digests, bundles the assets + `SHA256SUMS.txt`, and publishes the release using `GITHUB_TOKEN`.
+In GitHub Actions, run **Assets · Publish Large Binaries** (`.github/workflows/assets-publish.yml`) with the default tag `assets-v0.6.0`. It verifies all 13 SHA-256 digests, bundles the assets + `SHA256SUMS.txt`, and publishes the release using `GITHUB_TOKEN`.
 
 **Option 2 (Local CLI):**
 

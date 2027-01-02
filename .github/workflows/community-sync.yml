@@ -1,7 +1,7 @@
-name: Sync Community Labels & Milestones
+name: Community · Sync Labels & Milestones
 
 # One-click idempotent sync for .github/labels.yml and the active release
-# milestone (default: v0.4.0). Uses only the repository GITHUB_TOKEN.
+# milestone using the built-in repository GITHUB_TOKEN.
 
 on:
   workflow_dispatch:
@@ -9,18 +9,22 @@ on:
       milestone_title:
         description: "Release milestone to ensure exists (leave empty to skip)"
         type: string
-        default: "v0.4.0"
+        default: "v0.6.0"
       milestone_description:
         description: "Milestone description"
         type: string
-        default: "Open-Source Readiness & Modular Core (Apache-2.0 default build, green CI/docs/Ansible, exported CMake packages, first tagged release)"
+        default: "Full-Stack CI Coverage, Cross-Platform Autoviz, and Apache-2.0 Modular Core"
 
 permissions:
   issues: write
 
+concurrency:
+  group: community-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
-    name: Sync Labels & Milestone
+    name: Community · Sync Labels & Milestone
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
