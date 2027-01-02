@@ -22,8 +22,33 @@
 
 ## Design Principles
 
-```text
-autodriver / AutoSim ──► Autolink IPC + automsgs ──► SLAM · Map · Plan · Control · BT Task ──► AutoViz / AutoLoop
+```mermaid
+flowchart LR
+  subgraph IO["Hardware & Simulation"]
+    direction TB
+    drv["autodriver (HAL)"]
+    sim["AutoSim (Habitat / Isaac / MuJoCo)"]
+  end
+
+  bus(["Autolink IPC + automsgs"])
+
+  subgraph CORE["autonomy/ Core Stack"]
+    direction TB
+    loc["Localization & Map"]
+    nav["Planning & Control"]
+    bt["BehaviorTree Task"]
+    loc --> nav --> bt
+  end
+
+  subgraph OPS["Visualization & Data Loop"]
+    direction TB
+    viz["AutoViz (Qt6 + Ogre)"]
+    loop["AutoLoop (MCAP / OTA)"]
+  end
+
+  IO <--> bus
+  bus <--> CORE
+  bus --> OPS
 ```
 
 1. **Zero-ROS Runtime** — Native C++20 [autolink](autolink/README.md) transport (intra-process, SHM, optional RTPS) with [automsgs](automsgs/README.md) Protobuf contracts for pub/sub, services, actions, and parameters.
