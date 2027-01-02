@@ -2,8 +2,8 @@
 
 # Autonomy
 
-**Modular, ROS-Free C++20 Autonomy Stack**
-*Unified IPC · Typed Protobuf Schemas · Sim-to-Real Parity*
+**Open-Source, Modular C++20 Autonomy Stack**
+*Zero ROS Runtime · Unified IPC & Protobuf Schemas · Sim-to-Real Ready*
 
 [![CI](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/ci.yml)
 [![Companions & Stacks CI](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml/badge.svg)](https://github.com/quandy2020/autonomy/actions/workflows/companions.yml)
