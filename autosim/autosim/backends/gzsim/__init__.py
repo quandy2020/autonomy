@@ -41,7 +41,32 @@ def __getattr__(name: str) -> Any:
         from autosim.backends.gzsim.world import GzsimWorld
 
         return GzsimWorld
+    if name == "GzServer":
+        from autosim.backends.gzsim.server import GzServer
+
+        return GzServer
+    if name == "BoxRaycaster":
+        from autosim.backends.gzsim.raycast import BoxRaycaster
+
+        return BoxRaycaster
+    if name == "GzSensorSuite":
+        from autosim.backends.gzsim.sensors import GzSensorSuite
+
+        return GzSensorSuite
+    if name in {"GzFlavor", "GzTransport", "detect_flavor"}:
+        from autosim.backends.gzsim import transport
+
+        return getattr(transport, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["GzsimWorld", "create"]
+__all__ = [
+    "BoxRaycaster",
+    "GzFlavor",
+    "GzSensorSuite",
+    "GzServer",
+    "GzTransport",
+    "GzsimWorld",
+    "create",
+    "detect_flavor",
+]

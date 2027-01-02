@@ -59,10 +59,10 @@ MUJOCO_CAPABILITIES: dict[str, bool] = {
     "serialize_sensors": False,
 }
 
-# Gazebo Sim: scenario / SDF occupancy map; CPU box raycast sensors.
+# Gazebo Sim: scenario / SDF occupancy map; full sensor suite (native + BoxRaycaster).
 GZSIM_CAPABILITIES: dict[str, bool] = {
-    "surround": False,
-    "panorama": False,
+    "surround": True,
+    "panorama": True,
     "navmesh_map_sample": False,
     "fallback_camera_tf": True,
     "serialize_sensors": False,

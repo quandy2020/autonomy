@@ -11,6 +11,16 @@ habitat:
   gzsim:
     timestep: 0.004
     block_motion: false
+    # auto (prefer `gz sim` Harmonic/Garden/Ionic, fall back to `ign gazebo` Fortress)
+    flavor: auto
+    gui: false
+    realtime: false
+    # true: non-static DiffDrive physics robot (6-DoF odom/IMU + cmd_vel Twist)
+    physics_drive: false
+    robot_model: robot
+    # raycast (fast vectorized CPU) | gazebo (live gz.transport sensors) | auto
+    sensor_source: raycast
+    render_engine: ogre2
 
   # LeRobot v2.1 imitation-learning dump (see docs/source/07_autosim/10_dataset.md).
   # dataset:

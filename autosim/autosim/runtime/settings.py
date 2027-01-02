@@ -193,11 +193,13 @@ class Config:
         obstacle = scenario.get("obstacle") or {}
         if isinstance(obstacle, Mapping) and obstacle.get("enabled", False):
             channels["dynamic_obstacles"] = "/dynamic_obstacles"
-        mujoco = self.data["habitat"].get("mujoco") or {}
-        if isinstance(mujoco, Mapping):
-            scene_markers = str(mujoco.get("scene_markers_channel") or "").strip()
-            if scene_markers:
-                channels["scene_markers"] = scene_markers
+        for backend_key in ("mujoco", "gzsim"):
+            block = self.data["habitat"].get(backend_key) or {}
+            if isinstance(block, Mapping):
+                scene_markers = str(block.get("scene_markers_channel") or "").strip()
+                if scene_markers:
+                    channels["scene_markers"] = scene_markers
+                    break
         goal_follow = self.data["habitat"].get("goal_follow") or {}
         if isinstance(goal_follow, Mapping) and goal_follow.get("enabled", False):
             channels["goal_pose"] = str(
@@ -859,8 +861,8 @@ class Config:
 
         stereo = stereo_cameras(sensors)
         if stereo:
-            if backend != 'habitat':
-                raise ValueError('stereo head cameras currently require the Habitat backend')
+            if backend not in ('habitat', 'gzsim'):
+                raise ValueError('stereo head cameras currently require the Habitat or gzsim backend')
             model = UrdfModel.load(robot_resolved.get('urdf', ''))
             if model is None:
                 raise ValueError('stereo cameras require a URDF')
@@ -870,8 +872,8 @@ class Config:
 
         beams = range_sensors(sensors)
         if beams:
-            if backend != 'habitat':
-                raise ValueError('range sensors currently require the Habitat backend')
+            if backend not in ('habitat', 'gzsim'):
+                raise ValueError('range sensors currently require the Habitat or gzsim backend')
             model = UrdfModel.load(robot_resolved.get('urdf', ''))
             if model is None:
                 raise ValueError('range sensors require a URDF')

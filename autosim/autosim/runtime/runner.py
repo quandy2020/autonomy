@@ -589,12 +589,11 @@ class Runner:
         obstacle_cfg = (self.scenario_cfg or {}).get("obstacle") or {}
         if isinstance(obstacle_cfg, dict) and obstacle_cfg.get("enabled", False):
             types["dynamic_obstacles"] = MarkerArray
-        if str(
-            ((self.settings.data.get("habitat") or {}).get("mujoco") or {}).get(
-                "scene_markers_channel"
-            )
-            or ""
-        ).strip():
+        habitat_cfg = self.settings.data.get("habitat") or {}
+        if any(
+            str(((habitat_cfg.get(k) or {}).get("scene_markers_channel")) or "").strip()
+            for k in ("mujoco", "gzsim")
+        ):
             types["scene_markers"] = MarkerArray
         goal_follow = (self.settings.data.get("habitat") or {}).get("goal_follow") or {}
         if isinstance(goal_follow, dict) and goal_follow.get("enabled", False):
