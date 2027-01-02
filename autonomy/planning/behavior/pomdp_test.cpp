@@ -70,6 +70,8 @@ public:
         CheckHuNavPredictionBridge();
         CheckReplanCallback();
         CheckMultiCircleFootprint();
+        CheckSscRespectsFootprintOffsets();
+        CheckSocialSpaceAndKeepRight();
     }
 
 private:
@@ -1075,6 +1077,81 @@ private:
         };
         Require(PomdpPlanner(o).Plan(r, front_wall).status == kInfeasible,
                 "front bumper disc must detect wall ahead of center");
+    }
+
+    /** @brief SSC corridor inflation must respect footprint_offsets so
+     *         elongated robots do not over-inflate into lateral walls. */
+    static void CheckSscRespectsFootprintOffsets() {
+        Request r;
+        r.local_goal = Prediction::MakePoint(3.0, 0.0);
+        Options single = DefaultOptions();
+        single.set_radius(0.18);
+        single.set_margin(0.05);
+        single.set_corridor_radius(0.02);
+        single.set_ssc_max_inflate(0.30);
+
+        Options multi = single;
+        multi.add_footprint_offsets(-0.25);
+        multi.add_footprint_offsets(0.0);
+        multi.add_footprint_offsets(0.25);
+
+        // Lateral wall at y = +0.55: single circle (r+m=0.23) can inflate
+        // freely up to +0.30, whereas elongated robot (r+m+0.25=0.48) is
+        // bounded tightly near y = +0.55.
+        MapCheck side_wall = [](const Point& a, const Point& b, double rad) {
+            return a.y() + rad < 0.55 && b.y() + rad < 0.55;
+        };
+        const auto d_single = PomdpPlanner(single).Plan(r, side_wall);
+        const auto d_multi = PomdpPlanner(multi).Plan(r, side_wall);
+        Require(d_single.status == kSuccess && d_multi.status == kSuccess &&
+                    !d_single.branches[0].corridor.empty() &&
+                    !d_multi.branches[0].corridor.empty(),
+                "SSC corridor must succeed for both single and multi-circle");
+        Require(d_multi.branches[0].corridor[0].y_ub <
+                    d_single.branches[0].corridor[0].y_ub - 0.10,
+                "multi-circle SSC corridor must inflate less toward wall");
+    }
+
+    /** @brief Moving pedestrians must incur higher frontal personal-space cost
+     *         than behind them, and symmetric head-on encounters must cleanly
+     *         break symmetry toward passing on the right. */
+    static void CheckSocialSpaceAndKeepRight() {
+        Options o = DefaultOptions();
+        Scenario sc;
+        // Pedestrian at (2.0, 0.0) walking toward -x (toward origin).
+        sc.obstacles.push_back(
+            Prediction::MakeObstacle(2.0, 0.0, -0.8, 0.0, 0.2f));
+        State front_a, front_b, back_a, back_b;
+        front_a.position = Prediction::MakePoint(1.15, 0.0);
+        front_b.position = Prediction::MakePoint(1.15, 0.0);
+        back_a.position = Prediction::MakePoint(2.77, 0.0);
+        back_b.position = Prediction::MakePoint(2.77, 0.0);
+        // At step 0 midpoint t=0.05s, pedestrian is at x=1.96; both robot
+        // points are 0.81 m away (same clearance ~0.21 m < 0.5 m).
+        const double front_loss = detail::MotionModel::ProximityLoss(
+            front_a, front_b, sc, 0, o, nullptr);
+        const double back_loss = detail::MotionModel::ProximityLoss(
+            back_a, back_b, sc, 0, o, nullptr);
+        Require(std::isfinite(front_loss) && std::isfinite(back_loss) &&
+                    front_loss > back_loss + 1e-4,
+                "frontal pedestrian personal space must cost more than rear");
+
+        // Exact symmetric head-on encounter: robot at (0,0) heading +x toward
+        // (4,0), oncoming pedestrian at (2.8,0) walking -x at 0.5 m/s so
+        // kBrake fallback is safe while kFollow collides; keep-right
+        // tie-breaker must select kRight over kLeft.
+        Options social_opts = DefaultOptions();
+        Request head_on;
+        head_on.robot.speed = 0.5;
+        head_on.local_goal = Prediction::MakePoint(4.0, 0.0);
+        head_on.scenarios.push_back(
+            Scenario{1.0,
+                     {Prediction::MakeObstacle(2.8, 0.0, -0.5, 0.0, 0.25f)}});
+        const auto dec = PomdpPlanner(social_opts).Plan(head_on);
+        Require(dec.status == kSuccess &&
+                    (dec.action == kRight ||
+                     (!dec.branches.empty() && dec.branches[0].next == kRight)),
+                "symmetric head-on encounter should break symmetry to kRight");
     }
 
     static void CheckInvalid() {

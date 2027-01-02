@@ -60,8 +60,8 @@ void GuidedBranching::Build(Action root, std::vector<Scenario>& scenes) {
             if (conflict[j] != options_.steps())
                 continue;
             for (const auto& mode : request_.predictions[j].modes) {
-                if (Scene::Clearance(a.position, b.position, mode, i,
-                                     options_) <= Scene::kProximity) {
+                if (Scene::FootprintClearance(a, b, mode, i, options_) <=
+                    Scene::kProximity) {
                     conflict[j] = i;
                     break;
                 }

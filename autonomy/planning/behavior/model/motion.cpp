@@ -67,11 +67,14 @@ double MotionModel::ProximityLoss(const State& a, const State& b,
                                   const Scenario& scene, int step,
                                   const Options& o, AgentProgress* progress) {
     double gap = Scene::kProximity;
+    double social_extra = 0.0;
     const std::size_t count = scene.obstacles.size();
     if (progress && progress->time.size() < count)
         progress->time.resize(count, 0.0);
     const double robot_vx = (b.position.x() - a.position.x()) / o.dt();
     const double robot_vy = (b.position.y() - a.position.y()) / o.dt();
+    const double mid_x = 0.5 * (a.position.x() + b.position.x());
+    const double mid_y = 0.5 * (a.position.y() + b.position.y());
     constexpr std::size_t kStackCap = 32;
     double stack_time[kStackCap];
     std::vector<double> heap_time;
@@ -90,6 +93,42 @@ double MotionModel::ProximityLoss(const State& a, const State& b,
         if (!(c > 0))
             return std::numeric_limits<double>::infinity();
         gap = std::min(c, gap);
+        // Anisotropic frontal personal-space weight and gentle keep-right
+        // tie-breaker for moving oncoming pedestrians (mobile social etiquette).
+        constexpr double kSocialPassRange = 1.5;
+        if (c < kSocialPassRange) {
+            const auto& v = d.velocity().linear();
+            const double obs_speed = std::hypot(v.x(), v.y());
+            if (obs_speed > 0.1) {
+                const double t_mid = (step + 0.5) * o.dt();
+                const double ox = d.position().position().x() + t_mid * v.x();
+                const double oy = d.position().position().y() + t_mid * v.y();
+                if (c < Scene::kProximity) {
+                    const double rx = mid_x - ox;
+                    const double ry = mid_y - oy;
+                    const double rdist = std::hypot(rx, ry);
+                    if (rdist > 1e-6) {
+                        const double cos_front = std::clamp(
+                            (rx * v.x() + ry * v.y()) / (rdist * obs_speed),
+                            0.0, 1.0);
+                        social_extra +=
+                            0.25 * cos_front * (Scene::kProximity - c);
+                    }
+                }
+                const double robot_speed = std::hypot(robot_vx, robot_vy);
+                if (robot_speed > 0.1 &&
+                    (robot_vx * v.x() + robot_vy * v.y()) < 0.0) {
+                    // Robot-frame cross product: >0 means obstacle is on robot's
+                    // left (robot passes on the right); <0 means robot passes
+                    // on the left.
+                    const double cross_left =
+                        robot_vx * (oy - mid_y) - robot_vy * (ox - mid_x);
+                    if (cross_left < 0.0) {
+                        social_extra += 0.004 * (kSocialPassRange - c);
+                    }
+                }
+            }
+        }
         if (progress) {
             const double time = progress->time[index];
             const auto& v = d.velocity().linear();
@@ -142,7 +181,7 @@ double MotionModel::ProximityLoss(const State& a, const State& b,
         for (std::size_t i = 0; i < count; ++i)
             progress->time[i] = next_time[i];
     }
-    return o.dt() * (Scene::kProximity - gap);
+    return o.dt() * ((Scene::kProximity - gap) + social_extra);
 }
 
 }  // namespace autonomy::planning::behavior::detail

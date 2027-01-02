@@ -40,7 +40,10 @@ bool SscCorridor::IsCubeFree(const SpatioTemporalCube& cube, int step,
     const double cy = 0.5 * (cube.y_lb + cube.y_ub);
     const double hx = 0.5 * (cube.x_ub - cube.x_lb);
     const double hy = 0.5 * (cube.y_ub - cube.y_lb);
-    const double inflated_radius = o.radius() + o.margin();
+    double max_offset = 0.0;
+    for (double off : o.footprint_offsets())
+        max_offset = std::max(max_offset, std::abs(off));
+    const double inflated_radius = o.radius() + o.margin() + max_offset;
 
     // 1. Static occupancy check covering the entire cube footprint.
     if (map) {
@@ -136,8 +139,9 @@ bool SscCorridor::Build(const Branch& branch, const Options& o,
     for (int i = 0; i < n; ++i) {
         const auto& a = branch.trajectory[i];
         const auto& b = branch.trajectory[i + 1];
-        // Certify base swept tube (including reactive yielding if enabled).
-        if (map && !map(a.position, b.position, tube.radius() + tube.margin()))
+        // Certify base swept tube (including multi-circle footprint and
+        // reactive yielding if enabled).
+        if (!Scene::FootprintFree(a, b, tube, map))
             return false;
         if (!std::isfinite(MotionModel::ProximityLoss(
                 a, b, scene, i, tube,
