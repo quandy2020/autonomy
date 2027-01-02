@@ -1,0 +1,36 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message Object {
+  ObjectType type = 1;
+  bool movable = 2;
+  float mass_kg = 3;
+
+  enum ObjectType {
+    OBJECT_TYPE_UNSPECIFIED = 0;
+    OBJECT_TYPE_TOY = 1;
+    OBJECT_TYPE_LUGGAGE = 2;
+    OBJECT_TYPE_BAG = 3;
+    OBJECT_TYPE_BOX = 4;
+    OBJECT_TYPE_TOOL = 5;
+    OBJECT_TYPE_MATERIAL = 6;
+    OBJECT_TYPE_WORKPIECE = 7;
+    OBJECT_TYPE_TRASH = 8;
+    OBJECT_TYPE_UNKNOWN = 99;
+  }
+}

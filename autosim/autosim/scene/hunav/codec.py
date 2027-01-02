@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Encode / decode ``automsgs.msgs.hunav_msgs`` Agents ↔ Pedestrian state."""
+"""Encode / decode ``automsgs.msgs.nav_msgs`` Agents ↔ Pedestrian state."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ OBS_FAR = 10000.0
 
 def _try_import_pb2() -> tuple[Any, Any, Any] | None:
     try:
-        from automsgs.msgs.hunav_msgs import agent_pb2, agents_pb2, agent_behavior_pb2
+        from automsgs.msgs.nav_msgs import agent_pb2, agents_pb2, agent_behavior_pb2
 
         return agent_pb2, agents_pb2, agent_behavior_pb2
     except Exception:
@@ -56,7 +56,7 @@ class AgentCodec:
 
     @property
     def available(self) -> bool:
-        """True when generated ``automsgs`` hunav_msgs Python stubs exist."""
+        """True when generated ``automsgs`` nav_msgs Python stubs exist."""
         return self._pb is not None
 
     def yaw_to_quat(self, yaw: float) -> tuple[float, float, float, float]:
@@ -89,7 +89,7 @@ class AgentCodec:
         """Build an ``Agents`` protobuf from a :class:`Pedestrian`."""
         if self._pb is None:
             raise ImportError(
-                "automsgs hunav_msgs not generated; rebuild automsgs "
+                "automsgs nav_msgs not generated; rebuild automsgs "
                 "(Agent / Agents / AgentBehavior)"
             )
         agent_pb2, agents_pb2, agent_behavior_pb2 = self._pb
@@ -234,7 +234,7 @@ class AgentCodec:
     ) -> Any:
         """Build a robot ``Agent`` protobuf (HuNav ``Agent.ROBOT``)."""
         if self._pb is None:
-            raise ImportError("automsgs hunav_msgs not generated")
+            raise ImportError("automsgs nav_msgs not generated")
         agent_pb2, _, _ = self._pb
         robot = agent_pb2.Agent()
         robot.id = 0

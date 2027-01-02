@@ -1,0 +1,78 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+import "automsgs/msgs/std_msgs/header.proto";
+import "automsgs/msgs/geometry_msgs/pose.proto";
+import "automsgs/msgs/geometry_msgs/twist.proto";
+import "automsgs/msgs/vision_msgs/bounding_box3d.proto";
+import "automsgs/msgs/agent_msgs/animal.proto";
+import "automsgs/msgs/agent_msgs/appliance.proto";
+import "automsgs/msgs/agent_msgs/coarse_category.proto";
+import "automsgs/msgs/agent_msgs/environment_context.proto";
+import "automsgs/msgs/agent_msgs/food.proto";
+import "automsgs/msgs/agent_msgs/furniture.proto";
+import "automsgs/msgs/agent_msgs/human.proto";
+import "automsgs/msgs/agent_msgs/industrial_entity.proto";
+import "automsgs/msgs/agent_msgs/infrastructure.proto";
+import "automsgs/msgs/agent_msgs/intent_hypothesis.proto";
+import "automsgs/msgs/agent_msgs/medical_entity.proto";
+import "automsgs/msgs/agent_msgs/motion_state.proto";
+import "automsgs/msgs/agent_msgs/object.proto";
+import "automsgs/msgs/agent_msgs/plant.proto";
+import "automsgs/msgs/agent_msgs/public_entity.proto";
+import "automsgs/msgs/agent_msgs/relation.proto";
+import "automsgs/msgs/agent_msgs/retail_entity.proto";
+import "automsgs/msgs/agent_msgs/robot.proto";
+import "automsgs/msgs/agent_msgs/vehicle.proto";
+import "automsgs/msgs/agent_msgs/warehouse_entity.proto";
+
+message Agent {
+  automsgs.msgs.std_msgs.Header header = 1;
+  automsgs.msgs.geometry_msgs.Pose pose = 2;
+  automsgs.msgs.geometry_msgs.Twist velocity = 5;
+  automsgs.msgs.vision_msgs.BoundingBox3D bbox = 6;
+
+  automsgs.msgs.agent_msgs.EnvironmentContext env = 7;
+  CoarseCategory category = 8;
+  MotionState motion = 9;
+
+  float confidence = 10;
+  repeated IntentHypothesis intents = 11;
+  repeated Relation relations = 12;
+  map<string, string> attributes = 13;
+
+  // 顶层宽类，保持稳定；细分类别在各自消息内用枚举扩展
+  oneof kind {
+    Human human = 20;
+    Animal animal = 21;
+    Vehicle vehicle = 22;
+    Robot robot = 23;
+
+    Furniture furniture = 30;
+    Appliance appliance = 31;
+    RetailEntity retail = 32;
+    WarehouseEntity warehouse = 33;
+    Infrastructure infrastructure = 34;
+    Object object = 35;
+    Plant plant = 36;
+    MedicalEntity medical = 37;
+    IndustrialEntity industrial = 38;
+    PublicEntity public_entity = 39;
+    Food food = 40;
+  }
+}

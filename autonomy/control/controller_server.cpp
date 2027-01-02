@@ -466,6 +466,14 @@ void ControllerServer::LoadPlugins() {
           << controller_ids_concat_ << "]";
 }
 
+void ControllerServer::SetBehaviorLimit(BehaviorLimit limit) {
+    behavior_limit_ = std::move(limit);
+}
+
+void ControllerServer::SetBehaviorPath(BehaviorPath provider) {
+    behavior_path_ = std::move(provider);
+}
+
 void ControllerServer::Start() {
     if (costmap_wrapper_) {
         costmap_wrapper_->Start();
@@ -882,6 +890,27 @@ void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits,
         *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
         velocity.mutable_twist();
     }
+    // Use acquisition timestamps before the plugin-specific warm-start restamp.
+    // Run outside the costmap lock. Behavior can only restrict a plugin command.
+    std::optional<double> behavior_cap;
+    if (behavior_limit_) {
+        try {
+            behavior_cap = behavior_limit_(current_path_, pose, velocity);
+        } catch (...) {
+            PublishZeroVelocity();
+            throw common::ControllerException("Behavior evaluation failed");
+        }
+        if (!behavior_cap || !std::isfinite(*behavior_cap) || *behavior_cap < 0.0) {
+            PublishZeroVelocity();
+            return;
+        }
+        if (behavior_path_) {
+            automsgs::msgs::nav_msgs::Path local_ref;
+            if (behavior_path_(local_ref) && local_ref.poses_size() > 0) {
+                controller->SetPlan(local_ref);
+            }
+        }
+    }
     if (velocity.header().stamp().sec() == 0 &&
         velocity.header().stamp().nanosec() == 0) {
         *velocity.mutable_header()->mutable_stamp() = pose.header().stamp();
@@ -990,7 +1019,22 @@ void ControllerServer::ComputeAndPublishVelocity(const FollowPathLimits& limits,
         cmd_vel.header().stamp().nanosec() == 0) {
         *cmd_vel.mutable_header()->mutable_stamp() = NowTime();
     }
-    limits.Apply(cmd_vel, last_cmd_vel_, period_seconds);
+    if (behavior_cap) {
+        auto bounded = limits;
+        if (*behavior_cap == 0.0) {
+            // Preserve a pure in-place rotation, never turn a moving arc
+            // into a new command about a different center.
+            if (cmd_vel.twist().linear().x() != 0.0 || cmd_vel.twist().linear().y() != 0.0) {
+                PublishZeroVelocity();
+                return;
+            }
+        } else if (!bounded.linear_speed || *behavior_cap < *bounded.linear_speed) {
+            bounded.linear_speed = *behavior_cap;
+        }
+        bounded.Apply(cmd_vel, last_cmd_vel_, period_seconds);
+    } else {
+        limits.Apply(cmd_vel, last_cmd_vel_, period_seconds);
+    }
     PublishVelocity(cmd_vel);
 }
 

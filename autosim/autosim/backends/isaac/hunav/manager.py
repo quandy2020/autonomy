@@ -610,7 +610,7 @@ class HuNavManager:
 
         if not self.codec.available:
             raise RuntimeError(
-                "HuNavManager requires automsgs hunav_msgs; rebuild automsgs"
+                "HuNavManager requires automsgs nav_msgs; rebuild automsgs"
             )
 
         agents_msg = self._pack_agents_from_usd(stamp=stamp)

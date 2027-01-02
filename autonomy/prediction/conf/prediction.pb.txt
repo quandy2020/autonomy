@@ -1,5 +1,20 @@
-# Prediction — module options (placeholder).
+# Prediction — multi-modal dynamic agent prediction for mobile behavior planning.
 # Proto: autonomy/prediction/proto/prediction_options.proto
-# Load:  nested prediction_options in AutonomyOptions when present.
-#
-# No fields set: use proto3 defaults until prediction is wired.
+
+planning_frame: "map"
+frequency_hz: 10.0
+history_window_sec: 1.0
+stale_timeout_sec: 0.5
+velocity_alpha: 0.4
+lateral_spread_rad: 0.35
+min_moving_speed: 0.05
+default_agent_radius: 0.25
+yield_speed_scale: 0.35
+max_agent_speed: 5.0
+stationary_start_speed: 0.4
+stationary_start_prob: 0.2
+agents_topic: "/agents"
+odom_topic: "/odom"
+predicted_agents_topic: "/prediction/agents"
+markers_topic: "/prediction/markers"
+visualization_horizon_sec: 3.0

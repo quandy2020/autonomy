@@ -16,6 +16,7 @@ syntax = "proto3";
 
 package autonomy.planning.proto;
 
+import "autonomy/planning/proto/behavior.proto";
 import "autonomy/planning/proto/dijkstra_planner.proto";
 import "autonomy/planning/proto/navfn_planner.proto";
 import "autonomy/planning/proto/simple_smoother.proto";
@@ -91,4 +92,7 @@ message PlannerOptions
 
     // Shared FAR route owner for the native TARE planner entry.
     TarePlannerOptions tare_planner = 18;
+
+    // Interactive POMDP + MARC + SSC mobile behavior decision options.
+    autonomy.planning.behavior.Options behavior = 19;
 }

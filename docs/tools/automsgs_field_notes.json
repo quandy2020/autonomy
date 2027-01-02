@@ -665,7 +665,7 @@
     "header": "时间戳与参考坐标系",
     "wrench": "力与力矩"
   },
-  "automsgs.msgs.hunav_msgs.Agent": {
+  "automsgs.msgs.nav_msgs.Agent": {
     "_source": "本仓库消费方代码",
     "angular_vel": "角速度",
     "behavior": "行为描述",
@@ -683,7 +683,7 @@
     "velocity": "当前速度",
     "yaw": "朝向，弧度"
   },
-  "automsgs.msgs.hunav_msgs.AgentBehavior": {
+  "automsgs.msgs.nav_msgs.AgentBehavior": {
     "_source": "本仓库消费方代码",
     "configuration": "配置编号",
     "dist": "距离参数",
@@ -697,7 +697,7 @@
     "type": "行为类型枚举",
     "vel": "速度参数"
   },
-  "automsgs.msgs.hunav_msgs.Agents": {
+  "automsgs.msgs.nav_msgs.Agents": {
     "_source": "本仓库消费方代码",
     "agents": "智能体列表",
     "header": "时间"

@@ -1,0 +1,36 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message Furniture {
+  FurnitureType type = 1;
+  bool movable = 2;
+
+  enum FurnitureType {
+    FURNITURE_TYPE_UNSPECIFIED = 0;
+    FURNITURE_TYPE_TABLE = 1;
+    FURNITURE_TYPE_CHAIR = 2;
+    FURNITURE_TYPE_SOFA = 3;
+    FURNITURE_TYPE_BED = 4;
+    FURNITURE_TYPE_CABINET = 5;
+    FURNITURE_TYPE_SHELF = 6;
+    FURNITURE_TYPE_DESK = 7;
+    FURNITURE_TYPE_WARDROBE = 8;
+    FURNITURE_TYPE_COUNTER = 9;
+    FURNITURE_TYPE_UNKNOWN = 99;
+  }
+}

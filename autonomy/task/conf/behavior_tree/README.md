@@ -4,7 +4,7 @@ Each app under `autonomy/task/*` owns a **TaskBtProfile**:
 
 | Task | Default XML | Alternate XML | Tick (ms) |
 |------|-------------|---------------|-----------|
-| navigation | `navigation/navigate_to_pose.xml` | `navigation/navigate_through_poses.xml` | 10 |
+| navigation | `navigation/navigate_to_pose.xml` | `navigation/navigate_through_poses.xml`, `navigation/navigate_to_pose_behavior.xml` | 10 |
 | tracking | `tracking/follow_target.xml` | `tracking/follow_person.xml` | 20 |
 | teleop | `teleop/teleop.xml` | — | 50 |
 | charging | `charging/dock.xml` | — | 10 |

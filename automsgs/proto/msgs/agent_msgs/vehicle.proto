@@ -1,0 +1,43 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message Vehicle {
+  VehicleType type = 1;
+  bool autonomous = 2;
+  string plate = 3;
+
+  enum VehicleType {
+    VEHICLE_TYPE_UNSPECIFIED = 0;
+    VEHICLE_TYPE_CAR = 1;
+    VEHICLE_TYPE_TRUCK = 2;
+    VEHICLE_TYPE_BUS = 3;
+    VEHICLE_TYPE_VAN = 4;
+    VEHICLE_TYPE_MOTORCYCLE = 5;
+    VEHICLE_TYPE_BICYCLE = 6;
+    VEHICLE_TYPE_EBIKE = 7;
+    VEHICLE_TYPE_AGV = 8;
+    VEHICLE_TYPE_FORKLIFT = 9;
+    VEHICLE_TYPE_TRACTOR = 10;
+    VEHICLE_TYPE_EXCAVATOR = 11;
+    VEHICLE_TYPE_CRANE = 12;
+    VEHICLE_TYPE_AIRCRAFT = 13;
+    VEHICLE_TYPE_VESSEL = 14;
+    VEHICLE_TYPE_TRAIN = 15;
+    VEHICLE_TYPE_UNKNOWN = 99;
+  }
+}

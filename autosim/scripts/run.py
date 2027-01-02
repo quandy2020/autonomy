@@ -410,7 +410,7 @@ def setup_runtime(backend: str) -> Path:
     ):
         if not (candidate / "automsgs").is_dir():
             continue
-        if (candidate / "automsgs/msgs/hunav_msgs").is_dir():
+        if (candidate / "automsgs/msgs/nav_msgs").is_dir():
             with_hunav.append(candidate)
         else:
             other.append(candidate)

@@ -1,0 +1,55 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+import "automsgs/msgs/std_msgs/header.proto";
+
+message EnvironmentContext {
+  EnvironmentType type = 1;
+  string sub_area = 2;   // 例: kitchen / aisle_3 / checkout_zone
+  string map_id = 3;
+
+  enum EnvironmentType {
+    ENV_UNSPECIFIED = 0;
+    ENV_HOME = 1;
+    ENV_KITCHEN = 2;
+    ENV_BATHROOM = 3;
+    ENV_GARDEN = 4;
+    ENV_WAREHOUSE = 5;
+    ENV_RETAIL = 6;
+    ENV_SUPERMARKET = 7;
+    ENV_OFFICE = 8;
+    ENV_HOSPITAL = 9;
+    ENV_INDUSTRIAL = 10;
+    ENV_AGRICULTURAL = 11;
+    ENV_CONSTRUCTION = 12;
+    ENV_PUBLIC_SPACE = 13;
+    ENV_PARK = 14;
+    ENV_CAMPUS = 15;
+    ENV_HOTEL = 16;
+    ENV_RESTAURANT = 17;
+    ENV_PARKING = 18;
+    ENV_PORT = 19;
+    ENV_MINE = 20;
+    ENV_AIRPORT = 21;
+    ENV_LOGISTICS = 22;
+    ENV_LAB = 23;
+    ENV_ROAD = 24;
+    ENV_SIDEWALK = 25;
+    ENV_UNKNOWN = 99;
+  }
+}

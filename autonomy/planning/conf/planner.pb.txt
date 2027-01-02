@@ -40,6 +40,27 @@ auto_smooth_after_plan: false
 auto_smooth_duration: 1
 default_smoother_id: "simple_smoother"
 
+# ---------- Interactive behavior planner (EPSILON + MARC + SSC) ----------
+behavior {
+  radius: 0.3
+  margin: 0.1
+  max_speed: 0.8
+  acceleration: 0.8
+  max_yaw_rate: 1.5
+  dt: 0.1
+  steps: 30
+  max_shared_steps: 10
+  divergence: 0.12
+  alpha: 0.8
+  switch_cost: 0.05
+  refinement_iterations: 3
+  max_scenarios: 16
+  model_yielding: true
+  parallel_roots: false
+  corridor_radius: 0.02
+  ssc_max_inflate: 0.15
+}
+
 # ---------- Global costmap ----------
 costmap {
   robot_radius: 0.2

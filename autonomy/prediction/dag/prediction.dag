@@ -1,0 +1,18 @@
+# Multi-modal dynamic agent prediction component.
+# Readers must match PredictionComponent template order (single nav_msgs::Agents).
+module_config {
+  module_library: "libprediction_component.so"
+  components {
+    class_name: "autonomy::prediction::PredictionComponent"
+    config {
+      name: "prediction"
+      config_file_path: "conf/prediction.pb.txt"
+      readers {
+        channel: "/agents"
+        qos_profile {
+          depth: 10
+        }
+      }
+    }
+  }
+}

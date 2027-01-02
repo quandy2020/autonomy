@@ -39,7 +39,7 @@ PAGES = [
         "msgs/sensor_msgs", "msgs/pcl_msgs", "msgs/stereo_msgs", "msgs/audio_msgs",
     ]),
     ("map", "地图、定位与人形导航", [
-        "msgs/nav_msgs", "msgs/map_msgs", "msgs/hunav_msgs",
+        "msgs/nav_msgs", "msgs/map_msgs",
     ]),
     ("vision", "感知结果与诊断", [
         "msgs/vision_msgs", "msgs/people_msgs", "msgs/diagnostic_msgs",

@@ -1,4 +1,4 @@
-// Copyright 2026 The Openbot Authors (duyongquan)
+// Copyright 2026 The Openbot Authors （duyongquan）
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,13 +14,18 @@
 
 syntax = "proto3";
 
-package automsgs.msgs.hunav_msgs;
+package automsgs.msgs.agent_msgs;
 
-import "automsgs/msgs/std_msgs/header.proto";
-import "automsgs/msgs/hunav_msgs/agent.proto";
+message Animal {
+  AnimalType type = 1;
+  bool leashed = 2;
 
-// Snapshot of all HuNav agents at one sim step (mirrors hunav_msgs/Agents.msg).
-message Agents {
-  automsgs.msgs.std_msgs.Header header = 1;
-  repeated Agent agents = 2;
+  enum AnimalType {
+    ANIMAL_TYPE_UNSPECIFIED = 0;
+    ANIMAL_TYPE_PET = 1;
+    ANIMAL_TYPE_SERVICE = 2;
+    ANIMAL_TYPE_LIVESTOCK = 3;
+    ANIMAL_TYPE_WILDLIFE = 4;
+    ANIMAL_TYPE_UNKNOWN = 99;
+  }
 }

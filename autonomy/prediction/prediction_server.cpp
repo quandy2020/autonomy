@@ -14,15 +14,40 @@
  * limitations under the License.
  */
 
+/**
+ * @file prediction_server.cpp
+ * @brief Top-level multi-modal dynamic agent prediction server (implementation).
+ */
+
 #include "autonomy/prediction/prediction_server.hpp"
 
 namespace autonomy {
 namespace prediction {
 
 PredictionServer::PredictionServer(const proto::PredictionOptions& options)
-    : options_(options) {}
+    : options_(ResolvePredictionOptions(options)),
+      pipeline_(std::make_unique<pipeline::PredictionPipeline>(options_)) {}
 
 PredictionServer::~PredictionServer() = default;
+
+bool PredictionServer::UpdateAgents(
+    const automsgs::msgs::nav_msgs::Agents& agents) {
+    return pipeline_->Update(agents);
+}
+
+bool PredictionServer::Predict(double query_time, double ego_x, double ego_y,
+                               PredictionSnapshot& snapshot,
+                               const FreeCheck& is_free) const {
+    return pipeline_->Predict(query_time, ego_x, ego_y, snapshot, is_free);
+}
+
+bool PredictionServer::IsHealthy(double query_time) const {
+    return pipeline_->IsHealthy(query_time);
+}
+
+void PredictionServer::Reset() {
+    pipeline_->Reset();
+}
 
 }  // namespace prediction
 }  // namespace autonomy

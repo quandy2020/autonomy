@@ -16,7 +16,8 @@
 # autonomy/prediction — trajectory / intent prediction
 #
 # Builds
-#   autonomy_prediction / autonomy::autonomy_prediction
+#   autonomy_prediction / autonomy::prediction
+#   prediction_component / autonomy::prediction_component
 #
 # Toggle
 #   AUTONOMY_BUILD_PREDICTION
@@ -27,6 +28,7 @@ file(GLOB_RECURSE AUTONOMY_PREDICTION_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 list(FILTER AUTONOMY_PREDICTION_SRCS EXCLUDE REGEX "main\\.cpp$")
 list(FILTER AUTONOMY_PREDICTION_SRCS EXCLUDE REGEX "_test\\.cpp$")
+list(FILTER AUTONOMY_PREDICTION_SRCS EXCLUDE REGEX "prediction_component\\.cpp$")
 
 # --- library -----------------------------------------------------------------
 autocmake_library(autonomy_prediction
@@ -41,8 +43,24 @@ autocmake_library(autonomy_prediction
     autonomy_proto)
 add_library(autonomy::prediction ALIAS autonomy_prediction)
 
+autocmake_library(prediction_component
+  SHARED
+  NO_EXPORT
+  SOURCES prediction_component.cpp
+  INCLUDES
+    ${PROJECT_SOURCE_DIR}
+    ${PROJECT_BINARY_DIR}
+  PRIVATE_DEPENDENCIES
+    autonomy_prediction
+    autolink
+    automsgs)
+set_target_properties(prediction_component PROPERTIES OUTPUT_NAME "prediction_component")
+
 # --- install -----------------------------------------------------------------
-autocmake_install_share(prediction CONF)
+autocmake_install_share(prediction
+  CONF_PATTERN "*.pb.txt"
+  DAG_PATTERN "*.dag"
+  LAUNCH_PATTERN "*.launch")
 
 # --- tests -------------------------------------------------------------------
 if(BUILD_TEST AND NOT BUILD_TESTING)

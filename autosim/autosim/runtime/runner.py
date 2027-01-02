@@ -603,7 +603,7 @@ class Runner:
         hunav_cfg = (self.settings.data.get("habitat") or {}).get("hunav")
         if isinstance(hunav_cfg, dict) and hunav_cfg.get("publish_agents", True):
             try:
-                from automsgs.msgs.hunav_msgs import agents_pb2
+                from automsgs.msgs.nav_msgs import agents_pb2
 
                 types["hunav_agents"] = agents_pb2.Agents
             except Exception:

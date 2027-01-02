@@ -160,8 +160,8 @@ Update a single pedestrian by id (HuNav ``/compute_agent``).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_agents` | {ref}`automsgs.msgs.hunav_msgs.Agents <msg-automsgs-msgs-hunav-msgs-agents>` | — | 当前所有智能体 † |
-| 2 | `robot` | {ref}`automsgs.msgs.hunav_msgs.Agent <msg-automsgs-msgs-hunav-msgs-agent>` | — | 机器人本体 † |
+| 1 | `current_agents` | {ref}`automsgs.msgs.nav_msgs.Agents <msg-automsgs-msgs-nav-msgs-agents>` | — | 当前所有智能体 † |
+| 2 | `robot` | {ref}`automsgs.msgs.nav_msgs.Agent <msg-automsgs-msgs-nav-msgs-agent>` | — | 机器人本体 † |
 | 3 | `agent_id` | `int32` | — | 要计算的智能体编号 † |
 | 4 | `dt` | `double` | — | 时间步，秒 † |
 
@@ -172,7 +172,7 @@ Update a single pedestrian by id (HuNav ``/compute_agent``).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `updated_agent` | {ref}`automsgs.msgs.hunav_msgs.Agent <msg-automsgs-msgs-hunav-msgs-agent>` | — | 更新后的智能体 † |
+| 1 | `updated_agent` | {ref}`automsgs.msgs.nav_msgs.Agent <msg-automsgs-msgs-nav-msgs-agent>` | — | 更新后的智能体 † |
 | 2 | `success` | `bool` | — | 是否成功 † |
 | 3 | `message` | `string` | — | 说明 † |
 
@@ -199,8 +199,8 @@ HuNavSim-compatible step: advance every pedestrian given robot state. Autolink c
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_agents` | {ref}`automsgs.msgs.hunav_msgs.Agents <msg-automsgs-msgs-hunav-msgs-agents>` | — | 当前所有智能体 † |
-| 2 | `robot` | {ref}`automsgs.msgs.hunav_msgs.Agent <msg-automsgs-msgs-hunav-msgs-agent>` | — | 机器人本体 † |
+| 1 | `current_agents` | {ref}`automsgs.msgs.nav_msgs.Agents <msg-automsgs-msgs-nav-msgs-agents>` | — | 当前所有智能体 † |
+| 2 | `robot` | {ref}`automsgs.msgs.nav_msgs.Agent <msg-automsgs-msgs-nav-msgs-agent>` | — | 机器人本体 † |
 | 3 | `dt` | `double` | — | Integration step (s). 0 → server default (e.g. 1/control_hz). |
 
 (msg-automsgs-srvs-computeagents-response)=
@@ -210,7 +210,7 @@ HuNavSim-compatible step: advance every pedestrian given robot state. Autolink c
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `updated_agents` | {ref}`automsgs.msgs.hunav_msgs.Agents <msg-automsgs-msgs-hunav-msgs-agents>` | — | 更新后的智能体集合 † |
+| 1 | `updated_agents` | {ref}`automsgs.msgs.nav_msgs.Agents <msg-automsgs-msgs-nav-msgs-agents>` | — | 更新后的智能体集合 † |
 | 2 | `success` | `bool` | — | 是否成功 † |
 | 3 | `message` | `string` | — | 说明 † |
 
@@ -514,8 +514,8 @@ Move one agent among a full snapshot (HuNav ``/move_agent``).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `current_agents` | {ref}`automsgs.msgs.hunav_msgs.Agents <msg-automsgs-msgs-hunav-msgs-agents>` | — | 当前所有智能体 † |
-| 2 | `robot` | {ref}`automsgs.msgs.hunav_msgs.Agent <msg-automsgs-msgs-hunav-msgs-agent>` | — | 机器人本体 † |
+| 1 | `current_agents` | {ref}`automsgs.msgs.nav_msgs.Agents <msg-automsgs-msgs-nav-msgs-agents>` | — | 当前所有智能体 † |
+| 2 | `robot` | {ref}`automsgs.msgs.nav_msgs.Agent <msg-automsgs-msgs-nav-msgs-agent>` | — | 机器人本体 † |
 | 3 | `agent_id` | `int32` | — | 要移动的智能体编号 † |
 | 4 | `dt` | `double` | — | 时间步，秒 † |
 
@@ -526,7 +526,7 @@ Move one agent among a full snapshot (HuNav ``/move_agent``).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
-| 1 | `updated_agent` | {ref}`automsgs.msgs.hunav_msgs.Agent <msg-automsgs-msgs-hunav-msgs-agent>` | — | 更新后的智能体 † |
+| 1 | `updated_agent` | {ref}`automsgs.msgs.nav_msgs.Agent <msg-automsgs-msgs-nav-msgs-agent>` | — | 更新后的智能体 † |
 | 2 | `success` | `bool` | — | 是否成功 † |
 | 3 | `message` | `string` | — | 说明 † |
 

@@ -139,6 +139,20 @@ public:
      */
     ~ControllerServer();
 
+    /// @brief Optional ceiling in m/s. An absent result requests a full stop.
+    using BehaviorLimit = std::function<std::optional<double>(
+        const automsgs::msgs::nav_msgs::Path&,
+        const automsgs::msgs::geometry_msgs::PoseStamped&,
+        const automsgs::msgs::geometry_msgs::TwistStamped&)>;
+    /// @brief Install before Start. An empty callback preserves plugin control.
+    void SetBehaviorLimit(BehaviorLimit limit);
+
+    /// @brief Optional local reference path provider (e.g. Navigation::ReferencePath).
+    using BehaviorPath = std::function<bool(automsgs::msgs::nav_msgs::Path&)>;
+    /// @brief Install before Start to forward behavior bypass/SSC trajectories
+    ///        to the active controller plugin before ComputeVelocityCommands.
+    void SetBehaviorPath(BehaviorPath provider);
+
     void Start();
     void Shutdown();
 
@@ -364,6 +378,8 @@ protected:
     std::mutex dynamic_params_lock_;
 
 private:
+    BehaviorLimit behavior_limit_;
+    BehaviorPath behavior_path_;
     proto::ControllerOptions options_;
     std::optional<NativeControllerIO> native_io_;  ///< Immutable native state/command bindings, empty for ordinary applications.
     /** @brief Read and validate actual same-frame acquisition feedback without global-source fallback. */

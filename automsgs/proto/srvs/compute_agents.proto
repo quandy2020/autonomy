@@ -16,22 +16,22 @@ syntax = "proto3";
 
 package automsgs.srvs;
 
-import "automsgs/msgs/hunav_msgs/agent.proto";
-import "automsgs/msgs/hunav_msgs/agents.proto";
+import "automsgs/msgs/nav_msgs/agent.proto";
+import "automsgs/msgs/nav_msgs/agents.proto";
 
 // HuNavSim-compatible step: advance every pedestrian given robot state.
 // Autolink channel default: ``/compute_agents``.
 // Mirrors hunav_msgs/srv/ComputeAgents.srv.
 message ComputeAgents {
   message Request {
-    automsgs.msgs.hunav_msgs.Agents current_agents = 1;
-    automsgs.msgs.hunav_msgs.Agent robot = 2;
+    automsgs.msgs.nav_msgs.Agents current_agents = 1;
+    automsgs.msgs.nav_msgs.Agent robot = 2;
     // Integration step (s). 0 → server default (e.g. 1/control_hz).
     double dt = 3;
   }
 
   message Response {
-    automsgs.msgs.hunav_msgs.Agents updated_agents = 1;
+    automsgs.msgs.nav_msgs.Agents updated_agents = 1;
     bool success = 2;
     string message = 3;
   }

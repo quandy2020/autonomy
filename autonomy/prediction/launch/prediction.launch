@@ -1,0 +1,21 @@
+<!--
+  Copyright 2026 The Openbot Authors (duyongquan)
+
+  Start the prediction autolink component (multi-modal dynamic agent prediction):
+    export PATH=<build>/bin:$PATH
+    export AUTOLINK_LAUNCH_PATH=$PWD/autonomy/prediction/launch
+    autolink_launch prediction.launch
+    # or: autolink launch start prediction.launch
+
+  Install:
+    autolink_launch share/autonomy/prediction/launch/prediction.launch
+-->
+<autolink>
+  <module>
+    <name>prediction</name>
+    <dag_conf>prediction/dag/prediction.dag</dag_conf>
+    <process_name>prediction</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+</autolink>

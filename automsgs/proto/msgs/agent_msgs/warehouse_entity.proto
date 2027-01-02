@@ -1,0 +1,38 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message WarehouseEntity {
+  WarehouseEntityType type = 1;
+  string sku = 2;
+  string location_code = 3;
+  int32 quantity = 4;
+
+  enum WarehouseEntityType {
+    WAREHOUSE_ENTITY_TYPE_UNSPECIFIED = 0;
+    WAREHOUSE_ENTITY_TYPE_RACK = 1;
+    WAREHOUSE_ENTITY_TYPE_SHELF = 2;
+    WAREHOUSE_ENTITY_TYPE_PALLET = 3;
+    WAREHOUSE_ENTITY_TYPE_BIN = 4;
+    WAREHOUSE_ENTITY_TYPE_GOODS = 5;
+    WAREHOUSE_ENTITY_TYPE_CONVEYOR = 6;
+    WAREHOUSE_ENTITY_TYPE_DOCK = 7;
+    WAREHOUSE_ENTITY_TYPE_CONTAINER = 8;
+    WAREHOUSE_ENTITY_TYPE_TOTE = 9;
+    WAREHOUSE_ENTITY_TYPE_UNKNOWN = 99;
+  }
+}

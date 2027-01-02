@@ -14,6 +14,25 @@
       <output_port name="error_code_id" type="int"/>
       <output_port name="error_msg" type="string"/>
     </Action>
+    <Action ID="BehaviorDecide">
+      <input_port name="path" type="Path">global reference path</input_port>
+      <input_port name="robot_pose" type="PoseStamped">optional current robot pose</input_port>
+      <input_port name="robot_velocity" type="TwistStamped">optional current robot twist</input_port>
+      <input_port name="agents" type="Agents">optional HuNav dynamic agents</input_port>
+      <input_port name="map" type="OccupancyGrid">optional static occupancy grid snapshot</input_port>
+      <input_port name="samples_per_segment" type="int" default="4">quintic Bezier sub-samples</input_port>
+      <input_port name="alpha" type="double" default="0.8">MARC CVaR confidence</input_port>
+      <input_port name="corridor_radius" type="double" default="0.02">EPSILON SSC base radius (m)</input_port>
+      <input_port name="ssc_max_inflate" type="double" default="0.15">EPSILON SSC max inflation (m)</input_port>
+      <input_port name="model_yielding" type="bool" default="true">multi-agent yielding</input_port>
+      <input_port name="replan_threshold" type="int" default="5">blocked cycles before replan</input_port>
+      <output_port name="behavior_path" type="Path"/>
+      <output_port name="behavior_action" type="int"/>
+      <output_port name="speed_limit" type="double"/>
+      <output_port name="needs_replan" type="bool"/>
+      <output_port name="error_code_id" type="int"/>
+      <output_port name="error_msg" type="string"/>
+    </Action>
     <Action ID="CancelControl"/>
     <Action ID="ClearCostmap">
       <input_port name="service_name" type="string"/>
@@ -90,6 +109,9 @@
     </Action>
 
     <!-- Conditions -->
+    <Condition ID="BehaviorReplanRequired">
+      <input_port name="needs_replan" type="bool" default="false">true when persistent blockage requires replan</input_port>
+    </Condition>
     <Condition ID="ChargerVisible"/>
     <Condition ID="CommandValid"/>
     <Condition ID="GoalReached">

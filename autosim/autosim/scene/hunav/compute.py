@@ -151,7 +151,7 @@ class ComputeAgentsEngine:
     ) -> Any:
         """Run one ComputeAgents cycle; return updated ``Agents`` protobuf."""
         if not self.codec.available:
-            raise ImportError("automsgs hunav_msgs Python stubs missing; rebuild automsgs")
+            raise ImportError("automsgs nav_msgs Python stubs missing; rebuild automsgs")
         self.ingest(agents_msg)
         rx, ry, ryaw = self.codec.robot_xy_yaw(robot_msg)
         step_dt = float(dt) if dt and float(dt) > 0.0 else self.default_dt

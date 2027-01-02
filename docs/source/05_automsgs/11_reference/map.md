@@ -4,14 +4,14 @@
 
 列的含义见[字段参考](index.md)的「读表方法」一节；本页只给数据。
 
-## `msgs/hunav_msgs/agent.proto`
+## `msgs/nav_msgs/agent.proto`
 
-包：`automsgs.msgs.hunav_msgs`。1 个消息、1 个枚举。
+包：`automsgs.msgs.nav_msgs`。1 个消息、1 个枚举。
 
-(msg-automsgs-msgs-hunav-msgs-agent)=
+(msg-automsgs-msgs-nav-msgs-agent)=
 ### Agent
 
-完整名 `automsgs.msgs.hunav_msgs.Agent`；定义于 `msgs/hunav_msgs/agent.proto:25`。
+完整名 `automsgs.msgs.nav_msgs.Agent`；定义于 `msgs/nav_msgs/agent.proto:25`。
 
 One HuNav pedestrian / robot agent (mirrors hunav_msgs/Agent.msg).
 
@@ -29,16 +29,16 @@ One HuNav pedestrian / robot agent (mirrors hunav_msgs/Agent.msg).
 | 10 | `radius` | `float` | — | 半径，米 † |
 | 11 | `linear_vel` | `float` | — | 线速度 † |
 | 12 | `angular_vel` | `float` | — | 角速度 † |
-| 13 | `behavior` | {ref}`AgentBehavior <msg-automsgs-msgs-hunav-msgs-agentbehavior>` | — | 行为描述 † |
+| 13 | `behavior` | {ref}`AgentBehavior <msg-automsgs-msgs-nav-msgs-agentbehavior>` | — | 行为描述 † |
 | 14 | `goals` | {ref}`automsgs.msgs.geometry_msgs.Pose <msg-automsgs-msgs-geometry-msgs-pose>` | repeated | 目标点列表 † |
 | 15 | `cyclic_goals` | `bool` | — | 目标是否循环 † |
 | 16 | `goal_radius` | `float` | — | 到达半径，米 † |
 | 17 | `closest_obs` | {ref}`automsgs.msgs.geometry_msgs.Point <msg-automsgs-msgs-geometry-msgs-point>` | repeated | Nearby obstacle sample points (ray hits); far sentinel ≈ 1e4 when no hit. |
 
-(msg-automsgs-msgs-hunav-msgs-agent-type)=
+(msg-automsgs-msgs-nav-msgs-agent-type)=
 ### 枚举 Type
 
-完整名 `automsgs.msgs.hunav_msgs.Agent.Type`；定义于 `msgs/hunav_msgs/agent.proto:26`。
+完整名 `automsgs.msgs.nav_msgs.Agent.Type`；定义于 `msgs/nav_msgs/agent.proto:26`。
 
 | 值 | 数值 |
 |---|---|
@@ -47,22 +47,22 @@ One HuNav pedestrian / robot agent (mirrors hunav_msgs/Agent.msg).
 | `ROBOT` | 2 |
 | `OTHER` | 3 |
 
-## `msgs/hunav_msgs/agent_behavior.proto`
+## `msgs/nav_msgs/agent_behavior.proto`
 
-包：`automsgs.msgs.hunav_msgs`。1 个消息、3 个枚举。
+包：`automsgs.msgs.nav_msgs`。1 个消息、3 个枚举。
 
-(msg-automsgs-msgs-hunav-msgs-agentbehavior)=
+(msg-automsgs-msgs-nav-msgs-agentbehavior)=
 ### AgentBehavior
 
-完整名 `automsgs.msgs.hunav_msgs.AgentBehavior`；定义于 `msgs/hunav_msgs/agent_behavior.proto:22`。
+完整名 `automsgs.msgs.nav_msgs.AgentBehavior`；定义于 `msgs/nav_msgs/agent_behavior.proto:22`。
 
 Social / reaction profile for a HuNav-style pedestrian agent. Field numbers and enum values mirror robotics-upo/hunav_msgs AgentBehavior.msg so autosim ↔ Isaac wrappers stay wire-compatible with HuNavSim semantics.
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `type` | `Type` | — | 行为类型枚举 † |
-| 2 | `state` | {ref}`State <msg-automsgs-msgs-hunav-msgs-agentbehavior-state>` | — | 行为状态 † |
-| 3 | `configuration` | {ref}`Configuration <msg-automsgs-msgs-hunav-msgs-agentbehavior-configuration>` | — | 配置编号 † |
+| 2 | `state` | {ref}`State <msg-automsgs-msgs-nav-msgs-agentbehavior-state>` | — | 行为状态 † |
+| 3 | `configuration` | {ref}`Configuration <msg-automsgs-msgs-nav-msgs-agentbehavior-configuration>` | — | 配置编号 † |
 | 4 | `duration` | `float` | — | 持续时长，秒 † |
 | 5 | `once` | `bool` | — | 是否只触发一次 † |
 | 6 | `vel` | `float` | — | 速度参数 † |
@@ -72,10 +72,10 @@ Social / reaction profile for a HuNav-style pedestrian agent. Field numbers and 
 | 10 | `obstacle_force_factor` | `float` | — | 障碍力权重 † |
 | 11 | `other_force_factor` | `float` | — | 其他力权重 † |
 
-(msg-automsgs-msgs-hunav-msgs-agentbehavior-type)=
+(msg-automsgs-msgs-nav-msgs-agentbehavior-type)=
 ### 枚举 Type
 
-完整名 `automsgs.msgs.hunav_msgs.AgentBehavior.Type`；定义于 `msgs/hunav_msgs/agent_behavior.proto:24`。
+完整名 `automsgs.msgs.nav_msgs.AgentBehavior.Type`；定义于 `msgs/nav_msgs/agent_behavior.proto:24`。
 
 Behavior kinds (HuNavSim).
 
@@ -89,10 +89,10 @@ Behavior kinds (HuNavSim).
 | `BEH_CURIOUS` | 5 |
 | `BEH_THREATENING` | 6 |
 
-(msg-automsgs-msgs-hunav-msgs-agentbehavior-state)=
+(msg-automsgs-msgs-nav-msgs-agentbehavior-state)=
 ### 枚举 State
 
-完整名 `automsgs.msgs.hunav_msgs.AgentBehavior.State`；定义于 `msgs/hunav_msgs/agent_behavior.proto:35`。
+完整名 `automsgs.msgs.nav_msgs.AgentBehavior.State`；定义于 `msgs/nav_msgs/agent_behavior.proto:35`。
 
 Behavior state machine.
 
@@ -102,10 +102,10 @@ Behavior state machine.
 | `BEH_ACTIVE_1` | 1 |
 | `BEH_ACTIVE_2` | 2 |
 
-(msg-automsgs-msgs-hunav-msgs-agentbehavior-configuration)=
+(msg-automsgs-msgs-nav-msgs-agentbehavior-configuration)=
 ### 枚举 Configuration
 
-完整名 `automsgs.msgs.hunav_msgs.AgentBehavior.Configuration`；定义于 `msgs/hunav_msgs/agent_behavior.proto:42`。
+完整名 `automsgs.msgs.nav_msgs.AgentBehavior.Configuration`；定义于 `msgs/nav_msgs/agent_behavior.proto:42`。
 
 How SFM gains are sourced.
 
@@ -116,21 +116,21 @@ How SFM gains are sourced.
 | `BEH_CONF_RANDOM_NORMAL` | 2 |
 | `BEH_CONF_RANDOM_UNIFORM` | 3 |
 
-## `msgs/hunav_msgs/agents.proto`
+## `msgs/nav_msgs/agents.proto`
 
-包：`automsgs.msgs.hunav_msgs`。1 个消息、0 个枚举。
+包：`automsgs.msgs.nav_msgs`。1 个消息、0 个枚举。
 
-(msg-automsgs-msgs-hunav-msgs-agents)=
+(msg-automsgs-msgs-nav-msgs-agents)=
 ### Agents
 
-完整名 `automsgs.msgs.hunav_msgs.Agents`；定义于 `msgs/hunav_msgs/agents.proto:23`。
+完整名 `automsgs.msgs.nav_msgs.Agents`；定义于 `msgs/nav_msgs/agents.proto:23`。
 
 Snapshot of all HuNav agents at one sim step (mirrors hunav_msgs/Agents.msg).
 
 | 号 | 字段 | 类型 | 标签 | 说明 |
 |---|---|---|---|---|
 | 1 | `header` | {ref}`automsgs.msgs.std_msgs.Header <msg-automsgs-msgs-std-msgs-header>` | — | 时间 † |
-| 2 | `agents` | {ref}`Agent <msg-automsgs-msgs-hunav-msgs-agent>` | repeated | 智能体列表 † |
+| 2 | `agents` | {ref}`Agent <msg-automsgs-msgs-nav-msgs-agent>` | repeated | 智能体列表 † |
 
 ## `msgs/map_msgs/grid_cells.proto`
 

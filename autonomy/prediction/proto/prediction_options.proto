@@ -1,4 +1,4 @@
-// Copyright 2025 The Openbot Authors （duyongquan）
+// Copyright 2025 The Openbot Authors (duyongquan)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,12 +12,45 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Configuration options for multi-modal dynamic agent prediction feeding
+// autonomy/planning/behavior (EPSILON + MARC).
 syntax = "proto3";
 
 package autonomy.prediction.proto;
 
-message PredictionOptions
-{
-
+message PredictionOptions {
+  // Fixed planning frame id (e.g. "map"). Default: "map".
+  optional string planning_frame = 1;
+  // Nominal prediction update rate in Hz. Default: 10.0.
+  optional double frequency_hz = 2;
+  // Track history expiration window in seconds. Default: 1.0.
+  optional double history_window_sec = 3;
+  // Maximum age in seconds before perception is marked unhealthy. Default: 0.5.
+  optional double stale_timeout_sec = 4;
+  // Exponential velocity smoothing factor in (0, 1]. Default: 0.4.
+  optional double velocity_alpha = 5;
+  // Half-angle in radians for left/right intent hypotheses. Default: 0.35.
+  optional double lateral_spread_rad = 6;
+  // Minimum speed (m/s) to expand multi-modal moving intents. Default: 0.05.
+  optional double min_moving_speed = 7;
+  // Fallback obstacle radius (m) when input agent radius is unset. Default: 0.25.
+  optional double default_agent_radius = 8;
+  // Speed scale factor for the yielding/decelerating intent mode. Default: 0.35.
+  optional double yield_speed_scale = 9;
+  // Maximum plausible dynamic agent speed in m/s (clamps perception spikes). Default: 5.0.
+  optional double max_agent_speed = 10;
+  // Assumed start-up speed (m/s) for stationary agents with known yaw (0 disables). Default: 0.4.
+  optional double stationary_start_speed = 11;
+  // Prior probability in [0, 0.5] that a stationary agent starts moving along yaw. Default: 0.2.
+  optional double stationary_start_prob = 12;
+  // Input nav_msgs::Agents channel (component reader). Default: "/agents".
+  optional string agents_topic = 13;
+  // Input nav_msgs::Odometry channel for ego position. Default: "/odom".
+  optional string odom_topic = 14;
+  // Output flattened multi-modal nav_msgs::Agents channel (empty disables). Default: "/prediction/agents".
+  optional string predicted_agents_topic = 15;
+  // Output visualization_msgs::MarkerArray channel for autoviz (empty disables). Default: "/prediction/markers".
+  optional string markers_topic = 16;
+  // Prediction horizon (s) rendered in visualization markers. Default: 3.0.
+  optional double visualization_horizon_sec = 17;
 }
-

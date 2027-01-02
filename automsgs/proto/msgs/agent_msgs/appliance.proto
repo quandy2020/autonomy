@@ -1,0 +1,34 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message Appliance {
+  ApplianceType type = 1;
+  bool powered_on = 2;
+
+  enum ApplianceType {
+    APPLIANCE_TYPE_UNSPECIFIED = 0;
+    APPLIANCE_TYPE_FRIDGE = 1;
+    APPLIANCE_TYPE_OVEN = 2;
+    APPLIANCE_TYPE_WASHER = 3;
+    APPLIANCE_TYPE_DISHWASHER = 4;
+    APPLIANCE_TYPE_MICROWAVE = 5;
+    APPLIANCE_TYPE_TV = 6;
+    APPLIANCE_TYPE_PRINTER = 7;
+    APPLIANCE_TYPE_UNKNOWN = 99;
+  }
+}

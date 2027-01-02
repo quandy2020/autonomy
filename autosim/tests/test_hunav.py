@@ -82,7 +82,7 @@ def test_pedestrian_loads_hunav_agents_file():
 def test_compute_agents_engine_moves_people():
     codec = AgentCodec()
     if not codec.available:
-        pytest.skip("automsgs hunav_msgs stubs not generated yet")
+        pytest.skip("automsgs nav_msgs stubs not generated yet")
     agents = load_hunav_scenario(WAREHOUSE)
     engine = ComputeAgentsEngine({"x_length": 40.0, "y_length": 40.0})
     engine.pedestrian.spawn_agents(agents)
@@ -103,7 +103,7 @@ def test_compute_agents_engine_moves_people():
 def test_codec_roundtrip_apply_agents():
     codec = AgentCodec()
     if not codec.available:
-        pytest.skip("automsgs hunav_msgs stubs not generated yet")
+        pytest.skip("automsgs nav_msgs stubs not generated yet")
     agents = load_hunav_scenario(WAREHOUSE)
     engine = ComputeAgentsEngine({"x_length": 40.0, "y_length": 40.0})
     engine.pedestrian.spawn_agents(agents)
@@ -117,7 +117,7 @@ def test_codec_roundtrip_apply_agents():
 def test_service_host_compute_agents_inprocess():
     codec = AgentCodec()
     if not codec.available:
-        pytest.skip("automsgs hunav_msgs stubs not generated yet")
+        pytest.skip("automsgs nav_msgs stubs not generated yet")
     from automsgs.srvs import compute_agents_pb2
 
     agents = load_hunav_scenario(WAREHOUSE)
@@ -150,7 +150,7 @@ def test_service_host_compute_agents_inprocess():
 def test_call_compute_agents_client_helper():
     codec = AgentCodec()
     if not codec.available:
-        pytest.skip("automsgs hunav_msgs stubs not generated yet")
+        pytest.skip("automsgs nav_msgs stubs not generated yet")
     from automsgs.srvs import compute_agents_pb2
 
     agents = load_hunav_scenario(WAREHOUSE)
@@ -188,7 +188,7 @@ def test_beh_enum_matches_hunav():
 def test_hunav_fields_roundtrip_skin_group_force():
     codec = AgentCodec()
     if not codec.available:
-        pytest.skip("automsgs hunav_msgs stubs not generated yet")
+        pytest.skip("automsgs nav_msgs stubs not generated yet")
     agents = load_hunav_scenario(WAREHOUSE)
     assert "skin" in agents.records[0]
     assert "group_id" in agents.records[0]

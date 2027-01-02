@@ -14,9 +14,9 @@
 
 syntax = "proto3";
 
-package automsgs.msgs.hunav_msgs;
+package automsgs.msgs.nav_msgs;
 
-// Social / reaction profile for a HuNav-style pedestrian agent.
+// Social / reaction profile for a pedestrian / social navigation agent.
 // Field numbers and enum values mirror robotics-upo/hunav_msgs AgentBehavior.msg
 // so autosim ↔ Isaac wrappers stay wire-compatible with HuNavSim semantics.
 message AgentBehavior {

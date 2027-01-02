@@ -10,6 +10,25 @@ package(default_visibility = ["//visibility:public"])
 autonomy_cc_library(
     name = "autonomy_planning",
     srcs = [
+        "behavior/belief/belief.cpp",
+        "behavior/belief/branching.cpp",
+        "behavior/model/decision_types.cpp",
+        "behavior/model/grid.cpp",
+        "behavior/model/motion.cpp",
+        "behavior/model/scene.cpp",
+        "behavior/navigation.cpp",
+        "behavior/optimizer/contingency.cpp",
+        "behavior/optimizer/corridor.cpp",
+        "behavior/optimizer/riccati.cpp",
+        "behavior/optimizer/ssc_corridor.cpp",
+        "behavior/policy/cvar.cpp",
+        "behavior/policy/risk.cpp",
+        "behavior/policy/rollout.cpp",
+        "behavior/policy/topology.cpp",
+        "behavior/pomdp.cpp",
+        "behavior/prediction.cpp",
+        "behavior/types.cpp",
+        "behavior/visualizer.cpp",
         "common/costmap_navfn_planner.cpp",
         "common/planner_interface.cpp",
         "common/smoother_interface.cpp",
@@ -29,6 +48,25 @@ autonomy_cc_library(
         exclude = ["planner/far_planner/**/*_test.cpp", "planner/tare_planner/**/*_test.cpp"],
     ),
     hdrs = [
+        "behavior/belief/belief.hpp",
+        "behavior/belief/branching.hpp",
+        "behavior/model/decision_types.hpp",
+        "behavior/model/grid.hpp",
+        "behavior/model/motion.hpp",
+        "behavior/model/scene.hpp",
+        "behavior/navigation.hpp",
+        "behavior/optimizer/contingency.hpp",
+        "behavior/optimizer/corridor.hpp",
+        "behavior/optimizer/riccati.hpp",
+        "behavior/optimizer/ssc_corridor.hpp",
+        "behavior/policy/cvar.hpp",
+        "behavior/policy/risk.hpp",
+        "behavior/policy/rollout.hpp",
+        "behavior/policy/topology.hpp",
+        "behavior/pomdp.hpp",
+        "behavior/prediction.hpp",
+        "behavior/types.hpp",
+        "behavior/visualizer.hpp",
         "common/costmap_navfn_planner.hpp",
         "common/planner_exceptions.hpp",
         "common/planner_interface.hpp",
@@ -72,6 +110,12 @@ autonomy_cc_binary(
         "@com_github_google_glog//:glog",
 
     ],
+)
+
+cc_test(
+    name = "pomdp_test",
+    srcs = ["behavior/pomdp_test.cpp"],
+    deps = [":autonomy_planning"],
 )
 
 cc_test(

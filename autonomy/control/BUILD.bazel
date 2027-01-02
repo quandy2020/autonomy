@@ -325,6 +325,15 @@ autonomy_cc_binary(
     ],
 )
 
+cc_test(
+    name = "behavior_limit_test",
+    srcs = ["behavior_limit_test.cpp"],
+    deps = [
+        ":autonomy_control",
+        "//autonomy/planning:autonomy_planning",
+    ],
+)
+
 autonomy_cc_test(
     name = "policy_action_schema_test",
     size = "small",

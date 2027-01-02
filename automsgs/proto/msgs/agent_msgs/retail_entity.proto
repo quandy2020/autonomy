@@ -1,0 +1,37 @@
+// Copyright 2026 The Openbot Authors （duyongquan）
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package automsgs.msgs.agent_msgs;
+
+message RetailEntity {
+  RetailEntityType type = 1;
+  string sku = 2;
+  float price = 3;
+  int32 quantity = 4;
+
+  enum RetailEntityType {
+    RETAIL_ENTITY_TYPE_UNSPECIFIED = 0;
+    RETAIL_ENTITY_TYPE_SHELF = 1;
+    RETAIL_ENTITY_TYPE_PRODUCT = 2;
+    RETAIL_ENTITY_TYPE_CART = 3;
+    RETAIL_ENTITY_TYPE_BASKET = 4;
+    RETAIL_ENTITY_TYPE_CHECKOUT = 5;
+    RETAIL_ENTITY_TYPE_FREEZER = 6;
+    RETAIL_ENTITY_TYPE_TURNSTILE = 7;
+    RETAIL_ENTITY_TYPE_PRICE_TAG = 8;
+    RETAIL_ENTITY_TYPE_UNKNOWN = 99;
+  }
+}

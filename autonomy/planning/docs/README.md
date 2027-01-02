@@ -7,6 +7,7 @@
 | 文档集 | 源码 | 说明 |
 | --- | --- | --- |
 | [FAR Planner](far_planner/README.md) | [`planner/far_planner/`](../planner/far_planner/) | 动态可见图全局规划器 |
+| [Behavior Planner](behavior/README.md) | [`behavior/`](../behavior/) | 基于 EPSILON + MARC 的移动机器人交互行为与应急轨迹规划器 |
 
 ## 维护约定
 

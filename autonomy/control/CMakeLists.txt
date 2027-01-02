@@ -49,6 +49,13 @@ autocmake_library(autonomy_control
     $<TARGET_NAME_IF_EXISTS:Ipopt::Ipopt>)
 add_library(autonomy::control ALIAS autonomy_control)
 
+if(BUILD_TEST AND AUTONOMY_BUILD_PLANNING)
+  enable_testing()
+  add_executable(control.behavior_limit_test behavior_limit_test.cpp)
+  target_link_libraries(control.behavior_limit_test PRIVATE autonomy_control autonomy_planning)
+  add_test(NAME control.behavior_limit_test COMMAND control.behavior_limit_test)
+endif()
+
 # Classic Ipopt package vars when no imported target exists.
 if(Ipopt_FOUND AND NOT TARGET Ipopt::Ipopt)
   target_link_libraries(autonomy_control PUBLIC ${IPOPT_LIBRARIES})

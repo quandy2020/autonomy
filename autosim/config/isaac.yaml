@@ -49,7 +49,7 @@ habitat:
       character_root: usd/people/Characters
       animation_root: usd/people/Animations
 
-  # HuNavSim-compatible Autolink services (automsgs hunav_msgs).
+  # HuNavSim-compatible Autolink services (automsgs nav_msgs).
   # Off by default (ground-nav); PEOPLE=1 turns them on. See docs/source/07_autosim/04_usage.md.
   hunav:
     service: false

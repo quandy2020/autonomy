@@ -56,6 +56,10 @@ add_library(autonomy::planning ALIAS autonomy_planning)
 
 if(BUILD_TEST)
   enable_testing()
+  add_executable(planning.pomdp_test behavior/pomdp_test.cpp)
+  target_link_libraries(planning.pomdp_test PRIVATE autonomy_planning)
+  add_test(NAME planning.pomdp_test COMMAND planning.pomdp_test)
+
   add_executable(planning.path_validation_test common/path_validation_test.cpp)
   target_link_libraries(planning.path_validation_test PRIVATE autonomy_planning)
   add_test(NAME planning.path_validation_test COMMAND planning.path_validation_test)
