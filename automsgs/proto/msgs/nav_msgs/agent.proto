@@ -49,4 +49,7 @@ message Agent {
   float goal_radius = 16;
   // Nearby obstacle sample points (ray hits); far sentinel ≈ 1e4 when no hit.
   repeated automsgs.msgs.geometry_msgs.Point closest_obs = 17;
+  // Optional intent mode prior weight in (0, 1] for multi-modal predictions
+  // (0 = unspecified, consumers fall back to uniform).
+  float probability = 18;
 }

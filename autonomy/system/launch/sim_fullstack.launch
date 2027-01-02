@@ -23,6 +23,13 @@
     <respawn_limit>3</respawn_limit>
   </module>
   <module>
+    <name>prediction</name>
+    <dag_conf>prediction/dag/prediction.dag</dag_conf>
+    <process_name>prediction</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
+  <module>
     <name>planning</name>
     <type>binary</type>
     <process_name>autonomy.planning --conf=autonomy.pb.txt</process_name>

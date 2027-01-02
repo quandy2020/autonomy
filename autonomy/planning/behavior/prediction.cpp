@@ -21,6 +21,8 @@
 #include "autonomy/planning/behavior/prediction.hpp"
 
 #include <cmath>
+#include <unordered_map>
+#include <vector>
 
 namespace autonomy::planning::behavior {
 
@@ -49,28 +51,78 @@ std::size_t Prediction::FillFromHuNavAgents(
     const double seconds = stamp.sec() + stamp.nanosec() * 1e-9;
     if (seconds > 0.0 && std::isfinite(seconds))
         request.observation_time = seconds;
-    std::size_t added = 0;
+
+    // Group agents sharing the same positive id so pre-expanded multi-modal
+    // predictions (e.g., from /prediction/agents) stay grouped with their
+    // mode probabilities intact.
+    std::vector<std::vector<const Obstacle*>> groups;
+    std::unordered_map<int, std::size_t> id_to_group;
     for (const auto& agent : agents.agents()) {
         if (!agent.has_position() || !agent.position().has_position())
             continue;
-        const double vx = agent.velocity().linear().x();
-        const double vy = agent.velocity().linear().y();
-        const double speed = std::hypot(vx, vy);
-        AgentModes group;
-        if (lateral_spread > 0.0 && speed > 0.05) {
-            const double c = std::cos(lateral_spread);
-            const double s = std::sin(lateral_spread);
-            Obstacle left = agent;
-            left.mutable_velocity()->mutable_linear()->set_x(c * vx - s * vy);
-            left.mutable_velocity()->mutable_linear()->set_y(s * vx + c * vy);
-            Obstacle right = agent;
-            right.mutable_velocity()->mutable_linear()->set_x(c * vx + s * vy);
-            right.mutable_velocity()->mutable_linear()->set_y(-s * vx + c * vy);
-            group.modes = {agent, std::move(left), std::move(right)};
-            group.weights = {0.6, 0.2, 0.2};
+        const int id = agent.id();
+        if (id > 0) {
+            auto [it, inserted] = id_to_group.emplace(id, groups.size());
+            if (inserted) {
+                groups.emplace_back();
+            }
+            groups[it->second].push_back(&agent);
         } else {
-            group.modes = {agent};
-            group.weights = {1.0};
+            groups.push_back({&agent});
+        }
+    }
+
+    std::size_t added = 0;
+    for (const auto& bucket : groups) {
+        AgentModes group;
+        if (bucket.size() > 1) {
+            double weight_sum = 0.0;
+            group.modes.reserve(bucket.size());
+            group.weights.reserve(bucket.size());
+            for (const Obstacle* mode : bucket) {
+                group.modes.push_back(*mode);
+                const double p = (std::isfinite(mode->probability()) &&
+                                  mode->probability() > 0.0f)
+                                     ? static_cast<double>(mode->probability())
+                                     : 0.0;
+                group.weights.push_back(p);
+                weight_sum += p;
+            }
+            if (weight_sum > 1e-9) {
+                for (double& w : group.weights) {
+                    w /= weight_sum;
+                }
+            } else {
+                const double uniform =
+                    1.0 / static_cast<double>(group.weights.size());
+                for (double& w : group.weights) {
+                    w = uniform;
+                }
+            }
+        } else {
+            const Obstacle& agent = *bucket.front();
+            const double vx = agent.velocity().linear().x();
+            const double vy = agent.velocity().linear().y();
+            const double speed = std::hypot(vx, vy);
+            if (lateral_spread > 0.0 && speed > 0.05) {
+                const double c = std::cos(lateral_spread);
+                const double s = std::sin(lateral_spread);
+                Obstacle left = agent;
+                left.mutable_velocity()->mutable_linear()->set_x(c * vx -
+                                                                 s * vy);
+                left.mutable_velocity()->mutable_linear()->set_y(s * vx +
+                                                                 c * vy);
+                Obstacle right = agent;
+                right.mutable_velocity()->mutable_linear()->set_x(c * vx +
+                                                                  s * vy);
+                right.mutable_velocity()->mutable_linear()->set_y(-s * vx +
+                                                                  c * vy);
+                group.modes = {agent, std::move(left), std::move(right)};
+                group.weights = {0.6, 0.2, 0.2};
+            } else {
+                group.modes = {agent};
+                group.weights = {1.0};
+            }
         }
         request.predictions.push_back(std::move(group));
         ++added;

@@ -141,8 +141,14 @@ bool PredictionComponent::Proc(
             out.mutable_header()->set_frame_id(snapshot.frame_id);
         }
         for (const auto& agent_pred : snapshot.agents) {
-            for (const auto& mode : agent_pred.modes) {
-                *out.add_agents() = mode;
+            for (std::size_t i = 0; i < agent_pred.modes.size(); ++i) {
+                auto* out_agent = out.add_agents();
+                *out_agent = agent_pred.modes[i];
+                if (i < agent_pred.weights.size() &&
+                    agent_pred.weights[i] > 0.0) {
+                    out_agent->set_probability(
+                        static_cast<float>(agent_pred.weights[i]));
+                }
             }
         }
         if (!predicted_agents_writer_->Write(out)) {

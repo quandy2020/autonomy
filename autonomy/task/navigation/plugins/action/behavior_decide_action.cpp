@@ -24,12 +24,15 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 
+#include "autolink/node/node.hpp"
 #include "automsgs/msgs/geometry_msgs/pose_stamped.pb.h"
 #include "automsgs/msgs/geometry_msgs/twist_stamped.pb.h"
-#include "automsgs/msgs/nav_msgs/agents.pb.h"
 #include "automsgs/msgs/map_msgs/occupancy_grid.pb.h"
+#include "automsgs/msgs/nav_msgs/agents.pb.h"
+#include "automsgs/msgs/nav_msgs/odometry.pb.h"
 #include "automsgs/msgs/nav_msgs/path.pb.h"
 #include "autonomy/common/math/line_segment2d.hpp"
 #include "autonomy/common/math/vec2d.hpp"
@@ -37,6 +40,7 @@
 #include "autonomy/planning/behavior/navigation.hpp"
 #include "autonomy/planning/behavior/pomdp.hpp"
 #include "autonomy/task/behavior_tree/plugins/bt_node_base.hpp"
+#include "autonomy/task/navigation/navigation_client.hpp"
 #include "autonomy/task/navigation/plugins/plugin_utils.hpp"
 
 namespace autonomy::task::plugins::navigation {
@@ -69,6 +73,15 @@ public:
             BT::InputPort<std::shared_ptr<
                 const automsgs::msgs::map_msgs::OccupancyGrid>>(
                 "map", "Optional immutable static OccupancyGrid snapshot"),
+            BT::InputPort<std::string>(
+                "agents_topic", "/prediction/agents",
+                "Fallback Autolink topic for predicted nav_msgs::Agents"),
+            BT::InputPort<std::string>(
+                "odom_topic", "/odom",
+                "Fallback Autolink topic for nav_msgs::Odometry"),
+            BT::InputPort<std::string>(
+                "map_topic", "/map",
+                "Fallback Autolink topic for map_msgs::OccupancyGrid"),
             BT::InputPort<int>("samples_per_segment", 4,
                                "Sub-samples per C2 quintic Bezier segment"),
             BT::InputPort<double>("alpha", 0.8, "MARC CVaR confidence [0, 1)"),
@@ -103,12 +116,29 @@ public:
         }
 
         EnsurePlanner();
+        EnsureSubscriptions();
 
         behavior::Request req;
         automsgs::msgs::geometry_msgs::PoseStamped pose;
+        automsgs::msgs::nav_msgs::Odometry cached_odom;
+        bool has_cached_odom = false;
+        {
+            std::lock_guard<std::mutex> lock(cache_->mutex);
+            if (cache_->has_odom) {
+                cached_odom = cache_->odom;
+                has_cached_odom = true;
+            }
+        }
+
         if (getInput("robot_pose", pose) && pose.pose().has_position()) {
             req.robot.position = pose.pose().position();
             const auto& q = pose.pose().orientation();
+            req.robot.yaw = 2.0 * std::atan2(q.z(), q.w());
+        } else if (has_cached_odom &&
+                   cached_odom.pose().pose().pose().has_position()) {
+            const auto& p = cached_odom.pose().pose().pose();
+            req.robot.position = p.position();
+            const auto& q = p.orientation();
             req.robot.yaw = 2.0 * std::atan2(q.z(), q.w());
         } else {
             req.robot.position = global_path.poses(0).pose().position();
@@ -125,11 +155,28 @@ public:
                 req.robot.yaw_rate = std::clamp(velocity.twist().angular().z(),
                                                 -options_.max_yaw_rate(),
                                                 options_.max_yaw_rate());
+        } else if (has_cached_odom) {
+            const auto& tw = cached_odom.twist().twist();
+            if (tw.has_linear())
+                req.robot.speed = std::clamp(tw.linear().x(), 0.0,
+                                             options_.max_speed());
+            if (tw.has_angular())
+                req.robot.yaw_rate = std::clamp(tw.angular().z(),
+                                                -options_.max_yaw_rate(),
+                                                options_.max_yaw_rate());
         }
         req.ongoing = ongoing_;
 
         automsgs::msgs::nav_msgs::Agents agents;
-        if (getInput("agents", agents) && agents.agents_size() > 0) {
+        bool has_agents = getInput("agents", agents) && agents.agents_size() > 0;
+        if (!has_agents) {
+            std::lock_guard<std::mutex> lock(cache_->mutex);
+            if (cache_->has_agents && cache_->agents.agents_size() > 0) {
+                agents = cache_->agents;
+                has_agents = true;
+            }
+        }
+        if (has_agents) {
             behavior::Prediction::FillFromHuNavAgents(agents, req);
         }
 
@@ -145,7 +192,11 @@ public:
         behavior::MapCheck map_check;
         behavior::ClearanceCheck clearance_check;
         std::shared_ptr<const automsgs::msgs::map_msgs::OccupancyGrid> map_msg;
-        if (getInput("map", map_msg) && map_msg && grid_.Update(map_msg)) {
+        if (!getInput("map", map_msg) || !map_msg) {
+            std::lock_guard<std::mutex> lock(cache_->mutex);
+            map_msg = cache_->map;
+        }
+        if (map_msg && grid_.Update(map_msg)) {
             map_check = [this](const behavior::Point& a,
                                const behavior::Point& b, double radius) {
                 return grid_.Free(a, b, radius);
@@ -269,11 +320,94 @@ private:
         return true;
     }
 
+    void EnsureSubscriptions()
+    {
+        if (subscriptions_initialized_)
+            return;
+        subscriptions_initialized_ = true;
+        auto client = autonomy::task::navigation::NavigationClient::FromNode(
+            *this);
+        if (!client || !client->node())
+            return;
+        auto node = client->node();
+        const std::weak_ptr<TopicCache> weak_cache = cache_;
+
+        std::string agents_topic = "/prediction/agents";
+        std::string odom_topic = "/odom";
+        std::string map_topic = "/map";
+        getInput("agents_topic", agents_topic);
+        getInput("odom_topic", odom_topic);
+        getInput("map_topic", map_topic);
+
+        if (!agents_topic.empty()) {
+            agents_reader_ = node->CreateReader<automsgs::msgs::nav_msgs::Agents>(
+                agents_topic,
+                [weak_cache](
+                    const std::shared_ptr<automsgs::msgs::nav_msgs::Agents>&
+                        msg) {
+                    if (!msg)
+                        return;
+                    if (auto c = weak_cache.lock()) {
+                        std::lock_guard<std::mutex> lock(c->mutex);
+                        c->agents = *msg;
+                        c->has_agents = true;
+                    }
+                });
+        }
+        if (!odom_topic.empty()) {
+            odom_reader_ = node->CreateReader<automsgs::msgs::nav_msgs::Odometry>(
+                odom_topic,
+                [weak_cache](
+                    const std::shared_ptr<automsgs::msgs::nav_msgs::Odometry>&
+                        msg) {
+                    if (!msg)
+                        return;
+                    if (auto c = weak_cache.lock()) {
+                        std::lock_guard<std::mutex> lock(c->mutex);
+                        c->odom = *msg;
+                        c->has_odom = true;
+                    }
+                });
+        }
+        if (!map_topic.empty()) {
+            map_reader_ =
+                node->CreateReader<automsgs::msgs::map_msgs::OccupancyGrid>(
+                    map_topic,
+                    [weak_cache](
+                        const std::shared_ptr<
+                            automsgs::msgs::map_msgs::OccupancyGrid>& msg) {
+                        if (!msg)
+                            return;
+                        if (auto c = weak_cache.lock()) {
+                            std::lock_guard<std::mutex> lock(c->mutex);
+                            c->map = msg;
+                        }
+                    });
+        }
+    }
+
+    struct TopicCache {
+        std::mutex mutex;
+        automsgs::msgs::nav_msgs::Agents agents;
+        bool has_agents = false;
+        automsgs::msgs::nav_msgs::Odometry odom;
+        bool has_odom = false;
+        std::shared_ptr<const automsgs::msgs::map_msgs::OccupancyGrid> map;
+    };
+
     behavior::Options options_;
     std::unique_ptr<behavior::PomdpPlanner> planner_;
     behavior::detail::Grid grid_;
     behavior::Action ongoing_ = behavior::kFollow;
     int blocked_cycles_ = 0;
+    bool subscriptions_initialized_ = false;
+    std::shared_ptr<TopicCache> cache_ = std::make_shared<TopicCache>();
+    std::shared_ptr<autolink::Reader<automsgs::msgs::nav_msgs::Agents>>
+        agents_reader_;
+    std::shared_ptr<autolink::Reader<automsgs::msgs::nav_msgs::Odometry>>
+        odom_reader_;
+    std::shared_ptr<autolink::Reader<automsgs::msgs::map_msgs::OccupancyGrid>>
+        map_reader_;
 };
 
 }  // namespace autonomy::task::plugins::navigation

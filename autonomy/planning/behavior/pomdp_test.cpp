@@ -980,6 +980,29 @@ private:
                 "HuNav multi-modal bridge produced unexpected modes");
         Require(PomdpPlanner().Plan(r).status == kSuccess,
                 "planner must succeed on HuNav-bridged predictions");
+
+        // Pre-expanded multi-modal predictions with shared ID and explicit
+        // non-uniform probabilities must stay grouped with normalized weights.
+        automsgs::msgs::nav_msgs::Agents predicted;
+        predicted.mutable_header()->mutable_stamp()->set_sec(13);
+        auto* m0 = predicted.add_agents();
+        *m0 = Prediction::MakeObstacle(2.0, 0.5, 0.0, -0.8, 0.2f);
+        m0->set_id(42);
+        m0->set_probability(0.7f);
+        auto* m1 = predicted.add_agents();
+        *m1 = Prediction::MakeObstacle(2.0, 0.5, 0.4, -0.4, 0.2f);
+        m1->set_id(42);
+        m1->set_probability(0.3f);
+        Request r_multi;
+        r_multi.local_goal = Prediction::MakePoint(4.0, 0.0);
+        const auto multi_count =
+            Prediction::FillFromHuNavAgents(predicted, r_multi, 0.3);
+        Require(multi_count == 1 && r_multi.predictions.size() == 1 &&
+                    r_multi.predictions[0].modes.size() == 2 &&
+                    std::abs(r_multi.predictions[0].weights[0] - 0.7) < 1e-5 &&
+                    std::abs(r_multi.predictions[0].weights[1] - 0.3) < 1e-5,
+                "pre-expanded multi-modal Agents must preserve grouped "
+                "non-uniform probabilities");
     }
 
     /** @brief Navigation::SetReplanCallback must fire once on threshold edge

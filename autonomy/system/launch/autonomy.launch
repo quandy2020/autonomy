@@ -83,6 +83,13 @@
     <exception_handler>respawn</exception_handler>
     <respawn_limit>3</respawn_limit>
   </module>
+  <module>
+    <name>prediction</name>
+    <dag_conf>prediction/dag/prediction.dag</dag_conf>
+    <process_name>prediction</process_name>
+    <exception_handler>respawn</exception_handler>
+    <respawn_limit>3</respawn_limit>
+  </module>
 
   <!-- navigation stack -->
   <module>

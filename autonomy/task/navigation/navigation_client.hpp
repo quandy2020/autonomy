@@ -286,6 +286,7 @@ public:
     auto& compute_path_client() { return *compute_path_client_; }
     auto& compute_through_poses_client() { return *compute_through_poses_client_; }
     auto& smooth_path_client() { return *smooth_path_client_; }
+    [[nodiscard]] std::shared_ptr<autolink::Node> node() const { return node_; }
 
 private:
     std::shared_ptr<autolink::Node> node_;
