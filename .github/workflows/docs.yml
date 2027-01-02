@@ -5,7 +5,7 @@ name: Docs
 
 on:
   push:
-    branches: ["main", "feature/library"]
+    branches: ["master", "develop", "stable"]
     paths:
       - "docs/**"
       - ".github/workflows/docs.yml"

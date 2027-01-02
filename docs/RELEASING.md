@@ -6,7 +6,7 @@ This runbook covers cutting a tagged release (`vX.Y.Z`), publishing Python packa
 
 ## 1. Pre-Release Checklist
 
-Verify all gates are green on the target release branch (`main` or `feature/library`):
+Verify all gates are green on the target release branch (`master`, `develop`, or `stable`):
 
 1. **GitHub Actions**
    - `CI` — Hygiene + GPLv3 gate, `autosim` & `benchmark` (Python 3.10/3.12 + wheel check), `C++20 Core Minimal` (`find_package` consumer check), `C++20 Core Sanitizers (ASan+UBSan)`, `C++20 Autoloop Standalone`.

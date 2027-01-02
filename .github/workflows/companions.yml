@@ -12,7 +12,7 @@ name: Companions & Stacks CI
 
 on:
   push:
-    branches: ["main", "feature/library"]
+    branches: ["master", "develop", "stable"]
     paths:
       - "autodriver/**"
       - "automanip/**"
