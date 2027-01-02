@@ -22,13 +22,6 @@
 
 ## Design Principles
 
-```mermaid
-flowchart LR
-  IO["autodriver / AutoSim"] <--> BUS(["Autolink IPC · automsgs"])
-  BUS <--> CORE["autonomy/ · SLAM · Map · Plan · Control · BT"]
-  BUS --> OPS["AutoViz · AutoLoop"]
-```
-
 1. **Zero-ROS Runtime** — Native C++20 [autolink](autolink/README.md) transport (intra-process, SHM, optional RTPS) with [automsgs](automsgs/README.md) Protobuf contracts for pub/sub, services, actions, and parameters.
 2. **Sim-to-Real Parity** — [autodriver](autodriver/README.md) and [autosim](autosim/README.md) publish identical topics and schemas; [autoviz](autoviz/README.md) and [autoloop](autoloop/README.md) attach non-intrusively to the same bus.
 3. **Composable & Permissive** — Selective domain builds (`AUTONOMY_BUILD_MODULES`) and standalone infrastructure packages; default builds are strictly Apache-2.0 (`-DAUTONOMY_ENABLE_GPL_SLAM=OFF`).
